@@ -1,0 +1,949 @@
+#!/usr/bin/python3
+"""drift — one entry point for the nested Drift canvas.
+
+  drift status     what is running, where, and under which bar
+  drift pointer    check focus, zoom and pointer alignment without clicking
+  drift doctor     every check that has to pass, with real output
+  drift keys       the effective binding table (markdown)
+  drift sheet      open the keyboard sheet on the canvas
+  drift guide      open the quick-start card
+  drift apps       the app compatibility matrix
+  drift restart    stop the canvas cleanly and start it again
+  drift logs       follow the compositor journal
+  drift path       print the live install directory
+  drift layout     save / load named window layouts
+  drift arrange    tidy every window into a grid (or columns / row)
+  drift find [q]   focus a window by app or title, no mouse
+  drift shot [f]   capture the viewport [--window] [--copy]
+  drift snip [f]   drag to save and copy a region [--no-copy]
+  drift captures   recent snips panel | list | copy NUMBER
+  drift widgets    status | on | off   (clock HUD + launch dock)
+  drift bench      idle CPU, driven-IPC cost, RSS
+  drift zen        dim everything except the focused window (again to undo)
+  drift bg         show the canvas background
+  drift bg list    built-in presets and where they live
+  drift bg set dots|grid|stars|aurora|plain
+  drift bg image ~/Pictures/x.png [--fixed|--mirror]
+  drift bg shader ~/my.glsl     |   drift bg off (layer-shell wallpaper)
+"""
+import json
+import os
+import re
+import subprocess as sp
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+def _discover_env():
+    """No compositor environment (ssh, cron, a fresh shell): find the live one."""
+    rt = Path(os.environ.get('XDG_RUNTIME_DIR', '/run/user/%d' % os.getuid()))
+
+    def fresh(paths, newest=True):
+        out = []
+        for p in paths:
+            try:
+                if p.is_socket() or p.is_dir():
+                    out.append((p.stat().st_mtime, p.name))
+            except OSError:      # stale socket left by a dead session
+                continue
+        return [n for _, n in sorted(out, reverse=newest)]
+
+    if not os.environ.get('HYPRLAND_INSTANCE_SIGNATURE') and (rt / 'hypr').is_dir():
+        got = fresh((rt / 'hypr').glob('*_*_*'))
+        if got:
+            os.environ['HYPRLAND_INSTANCE_SIGNATURE'] = got[0]
+    if not os.environ.get('WAYLAND_DISPLAY'):
+        # the host compositor holds the oldest live socket (wayland-1)
+        got = fresh(rt.glob('wayland-[0-9]*'), newest=False)
+        if got:
+            os.environ['WAYLAND_DISPLAY'] = got[0]
+
+
+_discover_env()
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE if (HERE / '.standalone').is_file() else Path(os.environ.get('DRIFT_ROOT', HOME / '.local/share/driftwm-hypr'))
+if (ROOT / '.standalone').is_file():
+    os.environ['DRIFT_ROOT'] = str(ROOT)
+UNIT = 'dcanvas-driftwm.service'
+BAR = 'quickshell:bar'
+OK, BAD, WARN = '\033[32m ok \033[0m', '\033[31mfail\033[0m', '\033[33mwarn\033[0m'
+
+
+def env():
+    e = dict(os.environ)
+    e.setdefault('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
+    if not (ROOT / '.standalone').is_file() and not e.get('HYPRLAND_INSTANCE_SIGNATURE'):
+        try:
+            inst = json.loads(sp.run(['hyprctl', '-j', 'instances'], capture_output=True, text=True, timeout=3).stdout or '[]')
+            if len(inst) == 1:
+                e['HYPRLAND_INSTANCE_SIGNATURE'] = inst[0]['instance']
+                e['WAYLAND_DISPLAY'] = inst[0]['wl_socket']
+        except Exception:
+            pass
+    return e
+
+
+def run(*cmd, check=True):
+    return sp.run([str(c) for c in cmd], capture_output=True, text=True, timeout=20, env=env(),
+                  check=check)
+
+
+def hypr(*args, default=None):
+    out = run('hyprctl', '-j', *args, check=False)
+    try:
+        return json.loads(out.stdout)
+    except Exception:
+        return default
+
+
+def unit(prop):
+    return run('systemctl', '--user', 'show', UNIT, '-p', prop, '--value', check=False).stdout.strip()
+
+
+def socket():
+    # Match the compositor peer, not a possibly rotated journal entry.
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    import driftlib as dl
+    sock = dl.ipc_socket()
+    try:
+        if sock and Path('/proc/%d/exe' % dl._peer_pid(Path(sock))).resolve() == ROOT / 'driftwm':
+            return sock
+    except OSError:
+        pass
+    return None
+
+
+def nested_display():
+    sock = socket()
+    return Path(sock).stem.removeprefix('ipc-') if sock else None
+
+
+def msg(*args, check=False):
+    s = socket()
+    if not s:
+        return None
+    r = sp.run([str(ROOT / 'driftwm'), 'msg', *map(str, args)], capture_output=True,
+               text=True, timeout=5, env=dict(env(), DRIFTWM_SOCKET=s), check=False)
+    return r.stdout if r.returncode == 0 else None
+
+
+def state():
+    out = msg('--json', 'state')
+    try:
+        return json.loads(out)['Ok']['State'] if out else None
+    except Exception:
+        return None
+
+
+def bar_ok():
+    layers = hypr('layers', default={}) or {}
+    for mon in layers.values():
+        for lvl in mon.get('levels', {}).values():
+            for l in lvl:
+                if l.get('namespace') == BAR and l.get('alpha', 0) > 0:
+                    return True
+    return False
+
+
+def host_bind():
+    binds = hypr('binds', default=[]) or []
+    return any(b.get('modmask') == 68 and b.get('key') == 'D' for b in binds)
+
+
+# ---------------------------------------------------------------- commands
+def pointer_delta(host, origin, logical, output, reported):
+    # Screen space, not world space: window offsets and output scaling count,
+    # canvas camera position and map zoom do not.
+    if any(v <= 0 for v in (*logical, *output)):
+        return None
+    local = tuple(x - a for x, a in zip(host, origin))
+    if any(x < 0 or x >= w for x, w in zip(local, logical)):
+        return None
+    return tuple(actual - x * pixels / w for actual, x, pixels, w in
+                 zip(reported, local, output, logical))
+
+
+def cmd_pointer():
+    st = state()
+    if not st:
+        print('Drift is not running')
+        return 1
+    zoom = st.get('zoom', 1)
+    print('Zoom %.1f%%' % (zoom * 100))
+    try:
+        import tomllib
+        with (ROOT / 'config.toml').open('rb') as f:
+            threshold = tomllib.load(f).get('zoom', {}).get('interact_min', 0)
+    except (ImportError, OSError, ValueError):
+        threshold = 0
+    if isinstance(threshold, (float, int)) and zoom < threshold:
+        print('Map mode: clicks navigate. Alt + 0 returns to app interaction.')
+    active = hypr('activewindow', default={}) or {}
+    if (active.get('class') != 'local.canvas.DriftCanvas' or
+            str(active.get('pid')) != unit('MainPID')):
+        print('Not sampled: Drift must be visible and focused. No input sent.')
+        return 0
+    out = next((o for o in st['outputs'] if o.get('active')), None)
+    if not out:
+        print('No active canvas output')
+        return 1
+    for _ in range(3):
+        pos = hypr('cursorpos')
+        time.sleep(.06)
+        report = (msg('cursor') or '').split()
+        if (not pos or len(report) < 2 or pos != hypr('cursorpos') or
+                (hypr('activewindow', default={}) or {}).get('address') != active.get('address')):
+            continue
+        delta = pointer_delta((pos['x'], pos['y']), active['at'], active['size'],
+                              out['size'], tuple(map(float, report[:2])))
+        if delta is None:
+            print('Not sampled: pointer outside Drift. Move it below the bar.')
+            return 0
+        print('Output minus expected: %+.2f, %+.2f px' % delta)
+        if max(map(abs, delta)) > 2:
+            print('Offset exceeds 2 px. Retest with the pointer stationary.')
+            return 1
+        print('Aligned within 2 px at this point. No input sent.')
+        return 0
+    print('No steady sample. Hold the pointer still inside Drift and retry.')
+    return 1
+
+
+def cmd_status():
+    st = state()
+    mon = next((m for m in (hypr('monitors', default=[]) or []) if m.get('focused')), {})
+    print(f'canvas      {"running" if unit("ActiveState") == "active" else "stopped"}'
+          f'  pid {unit("MainPID")}  display {nested_display() or "-"}')
+    print(f'workspace   {mon.get("specialWorkspace", {}).get("name") or "(hidden)"}'
+          f'  host workspace {mon.get("activeWorkspace", {}).get("name", "-")}')
+    print(f'bar         {mon.get("name")} {BAR} {"visible" if bar_ok() else "MISSING"}')
+    print(f'bind        Ctrl + Super + D {"present" if host_bind() else "MISSING"}')
+    if st:
+        ws = st.get('windows', [])
+        if (ROOT / 'driftwm.next.sha256').exists():
+            print('update      staged for next cold start')
+        print(f'windows     {len(ws)}  zoom {st.get("zoom", 0):.2f}'
+              f'  widgets {len(_widget_state(st))}')
+        layouts = len(list((ROOT / "layouts").glob("*.json"))) if (ROOT / "layouts").is_dir() else 0
+        if layouts:
+            print(f'layouts     {layouts} saved')
+        for w in ws:
+            print(f'            #{w["id"]} {w.get("app_id")}')
+    mem = unit('MemoryCurrent')
+    if mem.isdigit():
+        print(f'memory      {int(mem)/1048576:.0f} MiB')
+
+
+def _fixes():
+    """Repairs for the failures doctor can actually diagnose."""
+    out = []
+    # 1. Hyprland's copy of the block drifted from binding.lua
+    rb = ROOT / 'rollback'
+    if rb.is_file() and sp.run([str(rb), '--check'], capture_output=True).returncode != 0:
+        r = sp.run([str(rb), '--sync'], capture_output=True, text=True)
+        out.append(('hyprland block', r.stdout.strip() or r.stderr.strip() or 'synced'))
+    # 2. background path points at a file that no longer exists
+    cfg = ROOT / 'config.toml'
+    if cfg.is_file():
+        text = cfg.read_text()
+        m = re.search(r'(?ms)^\[background\].*?^path = "([^"]+)"', text)
+        if m and not Path(m.group(1)).expanduser().is_file():
+            dots = ROOT / 'backgrounds' / 'dots.glsl'
+            if dots.is_file():
+                text = text.replace(m.group(1), str(dots))
+                cfg.write_text(text)
+                out.append(('background', 'path was missing, reset to dots'))
+    # 3. widgets missing while the canvas runs
+    st = canvas_state()
+    if st:
+        have = _widget_state(st)
+        for app, token in WIDGETS.items():
+            if app not in have:
+                msg('action', 'exec', str(ROOT / 'launch'), token)
+                out.append((app, 'relaunched'))
+    return out
+
+
+def cmd_doctor(fix=False):
+    checks = []
+
+    def check(name, fn, detail=''):
+        try:
+            good, note = fn()
+        except Exception as e:  # a check must never abort the run
+            good, note = False, str(e)[:60]
+        checks.append(good)
+        print(f'[{OK if good else BAD}] {name:<28} {note or detail}')
+
+    check('compositor binary', lambda: (os.access(ROOT / 'driftwm', os.X_OK), str(ROOT / 'driftwm')))
+    check('xwayland satellite', lambda: (os.access(ROOT / 'xwayland-satellite', os.X_OK), 'x11 apps'))
+    check('config valid', lambda: (run(ROOT / 'driftwm', '--config', ROOT / 'config.toml',
+                                      '--check-config', check=False).returncode == 0, 'driftwm --check-config'))
+    check('hyprland block', lambda: ('BEGIN dcanvas-driftwm' in
+                                     (HOME / '.config/hypr/custom/keybinds.lua').read_text(), 'keybinds.lua'))
+    check('hyprland config clean', lambda: (run('hyprctl', 'configerrors', check=False).stdout.strip() == '', 'no errors'))
+    check('host bind', lambda: (host_bind(), 'Ctrl + Super + D'))
+    check('launcher symlink', lambda: ((HOME / '.local/bin/driftwm-toggle').is_symlink(),
+                                       str((HOME / '.local/bin/driftwm-toggle').resolve())))
+    check('canvas unit', lambda: (unit('ActiveState') == 'active', unit('SubState')))
+    check('ipc socket', lambda: (bool(socket()), socket() or 'no socket'))
+    check('nested display', lambda: (bool(nested_display()), nested_display() or '-'))
+    check('hyprland bar', lambda: (bar_ok(), BAR))
+    pid = unit('MainPID')
+    errors = 0
+    if pid.isdigit() and pid != '0':
+        log = run('journalctl', '--user', '-b', f'_PID={pid}', '-o', 'cat', '--no-pager', check=False).stdout
+        errors = sum(1 for l in log.splitlines() if ' ERROR ' in l)
+    check('runtime errors', lambda: (errors == 0, f'{errors} ERROR lines'))
+    check('revert path', lambda: (run(ROOT / 'rollback', '--check', check=False).returncode == 0,
+                                  'rollback --check restores the original byte-for-byte'))
+    bad = checks.count(False)
+    print()
+    print(f'{len(checks) - bad}/{len(checks)} checks passed' + ('' if not bad else f' — {bad} to fix'))
+    return 0 if not bad else 1
+
+
+def cmd_keys():
+    sys.path.insert(0, str(ROOT))
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('drift_keysheet', ROOT / 'keysheet.py')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    data = mod.build(mod.read_bindings())
+    titles = {'apps': 'Apps', 'canvas': 'Canvas', 'window': 'Windows',
+              'mouse': 'Mouse', 'gestures': 'Trackpad and touch'}
+    for key, title in titles.items():
+        rows = data.get(key) or []
+        if not rows:
+            continue
+        print(f'\n## {title}\n')
+        print('| Keys | Action |')
+        print('| --- | --- |')
+        for k, text in rows:
+            print(f'| `{k}` | {text} |')
+    return 0
+
+
+def open_window(token):
+    s = socket()
+    if not s:
+        print('canvas is not running; start Drift first')
+        return 1
+    r = sp.run([str(ROOT / 'driftwm'), 'msg', 'action', 'exec', str(ROOT / 'launch'), token],
+               capture_output=True, text=True, timeout=6, env=dict(env(), DRIFTWM_SOCKET=s))
+    return 0 if r.returncode == 0 else 1
+
+
+def cmd_apps():
+    import shutil
+    for key, choices in [('Alt+Enter', 'foot'), ('Alt+D', 'fuzzel'), ('Alt+E', 'dolphin nautilus thunar'),
+                         ('Alt+B', 'firefox firefox-esr chromium'), ('Alt+X', 'gnome-text-editor kate mousepad'),
+                         ('Alt+V', 'visual-studio-code-electron code code-oss codium')]:
+        app = next((c for c in choices.split() if shutil.which(c, path='/usr/bin:/bin')), None)
+        print(f'{key:12} {app or "picker (optional: " + choices + ")"}')
+    return 0
+
+
+def restart_safe():
+    status = unit('ActiveState')
+    if status in ('inactive', 'failed'):
+        return True
+    st = state() if status == 'active' else None
+    if not st or not isinstance(st.get('windows'), list):
+        print('Cannot check open clients. Refusing to restart Drift.')
+        return False
+    for win in (st.get('windows') or []) + (st.get('pinned') or []):
+        app = (win.get('app_id') or '').lower()
+        if app in ('terminal64.exe', 'metaeditor64.exe', 'terminal.exe', 'metaeditor.exe'):
+            print('Close the trading terminal or MetaEditor yourself first. Drift was not restarted.')
+            return False
+    return True
+
+
+def cmd_restart():
+    if not restart_safe():
+        return 1
+    sp.run(['systemctl', '--user', 'stop', UNIT], check=False)
+    r = sp.run([str(ROOT / 'toggle')], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stderr.strip() or 'restart failed')
+        return 1
+    print(f'canvas up  pid {unit("MainPID")}  display {nested_display()}')
+    return 0
+
+
+def cmd_logs():
+    os.execvp('journalctl', ['journalctl', '--user', '-b', '-u', UNIT, '-f', '-o', 'cat'])
+
+
+PRESETS = ('dots', 'grid', 'stars', 'aurora', 'plain')
+
+
+def _bg_write(kind, path=None, mirror=False):
+    import tempfile
+    cfgp = ROOT / 'config.toml'
+    original = cfgp.read_text()
+    block = ['[background]', 'type = ' + json.dumps(kind)]
+    if path:
+        if not Path(path).is_file():
+            raise ValueError('file not found: ' + path)
+        block.append('path = ' + json.dumps(path, ensure_ascii=False))
+    if mirror:
+        block.append('mirror_tile = true')
+    section = '\n'.join(block) + '\n\n'
+    match = re.search(r'(?ms)^\[background\][^\n]*\n.*?(?=^\[|\Z)', original)
+    if match:
+        updated = original[:match.start()] + section + original[match.end():]
+    else:
+        updated = original.rstrip() + '\n\n' + section
+    # Drift watches the config directory for a rename. Never show it a half
+    # written or invalid config and never stop a compositor to change wallpaper.
+    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        candidate = Path(tmp) / 'config.toml'
+        candidate.write_text(updated)
+        candidate.chmod(cfgp.stat().st_mode & 0o777)
+        result = sp.run([str(ROOT / 'driftwm'), '--config', str(candidate), '--check-config'],
+                        capture_output=True, text=True, timeout=8)
+        if result.returncode == 0:
+            if cfgp.read_text() != original:
+                raise ValueError('config changed during validation, try again')
+            candidate.replace(cfgp)
+    return result
+
+
+def cmd_bg(argv):
+    try:
+        return change_background(argv)
+    except (OSError, ValueError, sp.TimeoutExpired) as exc:
+        print('Background not changed: ' + str(exc), file=sys.stderr)
+        return 1
+
+
+def change_background(argv):
+    args = argv[2:]
+    cfgp = ROOT / 'config.toml'
+    text = cfgp.read_text()
+    cur_type = re.search(r'(?m)^type = "([^"]+)"', text.split('[background]', 1)[-1])
+    cur_path = re.search(r'(?m)^path = "([^"]+)"', text.split('[background]', 1)[-1])
+    if not args or args[0] in ('show', 'status'):
+        print('type: %s' % (cur_type.group(1) if cur_type else 'default'))
+        if cur_path:
+            print('path: %s' % cur_path.group(1))
+        print('presets: %s' % ', '.join(PRESETS))
+        print('images : drift bg image <file> [--fixed|--mirror]   (tiles the canvas)')
+        return 0
+    if args[0] == 'list':
+        print('built-in: default (dot grid), none (layer-shell wallpaper)')
+        for p in PRESETS:
+            f = ROOT / 'backgrounds' / (p + '.glsl')
+            print('  %-8s %s' % (p, f if f.is_file() else '(missing)'))
+        return 0
+    if args[0] == 'set' and len(args) > 1:
+        name = args[1]
+        if name in ('default', 'none'):
+            r = _bg_write('default' if name == 'default' else 'none')
+        else:
+            f = ROOT / 'backgrounds' / (name + '.glsl')
+            if not f.is_file():
+                print('no such preset: %s (try: drift bg list)' % name)
+                return 2
+            r = _bg_write('shader', str(f))
+    elif args[0] == 'shader' and len(args) > 1:
+        src = Path(args[1]).expanduser().resolve()
+        if not src.is_file():
+            print('no such shader: %s' % src)
+            return 2
+        r = _bg_write('shader', str(src))
+    elif args[0] in ('image', 'wallpaper') and len(args) > 1:
+        src = Path(args[1]).expanduser().resolve()
+        if not src.is_file():
+            print('no such image: %s' % src)
+            return 2
+        if args[0] == 'wallpaper' or '--fixed' in args:
+            r = _bg_write('wallpaper', str(src))
+        else:
+            r = _bg_write('tile', str(src), mirror='--mirror' in args)
+    elif args[0] == 'off':
+        r = _bg_write('none')
+    else:
+        print(__doc__.strip())
+        return 2
+    if r.returncode != 0:
+        print(r.stderr.strip() or r.stdout.strip())
+        return 1
+    print('background saved — Drift reloads it without closing apps')
+    return 0
+
+
+
+# ---------------------------------------------------------------- state / ipc
+def canvas_state():
+    # One resolver for every command: msg() below picks the canvas socket even
+    # when this shell's WAYLAND_DISPLAY points at the host compositor.
+    return state()
+
+
+def canvas_pid():
+    if (ROOT / '.standalone').is_file():
+        sock = socket()
+        if not sock:
+            return 0
+        import driftlib as dl
+        return dl._peer_pid(Path(sock))
+    try:
+        return int(sp.check_output(['systemctl', '--user', 'show', UNIT, '-p', 'MainPID',
+                                    '--value'], text=True).strip())
+    except Exception:
+        return 0
+
+
+# msg() is defined once, above, with the canvas socket in its environment.
+
+
+def free_spot(size, cam, zoom, taken):
+    """Walk a small spiral for a spot that does not overlap `taken`."""
+    w, h = size
+    cx, cy = cam
+    for ring in range(0, 9):
+        step = 80 * ring
+        for dx, dy in ((0, 0), (step, 0), (0, -step), (-step, 0), (0, step),
+                       (step, -step), (-step, -step), (step, step), (-step, step)):
+            x, y = cx + dx, cy + dy
+            rect = (x - w / 2, y - h / 2, x + w / 2, y + h / 2)
+            if all(rect[2] <= o[0] or rect[0] >= o[2] or rect[3] <= o[1] or rect[1] >= o[3]
+                   for o in taken):
+                return x, y, rect
+    return cx, cy, (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+
+
+# ---------------------------------------------------------------- layout
+LAYOUT_DIR = ROOT / 'layouts'
+# app_id -> the command that starts that same app again. A category shortcut
+# (alt+e = Dolphin) would reopen the wrong program for Nautilus.
+LAUNCH_CMD = {
+    'org.gnome.nautilus': 'nautilus',
+    'org.gnome.texteditor': 'gnome-text-editor',
+    'org.gnome.console': 'kgx',
+    'org.gnome.terminal': 'gnome-terminal',
+    'org.kde.dolphin': 'dolphin',
+    'org.kde.konsole': 'konsole',
+    'visual-studio-code-electron': 'code',
+    'com.rtosta.zapzap': 'zapzap',
+    'foot': 'foot', 'kitty': 'kitty', 'firefox': 'firefox', 'spotify': 'spotify',
+}
+
+
+def _layout_path(name):
+    safe = re.sub(r'[^A-Za-z0-9._-]', '-', name)
+    return LAYOUT_DIR / (safe + '.json')
+
+
+def cmd_layout(argv):
+    args = argv[2:]
+    action = args[0] if args else 'list'
+    LAYOUT_DIR.mkdir(parents=True, exist_ok=True)
+    if action in ('list', 'ls'):
+        files = sorted(LAYOUT_DIR.glob('*.json'))
+        if not files:
+            print('no layouts yet — drift layout save NAME')
+            return 0
+        for f in files:
+            try:
+                doc = json.loads(f.read_text())
+            except Exception:
+                print('  %-16s (unreadable)' % f.stem)
+                continue
+            print('  %-16s %d windows  zoom %.2f  %s'
+                  % (f.stem, len(doc.get('windows', [])), doc.get('zoom', 1),
+                     doc.get('saved', '')[:16]))
+        return 0
+    if action == 'save' and len(args) > 1:
+        st = canvas_state()
+        if not st:
+            print('canvas is not running')
+            return 1
+        doc = {'saved': time.strftime('%Y-%m-%d %H:%M:%S'), 'camera': st['camera'],
+               'zoom': st['zoom'],
+               'windows': [{k: w.get(k) for k in ('app_id', 'title', 'position', 'size')}
+                           for w in st.get('windows', [])]}
+        p = _layout_path(args[1])
+        p.write_text(json.dumps(doc, indent=2) + '\n')
+        print('saved %s (%d windows, zoom %.2f) -> %s'
+              % (args[1], len(doc['windows']), doc['zoom'], p))
+        return 0
+    if action in ('show', 'cat') and len(args) > 1:
+        p = _layout_path(args[1])
+        if not p.is_file():
+            print('no such layout: %s' % args[1])
+            return 1
+        print(p.read_text())
+        return 0
+    if action in ('delete', 'rm') and len(args) > 1:
+        p = _layout_path(args[1])
+        if p.is_file():
+            p.unlink()
+            print('deleted %s' % args[1])
+            return 0
+        print('no such layout: %s' % args[1])
+        return 1
+    if action in ('load', 'restore') and len(args) > 1:
+        p = _layout_path(args[1])
+        if not p.is_file():
+            print('no such layout: %s' % args[1])
+            return 1
+        doc = json.loads(p.read_text())
+        st = canvas_state()
+        if not st:
+            print('canvas is not running; start Drift first')
+            return 1
+        have = {(w.get('app_id') or ''): w for w in st.get('windows', [])}
+        launched = []
+        # tell launch (inside the canvas) not to cascade what we are about to place
+        marker = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'drift-no-cascade'
+        marker.write_text('layout load\n')
+        for want in doc['windows']:
+            app = (want.get('app_id') or '')
+            w = have.pop(app, None)
+            if not w:
+                token = LAUNCH_CMD.get(app.lower(), app)
+                # only the compositor can spawn into the canvas: use its exec action
+                msg('action', 'exec', str(ROOT / 'launch'), token)
+                deadline = time.time() + 6
+                while time.time() < deadline:
+                    time.sleep(.25)
+                    now = canvas_state() or {'windows': []}
+                    fresh = [x for x in now.get('windows', [])
+                             if (x.get('app_id') or '') == app
+                             and x['id'] not in {y['id'] for y in launched}]
+                    if fresh:
+                        w = fresh[0]
+                        break
+            if not w:
+                print('  skipped %-24s (could not launch)' % app)
+                continue
+            if want.get('size'):
+                msg('resize', '--id', w['id'], int(want['size'][0]), int(want['size'][1]))
+            msg('move', '--id', w['id'], int(want['position'][0]), int(want['position'][1]))
+            launched.append(w)
+        if doc.get('camera'):
+            msg('camera', int(doc['camera'][0]), int(doc['camera'][1]))
+        if doc.get('zoom'):
+            msg('zoom', doc['zoom'])
+        time.sleep(.8)
+        marker.unlink(missing_ok=True)
+        print('loaded %s: %d windows placed' % (args[1], len(launched)))
+        return 0
+    print('drift layout list | save NAME | load NAME | show NAME | delete NAME')
+    return 2
+
+
+# ---------------------------------------------------------------- arrange
+def cmd_arrange(argv):
+    st = canvas_state()
+    if not st:
+        print('canvas is not running')
+        return 1
+    # Widgets (drift-clock, drift-todo, ...) belong to the UI, not the layout.
+    wins = [w for w in st.get('windows', [])
+            if not (w.get('app_id') or '').startswith('drift-')]
+    if not wins:
+        print('no windows to arrange')
+        return 0
+    mode = argv[2] if len(argv) > 2 else 'grid'
+    gap = 40
+    cam = st['camera']
+    n = len(wins)
+    cols = {'grid': max(1, int(n ** .5 + .999)), 'columns': 1, 'row': n}.get(mode, max(1, int(n ** .5 + .999)))
+    rows = (n + cols - 1) // cols
+    widest = max(w['size'][0] for w in wins)
+    tallest = max(w['size'][1] for w in wins)
+    total_w = cols * widest + (cols - 1) * gap
+    total_h = rows * tallest + (rows - 1) * gap
+    x0 = cam[0] - total_w / 2
+    y0 = cam[1] + total_h / 2
+    for i, w in enumerate(sorted(wins, key=lambda w: (w.get('app_id') or '', w['id']))):
+        r, c = divmod(i, cols)
+        cx = x0 + c * (widest + gap) + widest / 2
+        cy = y0 - r * (tallest + gap) - tallest / 2
+        msg('move', '--id', w['id'], int(cx), int(cy))
+    msg('action', 'zoom-to-fit')
+    print('arranged %d windows in a %dx%d %s' % (n, cols, rows, mode))
+    return 0
+
+
+# ---------------------------------------------------------------- find
+def cmd_find(argv):
+    st = canvas_state()
+    if not st:
+        print('canvas is not running')
+        return 1
+    wins = st.get('windows', [])
+    query = ' '.join(argv[2:]).lower().strip()
+    matches = [w for w in wins
+               if not query or query in (w.get('app_id') or '').lower()
+               or query in (w.get('title') or '').lower()]
+    if not matches:
+        if not query:
+            print('no windows on the canvas')
+            return 0
+        print('no window matches %r (%d open)' % (query, len(wins)))
+        return 1
+    if len(matches) == 1 or query:
+        w = matches[0]
+        msg('focus', '--id', w['id'])
+        print('focused #%s %s — %s' % (w['id'], w.get('app_id'), w.get('title') or ''))
+        return 0
+    for w in matches:
+        print('  #%-3s %-24s %s' % (w['id'], w.get('app_id'), w.get('title') or ''))
+    return 0
+
+
+# ---------------------------------------------------------------- shot
+def cmd_shot(argv):
+    return sp.run([sys.executable, ROOT / 'snip.py', *argv[1:]]).returncode
+
+
+# ---------------------------------------------------------------- widgets
+WIDGETS = {'dcanvas.hud': '--hud', 'dcanvas.dock': '--dock'}
+
+
+def _widget_state(st):
+    have = {p.get('app_id'): p for p in (st.get('pinned') or []) if p.get('app_id') in WIDGETS}
+    if 'dcanvas-dock' in (st.get('layers') or []):
+        have['dcanvas.dock'] = {'layer': True}
+    return have
+
+
+def _pinned():
+    return _widget_state(canvas_state() or {})
+
+
+def _stop_widget(app, item):
+    # A layer has no window id. Pin the process before checking its identity.
+    import signal
+    wl = nested_display()
+    if not wl:
+        return False
+    try:
+        path = Path(os.environ['XDG_RUNTIME_DIR']) / f'drift-dock-{wl}.pid'
+        pid = int(path.read_text()) if item.get('layer') else int(item['pid'])
+        fd = os.pidfd_open(pid)
+        try:
+            proc = Path('/proc') / str(pid)
+            script = ROOT / 'widgets' / (app.split('.')[-1] + '.py')
+            if (proc.stat().st_uid != os.getuid() or
+                    (proc / 'cmdline').read_bytes().split(b'\0')[1:2] != [os.fsencode(script)] or
+                    os.fsencode('WAYLAND_DISPLAY=' + wl) not in (proc / 'environ').read_bytes().split(b'\0')):
+                return False
+            signal.pidfd_send_signal(fd, signal.SIGTERM)
+            return True
+        finally:
+            os.close(fd)
+    except (OSError, KeyError, TypeError, ValueError):
+        return False
+
+
+def cmd_widgets(argv):
+    action = argv[2] if len(argv) > 2 else 'status'
+    have = _pinned()
+    if action in ('status', 'list'):
+        if not have:
+            print('no widgets on the canvas')
+        for app, p in have.items():
+            if p.get('layer'):
+                print('  %-10s Drift Dock (bottom layer surface)' % app)
+                continue
+            print('  %-10s %-22s %sx%s at %s' % (app, p.get('title', ''), p['size'][0],
+                                                 p['size'][1], p['position']))
+        return 0
+    if action == 'on':
+        for app, token in WIDGETS.items():
+            if app in have:
+                print('  %-10s already there' % app)
+                continue
+            msg('action', 'exec', str(ROOT / 'launch'), token)
+            print('  %-10s launched' % app)
+        # wait for them to map, so a script can chain on this command
+        deadline = time.time() + 6
+        while time.time() < deadline:
+            time.sleep(.3)
+            now = _pinned()
+            if all(a in now for a in WIDGETS):
+                break
+        missing = [a for a in WIDGETS if a not in _pinned()]
+        if missing:
+            print('  still missing: %s' % ', '.join(missing))
+            return 1
+        return 0
+    if action == 'off':
+        for app, item in have.items():
+            if not _stop_widget(app, item):
+                print('  cannot verify process for ' + app)
+        for _ in range(20):
+            if not _pinned():
+                print('widgets off')
+                return 0
+            time.sleep(.1)
+        print('still open:', ', '.join(_pinned()))
+        return 1
+    print('drift widgets status | on | off')
+    return 2
+
+
+
+# ---------------------------------------------------------------- zen
+ZEN_MARK = 'drift-zen.json'
+
+
+def _zen_mark():
+    return Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / ZEN_MARK
+
+
+def cmd_zen(argv):
+    st = canvas_state()
+    if not st:
+        print('canvas is not running')
+        return 1
+    wins = st.get('windows', [])
+    if not wins:
+        print('no windows to dim')
+        return 0
+    mark = _zen_mark()
+    if mark.is_file() or (len(argv) > 2 and argv[2] == 'off'):
+        saved = {}
+        if mark.is_file():
+            try:
+                saved = json.loads(mark.read_text())
+            except Exception:
+                saved = {}
+        for w in wins:
+            msg('opacity', '--id', w['id'], saved.get(str(w['id']), 1.0))
+        mark.unlink(missing_ok=True)
+        print('zen off — %d windows back to full opacity' % len(wins))
+        return 0
+    focused = [w for w in wins if w.get('is_focused')]
+    dim = {}
+    for w in wins:
+        op = 1.0 if w in focused else 0.32
+        if op != 1.0:
+            dim[str(w['id'])] = 1.0
+        msg('opacity', '--id', w['id'], op)
+    mark.write_text(json.dumps(dim))
+    print('zen on — %d windows dimmed, %s kept bright' % (len(dim),
+          ', '.join(w.get('app_id', '?') for w in focused) or 'none focused'))
+    return 0
+
+
+# ---------------------------------------------------------------- bench
+def _cpu_ticks(pid):
+    try:
+        with open('/proc/%d/stat' % pid) as f:
+            parts = f.read().split()
+        return int(parts[13]) + int(parts[14])
+    except Exception:
+        return None
+
+
+def cmd_bench(argv):
+    pid = canvas_pid()
+    st = canvas_state()
+    if not pid or not st:
+        print('canvas is not running')
+        return 1
+    hz = os.sysconf('SC_CLK_TCK')
+    rss = 0
+    try:
+        with open('/proc/%d/status' % pid) as f:
+            for line in f:
+                if line.startswith('VmRSS:'):
+                    rss = int(line.split()[1]) // 1024
+    except Exception:
+        pass
+    print('canvas   pid %d, %d windows, zoom %.2f, %d MiB rss'
+          % (pid, len(st.get('windows', [])), st['zoom'], rss))
+
+    t0 = time.time()
+    a = _cpu_ticks(pid)
+    time.sleep(3.0)
+    b = _cpu_ticks(pid)
+    print('idle     %.1f%% of one core over 3 s' % (100.0 * (b - a) / hz / 3.0))
+
+    cam = st['camera']
+    sends = 0
+    t0 = time.time()
+    a = _cpu_ticks(pid)
+    for i in range(60):
+        msg('camera', int(cam[0]) + i * 6, int(cam[1]) + i * 3)
+        sends += 1
+    for i in range(60):
+        msg('zoom', round(1.0 + 0.002 * (i % 20), 3))
+        sends += 1
+    msg('camera', int(cam[0]), int(cam[1]))
+    msg('zoom', st['zoom'])
+    elapsed = time.time() - t0
+    b = _cpu_ticks(pid)
+    print('driven   %d IPC moves in %.2f s (%.0f/s), %.1f%% of one core'
+          % (sends, elapsed, sends / elapsed, 100.0 * (b - a) / hz / elapsed))
+    print('note     frame pacing is the panel refresh when the view is still; this')
+    print('         measures the IPC and compositing cost you can actually feel.')
+    return 0
+
+
+def cmd_install_bind():
+    p = HOME / '.config/hypr/custom/keybinds.lua'
+    if 'BEGIN dcanvas-driftwm' in p.read_text():
+        return 0
+    return sp.run([str(ROOT / 'rollback'), '--install']).returncode
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else 'status'
+    if (ROOT / '.standalone').is_file():
+        if cmd in ('restart', '--install-bind', 'logs', 'pointer'):
+            print('This command requires the optional Hyprland integration.')
+            return 1
+        if cmd in ('status', 'doctor'):
+            st = state()
+            print('Standalone Drift:', 'running on ' + str(nested_display()) if st else 'stopped')
+            if st:
+                print('windows:', len(st['windows']), 'zoom:', st['zoom'], 'widgets:', len(_widget_state(st)))
+            if cmd == 'doctor':
+                return sp.run([ROOT/'driftwm', '--config', ROOT/'config.toml', '--check-config']).returncode
+            return 0
+    if cmd == 'doctor' and '--fix' in argv[2:]:
+        done = _fixes()
+        for what, how in done:
+            print('fixed  %-16s %s' % (what, how))
+        if not done:
+            print('nothing to fix')
+        print()
+    if cmd in ('-h', '--help', 'help'):
+        print(__doc__.strip())
+        return 0
+    table = {'status': cmd_status, 'pointer': cmd_pointer, 'doctor': cmd_doctor, 'keys': cmd_keys, 'apps': cmd_apps,
+             'restart': cmd_restart, 'logs': cmd_logs, '--install-bind': cmd_install_bind,
+             'path': lambda: print(ROOT) or 0,
+             'sheet': lambda: open_window('alt+slash'),
+             'guide': lambda: open_window('--welcome'),
+             'bg': lambda: cmd_bg(sys.argv),
+             'layout': lambda: cmd_layout(sys.argv),
+             'arrange': lambda: cmd_arrange(sys.argv),
+             'find': lambda: cmd_find(sys.argv),
+             'shot': lambda: cmd_shot(sys.argv),
+             'snip': lambda: cmd_shot(sys.argv),
+             'captures': lambda: cmd_shot(sys.argv),
+             'widgets': lambda: cmd_widgets(sys.argv),
+             'bench': lambda: cmd_bench(sys.argv),
+             'zen': lambda: cmd_zen(sys.argv)}
+    fn = table.get(cmd)
+    if not fn:
+        print(__doc__.strip())
+        return 2
+    return fn() or 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

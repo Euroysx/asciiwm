@@ -1,0 +1,120 @@
+#!/usr/bin/python3
+"""Ctrl+Super+D: start or reveal just this nested compositor; hide, never kill."""
+import fcntl,json,os,re,subprocess as sp,sys,time
+from pathlib import Path
+home=Path.home(); root=Path(__file__).resolve().parent
+if (root/'.standalone').is_file():sys.exit('Use start for a standalone installation')
+runtime=Path(os.environ.get('XDG_RUNTIME_DIR',f'/run/user/{os.getuid()}'))
+os.environ['XDG_RUNTIME_DIR']=str(runtime)
+unit='dcanvas-driftwm.service'; app='local.canvas.DriftCanvas'; name='dcanvas-drift'; ws='special:'+name
+
+def cmd(*a):
+    return sp.check_output(a,text=True,timeout=8).strip()
+def info(what): return json.loads(cmd('hyprctl','-j',what))
+def session():
+    all_=info('instances'); sig=os.getenv('HYPRLAND_INSTANCE_SIGNATURE')
+    s,=[s for s in all_ if not sig or s['instance']==sig]
+    os.environ.update(WAYLAND_DISPLAY=s['wl_socket'],HYPRLAND_INSTANCE_SIGNATURE=s['instance'])
+    if not (runtime/s['wl_socket']).is_socket(): raise RuntimeError('No host Wayland socket')
+    return s['instance']
+def monitor(): return next(m for m in info('monitors') if m['focused'])
+def special(m): return m['specialWorkspace']['name']
+def client():
+    cs=[c for c in info('clients') if c.get('class')==app and c.get('mapped')]
+    if not cs: return None
+    # Prefer the managed compositor. A foreign session is not ours to close.
+    main=cmd('systemctl','--user','show',unit,'-p','MainPID','--value')
+    mine=[c for c in cs if str(c.get('pid'))==main]
+    return (mine or cs)[0]
+def dispatch(expr):
+    result=cmd('hyprctl','dispatch',expr)
+    if result not in ('','ok'): raise RuntimeError(result)
+def switch(target):
+    assert re.fullmatch('[a-zA-Z0-9_-]+',target)
+    dispatch(f'hl.dsp.workspace.toggle_special("{target}")')
+def toggle():
+    sig=session()
+    lock=(runtime/('drift-'+sig+'.lock')).open('w')
+    fcntl.flock(lock,fcntl.LOCK_EX)
+    if cmd('hyprctl','locked')!='false': return
+    m=monitor(); previous=special(m); state=runtime/('drift-'+sig+'.json')
+    def evict(base):
+        # A window that landed on the canvas workspace would vanish with it on
+        # hide; move everything but the compositor back to the host workspace.
+        # A second compositor may have unsaved client state. Never close it.
+        main=cmd('systemctl','--user','show',unit,'-p','MainPID','--value')
+        for c in info('clients'):
+            addr=c['address']
+            if not re.fullmatch('0x[0-9a-fA-F]+',addr): continue
+            if c.get('class')==app:
+                if str(c.get('pid'))!=main:
+                    raise RuntimeError('Unmanaged Drift window; refusing to close another session')
+                continue
+            if c.get('workspace',{}).get('name')==ws:
+                if any(s in (c.get('class','') + ' ' + c.get('initialClass','')).lower()
+                       for s in ('terminal64.exe','metaeditor64.exe')):
+                    continue
+                dispatch(f'hl.dsp.window.move({{workspace="{base}", follow=false, window="address:{addr}"}})')
+    base=m['activeWorkspace']['name']
+    evict(base)
+    if previous==ws:
+        switch(name)
+        if state.exists():
+            old=json.loads(state.read_text()); state.unlink()
+            if old['base']==m['activeWorkspace']['name'] and old['monitor']==m['name'] and not special(monitor()):
+                if any(w['name']==old['prev'] and w['monitor']==m['name'] and w['windows'] for w in info('workspaces')):
+                    switch(old['prev'].split(':',1)[1])
+        return
+    c=client()
+    if not c:
+        if any(w['name']==ws and w['windows'] for w in info('workspaces')): raise RuntimeError('Canvas workspace occupied')
+        if sp.run(['systemctl','--user','is-active','--quiet',unit]).returncode:
+            # Only this cold-start path can promote a staged binary. Never
+            # replace the executable of a compositor with clients attached.
+            if (root/'driftwm.next.sha256').exists():
+                status=sp.run(['systemctl','--user','is-active',unit],capture_output=True,text=True)
+                if status.stdout.strip() not in ('inactive','failed') or client():
+                    raise RuntimeError('Update deferred: Drift is not stopped')
+                try:
+                    sys.path.insert(0, str(root))
+                    from upgrade import promote
+                    promote(root)
+                except Exception as exc:
+                    print('Drift update deferred:', exc, file=sys.stderr)
+                    try: sp.Popen(['notify-send','Drift update deferred',str(exc)[:180]], start_new_session=True)
+                    except OSError: pass
+            cmd('systemd-run','--user','--quiet','--collect','--unit='+unit,'--property=Type=exec',
+                '--property=TimeoutStopSec=5s','--property=PartOf=graphical-session.target',
+                '--property=Restart=on-failure','--property=RestartSec=2s',
+                '--setenv=WAYLAND_DISPLAY='+os.environ['WAYLAND_DISPLAY'],'--working-directory='+str(home),
+                '--setenv=DRIFT_HOST_MHZ='+str(round(m['refreshRate']*1000)),
+                '/usr/bin/env','-u','DISPLAY','-u','WAYLAND_SOCKET','-u','HYPRLAND_INSTANCE_SIGNATURE','-u','XDG_ACTIVATION_TOKEN',
+                str(root/'driftwm'),'--backend','winit','--config',str(root/'config.toml'))
+        for _ in range(100):
+            time.sleep(.07); c=client()
+            if c: break
+        if not c: raise RuntimeError('Canvas failed to map. Check journalctl --user -u '+unit)
+    main=cmd('systemctl','--user','show',unit,'-p','MainPID','--value')
+    if str(c['pid'])!=main:
+        raise RuntimeError('Drift window owner changed; stopped without touching it')
+    if c['workspace']['name']!=ws:
+        addr=c['address']; assert re.fullmatch('0x[0-9a-fA-F]+',addr)
+        dispatch(f'hl.dsp.window.move({{workspace="{ws}", follow=false, window="address:{addr}"}})')
+    if cmd('hyprctl','locked')!='false': return
+    evict(base)
+    if cmd('hyprctl','locked')!='false': return
+    if previous.startswith('special:') and re.fullmatch('special:[a-zA-Z0-9_-]+',previous):
+        state.write_text(json.dumps(dict(prev=previous,monitor=m['name'],base=m['activeWorkspace']['name'])))
+    else: state.unlink(missing_ok=True)
+    if special(monitor())!=ws: switch(name)
+    if special(monitor())!=ws: raise RuntimeError('Hyprland did not show canvas')
+    # Showing a special workspace does not always move keyboard focus into it.
+    # Without this, typing would land in the app behind the canvas.
+    dispatch('hl.dsp.focus({window="class:local.canvas.DriftCanvas"})')
+    active=cmd('hyprctl','-j','activewindow')
+    if json.loads(active).get('class')!=app: raise RuntimeError('Canvas shown but not focused')
+if __name__=='__main__':
+    try: toggle()
+    except Exception as e:
+        sp.run(['notify-send','Drift canvas',str(e)[:240]])
+        raise

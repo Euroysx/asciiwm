@@ -1,0 +1,140 @@
+# Drift — nested infinite-canvas workspace for Wayland.
+# Super stays with Hyprland. Alt is Drift's modifier while the canvas has focus.
+# Validate:  ./driftwm --config config.toml --check-config
+autostart = ["__DRIFT_ROOT__/launch --welcome",
+             "__DRIFT_ROOT__/launch --hud",
+             "__DRIFT_ROOT__/launch --dock"]
+
+# Placement: "auto" (dock beside the focused window) drops windows outside the
+# viewport once the canvas is scrolled, and "cursor" inherits wherever the
+# pointer was left (a corner parks the window half off screen). "center" opens
+# at focus_placement and moves the camera to it, so a new window is always
+# fully visible.
+window_placement = "center"
+focus_placement = "center"
+
+[xwayland]
+enabled = true
+path = "__DRIFT_ROOT__/xwayland-satellite"
+
+[decorations]
+bg_color = "#202638"
+fg_color = "#e5e9f7"
+corner_radius = 16
+title_bar_height = 30
+font = "Sans"
+
+
+[navigation]
+# 0.3 is driftwm's default; a touch quicker reads better on a 144 Hz panel.
+camera_speed = 0.42
+
+[zoom]
+# Deep map view. driftwm's default floor is "fit": half of the zoom that shows
+# every window, which stops around 39% with a couple of windows. A fixed floor
+# lets the canvas read as a whole workspace instead of a single screen.
+# 0.03 = 3%; "min = 0" would be driftwm's absolute limit (0.1%).
+min = 0.03
+# 1.3 per keystroke: 6 presses take 100% to 21%, 9 presses to 9%.
+step = 1.3
+fit_padding = 60.0
+# Pointer input inside windows is off below half size: a click moves the view to
+# the window instead of clicking through it, so a deep overview stays navigable.
+interact_min = 0.5
+
+[effects]
+animation_speed = 0.60
+animation_scale = 0.98
+
+[background]
+type = "shader"
+path = "__DRIFT_ROOT__/backgrounds/dots.glsl"
+
+[bindings]
+disable_defaults = ["keys"]
+
+[keybindings]
+# ---- apps -------------------------------------------------------------------
+"alt+d" = "exec __DRIFT_ROOT__/launch alt+d"
+"alt+shift+g" = "exec __DRIFT_ROOT__/drift captures"
+"alt+shift+s" = "exec __DRIFT_ROOT__/drift snip"
+"alt+shift+p" = "exec __DRIFT_ROOT__/drift shot --copy"
+"alt+return" = "exec __DRIFT_ROOT__/launch alt+return"
+"alt+e" = "exec __DRIFT_ROOT__/launch alt+e"
+"alt+b" = "exec __DRIFT_ROOT__/launch alt+b"
+"alt+v" = "exec __DRIFT_ROOT__/launch alt+v"
+"alt+x" = "exec __DRIFT_ROOT__/launch alt+x"
+"alt+h" = "exec __DRIFT_ROOT__/launch --welcome"
+"alt+slash" = "exec __DRIFT_ROOT__/launch alt+slash"
+
+# ---- canvas -----------------------------------------------------------------
+"alt+equal" = "zoom-in"
+"alt+minus" = "zoom-out"
+"alt+0" = "zoom-reset"
+"alt+w" = "zoom-to-fit"
+"alt+shift+w" = "zoom-to-fit-snapped"
+"alt+a" = "home-toggle"
+"alt+z" = "toggle-cursor-pan"
+"alt+r" = "reload-config"
+"alt+comma" = "switch-layout prev"
+"alt+period" = "switch-layout next"
+"alt+shift+left" = "pan-viewport left"
+"alt+shift+right" = "pan-viewport right"
+"alt+shift+up" = "pan-viewport up"
+"alt+shift+down" = "pan-viewport down"
+
+# ---- deep view presets ------------------------------------------------------
+# One key from anywhere: overview at 25%, map at 10%. Alt+0 or Alt+Equal return.
+"alt+9" = "spawn __DRIFT_ROOT__/driftwm msg zoom 0.25"
+"alt+8" = "spawn __DRIFT_ROOT__/driftwm msg zoom 0.10"
+
+# ---- bookmarks --------------------------------------------------------------
+"alt+1" = "go-to-bookmark 1"
+"alt+2" = "go-to-bookmark 2"
+"alt+3" = "go-to-bookmark 3"
+"alt+4" = "go-to-bookmark 4"
+"alt+ctrl+1" = "set-bookmark 1"
+"alt+ctrl+2" = "set-bookmark 2"
+"alt+ctrl+3" = "set-bookmark 3"
+"alt+ctrl+4" = "set-bookmark 4"
+
+# ---- windows ----------------------------------------------------------------
+"alt+q" = "close-window"
+"alt+s" = "suspend-window"
+"alt+m" = "fit-window"
+"alt+g" = "fill-window"
+"alt+f" = "toggle-fullscreen"
+"alt+c" = "center-window"
+"alt+p" = "toggle-pin-to-screen"
+"alt+tab" = "cycle-windows forward"
+"alt+shift+tab" = "cycle-windows backward"
+"alt+left" = "focus-nearest left"
+"alt+right" = "focus-nearest right"
+"alt+up" = "focus-nearest up"
+"alt+down" = "focus-nearest down"
+
+[mouse.anywhere]
+"alt+wheel-scroll" = "zoom"
+"alt+ctrl+left" = "pan-viewport"
+
+# --- pinned canvas widgets -------------------------------------------------
+# widget = true: below normal windows, skipped by Alt-Tab, not draggable by hand.
+# pinned_to_screen: position is output-relative, origin at the output centre,
+# Y-up. Sized for a 1920x1036 usable area.
+[[window_rules]]
+app_id = "dcanvas.hud"
+widget = true
+pinned_to_screen = true
+decoration = "none"
+size = [300, 132]
+position = [792, -434]
+focus_on_open = false
+
+[[window_rules]]
+app_id = "dcanvas.dock"
+widget = true
+pinned_to_screen = true
+decoration = "none"
+size = [660, 78]
+position = [0, -465]
+focus_on_open = false

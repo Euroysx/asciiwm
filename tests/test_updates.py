@@ -1,0 +1,99 @@
+"""Tests operate only on temporary installations, never on the user session."""
+import io
+from pathlib import Path
+import runpy
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch, Mock
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / 'lib'))
+import upgrade
+
+
+class Updates(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.current = self.root / 'driftwm'
+        self.current.write_bytes(b'old')
+        self.config = self.root / 'config.toml'
+        self.config.write_text('[background]\ntype = "default"\n\n[bindings]\n')
+        self.source = self.root / 'build'
+        self.source.write_bytes(b'new')
+        self.candidate = self.root / 'driftwm.next'
+        self.cli = runpy.run_path(str(REPO / 'bin/drift'))
+        self.mock = patch.object(upgrade.sp, 'run', return_value=Mock(returncode=0))
+        self.mock_run = self.mock.start()
+        self.addCleanup(self.mock.stop)
+
+    def stage(self):
+        with redirect_stdout(io.StringIO()):
+            upgrade.stage(self.root, self.source)
+        self.assertEqual(self.current.read_bytes(), b'old')
+
+    def test_defer_then_activate_once(self):
+        self.stage()
+        self.assertTrue(upgrade.promote(self.root))
+        self.assertFalse(upgrade.promote(self.root))
+        self.assertEqual(self.current.read_bytes(), b'new')
+        self.assertEqual((self.root / 'driftwm.previous').read_bytes(), b'old')
+        self.assertEqual(self.mock_run.call_count, 2)
+
+    def test_corrupt_or_stale_update(self):
+        for target in (self.current, self.candidate):
+            self.current.write_bytes(b'old')
+            self.stage()
+            target.write_bytes(b'changed')
+            prior = self.current.read_bytes()
+            with self.assertRaises(RuntimeError):
+                upgrade.promote(self.root)
+            self.assertEqual(self.current.read_bytes(), prior)
+
+    def test_unsafe_mode(self):
+        self.stage()
+        self.candidate.chmod(0o777)
+        with self.assertRaises(RuntimeError):
+            upgrade.promote(self.root)
+        self.assertEqual(self.current.read_bytes(), b'old')
+
+    def test_failed_validation(self):
+        self.stage()
+        self.mock_run.side_effect = OSError('bad executable')
+        with self.assertRaises(OSError):
+            upgrade.promote(self.root)
+        self.assertEqual(self.current.read_bytes(), b'old')
+
+    def test_protected_clients(self):
+        restart = self.cli['cmd_restart']
+        for status, windows in [('active', None), ('active', {}), ('', None),
+                                ('activating', None),
+                                ('active', {'windows': [{'app_id': 'TERMINAL64.EXE'}]}),
+                                ('active', {'windows': [], 'pinned': [{'app_id': 'metaeditor64.exe'}]})]:
+            with self.subTest(status=status, windows=windows), redirect_stdout(io.StringIO()), \
+                    patch.dict(restart.__globals__, unit=lambda _: status, state=lambda: windows):
+                self.assertEqual(restart(), 1)
+                self.mock_run.assert_not_called()
+
+    def test_background_never_restarts(self):
+        fn = self.cli['cmd_bg']
+        picture = self.root / 'my "blue" sky.png'
+        picture.touch()
+        with patch.dict(fn.__globals__, ROOT=self.root), redirect_stdout(io.StringIO()):
+            self.assertEqual(fn(['drift', 'bg', 'image', str(picture), '--mirror']), 0)
+        self.assertIn(r'my \"blue\" sky.png', self.config.read_text())
+        self.assertIn('mirror_tile = true', self.config.read_text())
+        self.assertTrue(self.config.read_text().endswith('[bindings]\n'))
+        self.mock_run.assert_called_once()
+        self.assertIn('--check-config', self.mock_run.call_args.args[0])
+
+    def test_invalid_background_leaves_config_intact(self):
+        fn = self.cli['_bg_write']
+        prior = self.config.read_bytes()
+        self.mock_run.return_value.returncode = 1
+        with patch.dict(fn.__globals__, ROOT=self.root):
+            self.assertEqual(fn('invalid').returncode, 1)
+        self.assertEqual(prior, self.config.read_bytes())

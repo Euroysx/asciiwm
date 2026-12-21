@@ -1,0 +1,177 @@
+#!/usr/bin/python3
+"""Run as a child of driftwm, never redirect the host session's services."""
+from pathlib import Path
+import os,sys,socket,subprocess as sp,fcntl,json,time,struct
+root=Path(__file__).resolve().parent
+runtime=Path(os.environ['XDG_RUNTIME_DIR']); argv=sys.argv[1:]
+def peer(path):
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
+        s.settimeout(.3); s.connect(str(path)); return struct.unpack('3i',s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[:2]
+def msg(sock,*a):
+    return sp.check_output([root/'driftwm','msg',*a],env=dict(os.environ,DRIFTWM_SOCKET=str(sock)),timeout=3,text=True).strip()
+# A host bind may only dispatch a fixed action to the socket owned by our compositor.
+if argv[:1]==['--host']:
+    keys={'apps':'alt+d','terminal':'alt+return','files':'alt+e','web':'alt+b','editor':'alt+x','code':'alt+v','close':'alt+q','keys':'alt+slash','guide':'--welcome'}
+    k=keys[argv[1]]
+    main=int(sp.check_output(['systemctl','--user','show','dcanvas-driftwm.service','-p','MainPID','--value']))
+    if main<=0 or Path(f'/proc/{main}/exe').resolve()!=root/'driftwm': sys.exit('No canvas')
+    for sock in (runtime/'driftwm').glob('ipc-wayland-*.sock'):
+        try:
+            if peer(sock)!=(main,os.getuid()):continue
+        except OSError:continue
+        if k=='alt+q':msg(sock,'action','close-window')
+        else:msg(sock,'action','exec',str(root/'launch'),k)
+        sys.exit(0)
+    sys.exit('Canvas IPC unavailable')
+if os.getenv('XDG_CURRENT_DESKTOP')!='driftwm':sys.exit('Not launched in Drift')
+wl=os.environ['WAYLAND_DISPLAY']; ipc=runtime/'driftwm'/('ipc-'+wl+'.sock')
+pid,uid=peer(ipc)
+if uid!=os.getuid() or Path(f'/proc/{pid}/exe').resolve()!=root/'driftwm':sys.exit('Wrong compositor')
+# Keep desktop URL handlers and shell commands in the same profile as the guide.
+for name,d,default in [('XDG_DATA_DIRS','desktop','/usr/local/share:/usr/share'),('PATH','bin','/usr/bin')]:
+    prefix=str(root/d)
+    os.environ[name]=':'.join([prefix]+[p for p in os.environ.get(name,default).split(':') if p!=prefix])
+if Path(sys.argv[0]).parent==root/'bin': argv.insert(0,Path(sys.argv[0]).name)
+if argv[:1]==[str(root/'launch')]:argv.pop(0)
+# Start the private activation bus only after Drift assigned the children's displays.
+# DBusActivatable GNOME/KDE programs then use the inner, not the host display.
+bus=runtime/f'dcanvas-drift-{pid}.bus'; addr='unix:path='+str(bus)
+with (runtime/'dcanvas-drift-bus.lock').open('w') as lock:
+    fcntl.flock(lock,fcntl.LOCK_EX)
+    if not bus.is_socket():
+        e=os.environ.copy(); e.pop('DBUS_SESSION_BUS_ADDRESS',None);e.pop('DBUS_STARTER_ADDRESS',None)
+        pfd=os.pidfd_open(pid)
+        try:
+            guard=sp.Popen([sys.executable,root/'session_bus.py',str(pfd),addr],env=e,
+                           pass_fds=(pfd,),start_new_session=True,stdin=sp.DEVNULL,stdout=sp.DEVNULL)
+        finally:
+            os.close(pfd)
+        for _ in range(150):
+            if bus.is_socket():break
+            if guard.poll() is not None:sys.exit('Private activation bus failed')
+            time.sleep(.02)
+        else:sys.exit('Timed out starting private activation bus')
+os.environ['DBUS_SESSION_BUS_ADDRESS']=addr
+os.environ.pop('DBUS_STARTER_ADDRESS',None);os.environ.pop('DBUS_STARTER_BUS_TYPE',None)
+os.environ.pop('DRIFTWM_SOCKET',None)
+if not argv:sys.exit('Empty application request')
+def profile(name):
+    p=root/'profiles'/name; p.mkdir(mode=0o700,parents=True,exist_ok=True); return str(p)
+def focus(names):
+    windows=json.loads(msg(ipc,'--json','state'))['Ok']['State']['windows']
+    for w in windows:
+        if (w.get('app_id') or '').lower() in names:
+            msg(ipc,'focus','--id',str(w['id'])); sys.exit(0)
+if argv[0] in ('--hud','--dock'):
+    os.environ['DRIFT_NO_CASCADE']='1'
+    argv=['/usr/bin/python3',str(root/'widgets'/('hud.py' if argv[0]=='--hud' else 'dock.py'))]
+elif argv[0]=='--welcome':
+    argv=['/usr/bin/python3',str(root/'panel.py')]
+elif argv[0]=='alt+d':
+    argv=['/usr/bin/fuzzel','--config='+str(root/'fuzzel.ini'),*argv[1:]]
+elif argv[0]=='alt+slash':
+    sheets=[w for w in json.loads(msg(ipc,'--json','state'))['Ok']['State']['windows']
+            if (w.get('app_id') or '')=='drift-keysheet']
+    if sheets:
+        w=sheets[0]
+        msg(ipc,'close','--id',str(w['id'])) if w.get('is_focused') else msg(ipc,'focus','--id',str(w['id']))
+        sys.exit(0)
+    argv=['/usr/bin/python3',str(root/'keysheet.py')]
+else:
+    shortcut={'alt+return':'foot','alt+e':'dolphin','alt+b':'firefox','alt+x':'gnome-text-editor','alt+v':'visual-studio-code-electron'}
+    if argv[0] in shortcut:
+        import shutil
+        choices={'alt+e':['dolphin','nautilus','thunar'], 'alt+x':['gnome-text-editor','kate','mousepad'],
+                 'alt+b':['firefox','firefox-esr','chromium'], 'alt+v':['visual-studio-code-electron','code','code-oss','codium']}
+        candidates=choices.get(argv[0],[shortcut[argv[0]]])
+        found=next((name for name in candidates if shutil.which(name, path='/usr/bin:/bin')),None)
+        if not found:
+            print('Install one of: '+', '.join(candidates)+'; opening app picker instead',file=sys.stderr)
+            os.execv('/usr/bin/fuzzel',['fuzzel','--config='+str(root/'fuzzel.ini')])
+        argv[0]=found
+    exe=Path(argv[0]).name
+    if Path(argv[0]).parent==root/'bin':argv[0]=exe
+    if exe=='code':exe='visual-studio-code-electron'
+    if exe in ('firefox','firefox-bin','firefox-esr'):
+        if len(argv)==1:focus({'firefox','firefox-esr','firefox-drift'})
+        argv[1:1]=['--profile',profile('firefox')]
+    elif exe in ('code','code-oss','visual-studio-code-electron','codium','cursor','chromium','google-chrome','google-chrome-stable','brave','brave-browser','microsoft-edge-stable'):
+        argv[1:1]=['--user-data-dir='+profile(exe),'--ozone-platform=wayland']
+        os.environ.pop('VSCODE_IPC_HOOK_CLI',None)
+    elif exe in ('zapzap','spotify'):
+        focus({'com.rtosta.zapzap','zapzap'} if exe=='zapzap' else {'spotify'})
+        for key,d in [('TMPDIR','tmp'),('XDG_CONFIG_HOME','config'),('XDG_CACHE_HOME','cache'),('XDG_DATA_HOME','data'),('XDG_STATE_HOME','state')]:
+            os.environ[key]=profile(exe+'/'+d)
+    elif exe=='dolphin' and '--new-window' not in argv:argv.insert(1,'--new-window')
+    elif exe=='mt5' or any('metaeditor.lnk' in arg.lower() or 'mt5.lnk' in arg.lower() for arg in argv):
+        editor=exe!='mt5' and any('metaeditor' in a.lower() for a in argv)
+        process='metaeditor64.exe' if editor else 'terminal64.exe'
+        focus({process})
+        for f in Path('/proc').glob('[0-9]*/comm'):
+            try:
+                if f.stat().st_uid != uid: continue
+                binary=(f.parent/'cmdline').read_bytes().split(b'\0',1)[0].decode(errors='replace').replace('\\','/').split('/')[-1].lower()
+                if binary==process:
+                    name='MetaEditor' if editor else 'MT5'
+                    argv=['/usr/bin/python3',str(root/'panel.py'),name];break
+            except OSError:pass
+if argv[0] in ('firefox','code','zapzap','spotify','visual-studio-code-electron'):
+    argv[0]='/usr/bin/'+argv[0]
+def _overlap(a,b):
+    ax,ay=a['position'];aw,ah=a['size'];bx,by=b['position'];bw,bh=b['size']
+    ox=max(0,min(ax+aw/2,bx+bw/2)-max(ax-aw/2,bx-bw/2))
+    oy=max(0,min(ay+ah/2,by+bh/2)-max(ay-ah/2,by-bh/2))
+    return ox*oy
+def _cascade(sock,before):
+    """Keep a new window visible and usable: cap its size, then step it off the pile."""
+    for _ in range(30):
+        time.sleep(.15)
+        try: st=json.loads(msg(sock,'--json','state'))['Ok']['State']
+        except Exception: return
+        new=[w for w in st['windows'] if w['id'] not in before]
+        if not new: continue
+        # let the app settle its own geometry request first, then look again
+        time.sleep(.55)
+        st=json.loads(msg(sock,'--json','state'))['Ok']['State']
+        w=[q for q in st['windows'] if q['id']==new[-1]['id']][0]
+        x,y=w['position'];ww,wh=w['size']
+        cx,cy=st['camera'];hw,hh=960/st['zoom'],518/st['zoom']
+        wid=str(w['id'])
+        # an app that reopens at full-viewport size leaves no canvas in sight
+        if ww*wh>.55*4*hw*hh:
+            ww,wh=min(ww,1200),min(wh,800)
+            try:
+                msg(sock,'resize','--id',wid,str(int(ww)),str(int(wh)))
+                time.sleep(.1)
+                st=json.loads(msg(sock,'--json','state'))['Ok']['State']
+                w=[q for q in st['windows'] if q['id']==w['id']][0]
+                x,y=w['position'];ww,wh=w['size']
+            except Exception: return
+        others=[o for o in st['windows'] if o['id']!=w['id']]
+        def inside(nx,ny): return abs(nx-cx)+ww/2<=hw-.5 and abs(ny-cy)+wh/2<=hh-.5
+        for n in range(1,7):
+            if not any(_overlap(w,o)>.45*ww*wh for o in others): return
+            for dx,dy in ((64*n,-64*n),(-64*n,-64*n),(64*n,64*n),(-64*n,64*n)):
+                if not inside(x+dx,y+dy): continue
+                try:
+                    msg(sock,'move','--id',wid,str(int(x+dx)),str(int(y+dy)))
+                    time.sleep(.07)
+                    st=json.loads(msg(sock,'--json','state'))['Ok']['State']
+                    w=[q for q in st['windows'] if q['id']==w['id']][0]
+                    x,y=w['position']
+                except Exception: return
+                break
+        return
+if (os.getenv('DRIFT_NO_CASCADE')!='1' and os.getenv('XDG_CURRENT_DESKTOP')=='driftwm'
+        and not (runtime/'drift-no-cascade').exists()):
+    try: before={w['id'] for w in json.loads(msg(ipc,'--json','state'))['Ok']['State']['windows']}
+    except Exception: before=set()
+    try:
+        if os.fork()==0:
+            os.setsid()
+            devnull=os.open(os.devnull,os.O_RDWR)
+            for fd in (1,2): os.dup2(devnull,fd)
+            try: _cascade(ipc,before)
+            finally: os._exit(0)
+    except OSError: pass
+os.execvp(argv[0],argv)

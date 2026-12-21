@@ -1,0 +1,65 @@
+#!/usr/bin/python3
+"""Remove this exact integration, never overwrite newer unrelated binds."""
+import os,sys,subprocess as sp,json,tempfile,stat,shutil,time
+from pathlib import Path
+root=Path(__file__).resolve().parent
+p=Path.home()/'.config/hypr/custom/keybinds.lua'; link=Path.home()/'.local/bin/driftwm-toggle'
+block=(root/'binding.lua').read_bytes(); before=(root/'keybinds.lua.before').read_bytes()
+unit='dcanvas-driftwm.service'; os.environ.setdefault('XDG_RUNTIME_DIR','/run/user/'+str(os.getuid()))
+if not os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
+    instances=json.loads(sp.check_output(['hyprctl','-j','instances']))
+    if len(instances)==1: os.environ['HYPRLAND_INSTANCE_SIGNATURE']=instances[0]['instance']
+def update(old,new):
+    with tempfile.NamedTemporaryFile(dir=p.parent,delete=False) as f:
+        f.write(new); tmp=Path(f.name)
+    try:
+        shutil.copymode(p,tmp)
+        sp.run(['luac','-p',tmp],check=True)
+        if p.read_bytes()!=old: sys.exit('Keybinds changed during update; stopped')
+        os.replace(tmp,p)
+    finally: tmp.unlink(missing_ok=True)
+def reload():
+    if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
+        sp.run(['hyprctl','reload','config-only'],check=True); time.sleep(.35)
+        err=sp.check_output(['hyprctl','configerrors'],text=True).strip()
+        if err: raise RuntimeError(err)
+if sys.argv[1:]==['--sync']:
+    old=p.read_bytes()
+    # Bring Hyprland's copy back to exactly before + the current binding.lua:
+    # the same bytes --install writes, so --check keeps passing.
+    BEGIN=b'-- BEGIN dcanvas-driftwm'
+    i=old.find(BEGIN)
+    head=old if i<0 else old[:i]
+    if (old.count(BEGIN)!=1 or not old.rstrip(b'\n').endswith(b'-- END dcanvas-driftwm')
+            or head.rstrip(b'\n')!=before.rstrip(b'\n')):
+        sys.exit('Keybinds have unrelated edits; refusing --sync')
+    new=before+block
+    if new==old: print('already in sync'); sys.exit()
+    update(old,new)
+    try: reload()
+    except BaseException:
+        if p.read_bytes()==new: update(new,old); reload()
+        raise
+    print('Synced the Hyprland block'); sys.exit()
+old=p.read_bytes()
+if sys.argv[1:]==['--install']:
+    if old!=before or os.path.lexists(link): sys.exit('Not the original files; stopped')
+    link.symlink_to(root/'toggle')
+    try:
+        update(old,old+block); reload()
+    except BaseException:
+        if p.read_bytes()==old+block: update(old+block,old)
+        link.unlink(missing_ok=True); reload(); raise
+    print('Installed'); sys.exit()
+if sys.argv[1:] not in ([],['--check']): sys.exit('Use --check or no arguments to revert')
+if old.count(block)!=1: sys.exit('Drift block missing or edited; stopped, no overwrite')
+new=old.replace(block,b'',1)
+if link.is_symlink() and link.resolve()!=root/'toggle': sys.exit('Launcher changed; stopped')
+print('Restores byte-for-byte backup:',new==before)
+if sys.argv[1:]==['--check']: sys.exit()
+if sp.run(['systemctl','--user','is-active','--quiet',unit]).returncode==0:
+    if Path('/proc/'+sp.check_output(['systemctl','--user','show','-p','MainPID','--value',unit],text=True).strip()+'/exe').resolve()!=root/'driftwm': sys.exit('Unexpected unit; stopped')
+    sp.run(['systemctl','--user','stop',unit],check=True)
+update(old,new)
+if link.is_symlink(): link.unlink()
+reload(); print('Reverted. Inactive backup and build retained in',root)
