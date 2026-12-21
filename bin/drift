@@ -20,6 +20,7 @@
   drift widgets    status | on | off   (clock HUD + launch dock)
   drift bench      idle CPU, driven-IPC cost, RSS
   drift zen        dim everything except the focused window (again to undo)
+  drift fit [q]    fit the focused window (no toggle: safe to repeat)
   drift pan        edge pan: off | on   (moving the mouse never pans)
   drift bg         show the canvas background
   drift bg list    built-in presets and where they live
@@ -419,6 +420,45 @@ def _bg_write(kind, path=None, mirror=False):
                 raise ValueError('config changed during validation, try again')
             candidate.replace(cfgp)
     return result
+
+
+def cmd_fit(argv):
+    """Zoom the view onto a window without the upstream fit toggle: set the
+    camera on it and the zoom to what fitting would use. Repeating it is a
+    no-op instead of restoring the previous view."""
+    import tomllib
+    st = canvas_state()
+    if not st:
+        print('canvas is not running', file=sys.stderr)
+        return 1
+    wins = [w for w in st.get('windows', []) if not w.get('is_widget')]
+    query = ' '.join(argv[2:]).lower().strip()
+    if query:
+        wins = [w for w in wins if query in (w.get('app_id') or '').lower()
+                or query in (w.get('title') or '').lower()]
+        if not wins:
+            print('no window matches %r' % query, file=sys.stderr)
+            return 1
+    target = next((w for w in wins if w.get('is_focused')), wins[0] if wins else None)
+    if not target:
+        print('nothing to fit', file=sys.stderr)
+        return 1
+    out = next((o for o in st.get('outputs', []) if o.get('active')), {}) or {}
+    vw, vh = out.get('size', [1920, 1080])
+    try:
+        zc = tomllib.loads((ROOT / 'config.toml').read_text()).get('zoom', {})
+    except Exception:
+        zc = {}
+    pad = float(zc.get('fit_padding', 60.0))
+    zmax = float(zc.get('max', 1.0))
+    zmin = float(zc.get('min', 0.03))
+    w, h = max(target.get('size', [1, 1])[0], 1), max(target.get('size', [1, 1])[1], 1)
+    zoom = max(min((vw - 2 * pad) / w, (vh - 2 * pad) / h, zmax), zmin)
+    msg('focus', '--id', target['id'])
+    if abs(st.get('zoom', 1.0) - zoom) > 0.005:
+        msg('zoom', '%.4f' % zoom)
+    print('showing %s (#%s) at %.0f%%' % (target.get('app_id'), target['id'], zoom * 100))
+    return 0
 
 
 def cmd_pan(argv):
@@ -1005,6 +1045,7 @@ def main(argv):
              'path': lambda: print(ROOT) or 0,
              'sheet': lambda: open_window('alt+slash'),
              'guide': lambda: open_window('--welcome'),
+             'fit': lambda: cmd_fit(sys.argv),
              'pan': lambda: cmd_pan(sys.argv),
              'bg': lambda: cmd_bg(sys.argv),
              'layout': lambda: cmd_layout(sys.argv),

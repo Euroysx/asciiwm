@@ -111,7 +111,7 @@ disable_defaults = ["keys"]
 # ---- windows ----------------------------------------------------------------
 "alt+q" = "close-window"
 "alt+s" = "suspend-window"
-"alt+x" = "fit-window"
+"alt+x" = "exec __DRIFT_ROOT__/drift fit"
 "alt+g" = "fill-window"
 "alt+f" = "toggle-fullscreen"
 "alt+c" = "center-window"
