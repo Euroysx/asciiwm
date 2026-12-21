@@ -11,7 +11,7 @@ def msg(sock,*a):
     return sp.check_output([root/'driftwm','msg',*a],env=dict(os.environ,DRIFTWM_SOCKET=str(sock)),timeout=3,text=True).strip()
 # A host bind may only dispatch a fixed action to the socket owned by our compositor.
 if argv[:1]==['--host']:
-    keys={'apps':'alt+d','terminal':'alt+return','files':'alt+e','web':'alt+b','editor':'alt+x','code':'alt+v','close':'alt+q','keys':'alt+slash','guide':'--welcome'}
+    keys={'apps':'alt+d','terminal':'alt+return','files':'alt+e','web':'alt+b','editor':'alt+m','code':'alt+v','close':'alt+q','keys':'alt+slash','guide':'--welcome'}
     k=keys[argv[1]]
     main=int(sp.check_output(['systemctl','--user','show','dcanvas-driftwm.service','-p','MainPID','--value']))
     if main<=0 or Path(f'/proc/{main}/exe').resolve()!=root/'driftwm': sys.exit('No canvas')
@@ -78,7 +78,7 @@ elif argv[0]=='alt+slash':
         sys.exit(0)
     argv=['/usr/bin/python3',str(root/'keysheet.py')]
 else:
-    shortcut={'alt+return':'foot','alt+e':'dolphin','alt+b':'firefox','alt+x':'gnome-text-editor','alt+v':'visual-studio-code-electron'}
+    shortcut={'alt+return':'foot','alt+e':'dolphin','alt+b':'firefox','alt+m':'gnome-text-editor','alt+v':'visual-studio-code-electron'}
     if argv[0] in shortcut:
         import shutil
         choices={'alt+e':['dolphin','nautilus','thunar'], 'alt+x':['gnome-text-editor','kate','mousepad'],

@@ -52,7 +52,7 @@ r=row()
 button(r,'Keyboard    Alt + /','secondary',lambda:subprocess.Popen([launcher,'alt+slash']))
 button(r,'Guide    Alt + H','secondary',lambda:subprocess.Popen([launcher,'--welcome']))
 box.append(Gtk.Separator())
-for text,keys in [('Move / resize a window','Alt + left / right drag'),('Show all windows','Alt + W'),('Reset zoom','Alt + 0'),('Overview 25% / map 10%','Alt + 9 / Alt + 8'),('Maximize / pin / suspend','Alt + M / P / S'),('Bookmarks 1-4','Alt + 1…4'),('Snip / full capture','Alt + Shift + S / P'),('Full keyboard sheet','Alt + /'),('Recent captures','Alt + Shift + G')]:
+for text,keys in [('Move / resize a window','Alt + left / right drag'),('Show all windows','Alt + W'),('Reset zoom','Alt + 0'),('Overview 25% / map 10%','Alt + 9 / Alt + 8'),('Maximize / pin / suspend','Alt + X / P / S'),('Text editor','Alt + M'),('Bookmarks 1-4','Alt + 1…4'),('Snip / full capture','Alt + Shift + S / P'),('Full keyboard sheet','Alt + /'),('Recent captures','Alt + Shift + G')]:
     r=row(); label(r,text,'hint',True); label(r,keys,'key')
 box.append(Gtk.Separator())
 for text,keys in [('Save / load a layout','drift layout save W  ·  drift layout load W'),('Tidy the windows','drift arrange'),('Jump to a window','drift find <name>'),('Change the backdrop','drift bg set grid|stars|aurora'),('Launch dock + clock','drift widgets on|off')]:
