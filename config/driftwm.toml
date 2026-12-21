@@ -60,6 +60,7 @@ disable_defaults = ["keys"]
 # ---- apps -------------------------------------------------------------------
 "alt+d" = "exec __DRIFT_ROOT__/launch alt+d"
 "alt+shift+g" = "exec __DRIFT_ROOT__/drift captures"
+"alt+shift+b" = "exec __DRIFT_ROOT__/drift bg cycle"
 "alt+shift+s" = "exec __DRIFT_ROOT__/drift snip"
 "alt+shift+p" = "exec __DRIFT_ROOT__/drift shot --copy"
 "alt+return" = "exec __DRIFT_ROOT__/launch alt+return"
