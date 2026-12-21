@@ -104,9 +104,14 @@ def unit(prop):
 
 
 def socket():
-    # Match the compositor peer, not a possibly rotated journal entry.
-    if str(ROOT) not in sys.path:
-        sys.path.insert(0, str(ROOT))
+    # Match the compositor peer, not a possibly rotated journal entry. A checkout
+    # that was never installed keeps driftlib.py beside bin/, so look there too
+    # instead of dying with ImportError.
+    here = Path(__file__).resolve().parent
+    for _p in (ROOT, here, here.parent / 'lib'):
+        _p = Path(_p)
+        if (_p / 'driftlib.py').is_file() and str(_p) not in sys.path:
+            sys.path.insert(0, str(_p))
     import driftlib as dl
     sock = dl.ipc_socket()
     try:
