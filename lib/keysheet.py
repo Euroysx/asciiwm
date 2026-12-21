@@ -185,6 +185,8 @@ def gesture_text(k):
 
 def describe(action):
     a = action.strip()
+    if a.endswith('/drift fit'):
+        return ('window', 'Zoom the view onto this window')
     if a.endswith('/drift bg cycle'):
         return ('canvas', 'Next background preset')
     if a.endswith('/drift captures'):
