@@ -1,4 +1,4 @@
-# Drift Setup
+# DriftVM Dotfile
 
 Run [DriftWM](https://github.com/malbiruk/driftwm) 0.23.0 as a zoomable workspace in a Wayland window. The default setup does not replace the desktop, install a display manager, edit shell startup files, or bind global keys. It is not a VM or a security sandbox. Apps run as your user.
 
