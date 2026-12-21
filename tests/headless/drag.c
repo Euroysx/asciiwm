@@ -42,6 +42,17 @@ int main(int argc, char **argv) {
     wl_registry_add_listener(wl_display_get_registry(display), &listener, NULL);
     if (wl_display_roundtrip(display) < 0 || !pointer) return 3;
     wl_display_roundtrip(display);
+    if (!strncmp(argv[2], "hover-", 6)) {
+        int x;
+        if (!strcmp(argv[2], "hover-left")) x = 370;
+        else if (!strcmp(argv[2], "hover-right")) x = 1070;
+        else if (!strcmp(argv[2], "hover-center")) x = 720;
+        else return 5;
+        step(x - 2, 494);
+        step(x, 494);
+        wl_display_disconnect(display);
+        return 0;
+    }
     step(300, 20);  // simulated bar, outside the canvas
     if (!strcmp(argv[2], "enter")) {
         step(521, 410);

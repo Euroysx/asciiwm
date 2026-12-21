@@ -12,6 +12,8 @@ autostart = ["__DRIFT_ROOT__/launch --welcome",
 # fully visible.
 window_placement = "center"
 focus_placement = "center"
+# Give keyboard focus to the window under the pointer without raising it.
+focus_follows_mouse = true
 
 [xwayland]
 enabled = true

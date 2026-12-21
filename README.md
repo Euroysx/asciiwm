@@ -32,6 +32,7 @@ Other Linux distributions are experimental. You need Bash, GNU coreutils, `flock
 
 ## Controls and privacy
 
+- Move the pointer onto a window to type in it without clicking or raising it.
 - Alt+/ opens the keyboard sheet. Alt+D launches apps; Alt+Enter opens a terminal.
 - Alt+W fits the windows; Alt+9, Alt+8 and Alt+0 set 25%, 10% and 100%. Below 50%, clicks navigate rather than activating app controls.
 - Alt+Shift+S snips a region, Alt+Shift+P captures the canvas, Alt+Shift+G browses recent captures. Both capture shortcuts save private PNGs in the Pictures `Screenshots` folder and copy to **both** the desktop and Drift clipboards. Clipboard managers may retain copies. For file only, run `drift snip --no-copy`. Escape cancels selection.
@@ -61,6 +62,7 @@ Only for an existing compatible Lua Hyprland + Quickshell profile with a 44-pixe
 lua tests/snip_route.lua
 # Also needs Sway, wayland-scanner and Wayland client headers:
 /usr/bin/python3 tests/headless/check.py --startup "$root/driftwm"
+/usr/bin/python3 tests/headless/check.py --hover "$root/driftwm"  # requires foot
 /usr/bin/python3 tests/headless/check.py "$root/driftwm"
 ```
 
