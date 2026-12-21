@@ -81,7 +81,7 @@ LAUNCH = {
     'alt+e': 'File manager (Dolphin)',
     'alt+b': 'Browser (Firefox)',
     'alt+v': 'Code editor (VS Code)',
-    'alt+x': 'Text editor',
+    'alt+m': 'Text editor',
     'alt+slash': 'This key sheet',
     '--welcome': 'Quick guide',
 }
@@ -103,7 +103,7 @@ ACTIONS = {
     'reload-config': ('canvas', 'Reload the Drift config'),
     'close-window': ('window', 'Close the focused window'),
     'suspend-window': ('window', 'Suspend window, keeps its place'),
-    'fit-window': ('window', 'Maximize in place'),
+    'fit-window': ('window', 'Zoom the view onto this window'),
     'fit-window-snapped': ('window', 'Maximize with snapped neighbours'),
     'fill-window': ('window', 'Fill the free space around it'),
     'toggle-fullscreen': ('window', 'Fullscreen the window'),

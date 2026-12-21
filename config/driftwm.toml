@@ -73,7 +73,7 @@ disable_defaults = ["keys"]
 "alt+e" = "exec __DRIFT_ROOT__/launch alt+e"
 "alt+b" = "exec __DRIFT_ROOT__/launch alt+b"
 "alt+v" = "exec __DRIFT_ROOT__/launch alt+v"
-"alt+x" = "exec __DRIFT_ROOT__/launch alt+x"
+"alt+m" = "exec __DRIFT_ROOT__/launch alt+m"
 "alt+h" = "exec __DRIFT_ROOT__/launch --welcome"
 "alt+slash" = "exec __DRIFT_ROOT__/launch alt+slash"
 
@@ -111,7 +111,7 @@ disable_defaults = ["keys"]
 # ---- windows ----------------------------------------------------------------
 "alt+q" = "close-window"
 "alt+s" = "suspend-window"
-"alt+m" = "fit-window"
+"alt+x" = "fit-window"
 "alt+g" = "fill-window"
 "alt+f" = "toggle-fullscreen"
 "alt+c" = "center-window"

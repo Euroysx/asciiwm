@@ -88,7 +88,7 @@ APPS = [
     ('FILES', 'alt+e', ''),
     ('BROWSER', 'alt+b', ''),
     ('CODE', 'alt+v', ''),
-    ('EDITOR', 'alt+x', ''),
+    ('EDITOR', 'alt+m', ''),
     ('SNIP', 'snip', 'accent'),
     ('LAUNCH', 'alt+d', 'accent'),
 ]
