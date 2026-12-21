@@ -1,0 +1,31 @@
+--- a/src/backend/winit/mod.rs
++++ b/src/backend/winit/mod.rs
+@@ -577,6 +577,28 @@
+                 };
+                 (self.callback)(WinitEvent::Input(event));
+             }
++            // A host may only send enter, then button, when the pointer returns
++            // from the bar or a workspace switch. Do not click the old location.
++            WindowEvent::PointerEntered {
++                kind: PointerKind::Mouse,
++                position,
++                ..
++            } => {
++                let size = window.surface_size();
++                if size.width != 0 && size.height != 0 {
++                    let event = InputEvent::PointerMotionAbsolute {
++                        event: WinitMouseMovedEvent {
++                            time: self.timestamp(),
++                            position: RelativePosition::new(
++                                position.x / size.width as f64,
++                                position.y / size.height as f64,
++                            ),
++                            global_position: position,
++                        },
++                    };
++                    (self.callback)(WinitEvent::Input(event));
++                }
++            }
+             WindowEvent::PointerMoved { position, source, .. } => {
+                 let size = window.surface_size();
+                 let x = position.x / size.width as f64;

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Start only the installed nested compositor. No global environment changes.
+set -euo pipefail
+root=$(cd -- "$(dirname -- "$(readlink -f "$0")")" && pwd)
+: "${XDG_RUNTIME_DIR:?start inside your Wayland session}" "${WAYLAND_DISPLAY:?no parent Wayland display}"
+socket=$WAYLAND_DISPLAY
+[[ $socket == /* ]] || socket=$XDG_RUNTIME_DIR/$socket
+[[ -S $socket ]] || { echo 'Parent Wayland socket is not available' >&2; exit 1; }
+[[ -f $root/.standalone ]] || { echo 'Use the Hyprland toggle for this installation' >&2; exit 1; }
+export DRIFT_ROOT="$root" PATH="$root:$PATH"
+unset DISPLAY WAYLAND_SOCKET HYPRLAND_INSTANCE_SIGNATURE XDG_ACTIVATION_TOKEN DRIFTWM_SOCKET
+exec 9>"$root/.running"
+flock -n 9 || { echo 'Drift is already running or updating' >&2; exit 1; }
+exec "$root/driftwm" --backend winit --config "$root/config.toml"

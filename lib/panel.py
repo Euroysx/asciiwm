@@ -1,0 +1,60 @@
+#!/usr/bin/python3
+import os, subprocess, gi, sys, signal
+from pathlib import Path
+launcher=str(Path(__file__).resolve().parent/'launch')
+signal.signal(signal.SIGCHLD,signal.SIG_IGN)
+gi.require_version('Gtk','4.0')
+from gi.repository import Gtk, Gdk, GLib
+GLib.set_prgname('drift-guide')
+Gtk.init()
+css = Gtk.CssProvider()
+css.load_from_string("""
+window { background:#141b2a; color:#edf2ff; font-family:'Google Sans Flex',sans-serif; font-size:16px; border-radius:18px; }
+.main { padding:26px 30px 25px; border:1px solid #35435a; border-radius:18px; }
+.title { font-weight:700; font-size:35px; letter-spacing:-1px; }
+.brand { color:#86e0d1; letter-spacing:3px; font-size:12px; font-weight:750; }
+.hint { color:#adbad3; font-size:15px; }
+.key { color:#e0e6ff; font-weight:600; }
+button { background:#263449; color:#e8edff; border:0; border-radius:12px; min-height:38px; padding:5px 18px; box-shadow:none; font-weight:600; }
+button:hover { background:#374961; }
+button.primary { background:#95e5d7; color:#0c3136; }
+button.primary:hover { background:#b4f4e8; }
+button.close { padding:0; min-width:30px; min-height:30px; border-radius:20px; font-size:19px; }
+separator { background:#2c384d; margin:6px 0; }
+""")
+Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER+1)
+loop=GLib.MainLoop()
+w=Gtk.Window(title='Drift · Quick start',decorated=False,resizable=False)
+w.connect('close-request',lambda *_: loop.quit())
+box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=11,css_classes=['main']); w.set_child(box)
+def row():
+    r=Gtk.Box(spacing=14); box.append(r); return r
+def label(r,text,style,expand=False):
+    r.append(Gtk.Label(label=text,xalign=0,hexpand=expand,css_classes=[style]))
+def button(r,text,style,fn):
+    b=Gtk.Button(label=text,hexpand=style!='close',css_classes=[style]); b.connect('clicked',lambda *_: fn()); r.append(b)
+r=row(); label(r,'DRIFT   /   CANVAS','brand',True); button(r,'×','close',w.close)
+if len(sys.argv)>1:
+    label(box,sys.argv[1]+' is already running','title')
+    label(box,'This running Wine window cannot move between displays.','hint')
+    label(box,'Switch back to the original window. No second copy was started.','hint')
+    w.present(); loop.run(); sys.exit()
+label(box,'Infinite workspace','title')
+label(box,'Drag empty space to pan. Scroll over it to zoom.','hint')
+r=row(); r.set_margin_top(10); r.set_margin_bottom(5)
+button(r,'Apps    Alt + D','primary',lambda:subprocess.Popen([launcher,'alt+d']))
+button(r,'Terminal    Alt + Enter','secondary',lambda:subprocess.Popen([launcher,'alt+return']))
+r=row()
+button(r,'Files    Alt + E','secondary',lambda:subprocess.Popen([launcher,'alt+e']))
+button(r,'Firefox    Alt + B','secondary',lambda:subprocess.Popen([launcher,'alt+b']))
+label(box,'Drift uses separate browser and messaging profiles.','hint')
+r=row()
+button(r,'Keyboard    Alt + /','secondary',lambda:subprocess.Popen([launcher,'alt+slash']))
+button(r,'Guide    Alt + H','secondary',lambda:subprocess.Popen([launcher,'--welcome']))
+box.append(Gtk.Separator())
+for text,keys in [('Move / resize a window','Alt + left / right drag'),('Show all windows','Alt + W'),('Reset zoom','Alt + 0'),('Overview 25% / map 10%','Alt + 9 / Alt + 8'),('Maximize / pin / suspend','Alt + M / P / S'),('Bookmarks 1-4','Alt + 1…4'),('Snip / full capture','Alt + Shift + S / P'),('Full keyboard sheet','Alt + /'),('Recent captures','Alt + Shift + G')]:
+    r=row(); label(r,text,'hint',True); label(r,keys,'key')
+box.append(Gtk.Separator())
+for text,keys in [('Save / load a layout','drift layout save W  ·  drift layout load W'),('Tidy the windows','drift arrange'),('Jump to a window','drift find <name>'),('Change the backdrop','drift bg set grid|stars|aurora'),('Launch dock + clock','drift widgets on|off')]:
+    r=row(); label(r,text,'hint',True); label(r,keys,'key')
+w.present(); loop.run()

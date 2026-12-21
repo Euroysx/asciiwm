@@ -1,0 +1,371 @@
+#!/usr/bin/python3
+"""Drift keyboard reference. Generated from the live compositor, never hand-typed."""
+import os, subprocess, sys, shutil
+from pathlib import Path
+import gi
+gi.require_version('Gtk', '4.0')
+from gi.repository import Gtk, Gdk, GLib
+
+root = Path(__file__).resolve().parent
+GLib.set_prgname('drift-keysheet')
+
+# ---------- effective bindings straight from the compositor ----------
+def ipc_socket():
+    if (root/'.standalone').is_file():
+        import driftlib
+        return driftlib.ipc_socket()
+    rt = os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
+    wl = os.environ.get('WAYLAND_DISPLAY', '')
+    if not wl:
+        return None
+    p = Path(rt) / 'driftwm' / f'ipc-{wl}.sock'
+    if p.is_socket():
+        return str(p)
+    # Wayland display unset or wrong (launched from a shell): fall back to the
+    # single running instance, never guess between several.
+    socks = sorted((Path(rt) / 'driftwm').glob('ipc-wayland-*.sock'))
+    ours = [s for s in socks if s.is_socket() and s.stat().st_uid == os.getuid()]
+    return str(ours[0]) if len(ours) == 1 else None
+
+def parse(text):
+    sect, data = None, {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        if not line.startswith(' '):
+            sect = line.strip()
+            data.setdefault(sect, [])
+            continue
+        if sect in (None, 'mod') or ' = ' not in line:
+            continue
+        key, action = line.strip().split(' = ', 1)
+        scope = ''
+        if key.endswith(']') and ' [' in key:
+            key, scope = key[:-1].split(' [', 1)
+        data[sect].append((key.strip(), scope.strip(), action.strip()))
+    return data
+
+def parse_config():
+    import tomllib
+    try:
+        cfg = tomllib.loads((root / 'config.toml').read_text())
+    except Exception:
+        return {}
+    out = {'keys': [], 'mouse': [], 'gestures': []}
+    for k, v in cfg.get('keybindings', {}).items():
+        out['keys'].append((k, '', str(v)))
+    for scope, binds in cfg.get('mouse', {}).items():
+        for k, v in binds.items():
+            out['mouse'].append((k, scope, str(v)))
+    for scope, binds in cfg.get('gestures', {}).items():
+        for k, v in binds.items():
+            out['gestures'].append((k, scope, str(v)))
+    return out
+
+def read_bindings():
+    sock = ipc_socket()
+    if sock:
+        try:
+            out = subprocess.check_output(
+                [str(root / 'driftwm'), 'msg', 'bindings'],
+                env=dict(os.environ, DRIFTWM_SOCKET=sock), timeout=4, text=True)
+            return parse(out)
+        except Exception:
+            pass
+    return parse_config()
+
+# ---------- vocabulary ----------
+LAUNCH = {
+    'alt+d': 'App launcher',
+    'alt+return': 'Terminal (foot)',
+    'alt+e': 'File manager (Dolphin)',
+    'alt+b': 'Browser (Firefox)',
+    'alt+v': 'Code editor (VS Code)',
+    'alt+x': 'Text editor',
+    'alt+slash': 'This key sheet',
+    '--welcome': 'Quick guide',
+}
+
+ACTIONS = {
+    'zoom-reset': ('canvas', 'Reset zoom to 100%'),
+    'zoom-in': ('canvas', 'Zoom in'),
+    'zoom-out': ('canvas', 'Zoom out'),
+    'zoom-to-fit': ('canvas', 'Fit every window on screen'),
+    'zoom-to-fit-snapped': ('canvas', 'Fit the focused cluster'),
+    'home-toggle': ('canvas', 'Jump home, again to return'),
+    'toggle-cursor-pan': ('canvas', 'Pan when the cursor hits the edge'),
+    'pan-viewport left': ('canvas', 'Pan view left'),
+    'pan-viewport right': ('canvas', 'Pan view right'),
+    'pan-viewport up': ('canvas', 'Pan view up'),
+    'pan-viewport down': ('canvas', 'Pan view down'),
+    'switch-layout prev': ('canvas', 'Previous keyboard layout'),
+    'switch-layout next': ('canvas', 'Next keyboard layout'),
+    'reload-config': ('canvas', 'Reload the Drift config'),
+    'close-window': ('window', 'Close the focused window'),
+    'suspend-window': ('window', 'Suspend window, keeps its place'),
+    'fit-window': ('window', 'Maximize in place'),
+    'fit-window-snapped': ('window', 'Maximize with snapped neighbours'),
+    'fill-window': ('window', 'Fill the free space around it'),
+    'toggle-fullscreen': ('window', 'Fullscreen the window'),
+    'center-window': ('window', 'Center on screen'),
+    'toggle-pin-to-screen': ('window', 'Pin to screen, ignores pan/zoom'),
+    'cycle-windows forward': ('window', 'Next window'),
+    'cycle-windows backward': ('window', 'Previous window'),
+    'focus-nearest left': ('window', 'Focus window to the left'),
+    'focus-nearest right': ('window', 'Focus window to the right'),
+    'focus-nearest up': ('window', 'Focus window above'),
+    'focus-nearest down': ('window', 'Focus window below'),
+}
+
+POINTER_ACTIONS = {
+    'move-window': 'Move the window',
+    'resize-window': 'Resize the window',
+    'resize-window-snapped': 'Resize with snapped neighbours',
+    'move-snapped-windows': 'Move the whole snapped group',
+    'fit-window': 'Maximize the window',
+    'fit-window-snapped': 'Maximize with snapped neighbours',
+    'fill-window': 'Fill the free space around it',
+    'zoom': 'Zoom the canvas',
+    'pan-viewport': 'Pan the canvas',
+    'focus-nearest': 'Focus the window under the drag',
+    'focus-center': 'Focus and centre what is under the pointer',
+    'toggle-fullscreen': 'Fullscreen the window',
+    'toggle-pin-to-screen': 'Pin the window to the screen',
+    'home-toggle': 'Jump to the home view',
+    'center-window': 'Centre the window',
+    'center-nearest': 'Centre the nearest window',
+    'toggle-cursor-pan': 'Toggle edge panning',
+    'toggle-decoration': 'Cycle the decoration style',
+    'suspend-window': 'Suspend the window',
+}
+
+MOUSE = {
+    'left': 'Drag', 'right': 'Right drag', 'middle': 'Middle drag',
+    'wheel-scroll': 'Wheel', 'trackpad-scroll': 'Two-finger scroll',
+    'alt+left': 'Alt + drag', 'alt+right': 'Alt + right drag',
+    'alt+middle': 'Alt + middle click',
+    'alt+shift+left': 'Alt + Shift + drag', 'alt+shift+right': 'Alt + Shift + right drag',
+    'alt+shift+middle': 'Alt + Shift + middle click', 'alt+wheel-scroll': 'Alt + wheel',
+    'ctrl+alt+left': 'Ctrl + Alt + drag', 'super+left': 'Super + drag',
+    'super+ctrl+left': 'Super + Ctrl + drag', 'super+middle': 'Super + middle click',
+    'super+wheel-scroll': 'Super + wheel',
+    'super+trackpad-scroll': 'Super + two-finger scroll',
+}
+
+KEYS = {'return': 'Enter', 'equal': '=', 'minus': '-', 'slash': '/', 'space': 'Space',
+        'tab': 'Tab', 'comma': ',', 'period': '.', 'backslash': '\\'}
+
+FINGER = {'1': 'One-finger', '2': 'Two-finger', '3': 'Three-finger',
+          '4': 'Four-finger', '5': 'Five-finger'}
+
+def has_touch():
+    try:
+        out = subprocess.check_output(['hyprctl', '-j', 'devices'], timeout=3, text=True)
+        return bool(__import__('json').loads(out).get('touch'))
+    except Exception:
+        return False
+
+def key_text(k):
+    return ' + '.join(KEYS.get(t.lower(), t[:1].upper() + t[1:]) for t in k.split('+'))
+
+def gesture_text(k):
+    parts = k.split('+')
+    out = []
+    for p in parts:
+        if p in ('alt', 'super', 'ctrl', 'shift'):
+            out.append(p[:1].upper() + p[1:])
+        elif p[:1] in FINGER and p[1:2] == '-':
+            n, rest = p.split('-', 1)
+            if rest.startswith('finger'):
+                rest = rest[len('finger'):].lstrip('-')
+            out.append(FINGER[n] + ' ' + rest.replace('-', ' '))
+        else:
+            out.append(p.replace('-', ' '))
+    return ' + '.join(out)
+
+def describe(action):
+    a = action.strip()
+    if a.endswith('/drift captures'):
+        return ('canvas', 'Recent captures · choose to copy again')
+    if a.endswith('/drift snip'):
+        return ('canvas', 'Snip region · drag to copy, Esc cancels')
+    if a.endswith('/drift shot --copy'):
+        return ('canvas', 'Save and copy viewport')
+    if a.startswith('go-to-bookmark '):
+        return ('canvas', 'Bookmark ' + a.rsplit(' ', 1)[-1])
+    if a.startswith('set-bookmark '):
+        return ('canvas', 'Save view as bookmark ' + a.rsplit(' ', 1)[-1])
+    if a.startswith(('spawn ', 'spawn-locked ')):
+        tail = ' '.join(a.split()[1:])
+        if ' msg zoom ' in tail:
+            return ('canvas', f"Zoom preset {tail.rsplit(' ', 1)[-1]}x")
+        return ('canvas', 'Run: ' + tail)
+    if a.startswith('exec ') and '/launch' in a:
+        token = a.rsplit(' ', 1)[-1]
+        return ('apps', LAUNCH.get(token, token))
+    if a.startswith('exec '):
+        cmd = a[5:].strip()
+        return ('apps', Path(cmd.split()[0]).name or cmd)
+    if a in ACTIONS:
+        return ACTIONS[a]
+    for name, val in ACTIONS.items():
+        if a.startswith(name + ' '):
+            label = val[1]
+            if name.startswith('go-to-bookmark'):
+                label = 'Bookmark ' + a.rsplit(' ', 1)[-1]
+            elif name.startswith('set-bookmark'):
+                label = 'Save view as bookmark ' + a.rsplit(' ', 1)[-1]
+            return (val[0], label)
+    return ('canvas', a.replace('-', ' '))
+
+SCOPE_RANK = {'on-window': 3, '': 2, 'anywhere': 2, 'on-canvas': 1}
+
+def clean(rows):
+    """Collapse the same binding seen on several scopes into one row."""
+    best = {}
+    order = []
+    for key, scope, text in rows:
+        k = (key, text.replace(' (window)', '').replace(' (canvas)', ''))
+        rank = SCOPE_RANK.get(scope, 2)
+        if k not in best:
+            order.append(k)
+            best[k] = rank
+        else:
+            best[k] = max(best[k], rank)
+    return [(k[0], k[1]) for k in order]
+
+def build(data):
+    g = {'apps': [], 'canvas': [], 'window': [], 'mouse': [], 'gestures': []}
+    for key, scope, action in data.get('keys', []):
+        grp, text = describe(action)
+        g[grp if grp in g else 'canvas'].append((key_text(key), text))
+    mrows = [(key, scope) for key, scope, _ in data.get('mouse', [])]
+    acts = {key: action for key, _, action in data.get('mouse', [])}
+    scopes = {}
+    for key, scope in mrows:
+        scopes.setdefault(key, set()).add(scope)
+    for key in list(dict.fromkeys(key for key, _ in mrows)):
+        text = POINTER_ACTIONS.get(acts[key]) or describe(acts[key])[1]
+        where = 'window' if 'on-window' in scopes[key] else ('canvas' if 'on-canvas' in scopes[key] else '')
+        if key.startswith(('super+', 'ctrl+', 'alt+')) and where:
+            text = f'{text} — {where}'
+        g['mouse'].append((MOUSE.get(key) or key_text(key), text))
+    for key, scope, action in data.get('gestures', []):
+        text = POINTER_ACTIONS.get(action) or describe(action)[1]
+        where = 'window' if scope == 'on-window' else ''
+        g['gestures'].append((gesture_text(key), text + (f' — {where}' if where else '')))
+    if has_touch():
+        for key, scope, action in data.get('touch', []):
+            text = POINTER_ACTIONS.get(action) or describe(action)[1]
+            where = 'window' if scope == 'on-window' else ''
+            g['gestures'].append((gesture_text(key), text + (f' — {where}' if where else '')))
+    seen = set()
+    for name, rows in g.items():
+        out = []
+        for key, text in rows:
+            if (key, text) in seen:
+                continue
+            seen.add((key, text))
+            out.append((key, text))
+        g[name] = out
+    return g
+
+# ---------- ui ----------
+CSS = """
+window { background:#0d131d; color:#eef3ff; font-family:'Google Sans Flex',sans-serif; font-size:13px; border-radius:16px; }
+.sheet { padding:18px 20px 15px; border:1px solid #33415a; border-radius:16px; }
+.brand { color:#86e0d1; letter-spacing:3px; font-size:10px; font-weight:750; }
+.title { font-weight:700; font-size:22px; letter-spacing:-.4px; }
+.sub { color:#8fa0bb; font-size:11.5px; }
+.head { color:#8fe3d4; font-size:10.5px; font-weight:750; letter-spacing:1.5px; }
+.key { font-family:'Noto Sans Mono',monospace; font-size:11.5px; color:#dbe5ff; }
+.desc { color:#b6c3db; font-size:12px; }
+.host { color:#9fb0ca; font-size:11px; }
+button { background:#1f2c3e; color:#e8eeff; border:0; border-radius:9px; min-height:24px; padding:1px 10px; font-weight:600; font-size:11px; }
+button:hover { background:#2f4058; }
+"""
+
+def main():
+    Gtk.init()
+    prov = Gtk.CssProvider()
+    prov.load_from_string(CSS)
+    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
+                                              Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+    loop = GLib.MainLoop()
+    win = Gtk.Window(title='Drift · Keyboard', decorated=False, resizable=False)
+    win.connect('close-request', lambda *_: loop.quit())
+    esc = Gtk.EventControllerKey()
+
+    def on_key(_c, keyval, _code, _state):
+        if keyval == Gdk.KEY_Escape:
+            win.close()
+            return True
+        return False
+
+    esc.connect('key-pressed', on_key)
+    win.add_controller(esc)
+
+    outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, css_classes=['sheet'])
+    win.set_child(outer)
+
+    head = Gtk.Box(spacing=10)
+    outer.append(head)
+    left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+    left.append(Gtk.Label(label='DRIFT   /   KEYBOARD', xalign=0, css_classes=['brand']))
+    left.append(Gtk.Label(label='Every binding, live', xalign=0, css_classes=['title']))
+    left.set_hexpand(True)
+    head.append(left)
+    btn = Gtk.Button(label='Esc', valign=Gtk.Align.START)
+    btn.connect('clicked', lambda *_: win.close())
+    head.append(btn)
+
+    data = build(read_bindings())
+
+    def section(title, rows, parent):
+        if not rows:
+            return
+        parent.append(Gtk.Label(label=title.upper(), xalign=0, css_classes=['head']))
+        grid = Gtk.Grid(column_spacing=12, row_spacing=3)
+        grid.set_margin_bottom(9)
+        for i, (key, text) in enumerate(rows):
+            k = Gtk.Label(label=key, xalign=0, css_classes=['key'])
+            k.set_size_request(118, -1)
+            d = Gtk.Label(label=text, xalign=0, css_classes=['desc'])
+            grid.attach(k, 0, i, 1, 1)
+            grid.attach(d, 1, i, 1, 1)
+        parent.append(grid)
+
+    cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=22)
+    outer.append(cols)
+    c1 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+    c2 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+    c3 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+    for c in (c1, c2, c3):
+        cols.append(c)
+    section('Apps', data['apps'], c1)
+    section('Canvas', data['canvas'], c1)
+    section('Windows', data['window'], c2)
+    section('Mouse', data['mouse'], c2)
+    section('Trackpad', data['gestures'], c3)
+
+    outer.append(Gtk.Separator())
+    host = Gtk.Label(xalign=0, css_classes=['host'], wrap=True, max_width_chars=150)
+    host.set_markup(
+        '<b>Outside Drift:</b> Ctrl + Super + D shows or hides the canvas; the bar, workspaces and system keys stay with Hyprland.    '
+        '<b>On this canvas:</b> Super shortcuts route into Drift — Super+Enter terminal, Super+E files, Super+W browser, '
+        'Super+C code, Super+X editor, Super+Q close, Super+Shift+S snip, Super+/ this sheet; tap Super for the launcher.')
+    if (root/'.standalone').is_file():
+        host.set_markup('<b>Standalone:</b> Alt+Enter opens a terminal, Alt+D opens the launcher, Alt+Shift+S snips. Your desktop keeps its own Super shortcuts.')
+    outer.append(host)
+    tools = Gtk.Label(xalign=0, css_classes=['host'], wrap=True, max_width_chars=150)
+    tools.set_markup(
+        '<b>Canvas tools:</b> <tt>drift layout save|load NAME</tt> positions  ·  <tt>drift arrange</tt> tidies the grid  ·  '
+        '<tt>drift find &lt;name&gt;</tt> jumps to a window  ·  <tt>drift bg set grid|stars|aurora</tt> changes the backdrop  ·  '
+        '<tt>drift widgets on|off</tt> shows the clock and the dock')
+    outer.append(tools)
+
+    win.present()
+    loop.run()
+
+if __name__ == '__main__':
+    main()
