@@ -21,7 +21,7 @@ else
   [[ $root != "$base/driftwm-hypr" && -f $root/.standalone ]] || die 'Not a standalone installation'
 fi
 [[ $root == "$(realpath -m "$root")" && $root != / && $root != "$HOME" && -O $root ]] || die 'Unsafe target'
-[[ -f $root/.driftwm-install && -f $root/.drift-setup-owner && ! -L $root/.drift-setup-owner && $(<"$root/.drift-setup-owner") == "$root" ]] || die 'Not a managed Drift Setup installation'
+[[ -f $root/.driftwm-install && -f $root/.drift-setup-owner && ! -L $root/.drift-setup-owner && $(<"$root/.drift-setup-owner") == "$root" ]] || die 'Not a managed DriftVM Dotfile installation'
 [[ -f $root/.running && ! -L $root/.running ]] || die 'Missing lock file'
 exec 9<"$root/.running"
 flock -n 9 || die 'Canvas or setup still running. Close it first.'

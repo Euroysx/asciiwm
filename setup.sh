@@ -1,5 +1,5 @@
 #!/bin/bash
-# Drift setup. No desktop changes by default. Never run with sudo.
+# DriftVM Dotfile. No desktop changes by default. Never run with sudo.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 base=${XDG_DATA_HOME:-$HOME/.local/share}
@@ -75,7 +75,7 @@ if [[ -e $root/.drift-setup-owner && $(<"$root/.drift-setup-owner") != "$root" ]
   die 'Setup marker belongs to a different prefix'
 fi
 if [[ -d $root && ! -f $root/.drift-setup-owner && -n $(ls -A "$root") ]]; then
-  die 'Install directory is not empty and does not belong to Drift Setup. Choose an empty --prefix.'
+  die 'Install directory is not empty and does not belong to DriftVM Dotfile. Choose an empty --prefix.'
 fi
 say 'checking dependencies'
 for tool in python3 sha256sum cmp realpath flock; do have "$tool" || die "missing $tool"; done
