@@ -379,7 +379,7 @@ def cmd_logs():
     os.execvp('journalctl', ['journalctl', '--user', '-b', '-u', UNIT, '-f', '-o', 'cat'])
 
 
-PRESETS = ('dots', 'grid', 'stars', 'aurora', 'plain')
+PRESETS = ('dots', 'grid', 'space', 'stars', 'aurora', 'plain')
 
 
 def _bg_write(kind, path=None, mirror=False):
