@@ -49,7 +49,7 @@ def verify_peer(sock, pid):
         raise RuntimeError('Wrong display owner; refusing test')
 
 
-def exercise(tmp, binary, log, startup=False):
+def exercise(tmp, binary, log, startup=False, hover=False):
     rt, root, home = tmp/'run', tmp/'prefix', tmp/'home'
     for path in (rt, root, home):
         path.mkdir(mode=0o700)
@@ -77,11 +77,16 @@ def exercise(tmp, binary, log, startup=False):
         raise RuntimeError('Unsupported config template')
     if startup:
         text = config.read_text().replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')
+    if hover:
+        enabled = text
+        text = text.replace('focus_follows_mouse = true', 'focus_follows_mouse = false')
+        if enabled == text:
+            raise RuntimeError('Hover focus is missing from the installed defaults')
     config.write_text(text)
     swayconf = tmp/'sway.conf'
     swayconf.write_text('output HEADLESS-1 mode 1440x944\nseat seat0 fallback true\n'
                         'xwayland disable\ndefault_border none\nfocus_follows_mouse no\n'
-                        'for_window [app_id="local.canvas.DriftCanvas"] floating enable, '
+                        'for_window [app_id="[.]DriftCanvas$"] floating enable, '
                         'resize set width 1440 px height 900 px, move position 0 px 44 px\n')
     with child(['sway', '-c', swayconf], env, log) as sway:
         outer = rt/'wayland-1'
@@ -132,6 +137,61 @@ def exercise(tmp, binary, log, startup=False):
                 print('Guide, HUD, dock, keyboard sheet, minimap and duplicate launch guard OK')
                 return
             time.sleep(.9)
+            if hover:
+                def state():
+                    return json.loads(msg('--json', 'state'))['Ok']['State']
+
+                def focused():
+                    return [w['app_id'] for w in state()['windows'] if w['is_focused']]
+
+                left, right = 'hover-left', 'hover-right'
+                for name in (left, right):
+                    msg('action', 'exec', f'foot -a {name} -w 430x320 sleep 45')
+                    until(lambda: focused() == [name], name)
+                ids = {w['app_id']: str(w['id']) for w in state()['windows']}
+                for zoom in (1, .35):
+                    msg('zoom', str(zoom))
+                    until(lambda: abs(float(msg('zoom')) - zoom) < 1e-6, 'zoom')
+                    msg('camera', '2000', '1000')
+                    for name, dx in ((left, -350), (right, 350)):
+                        msg('move', '--id', ids[name], str(2000 + round(dx / zoom)), '1000')
+                    time.sleep(.5)
+                    if zoom == 1:
+                        drag(left)
+                        if focused() != [right]:
+                            raise RuntimeError('Hover changed focus while disabled')
+                        drag(right)
+                        config.write_text(enabled)
+                        msg('action', 'reload-config')
+                        time.sleep(.35)
+                    before = state()
+                    for name in (left, right, left):
+                        drag(name)
+                        until(lambda: focused() == [name], f'{name} at {zoom}')
+                        after = state()
+                        # IPC lists the focused window first, not in stacking order.
+                        if (before['camera'] != after['camera'] or
+                                {w['id']: w['position'] for w in before['windows']} !=
+                                {w['id']: w['position'] for w in after['windows']}):
+                            raise RuntimeError('Hover moved a window or the camera')
+                    print(f'{zoom:g}: pointer-only focus left/right/left, no pan OK')
+                # Overlap the windows and check that focusing the back window
+                # by its exposed edge doesn't bring it to the front.
+                msg('zoom', '1')
+                until(lambda: float(msg('zoom')) == 1, 'zoom reset')
+                msg('camera', '2000', '1000')
+                for name, x in ((left, '1825'), (right, '2175')):
+                    msg('move', '--id', ids[name], x, '1000')
+                time.sleep(.5)
+                drag('hover-center')
+                front, = focused()
+                back = left if front == right else right
+                drag(back)
+                until(lambda: focused() == [back], 'exposed edge')
+                drag('hover-center')
+                until(lambda: focused() == [front], 'unchanged stacking at overlap')
+                print('Overlapping windows: focus without raising OK')
+                return
             for i, zoom in enumerate((1, .9141716566866268, .5, .25, .10, .03)):
                 msg('zoom', str(zoom))
                 until(lambda: abs(float(msg('zoom')) - zoom) < 1e-6, 'zoom')
@@ -165,12 +225,14 @@ def exercise(tmp, binary, log, startup=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path, help='driftwm or driftwm.next, beside xwayland-satellite')
-    parser.add_argument('--startup', action='store_true', help='test desktop autostart instead of snips')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--hover', action='store_true', help='test keyboard focus with pointer motion only (needs foot)')
+    modes.add_argument('--startup', action='store_true', help='test desktop autostart instead of snips')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='drift-check.') as scratch:
         with tempfile.TemporaryFile() as log:
             try:
-                exercise(Path(scratch), args.binary.resolve(), log, args.startup)
+                exercise(Path(scratch), args.binary.resolve(), log, args.startup, args.hover)
             except Exception:
                 log.seek(0)
                 print(log.read()[-1200:].decode(errors='replace'))
