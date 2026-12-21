@@ -20,6 +20,7 @@
   drift widgets    status | on | off   (clock HUD + launch dock)
   drift bench      idle CPU, driven-IPC cost, RSS
   drift zen        dim everything except the focused window (again to undo)
+  drift pan        edge pan: off | on   (moving the mouse never pans)
   drift bg         show the canvas background
   drift bg list    built-in presets and where they live
   drift bg set dots|grid|space|stars|aurora|plain
@@ -418,6 +419,52 @@ def _bg_write(kind, path=None, mirror=False):
                 raise ValueError('config changed during validation, try again')
             candidate.replace(cfgp)
     return result
+
+
+def cmd_pan(argv):
+    """Edge glide is a runtime switch seeded from config. Rewriting config with
+    the same value does not clear a live Alt+Z toggle, so when the requested
+    value already matches, bounce it through the other value first."""
+    want = (argv[2] if len(argv) > 2 else '').lower()
+    cfgp = ROOT / 'config.toml'
+    text = cfgp.read_text()
+    current = re.search(r'(?m)^cursor_pan = (true|false)$', text)
+    if not want:
+        has = current.group(1) if current else 'false (default)'
+        print('cursor_pan = %s' % has)
+        print('Alt + Z toggles edge glide for this session; Alt + Ctrl + drag pans.')
+        return 0
+    if want not in ('on', 'off', 'toggle'):
+        print('usage: drift pan [on|off|toggle]')
+        return 2
+    if want == 'toggle':
+        want = 'off' if (current and current.group(1) == 'true') else 'on'
+    target = 'true' if want == 'on' else 'false'
+    def write(value):
+        t = cfgp.read_text()
+        if re.search(r'(?m)^cursor_pan = (true|false)$', t):
+            t = re.sub(r'(?m)^cursor_pan = (true|false)$', 'cursor_pan = ' + value, t, count=1)
+        else:
+            t = t.replace('[zoom]', '[navigation.edge_pan]\ncursor_pan = ' + value + '\n\n[zoom]', 1)
+        tmp = cfgp.with_suffix('.pan.tmp')
+        tmp.write_text(t)
+        tmp.chmod(cfgp.stat().st_mode & 0o777)
+        check = sp.run([str(ROOT / 'driftwm'), '--config', str(tmp), '--check-config'],
+                       capture_output=True, text=True, timeout=8)
+        if check.returncode:
+            tmp.unlink(missing_ok=True)
+            raise ValueError(check.stderr.strip() or check.stdout.strip())
+        tmp.replace(cfgp)
+        msg('action', 'reload-config')
+        time.sleep(0.6)
+    here = current.group(1) if current else 'false'
+    if here == target:
+        write('false' if target == 'true' else 'true')
+    write(target)
+    print('edge glide %s — moving the mouse no longer pans%s'
+          % ('on' if target == 'true' else 'off',
+             '' if target == 'true' else '; Alt + Ctrl + drag to pan'))
+    return 0
 
 
 def cmd_bg(argv):
@@ -958,6 +1005,7 @@ def main(argv):
              'path': lambda: print(ROOT) or 0,
              'sheet': lambda: open_window('alt+slash'),
              'guide': lambda: open_window('--welcome'),
+             'pan': lambda: cmd_pan(sys.argv),
              'bg': lambda: cmd_bg(sys.argv),
              'layout': lambda: cmd_layout(sys.argv),
              'arrange': lambda: cmd_arrange(sys.argv),
