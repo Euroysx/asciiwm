@@ -36,7 +36,7 @@ Other Linux distributions are experimental. You need Bash, GNU coreutils, `flock
 - Alt+/ opens the keyboard sheet. Alt+D launches apps; Alt+Enter opens a terminal.
 - Alt+W fits the windows; Alt+9, Alt+8 and Alt+0 set 25%, 10% and 100%. At 10% and above, clicks go directly to apps, including at the 10% and 25% presets. Below 10%, clicks navigate instead. Use Alt+0 for small buttons and menus.
 - Alt+Shift+S snips a region, Alt+Shift+P captures the canvas, Alt+Shift+G browses recent captures. Both capture shortcuts save private PNGs in the Pictures `Screenshots` folder and copy to **both** the desktop and Drift clipboards. Clipboard managers may retain copies. For file only, run `drift snip --no-copy`. Escape cancels selection.
-- `driftw list` shows widgets. Try `driftw open map`, `driftw map off`, or `drift bg set stars`.
+- `driftw list` shows widgets. Try `driftw open map`, `driftw map off`, or `drift bg set space|stars|grid|aurora`.
 
 This repository contains templates, scripts, widgets, build patches, tests and license text. It ships no compiled compositor, personal profiles, screenshots or logs. Build inputs come from GitHub at the pinned revision in `setup.sh`; source and vendor checksums are checked before extraction. Arch fallback packages are checked against local pacman metadata. Cargo builds offline after download. Keep build caches private and never use an untrusted cache. App profiles, captures, local state and generated files belong outside the checkout. Do not upload your installation directory.
 
