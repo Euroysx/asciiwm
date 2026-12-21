@@ -31,6 +31,12 @@ font = "Sans"
 # 0.3 is driftwm's default; a touch quicker reads better on a 144 Hz panel.
 camera_speed = 0.42
 
+[navigation.edge_pan]
+# Never pan just because the pointer reaches a screen edge: moving the mouse
+# must not move the workspace. Pan explicitly with Alt + Ctrl + drag, or
+# Alt + Shift + arrow keys. Alt + Z re-enables edge glide for this session.
+cursor_pan = false
+
 [zoom]
 # Deep map view. driftwm's default floor is "fit": half of the zoom that shows
 # every window, which stops around 39% with a couple of windows. A fixed floor
