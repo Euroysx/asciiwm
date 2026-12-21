@@ -185,6 +185,8 @@ def gesture_text(k):
 
 def describe(action):
     a = action.strip()
+    if a.endswith('/drift bg cycle'):
+        return ('canvas', 'Next background preset')
     if a.endswith('/drift captures'):
         return ('canvas', 'Recent captures · choose to copy again')
     if a.endswith('/drift snip'):
