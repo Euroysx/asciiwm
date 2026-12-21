@@ -74,6 +74,8 @@ def ensure_canvas(timeout: float = 8.0) -> bool:
     if canvas_shown() and dl.ipc_socket():
         return True
     if not canvas_shown():
+        if not (ROOT / 'toggle').is_file():
+            return False
         _run(ROOT / 'toggle')
     end = time.time() + timeout
     while time.time() < end:
