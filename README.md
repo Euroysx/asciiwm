@@ -34,7 +34,7 @@ Other Linux distributions are experimental. You need Bash, GNU coreutils, `flock
 
 - Move the pointer onto a window to type in it without clicking or raising it.
 - Alt+/ opens the keyboard sheet. Alt+D launches apps; Alt+Enter opens a terminal.
-- Alt+W fits the windows; Alt+9, Alt+8 and Alt+0 set 25%, 10% and 100%. Below 50%, clicks navigate rather than activating app controls.
+- Alt+W fits the windows; Alt+9, Alt+8 and Alt+0 set 25%, 10% and 100%. At 10% and above, clicks go directly to apps, including at the 10% and 25% presets. Below 10%, clicks navigate instead. Use Alt+0 for small buttons and menus.
 - Alt+Shift+S snips a region, Alt+Shift+P captures the canvas, Alt+Shift+G browses recent captures. Both capture shortcuts save private PNGs in the Pictures `Screenshots` folder and copy to **both** the desktop and Drift clipboards. Clipboard managers may retain copies. For file only, run `drift snip --no-copy`. Escape cancels selection.
 - `driftw list` shows widgets. Try `driftw open map`, `driftw map off`, or `drift bg set stars`.
 
