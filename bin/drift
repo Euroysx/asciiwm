@@ -423,9 +423,9 @@ def _bg_write(kind, path=None, mirror=False):
 
 
 def cmd_fit(argv):
-    """Zoom the view onto a window without the upstream fit toggle: set the
-    camera on it and the zoom to what fitting would use. Repeating it is a
-    no-op instead of restoring the previous view."""
+    """Zoom the view onto a window without the upstream fit toggle.
+    Focus is applied again once the zoom has settled, so the app ends up
+    exactly centred instead of a few pixels off."""
     import tomllib
     st = canvas_state()
     if not st:
@@ -454,10 +454,30 @@ def cmd_fit(argv):
     zmin = float(zc.get('min', 0.03))
     w, h = max(target.get('size', [1, 1])[0], 1), max(target.get('size', [1, 1])[1], 1)
     zoom = max(min((vw - 2 * pad) / w, (vh - 2 * pad) / h, zmax), zmin)
-    msg('focus', '--id', target['id'])
+    wid = str(target['id'])
+    msg('focus', '--id', wid)
     if abs(st.get('zoom', 1.0) - zoom) > 0.005:
         msg('zoom', '%.4f' % zoom)
-    print('showing %s (#%s) at %.0f%%' % (target.get('app_id'), target['id'], zoom * 100))
+        for _ in range(25):                       # wait for the zoom to settle
+            time.sleep(0.1)
+            now = canvas_state() or {}
+            if abs(now.get('zoom', 0) - zoom) <= 0.01:
+                break
+        msg('focus', '--id', wid)                 # re-centre at the final zoom
+    # verify centring against the window's own centre and nudge once if needed
+    for _ in range(2):
+        time.sleep(0.25)
+        now = canvas_state() or {}
+        win = next((x for x in now.get('windows', []) if str(x.get('id')) == wid), None)
+        cam = (next((o for o in now.get('outputs', []) if o.get('active')), {}) or {}).get('camera')
+        if not win or not cam:
+            break
+        dx, dy = cam[0] - win['position'][0], cam[1] - win['position'][1]
+        if abs(dx) <= 1 and abs(dy) <= 1:
+            break
+        msg('focus', '--id', wid)
+        print('re-centred (was %.0f,%.0f off)' % (dx, dy))
+    print('showing %s (#%s) at %.0f%%' % (target.get('app_id'), wid, zoom * 100))
     return 0
 
 
