@@ -185,6 +185,8 @@ def gesture_text(k):
 
 def describe(action):
     a = action.strip()
+    if a.endswith('/drift widgets toggle'):
+        return ('window', 'Show or hide the pinned widgets')
     if a.endswith('/drift fit'):
         return ('window', 'Zoom the view onto this window')
     if a.endswith('/drift bg cycle'):

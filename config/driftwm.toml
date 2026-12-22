@@ -79,6 +79,8 @@ disable_defaults = ["keys"]
 # ---- canvas -----------------------------------------------------------------
 "alt+equal" = "zoom-in"
 "alt+minus" = "zoom-out"
+# pinned widgets: status card and dock
+"alt+i" = "exec __DRIFT_ROOT__/drift widgets toggle"
 "alt+0" = "zoom-reset"
 "alt+w" = "zoom-to-fit"
 "alt+shift+w" = "zoom-to-fit-snapped"
