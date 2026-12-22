@@ -17,7 +17,7 @@
   drift shot [f]   capture the viewport [--window] [--copy]
   drift snip [f]   drag to save and copy a region [--no-copy]
   drift captures   recent snips panel | list | copy NUMBER
-  drift widgets    status | on | off   (clock HUD + launch dock)
+  drift widgets    on|off|toggle the clock HUD and dock
   drift bench      idle CPU, driven-IPC cost, RSS
   drift zen        dim everything except the focused window (again to undo)
   drift fit [q]    fit the focused window (no toggle: safe to repeat)
@@ -32,6 +32,7 @@
 import json
 import os
 import re
+import signal
 import subprocess as sp
 import sys
 import time
@@ -887,6 +888,8 @@ def _stop_widget(app, item):
 def cmd_widgets(argv):
     action = argv[2] if len(argv) > 2 else 'status'
     have = _pinned()
+    if action == 'toggle':
+        action = 'off' if have else 'on'
     if action in ('status', 'list'):
         if not have:
             print('no widgets on the canvas')
@@ -927,7 +930,7 @@ def cmd_widgets(argv):
             time.sleep(.1)
         print('still open:', ', '.join(_pinned()))
         return 1
-    print('drift widgets status | on | off')
+    print('drift widgets [on|off|toggle]')
     return 2
 
 
