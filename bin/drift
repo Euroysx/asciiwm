@@ -363,10 +363,11 @@ def restart_safe():
     if not st or not isinstance(st.get('windows'), list):
         print('Cannot check open clients. Refusing to restart Drift.')
         return False
+    protect = {a.strip().lower() for a in os.environ.get('DRIFT_PROTECT', '').split(',') if a.strip()}
     for win in (st.get('windows') or []) + (st.get('pinned') or []):
         app = (win.get('app_id') or '').lower()
-        if app in ('terminal64.exe', 'metaeditor64.exe', 'terminal.exe', 'metaeditor.exe'):
-            print('Close the trading terminal or MetaEditor yourself first. Drift was not restarted.')
+        if app in protect:
+            print('Close %s yourself first. Drift was not restarted.' % (win.get('app_id') or app))
             return False
     return True
 
