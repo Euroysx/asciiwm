@@ -30,6 +30,12 @@ Leave the launcher running. From a second terminal, `"${XDG_DATA_HOME:-$HOME/.lo
 
 Other Linux distributions are experimental. You need Bash, GNU coreutils, `flock`, a C toolchain, pkg-config, patch, curl, bsdtar, Rust 1.88+ with Cargo, and development packages for libdisplay-info, GBM, seat, udev, libinput, xkbcommon and Wayland. Runtime: modern Linux with pidfd and /proc, system Python 3.11+, GTK 4.12+, PyGObject with Cairo integration, gtk4-layer-shell with introspection bindings, dbus-daemon, wl-clipboard, foot and fuzzel. Run `./setup.sh --check` before building. No X11-only host support.
 
+## Long-running apps
+
+`DRIFT_PROTECT` takes a comma-separated list of app IDs that Drift must never move,
+cover or close: `DRIFT_PROTECT=terminal64.exe,mybank ./setup.sh`. It is empty by
+default, so nothing is special-cased for anyone.
+
 ## Controls and privacy
 
 - Move the pointer onto a window to type in it without clicking or raising it.

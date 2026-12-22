@@ -1,5 +1,6 @@
 """Tests operate only on temporary installations, never on the user session."""
 import io
+import os
 from pathlib import Path
 import runpy
 import sys
@@ -69,14 +70,24 @@ class Updates(unittest.TestCase):
 
     def test_protected_clients(self):
         restart = self.cli['cmd_restart']
+        protect = {'DRIFT_PROTECT': 'terminal64.exe,metaeditor64.exe'}
         for status, windows in [('active', None), ('active', {}), ('', None),
                                 ('activating', None),
                                 ('active', {'windows': [{'app_id': 'TERMINAL64.EXE'}]}),
                                 ('active', {'windows': [], 'pinned': [{'app_id': 'metaeditor64.exe'}]})]:
             with self.subTest(status=status, windows=windows), redirect_stdout(io.StringIO()), \
-                    patch.dict(restart.__globals__, unit=lambda _: status, state=lambda: windows):
+                    patch.dict(restart.__globals__, unit=lambda _: status, state=lambda: windows), \
+                    patch.dict(os.environ, protect):
                 self.assertEqual(restart(), 1)
                 self.mock_run.assert_not_called()
+
+    def test_unprotected_clients_may_restart(self):
+        restart = self.cli['cmd_restart']
+        windows = {'windows': [{'app_id': 'firefox'}]}
+        with redirect_stdout(io.StringIO()), \
+                patch.dict(restart.__globals__, unit=lambda _: 'active', state=lambda: windows), \
+                patch.dict(os.environ, {'DRIFT_PROTECT': ''}):
+            self.assertEqual(restart(), 0)
 
     def test_background_never_restarts(self):
         fn = self.cli['cmd_bg']

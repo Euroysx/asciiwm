@@ -103,18 +103,6 @@ else:
         for key,d in [('TMPDIR','tmp'),('XDG_CONFIG_HOME','config'),('XDG_CACHE_HOME','cache'),('XDG_DATA_HOME','data'),('XDG_STATE_HOME','state')]:
             os.environ[key]=profile(exe+'/'+d)
     elif exe=='dolphin' and '--new-window' not in argv:argv.insert(1,'--new-window')
-    elif exe=='mt5' or any('metaeditor.lnk' in arg.lower() or 'mt5.lnk' in arg.lower() for arg in argv):
-        editor=exe!='mt5' and any('metaeditor' in a.lower() for a in argv)
-        process='metaeditor64.exe' if editor else 'terminal64.exe'
-        focus({process})
-        for f in Path('/proc').glob('[0-9]*/comm'):
-            try:
-                if f.stat().st_uid != uid: continue
-                binary=(f.parent/'cmdline').read_bytes().split(b'\0',1)[0].decode(errors='replace').replace('\\','/').split('/')[-1].lower()
-                if binary==process:
-                    name='MetaEditor' if editor else 'MT5'
-                    argv=['/usr/bin/python3',str(root/'panel.py'),name];break
-            except OSError:pass
 if argv[0] in ('firefox','code','zapzap','spotify','visual-studio-code-electron'):
     argv[0]='/usr/bin/'+argv[0]
 def _overlap(a,b):

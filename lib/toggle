@@ -51,8 +51,9 @@ def toggle():
                     raise RuntimeError('Unmanaged Drift window; refusing to close another session')
                 continue
             if c.get('workspace',{}).get('name')==ws:
-                if any(s in (c.get('class','') + ' ' + c.get('initialClass','')).lower()
-                       for s in ('terminal64.exe','metaeditor64.exe')):
+                protect = {a.strip().lower() for a in os.environ.get('DRIFT_PROTECT', '').split(',') if a.strip()}
+                if any(p == (c.get('class','') or '').lower() or p == (c.get('initialClass','') or '').lower()
+                       for p in protect):
                     continue
                 dispatch(f'hl.dsp.window.move({{workspace="{base}", follow=false, window="address:{addr}"}})')
     base=m['activeWorkspace']['name']
