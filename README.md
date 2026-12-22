@@ -17,9 +17,11 @@ sudo pacman -S --needed base-devel git curl libarchive rust pkgconf util-linux \
 
 For X11 apps also install `xorg-xwayland xwayland-satellite`. If Xwayland is present but the satellite is missing, setup can extract the satellite from the Arch package. Use a compatible installed Rust toolchain instead of the `rust` package if you already use rustup.
 
-From a clone or the extracted source directory, as a **normal user**:
+Get the code (the repo is public), then, as a **normal user**:
 
 ```sh
+git clone https://github.com/Euroysx/driftvm-dotfile
+cd driftvm-dotfile
 ./setup.sh --check
 ./setup.sh
 root="${XDG_DATA_HOME:-$HOME/.local/share}/drift-canvas"
