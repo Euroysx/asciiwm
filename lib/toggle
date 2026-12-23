@@ -90,6 +90,8 @@ def toggle():
                 '--setenv=WAYLAND_DISPLAY='+os.environ['WAYLAND_DISPLAY'],'--working-directory='+str(home),
                 '--setenv=DRIFT_HOST_MHZ='+str(round(m['refreshRate']*1000)),
                 '/usr/bin/env','-u','DISPLAY','-u','WAYLAND_SOCKET','-u','HYPRLAND_INSTANCE_SIGNATURE','-u','XDG_ACTIVATION_TOKEN',
+                # ahead of the apps it draws; reset-on-fork keeps those at normal priority
+                'nice','-n','-8','chrt','--reset-on-fork','--other','0',
                 str(root/'driftwm'),'--backend','winit','--config',str(root/'config.toml'))
         for _ in range(100):
             time.sleep(.07); c=client()

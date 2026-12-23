@@ -9,7 +9,7 @@ import socket
 import subprocess as sp
 import time
 
-from check import HERE, REPO, child, until, verify_peer
+from check import HERE, REPO, child, sweep, until, verify_peer
 
 
 class Stage:
@@ -63,23 +63,26 @@ class Stage:
                         f'floating enable, resize set width {w} px height {h} px, move position 0 px 0 px\n')
         if mhz:
             self.env['DRIFT_HOST_MHZ'] = str(mhz)
-        with child(['sway', '-c', conf], self.env, self.log) as sway:
-            self.sway = sway
-            outer = self.rt/'wayland-1'
-            until(outer.is_socket, 'headless Sway')
-            with socket.socket(socket.AF_UNIX) as sock:
-                sock.connect(str(outer))
-                verify_peer(sock, sway.pid)
-            self.env['WAYLAND_DISPLAY'] = outer.name
-            with child([self.root/'start'], self.env, self.log) as drift:
-                ipc = self.rt/'driftwm/ipc-wayland-2.sock'
-                until(ipc.is_socket, 'private Drift')
+        try:
+            with child(['sway', '-c', conf], self.env, self.log) as sway:
+                self.sway = sway
+                outer = self.rt/'wayland-1'
+                until(outer.is_socket, 'headless Sway')
                 with socket.socket(socket.AF_UNIX) as sock:
-                    sock.connect(str(ipc))
-                    verify_peer(sock, drift.pid)
-                self.env['DRIFTWM_SOCKET'] = str(ipc)
-                until(lambda: self.state()['outputs'], 'canvas output')
-                yield drift
+                    sock.connect(str(outer))
+                    verify_peer(sock, sway.pid)
+                self.env['WAYLAND_DISPLAY'] = outer.name
+                with child([self.root/'start'], self.env, self.log) as drift:
+                    ipc = self.rt/'driftwm/ipc-wayland-2.sock'
+                    until(ipc.is_socket, 'private Drift')
+                    with socket.socket(socket.AF_UNIX) as sock:
+                        sock.connect(str(ipc))
+                        verify_peer(sock, drift.pid)
+                    self.env['DRIFTWM_SOCKET'] = str(ipc)
+                    until(lambda: self.state()['outputs'], 'canvas output')
+                    yield drift
+        finally:
+            sweep(self.tmp)
 
     def open(self, command, app, timeout=12):
         """Start a program through the compositor and return its window."""
