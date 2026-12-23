@@ -111,7 +111,9 @@ class Jump:
         LS.set_exclusive_zone(self.win, -1)
         LS.set_keyboard_mode(self.win, LS.KeyboardMode.EXCLUSIVE)
         css = Gtk.CssProvider()
-        css.load_from_string(CSS)
+        import chars  # after the layer shell, which must load before GTK
+        fancy = dl.cards_ascii()
+        css.load_from_string(CSS + (chars.PANEL if fancy else ''))
         Gtk.StyleContext.add_provider_for_display(self.win.get_display(), css, 810)
         panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         panel.add_css_class('panel')
@@ -119,7 +121,7 @@ class Jump:
             panel.set_size_request(int(width - 32), int(height - 32))
         else:
             panel.set_size_request(int(min(width-32, max(455, self.cols*278))), -1)
-        self.win.set_child(panel)
+        self.win.set_child(chars.framed(panel) if fancy else panel)
         top = Gtk.Box(spacing=10)
         top.append(label(title, 'heading', True))
         self.counter = label('', 'dim')

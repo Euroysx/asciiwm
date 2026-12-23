@@ -334,6 +334,10 @@
                                  # semibold, bold, extrabold, black
 # title_align = "center"         # "center" or "left". A title that is too long always
                                  # starts at the left
+# title_bar_style = "plain"      # "plain" or "ascii". With "ascii" the bar is one line of
+                                 # characters, `+==[ title ]====[x]`. The line is `=` on the
+                                 # focused window and `-` on the others. Use a font such as
+                                 # "monospace" with it
 
 # # Who draws the title bar of a window without a rule:
 # #   "client"  — the app. One that asks asciiwm for a title bar, such as Alacritty, gets

@@ -16,9 +16,11 @@ for f in asciiwm; do
 done
 
 mkdir -p "$root"/{bin,desktop/applications,profiles}
-# Notes, places and settings from before the new name. Copied once; the old ones stay.
+# Notes, places and settings from before the new names. Copied once; the old ones stay.
 for base in "${XDG_STATE_HOME:-$HOME/.local/state}" "${XDG_CONFIG_HOME:-$HOME/.config}"; do
-  if [[ -d $base/drift && ! -e $base/awm ]]; then cp -a -- "$base/drift" "$base/awm"; say "copy  ${base#"$HOME"/}/drift to awm"; fi
+  for old in castle drift; do
+    if [[ -d $base/$old && ! -e $base/awm ]]; then cp -a -- "$base/$old" "$base/awm"; say "copy  ${base#"$HOME"/}/$old to awm"; fi
+  done
 done
 : > "$root/.asciiwm-install"     # marks a self-contained prefix install
 chmod 700 "$root" "$root/profiles"

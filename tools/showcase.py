@@ -22,7 +22,7 @@ from rig import Stage, quiet_config
 
 SIZE = (1280, 720)
 MOUSE = ['owl', 'dragon', 'skull', 'letters', 'eye', 'lighthouse']
-CHANGE = ['sakura', 'kaiju', 'koi', 'blackhole', 'fireworks', 'jelly', 'highway', 'torii']
+CHANGE = ['sakura', 'titan', 'koi', 'shrine', 'wave', 'phoenix', 'highway', 'castle']
 # Stops the mouse passes, as parts of the screen. The curve between them is smooth.
 PATHS = {
     'owl': [(.50, .50), (.16, .28), (.30, .78), (.62, .86), (.86, .52), (.74, .16), (.50, .50)],

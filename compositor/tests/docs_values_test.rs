@@ -26,7 +26,7 @@ use std::sync::LazyLock;
 use asciiwm::config::{
     ACTION_NAMES, AccelProfile, Action, BackgroundKind, CanvasSize, Config, DecorationMode,
     Direction, FocusPlacement, FontWeight, GpuScope, LayoutSwitch, ModKey, OutputMode,
-    OutputPosition, PassKeys, PassList, PassMouse, RenderGpu, RestoreWindows, TitleAlign,
+    OutputPosition, PassKeys, PassList, PassMouse, RenderGpu, RestoreWindows, TitleAlign, TitleBarStyle,
     TrackpadState, WidgetKind, WindowPlacement, ZoomMin, parse_action, parse_mouse_action,
 };
 use regex::Regex;
@@ -532,6 +532,15 @@ fn listed_values_are_the_variants_and_load() {
             TitleAlign::Left => "left",
         }),
         |c| Some(c.decorations.title_align),
+    ));
+    check!(row(
+        "title_bar_style",
+        Form::Setting("decorations"),
+        names!(TitleBarStyle {
+            TitleBarStyle::Plain => "plain",
+            TitleBarStyle::Ascii => "ascii",
+        }),
+        |c| Some(c.decorations.title_bar_style),
     ));
     check!(Row {
         body: background,

@@ -571,6 +571,11 @@ s.run()
                     assert look(300, 700) == look(1200, 700), 'the plain bar follows the mouse'
                     press('bar-ascii')
                     until(lambda: kept('panel').get('bar_ascii') is True, 'characters again')
+                    page('look', 'cards-ascii')
+                    press('cards-ascii')
+                    until(lambda: kept('panel').get('cards_ascii') is False, 'plain cards')
+                    press('cards-ascii')
+                    until(lambda: kept('panel').get('cards_ascii') is True, 'cards of characters')
 
                     page('system', 'backup')
                     until(lambda: re.search('checks passed|settings are valid', where()['health']), 'health result', 12)

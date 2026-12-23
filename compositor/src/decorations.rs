@@ -3,7 +3,7 @@ use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::utils::{Logical, Point, Rectangle, Size, Transform};
 
-use asciiwm::config::{DecorationConfig, TitleAlign};
+use asciiwm::config::{DecorationConfig, TitleAlign, TitleBarStyle};
 
 /// Per-window SSD decoration state.
 pub struct WindowDecoration {
@@ -343,7 +343,7 @@ fn edge_from_sides(
 #[allow(clippy::too_many_arguments)]
 pub fn render_title_bar(
     width: i32,
-    _focused: bool,
+    focused: bool,
     _close_hovered: bool,
     scale: i32,
     title: &str,
@@ -375,6 +375,20 @@ pub fn render_title_bar(
             pixels[idx + 2] = (bg[2] as f64 * corner_alpha) as u8;
             pixels[idx + 3] = (bg[3] as f64 * corner_alpha) as u8;
         }
+    }
+
+    // Before the font scan lands there are no characters to draw with: the
+    // plain cross keeps the button visible until then.
+    if config.title_bar_style == TitleBarStyle::Ascii && asciiwm::text::fonts_ready() {
+        draw_ascii_line(&mut pixels, w, h, s, focused, title, pinned, config);
+        return MemoryRenderBuffer::from_slice(
+            &pixels,
+            Fourcc::Abgr8888,
+            (w, h),
+            s,
+            Transform::Normal,
+            None,
+        );
     }
 
     // Draw "×" close button: two crossed lines, inset from the right edge
@@ -443,6 +457,75 @@ pub fn render_title_bar(
         Transform::Normal,
         None,
     )
+}
+
+/// The title bar as one line of characters: `+==[ title ]=====[x]`. The rule
+/// tells the focus (`=`) from its absence (`-`), `[*]` marks a pinned window,
+/// and `[x]` sits in the close button's own square.
+#[allow(clippy::too_many_arguments)]
+fn draw_ascii_line(
+    pixels: &mut [u8],
+    w: i32,
+    h: i32,
+    s: i32,
+    focused: bool,
+    title: &str,
+    pinned: bool,
+    config: &DecorationConfig,
+) {
+    let font_px = (config.font_size as f32 * PT_TO_PX * s as f32).max(1.0);
+    let measure =
+        |text: &str| asciiwm::text::measure(text, &config.font, font_px, config.font_weight);
+    let mut put = |text: &str, x: i32, color: [u8; 4]| {
+        asciiwm::text::rasterize_into(
+            pixels,
+            w,
+            h,
+            text,
+            &config.font,
+            font_px,
+            config.font_weight,
+            color,
+            x,
+        );
+    };
+    let fg = config.fg_color;
+    let share = if focused { 0.75 } else { 0.4 };
+    let faint = [fg[0], fg[1], fg[2], (f64::from(fg[3]) * share) as u8];
+
+    let btn_x = w - h - CLOSE_BTN_RIGHT_PAD * s;
+    put("[x]", btn_x + (h - measure("[x]")) / 2, fg);
+
+    let dash = if focused { "=" } else { "-" };
+    // One character is too coarse to measure: the width is rounded up.
+    let step = (f64::from(measure(&dash.repeat(32))) / 32.0).max(1.0);
+    let rule = |from: i32, to: i32| dash.repeat((f64::from(to - from) / step).max(0.0) as usize);
+    let left = 2 * CLOSE_BTN_RIGHT_PAD * s;
+    let right = btn_x;
+    if right <= left {
+        return;
+    }
+    let lead = format!("+{}{}", dash.repeat(2), if pinned { "[*]" } else { "" });
+    let start = left + measure(&lead);
+    let (text, text_w) = asciiwm::text::fit_text(
+        title,
+        &config.font,
+        font_px,
+        config.font_weight,
+        right - start - measure("[  ]") - measure(dash),
+    );
+    if text.is_empty() {
+        put(&(lead + &rule(start, right)), left, faint);
+        return;
+    }
+    let label_w = text_w + measure("[  ]");
+    let at = match config.title_align {
+        TitleAlign::Left => start,
+        TitleAlign::Center => ((w - label_w) / 2).min(right - label_w).max(start),
+    };
+    put(&(lead + &rule(start, at)), left, faint);
+    put(&format!("[ {text} ]"), at, fg);
+    put(&rule(at + label_w, right), at + label_w, faint);
 }
 
 /// Anti-aliased alpha for top-left and top-right corner rounding.

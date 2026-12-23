@@ -17,7 +17,7 @@ use super::toml::{
 use super::types::{
     BackendConfig, CanvasSize, DecorationConfig, DecorationMode, EffectsConfig, FocusPlacement,
     FontWeight, GpuScope, HotCorners, ModKey, OutputConfig, OutputMode, OutputOutlineSettings,
-    OutputPosition, PassList, Pattern, RenderGpu, RestoreWindows, TitleAlign, WidgetKind,
+    OutputPosition, PassList, Pattern, RenderGpu, RestoreWindows, TitleAlign, TitleBarStyle, WidgetKind,
     WindowRule, ZoomMin,
 };
 use crate::canvas::{CanvasBounds, POSITION_LIMIT};
@@ -350,6 +350,17 @@ pub(super) fn parse_decoration_config(
             TitleAlign::Center
         }
     };
+    let title_bar_style = match raw.title_bar_style.as_deref() {
+        Some("ascii") => TitleBarStyle::Ascii,
+        Some("plain") | None => TitleBarStyle::Plain,
+        Some(other) => {
+            collect_warn(
+                errors,
+                format!("config: unknown title_bar_style '{other}', using plain"),
+            );
+            TitleBarStyle::Plain
+        }
+    };
 
     DecorationConfig {
         bg_color: resolve_color(raw.bg_color, defaults.bg_color, "bg_color", errors),
@@ -414,6 +425,7 @@ pub(super) fn parse_decoration_config(
         ),
         font_weight,
         title_align,
+        title_bar_style,
     }
 }
 

@@ -183,6 +183,7 @@ See [Home and bookmarks](bookmarks.md#bookmarks).
 | <a id="font_size"></a>[`font_size`](appearance.md#font_size) | `11` |
 | <a id="font_weight"></a>[`font_weight`](appearance.md#font_weight) | `"medium"` |
 | <a id="title_align"></a>[`title_align`](appearance.md#title_align) | `"center"` |
+| <a id="title_bar_style"></a>[`title_bar_style`](appearance.md#title_bar_style) | `"plain"` |
 | <a id="default_mode"></a>[`default_mode`](appearance.md#default_mode) | `"client"` |
 | <a id="border_width"></a>[`border_width`](appearance.md#border_width) | `0` |
 | <a id="border_color"></a>[`border_color`](appearance.md#border_color) | `"#333333"` |

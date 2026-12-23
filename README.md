@@ -2,7 +2,7 @@
 
 # AsciiWm
 
-**Your Linux desktop on an infinite canvas, inside a window of the desktop you already use.**
+**Your Linux desktop on an infinite canvas, drawn in characters, inside a window of the desktop you already use.**
 
 [![ci](https://github.com/Euroysx/asciiwm/actions/workflows/ci.yml/badge.svg)](https://github.com/Euroysx/asciiwm/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-86e0d1)](LICENSE)
@@ -29,15 +29,21 @@ AsciiWm is a Wayland compositor that runs as an ordinary window of your desktop 
 
 **[Try them in your browser](https://euroysx.github.io/asciiwm/)**: the same C code, compiled for the web, following your own mouse.
 
-![Six scenes reacting to a moving mouse: an owl, a dragon, a skull, the word AsciiWm, an eye and a lighthouse](docs/media/mouse.webp)
+![Six scenes reacting to a moving mouse: an owl, a dragon, a skull, the word ASCII, an eye and a lighthouse](docs/media/mouse.webp)
 
-There are more than forty. Each one is drawn live from characters: the owl and the skull look at the pointer, the dragon hunts it, the word breaks apart where you cut through it. They go to sleep when you stop.
+There are 52. Each one is drawn live from characters: the owl and the skull look at the pointer, the dragon hunts it, the word breaks apart where you cut through it. They go to sleep when you stop.
 
 ### Change the scene, keep your work
 
 ![Eight scenes changing behind an open editor and a clock](docs/media/change.webp)
 
-**Alt + Shift + B** goes to the next one, `awm bg set owl` to the one you want. Windows stay where they are and the bar takes on the scene's colour. The bar is made of characters too, and follows the mouse the same way.
+**Alt + Shift + B** goes to the next one, `awm bg set owl` to the one you want. Windows stay where they are and the bar takes on the scene's colour.
+
+### Not only the wallpaper
+
+![A sign, title bars and terminals drawn with characters](docs/media/build.webp)
+
+The bar, signs, card frames and title bars are characters too. The focused window has a double line: `+==[ flight.py ]====[x]`. The bar's gauges turn toward the mouse and its clock is brushed aside as you pass. Prefer it plain? Each part has a switch in Settings; title bars have `title_bar_style` in `config.toml`.
 
 <details>
 <summary>All the scenes in one picture</summary>

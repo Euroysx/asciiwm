@@ -1109,9 +1109,9 @@ impl Block {
 /// Text of the reference that a page tells in its own words, with the checksum of the
 /// text that the page was last compared with.
 const RETOLD: &[(&str, &str, u32)] = &[
-    ("session.text", "session.md", 0xf86b927a),
+    ("session.text", "session.md", 0xa9ba83bd),
     ("navigation.edge_pan.text", "navigation.md", 0x6807a5dc),
-    ("background.text", "background.md", 0x8ab2d6b9),
+    ("background.text", "background.md", 0xd5f4ff63),
     ("keybindings.text", "bindings.md", 0x8a5b27f4),
     ("mouse.text", "bindings.md", 0x22185ce4),
     ("mouse.anywhere.text", "bindings.md", 0x5385701b),
@@ -1120,8 +1120,8 @@ const RETOLD: &[(&str, &str, u32)] = &[
     ("gestures.anywhere.text", "bindings.md", 0x84ebce6b),
     ("touch.text", "bindings.md", 0x0c3416c3),
     ("touch.anywhere.text", "bindings.md", 0xf4edbb33),
-    ("outputs.text", "monitors.md", 0xffe38ac8),
-    ("window_rules.text", "window-rules.md", 0x2a7b6ed5),
+    ("outputs.text", "monitors.md", 0xee76207f),
+    ("window_rules.text", "window-rules.md", 0x1078ee38),
 ];
 
 /// 32-bit FNV-1a: std promises no stable hash.

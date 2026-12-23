@@ -926,7 +926,7 @@ static struct {
 static int types;
 static void letters(bool first) {
     if (first) {
-        static const char words[] = "infinite_canvas:pan;zoom(camera)=>awm{x,y,z}/*keep_moving*/";
+        static const char words[] = "infinite_canvas:pan;zoom(camera)=>ascii{x,y,z}/*keep_moving*/";
         if (!type0)
             type0 = malloc(sizeof *type0 * LM);
         cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_A8, GW, GH);
@@ -936,11 +936,11 @@ static void letters(bool first) {
         cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
         cairo_set_font_size(cr, 100);
         cairo_text_extents_t e;
-        cairo_text_extents(cr, "AWM", &e);
+        cairo_text_extents(cr, "ASCII", &e);
         float sx = GW * .80f / e.width, sy = fminf(sx * CW / CH * 1.35f, GH * .52f / e.height);
         cairo_translate(cr, GW * .5f - (e.x_bearing + e.width * .5f) * sx - 3, GH * .49f - (e.y_bearing + e.height * .5f) * sy);
         cairo_scale(cr, sx, sy);
-        cairo_show_text(cr, "AWM");
+        cairo_show_text(cr, "ASCII");
         cairo_destroy(cr);
         cairo_surface_flush(s);
         const unsigned char *a = cairo_image_surface_get_data(s);

@@ -332,6 +332,7 @@ pub(super) struct DecorationFileConfig {
     pub font_size: Option<u32>,
     pub font_weight: Option<String>,
     pub title_align: Option<String>,
+    pub title_bar_style: Option<String>,
 }
 
 /// Flexible `pass_keys` / `pass_mouse` TOML value: `true`/`false` OR a list of

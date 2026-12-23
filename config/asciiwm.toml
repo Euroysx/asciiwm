@@ -26,7 +26,8 @@ bg_color = "#202638"
 fg_color = "#e5e9f7"
 corner_radius = 16
 title_bar_height = 30
-font = "Sans"
+font = "monospace"
+title_bar_style = "ascii"
 
 
 [navigation]
