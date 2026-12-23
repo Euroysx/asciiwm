@@ -480,6 +480,10 @@ BACKDROPS = {
     'dandelion': ('drift-dandelion', '#e8dcc0'),
     'carousel': ('drift-carousel', '#ff7a80'),
     'koi': ('drift-koi', '#ff8f4a'),
+    'plasma': ('drift-plasma', '#bd79ff'),
+    'frost': ('drift-frost', '#a1ddff'),
+    'fox': ('drift-fox', '#ff742a'),
+    'pinball': ('drift-pinball', '#ff51ad'),
 }
 STILL_ACCENT = '#86e0d1'
 

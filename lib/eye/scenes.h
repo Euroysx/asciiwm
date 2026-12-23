@@ -3,13 +3,15 @@ enum scene { EYE, SKULL, INK, MATRIX, TORII, PEAKS, KNOT,
              BLACKHOLE, WHALE, WHEAT, FOREST, SWARM, CITY,
              DRAGON, KRAKEN, SPIDER, DUNGEON, LIGHTHOUSE, GEARS, HARP, LETTERS,
              UFO, SAKURA, OWL, ASTRONAUT, TORNADO, FIREWORKS, SILK, TRAIN,
-             KAIJU, BAMBOO, PUPPET, SNOWGLOBE, PYRAMIDS, DANDELION, CAROUSEL, KOI, SCENES };
+             KAIJU, BAMBOO, PUPPET, SNOWGLOBE, PYRAMIDS, DANDELION, CAROUSEL, KOI,
+             PLASMA, FROST, FOX, PINBALL, SCENES };
 static enum scene mode = EYE;
 static const char *names[] = {"eye", "skull", "ink", "matrix", "torii", "peaks", "knot",
                               "blackhole", "whale", "wheat", "forest", "swarm", "city",
                               "dragon", "kraken", "spider", "dungeon", "lighthouse", "gears", "harp", "letters",
                               "ufo", "sakura", "owl", "astronaut", "tornado", "fireworks", "silk", "train",
-                              "kaiju", "bamboo", "puppet", "snowglobe", "pyramids", "dandelion", "carousel", "koi"};
+                              "kaiju", "bamboo", "puppet", "snowglobe", "pyramids", "dandelion", "carousel", "koi",
+                              "plasma", "frost", "fox", "pinball"};
 static const char *layers[] = {"drift-vermilion", "drift-skull", "drift-ink",  "drift-matrix",
                                "drift-torii",     "drift-peaks", "drift-knot",
                                "drift-blackhole", "drift-whale", "drift-wheat", "drift-forest", "drift-swarm", "drift-city",
@@ -18,7 +20,8 @@ static const char *layers[] = {"drift-vermilion", "drift-skull", "drift-ink",  "
                                "drift-ufo", "drift-sakura", "drift-owl", "drift-astronaut", "drift-tornado",
                                "drift-fireworks", "drift-silk", "drift-train",
                                "drift-kaiju", "drift-bamboo", "drift-puppet", "drift-snowglobe", "drift-pyramids",
-                               "drift-dandelion", "drift-carousel", "drift-koi"};
+                               "drift-dandelion", "drift-carousel", "drift-koi",
+                               "drift-plasma", "drift-frost", "drift-fox", "drift-pinball"};
 static bool choose(const char *path) {
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
