@@ -91,18 +91,47 @@ class Stops(unittest.TestCase):
 
 
 class TakeOver(unittest.TestCase):
-    def pilot(self, views):
-        p = tour.Pilot.__new__(tour.Pilot)
-        p.sent, p.gap, views = (0, 0, 1.0), 100.0, iter(views)
-        p.view = lambda: next(views)
-        return p
+    """A stand-in compositor that only knows where the view is heading."""
+    def setUp(self):
+        self.to = [0.0, 0.0, 1.0]
+        self.p = tour.Pilot.__new__(tour.Pilot)
+        self.p.sent = None
+        self.p.ask = self.ask
 
-    def test_gliding_closer_is_ours_and_moving_away_is_yours(self):
-        p = self.pilot([(80, 0, 1), (40, 0, 1), (0, 0, 1), (60, 0, 1)])
-        for _ in range(3):
-            p.check()
+    def ask(self, *requests):
+        out = []
+        for r in requests:
+            if r == 'Landing':
+                out.append({'Landing': dict(zip(('x', 'y', 'zoom'), self.to))})
+            elif 'Camera' in r:
+                self.to[:2] = r['Camera']
+                out.append({})
+            else:
+                self.to[2] = max(.03, r['Zoom'])
+                out.append({})
+        return out
+
+    def test_a_tour_left_alone_goes_on(self):
+        for i in range(50):
+            self.p.steer((i * 40, i, .5))
+            self.p.check()
+
+    def test_a_zoom_held_to_its_limit_is_still_ours(self):
+        self.p.steer((0, 0, .001))
+        self.p.steer((10, 0, .001))
+
+    def test_one_jump_between_two_frames_ends_it_and_is_kept(self):
+        self.p.steer((100, 0, .5))
+        self.to = [500, 9000, 1]
         with self.assertRaises(tour.TakenOver):
-            p.check()
+            self.p.steer((110, 0, .5))
+        self.assertEqual(self.to, [500, 9000, 1])
+
+    def test_it_is_noticed_while_waiting_at_a_stop(self):
+        self.p.steer((100, 0, .5))
+        self.to[2] = .6
+        with self.assertRaises(tour.TakenOver):
+            self.p.check()
 
 
 class Film(unittest.TestCase):

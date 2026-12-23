@@ -12,6 +12,9 @@ The project is now **AsciiWm**, and the characters leave the wallpaper: the bar,
 - Six scenes that never stop moving: `castle`, `shrine`, `titan`, `wave`, `phoenix` and `hourglass`. That makes 52.
 - The `letters` scene spells ASCII.
 
+**Fixed**
+- A tour now always ends when you jump somewhere else. On a busy or slow machine it could overwrite a single jump and fly on. The compositor's new `Landing` request tells it at once.
+
 **Changed names**
 - `infinitycastlewm` is now `asciiwm`: the compositor, its service, settings file and repository. The app ID is `io.github.euroysx.AsciiWm`.
 - `castle` is now `awm`, `castlew` is `awmw`, and `CASTLE_*` settings are `AWM_*`. The scene called `castle` keeps its name.
