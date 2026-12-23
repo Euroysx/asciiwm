@@ -1,6 +1,6 @@
-// The skin of the status bar and the settings panel: islands, gauges, radar, clock, buttons,
+// The skin of the status bar, the settings panel and the app menu: islands, gauges, radar, clock, buttons,
 // sliders and switches drawn from characters that follow the pointer wherever it is on the
-// canvas. widgets/bar.py and settings.py each load their own copy of this as a library,
+// canvas. widgets/bar.py, settings.py and menu.py each load their own copy of this as a library,
 // tells it where things are, and asks for a picture only while something still moves.
 #include <cairo/cairo.h>
 #include <math.h>
@@ -15,7 +15,8 @@
 enum { ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD };
 struct item {
     int32_t kind, flags;  // flags: 1 = the part that matters (focused window), 2 = asleep
-                          // on a panel's BUTTON: 1 = lit, 2 = no surface, 4 = disabled, 8 = picture
+                          // on a panel's BUTTON: 1 = lit, 2 = no surface, 4 = disabled, 8 = picture,
+                          // 16 = the gliding frame stays here, wherever the pointer is
     float x, y, w, h, value;
     uint32_t colour;
     char text[8];
@@ -299,6 +300,9 @@ EXPORT bool strip_step(float x, float y, float dt) {
         if (items[n].kind == BUTTON && !(items[n].flags & 4) && px >= items[n].x && px < items[n].x + items[n].w &&
             py >= fmaxf(0, tall ? items[n].y : 0) && py < fminf(h, tall ? items[n].y + items[n].h : h))
             over = items + n;
+    for (int n = 0; tall && n < count; n++)
+        if (items[n].kind == BUTTON && items[n].flags & 16)
+            over = items + n;
     if (over) {
         if (hover < .05f) {
             hx0 = hx1 = over->x + over->w / 2;
@@ -408,11 +412,12 @@ EXPORT float strip_clock_width(const char *s) {
     return w;
 }
 
-// The panel's name, 5 by 7 dots a letter. Only the letters it needs.
-static const char letters[] = "SETING";
+// A panel's name, 5 by 7 dots a letter. Only the letters they need.
+static const char letters[] = "SETINGAP";
 static const unsigned char shapes[][7] = {{15, 16, 16, 14, 1, 1, 30}, {31, 16, 16, 30, 16, 16, 31},
                                           {31, 4, 4, 4, 4, 4, 4},     {14, 4, 4, 4, 4, 4, 14},
-                                          {17, 25, 21, 19, 17, 17, 17}, {14, 17, 16, 23, 17, 17, 14}};
+                                          {17, 25, 21, 19, 17, 17, 17}, {14, 17, 16, 23, 17, 17, 14},
+                                          {14, 17, 17, 31, 17, 17, 17}, {30, 17, 17, 30, 16, 16, 16}};
 static void word(uint32_t *out, const struct item *q) {
     float x = q->x + 2, top = q->y + q->h / 2 - 3 * DY;
     for (const char *s = q->text; s < q->text + sizeof q->text && *s; s++, x += 5 * DX + 3.4f) {
@@ -452,6 +457,8 @@ static void outline(uint32_t *out, float x0, float y0, float x1, float y1, uint3
 static void button(uint32_t *out, const struct item *q) {
     bool lit = q->flags & 1;
     float on = q->flags & 4 ? .35f : 1;
+    if (q->flags & 16)
+        return;
     if (lit)
         outline(out, q->x, q->y, q->x + q->w, q->y + q->h, colour[ACCENT], bright(colour[ACCENT], .6f), .85f, true);
     else if (!(q->flags & 10))
