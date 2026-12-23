@@ -30,6 +30,8 @@ The headless ones start a private desktop with its own home and a virtual mouse.
 | `lib/tour.py`, `lib/record.py` | the camera path and the recorder |
 | `lib/widgets/` | one file per card; `kit.py` draws the frame |
 | `lib/eye/` | the scenes, in C |
+| `web/` | the same scenes as a [web page](https://euroysx.github.io/driftvm-dotfile/): `web/build.sh OUTDIR` |
+| `tools/media.sh` | films every picture in the README on a private desktop |
 | `widgets/bar.py` | the status bar |
 | `build/` | patches on top of DriftWM |
 

@@ -22,5 +22,6 @@ profiles/
 screenshots/
 private/
 /target/
+/_site/
 /driftwm
 /xwayland-satellite
