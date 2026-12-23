@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- The settings panel is drawn from characters that follow the mouse too: its name, buttons, sliders and switches. It scales its pictures once instead of for every frame.
+- The six new scenes run on the [live page](https://euroysx.github.io/asciiwm/) too.
+
 ## 1.2.0
 
 The project is now **AsciiWm**, and the characters leave the wallpaper: the bar, signs, cards and title bars are drawn with them too.
@@ -8,8 +13,7 @@ The project is now **AsciiWm**, and the characters leave the wallpaper: the bar,
 - The status bar is drawn from characters that follow the mouse from anywhere on the canvas: gauges turn toward it, a glow runs along the islands, and the clock is brushed aside as you pass. *Settings, Bar* switches back to the plain look.
 - Signs are built from characters, with a lit top and a shaded side. Characters near the mouse light up.
 - Title bars are one line of characters: `+==[ title ]====[x]`. The line is `=` on the focused window and `-` on the others. `title_bar_style = "plain"` in `[decorations]` brings the drawn cross back.
-- The settings panel is drawn from characters that follow the mouse too: its name, buttons, sliders and switches. It scales its pictures once instead of for every frame.
-- Cards, Window Jump and Mission Control have a frame of characters. *Settings, Look, ASCII cards and signs* switches them, the panel and the signs back.
+- Cards, settings, Window Jump and Mission Control have a frame of characters. *Settings, Look, ASCII cards and signs* switches them and the signs back.
 - Six scenes that never stop moving: `castle`, `shrine`, `titan`, `wave`, `phoenix` and `hourglass`. That makes 52.
 - The `letters` scene spells ASCII.
 

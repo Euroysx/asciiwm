@@ -1,4 +1,10 @@
 // The desktop scenes in a browser tab. One instance of this module paints one scene.
+#include <stdint.h>
+// The page's clock: microseconds that only go forward, and local seconds since midnight.
+__attribute__((import_module("page"), import_name("now"))) double page_now(void);
+__attribute__((import_module("page"), import_name("day"))) double page_day(void);
+static int64_t now(void) { return (int64_t)page_now(); }
+static float day_seconds(void) { return (float)page_day(); }
 #include "../lib/eye/paint.h"
 #define EXPORT(name) __attribute__((export_name(#name))) name
 static struct slot sheet;
@@ -7,7 +13,7 @@ static int box[4];
 
 int EXPORT(count)(void) { return SCENES; }
 const char *EXPORT(title)(int scene) { return names[scene]; }
-int EXPORT(tick)(void) { return mode == EYE ? 17 : 22; } // ms between samples, as in eye.c
+int EXPORT(tick)(void) { return mode == EYE ? 17 : pace / 1000; } // ms between samples, as in eye.c
 
 uint32_t *EXPORT(open)(int scene, int w, int h) {
     init_font();

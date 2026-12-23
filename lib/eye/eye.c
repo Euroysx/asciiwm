@@ -26,6 +26,13 @@ static int64_t now(void) {
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1000000LL + t.tv_nsec / 1000;
 }
+static float day_seconds(void) { // local time since midnight, for scenes with a real clock
+    struct timespec t;
+    struct tm tm;
+    clock_gettime(CLOCK_REALTIME, &t);
+    localtime_r(&t.tv_sec, &tm);
+    return tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec + t.tv_nsec * 1e-9f;
+}
 static struct wl_compositor *comp;
 static struct wl_shm *shm;
 static struct wl_surface *surface;
