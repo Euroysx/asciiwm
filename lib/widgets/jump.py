@@ -4,8 +4,11 @@
 Two modes share this file:
   jump    (Alt+J)      letter or click to fit; Tab toggles thumbnails
   mission (Alt+Shift+J) full-screen overview with live thumbnails, click to fit
+
+The previews are drawn with characters too, and clear into the real picture under the mouse.
 """
 import fcntl
+import io
 import os
 from pathlib import Path
 import signal
@@ -113,6 +116,7 @@ class Jump:
         css = Gtk.CssProvider()
         import chars  # after the layer shell, which must load before GTK
         fancy = dl.cards_ascii()
+        self.lib = lib = chars.painter() if fancy else None
         css.load_from_string(CSS + (chars.PANEL if fancy else ''))
         Gtk.StyleContext.add_provider_for_display(self.win.get_display(), css, 810)
         panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -121,9 +125,14 @@ class Jump:
             panel.set_size_request(int(width - 32), int(height - 32))
         else:
             panel.set_size_request(int(min(width-32, max(455, self.cols*278))), -1)
-        self.win.set_child(chars.framed(panel) if fancy else panel)
         top = Gtk.Box(spacing=10)
-        top.append(label(title, 'heading', True))
+        word = None
+        if lib:
+            word = chars.heading(mode.upper(), lib), mode.upper()
+            top.append(word[0])
+            top.append(Gtk.Box(hexpand=True))
+        else:
+            top.append(label(title, 'heading', True))
         self.counter = label('', 'dim')
         top.append(self.counter)
         if self.pages > 1:
@@ -131,7 +140,7 @@ class Jump:
                 btn = Gtk.Button(label=text)
                 btn.connect('clicked', lambda _, n=step: self.turn(n))
                 top.append(btn)
-        close = Gtk.Button(label='Esc  ×')
+        close = Gtk.Button(label='[x]' if lib else 'Esc  ×', css_classes=['close'] if lib else [])
         close.connect('clicked', lambda *_: self.quit())
         top.append(close)
         panel.append(top)
@@ -146,6 +155,12 @@ class Jump:
         keys.connect('key-pressed', self.key)
         self.win.add_controller(keys)
         self.win.connect('close-request', lambda *_: self.quit())
+        if lib:
+            stack = chars.dressed(panel, word=word, sock=sock, lib=lib)
+            stack.skin.origin = lambda: ((width - stack.get_width()) / 2, (height - stack.get_height()) / 2)
+            self.win.set_child(stack)
+        else:
+            self.win.set_child(chars.framed(panel) if fancy else panel)
         self.draw()
 
     def quit(self):
@@ -203,13 +218,13 @@ class Jump:
         for i, w in enumerate(self.visible):
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             row = Gtk.Box(spacing=9)
-            row.append(label(KEYS[i].upper(), 'key'))
+            row.append(label(f'[{KEYS[i].upper()}]' if self.lib else KEYS[i].upper(), 'key'))
             row.append(label(w.get('app_id') or 'Window', 'name', True))
             row.append(label(('●  ' if w.get('is_focused') else '') + '#' + str(w['id']),
                              'current' if w.get('is_focused') else 'dim'))
             card.append(row)
             if self.previews:
-                picture = Gtk.Picture(can_shrink=True, alternative_text='Window preview')
+                picture = self.picture() if self.lib else Gtk.Picture(can_shrink=True, alternative_text='Window preview')
                 # Don't let a portrait or late-loading texture resize/reposition tiles.
                 frame = Gtk.Overlay()
                 frame.set_size_request(1, 88)
@@ -219,21 +234,32 @@ class Jump:
                 card.append(frame)
                 jobs.append((w, picture))
             card.append(label(' '.join((w.get('title') or 'Untitled').split()), 'dim', True))
-            btn = Gtk.Button(child=card, css_classes=['tile'])
+            btn = Gtk.Button(child=card, css_classes=['tile', 'primary'] if self.lib and w.get('is_focused') else ['tile'])
             btn.connect('clicked', lambda _, n=i: self.select(n))
             self.grid.attach(btn, i % self.cols, i // self.cols, 1, 1)
         if jobs:
             threading.Thread(target=self.load, args=(jobs, self.generation), daemon=True).start()
+
+    def picture(self):
+        import bar_skin
+        import chars
+        return bar_skin.Picture(self.lib, chars.COLOURS[4])
 
     def load(self, jobs, generation):
         for w, picture in jobs:
             if generation != self.generation:
                 break
             data = thumbnail(w, self.sock, int(self.space[0] / self.cols) if self.mode == 'mission' else 300)
+            if data and self.lib:
+                import cairo
+                data = cairo.ImageSurface.create_from_png(io.BytesIO(data))
             GLib.idle_add(self.show_preview, generation, picture, data)
 
     def show_preview(self, generation, picture, data):
         if generation != self.generation:
+            return False
+        if data and self.lib:
+            picture.put(data)
             return False
         if data:
             try:

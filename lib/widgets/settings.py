@@ -226,47 +226,8 @@ class Settings:
 
     def layout_items(self, area):
         """Everything the character painter has to know, in its own coordinates."""
-        Item, found, accent = skin.Item, [], skin.rgb(self.accent)
-        high = area.get_height()
-
-        def walk(w):
-            child = w.get_first_child()
-            while child:
-                ok, b = child.compute_bounds(area) if child.get_mapped() else (False, None)
-                if ok and b.get_y() < high and b.get_y() + b.get_height() > 0:
-                    show(child, (b.get_x(), b.get_y(), b.get_width(), b.get_height()))
-                child = child.get_next_sibling()
-
-        def show(w, b):
-            if isinstance(w, Gtk.Button):
-                flags = (skin.LIT*w.has_css_class('lit') | skin.OFF*(not w.get_sensitive()) |
-                         skin.FLAT*(w.has_css_class('quiet') or w.has_css_class('tab')) |
-                         skin.PICTURE*w.has_css_class('thumb'))
-                found.append(Item(skin.QUIET, 0, *b, 0 if flags & skin.PICTURE else .6))
-                found.append(Item(skin.BUTTON, flags, *b))
-            elif isinstance(w, Gtk.Label):
-                # A label can be wider than its words: only those need a calm background.
-                words = w.get_layout().get_pixel_size()[0]
-                left = b[0] + max(0, b[2] - words) * w.get_xalign()
-                found.append(Item(skin.QUIET, 0, left, b[1], min(words, b[2]), b[3], .10))
-            elif isinstance(w, Gtk.Scale):
-                a, z = w.get_slider_range()[-2:]
-                long = max(1, b[2] - 12)
-                found.append(Item(skin.QUIET, 0, *b, .12))
-                found.append(Item(skin.SLIDER, 0, b[0] + 6, b[1], long, b[3], ((a + z)/2 - 6) / long, accent))
-                return
-            elif isinstance(w, Gtk.Switch):
-                knob = w.get_last_child()
-                ok, k = knob.compute_bounds(w)
-                room = b[2] - k.get_width() - 6
-                at = (k.get_x() - 3) / room if ok and room > 0 else w.get_active()
-                found.append(Item(skin.QUIET, 0, *b, 0))
-                found.append(Item(skin.SWITCH, skin.OFF*(not w.get_sensitive()), *b, at, accent))
-                return
-            walk(w)
-
-        found.append(Item(skin.PANEL, 0, 0, 0, area.get_width(), high))
-        walk(self.scroll)
+        Item, high = skin.Item, area.get_height()
+        found = [Item(skin.PANEL, 0, 0, 0, area.get_width(), high)] + skin.items_of(area, self.scroll, self.accent)
         ok, b = self.title.compute_bounds(area)
         if ok:
             found.append(Item(skin.WORD, 0, b.get_x(), b.get_y(), b.get_width(), b.get_height(), 0,
@@ -420,7 +381,7 @@ class Settings:
         self.group('Window frames', 'frame')
         self.switches([
             self.switch('cards-ascii', 'ASCII cards', lambda on: dl.set_pref('cards_ascii', on),
-                        'Characters that follow the pointer here; signs, and frames and names of cards you open'),
+                        'Characters that follow the pointer here, on signs, and on every card and sheet you open'),
             self.switch('menu-ascii', 'ASCII menus', lambda on: dl.set_pref('menu_ascii', on),
                         'Alt+D and every other list, drawn from characters that follow the pointer')])
 

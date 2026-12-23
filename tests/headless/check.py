@@ -256,7 +256,13 @@ esac"""}.items():
                 msg('action', 'exec', str(root/'awmw'), 'toggle', 'mission')
                 until(lambda: 'awm-mission' not in state()['layers'], 'mission close')
                 assert abs(state()['zoom']-1) < .001
-                print('Mission Control: open, thumbnails, close, view unchanged OK')
+                msg('action', 'exec', str(root/'awmw'), 'toggle', 'mission')
+                until(lambda: 'awm-mission' in state()['layers'], 'mission again')
+                time.sleep(.8)
+                run('wtype', 'd', env_extra={'WAYLAND_DISPLAY': 'wayland-2'})
+                until(lambda: next(w for w in state()['windows'] if w['id'] == ids[2])['is_focused'], 'a letter goes to its window')
+                until(lambda: 'awm-mission' not in state()['layers'], 'mission gone')
+                print('Mission Control: open, thumbnails, close, letter, view unchanged OK')
                 before = {w['id'] for w in state()['windows']}
                 msg('action', 'exec', str(root/'awm'), 'scratchpad', 'terminal')
                 def foot_win():
@@ -1077,6 +1083,10 @@ runpy.run_path(script, run_name='__main__')
                 print(run(root/'awm', 'doctor').decode().strip())
                 run(root/'awm', 'sheet')
                 until(lambda: b'awm-keysheet' in msg('--json', 'state'), 'keyboard sheet')
+                time.sleep(1)
+                now = json.loads(msg('--json', 'state'))['Ok']['State']
+                for w in (w for w in now['windows'] if w['app_id'] in ('awm-guide', 'awm-keysheet')):
+                    assert all(size < room for size, room in zip(w['size'], now['outputs'][0]['size'])), ('too big', w)
                 if sp.run([root/'start'], env=env, timeout=3, stderr=log).returncode == 0:
                     raise RuntimeError('duplicate startup accepted')
                 for name in ('clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs',

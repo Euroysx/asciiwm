@@ -90,7 +90,19 @@ class Map:
         self.area.set_content_width(W)
         self.area.set_content_height(H)
         self.area.set_draw_func(self.draw)
-        self.win.set_child(chars.framed(self.area) if dl.cards_ascii() else self.area)
+        self.skin = None
+        lib = chars.painter() if dl.cards_ascii() else None
+        if lib:
+            import bar_skin
+            self.skin = bar_skin.Skin(lib, None, self.layout_items, 1/40)
+            self.skin.colours(*chars.COLOURS)
+            self.skin.switch(True)
+            stack = Gtk.Overlay(child=self.skin)
+            stack.add_overlay(self.area)
+            stack.set_measure_overlay(self.area, True)
+            self.win.set_child(stack)
+        else:
+            self.win.set_child(chars.framed(self.area) if dl.cards_ascii() else self.area)
 
         click = Gtk.GestureClick()
         click.set_button(1)
@@ -147,8 +159,75 @@ class Map:
         y0, y1 = min(ys) - 40, max(ys) + 40
         return (x0, y0, x1, y1), ws
 
+    # ------------------------------------------------------------ characters
+    def places(self):
+        """Every window and the view, in this map's pixels."""
+        st = self.st or {}
+        world, ws = self.world()
+        t = self.transform = dl.map_transform(self.map_rect, world, pad=7)
+        self.hits = []
+        for win in ws:
+            (x, y), (ww, wh) = win['position'], win['size']
+            sx, sy = dl.world_to_map(x - ww / 2, y + wh / 2, t)
+            self.hits.append((win, sx, sy, max(4, ww * t[0]), max(4, wh * t[0])))
+        (cx, cy), (vw, vh), z = dl.camera(st), dl.viewport(st), dl.zoom(st)
+        vx, vy = dl.world_to_map(cx - vw / (2 * z), cy + vh / (2 * z), t)
+        return self.hits, (vx, vy, vw / z * t[0], vh / z * t[0])
+
+    def layout_items(self, area):
+        import bar_skin as skin
+        Item, rgb = skin.Item, skin.rgb
+        accent, text, dim = (rgb(c) for c in chars.COLOURS[:3])
+        wins, view = self.places()
+        found = [Item(skin.PANEL, 0, 0, 0, area.get_width(), area.get_height()),
+                 Item(skin.WORD, 0, 14, 4, 80, 32, 0, text, b'MAP'),
+                 Item(skin.QUIET, 0, *self.map_rect, .3), Item(skin.QUIET, 0, 100, 8, W - 112, 22, .1),
+                 Item(skin.QUIET, 0, 12, H - 22, W - 24, 14, .1), Item(skin.BUTTON, skin.FLAT, *self.close_rect)]
+        for win, *box in wins:
+            here = win.get('is_focused')
+            found.append(Item(skin.BOX, 1 if here else 0, *box, 0,
+                              accent if here else text if self.hover == win.get('id') else dim))
+        return found + [Item(skin.FRAME, 0, *view)]
+
+    def words(self, cr, w, h):
+        """The skin draws the map; the names go on top."""
+        st = self.st or {}
+        cr.select_font_face(chars.FACE, 0, 1)
+
+        def say(text, x, y, colour, size=9, right=False, back=False):
+            cr.set_font_size(size)
+            wide = cr.text_extents(text).x_advance
+            x -= wide if right else 0
+            if back:
+                cr.set_source_rgba(*cairo_rgba('#0a101a', .82))
+                cr.rectangle(x - 2, y - size + 1, wide + 4, size + 2)
+                cr.fill()
+            cr.set_source_rgba(*cairo_rgba(colour, 1))
+            cr.move_to(x, y)
+            cr.show_text(text)
+        wins = self.hits
+        say(f'{dl.zoom(st) * 100:.0f}%  {len(wins)} open', w - 46, 23, DIM, right=True)
+        say('[x]', w - 14, 23, DIM, 11, right=True)
+        if not wins:
+            say('empty canvas', w/2 - 34, h/2, DIM)
+        for win, x, y, wide, high in wins:
+            room = int((wide - 8) / 5)
+            if room > 3 and high > 14:
+                say(short(win.get('app_id') or '?', room), x + 5, y + 12, HEAD if win.get('is_focused') else TEXT, 8, back=True)
+        hint = 'click fly there  right-click all  scroll zoom'
+        over = next((q for q, *_ in wins if q.get('id') == self.hover), None) if self.hover is not None else None
+        if over:
+            hint = ' '.join((over.get('title') or over.get('app_id') or '').split())
+        cr.set_font_size(9)
+        while hint and cr.text_extents(hint).x_advance > w - 30:
+            hint = hint[:-1]
+        say(hint, 14, h - 11, DIM)
+
     # ------------------------------------------------------------ drawing
     def draw(self, area, cr, w, h):
+        if self.skin:
+            self.words(cr, w, h)
+            return
         cr.set_source_rgba(*cairo_rgba('#0d131d', 0.0))
         cr.paint()
         rounded_rect(cr, 0.5, 0.5, w - 1, h - 1, 16)
@@ -279,9 +358,17 @@ class Map:
     def set_hover(self, wid):
         if wid != self.hover:
             self.hover = wid
-            self.area.queue_draw()
+            self.show()
+
+    def show(self):
+        if self.skin:
+            self.skin.refresh()
+        self.area.queue_draw()
 
     def motion(self, _c, x, y):
+        if self.skin:
+            self.skin.pointer.at = x, y
+            self.skin.wake()
         win = self.window_at(x, y)
         self.set_hover(win.get('id') if win else None)
 
@@ -314,7 +401,7 @@ class Map:
         st = dl.state()
         if st:
             self.st = st
-            self.area.queue_draw()
+            self.show()
         return True
 
     def run(self):

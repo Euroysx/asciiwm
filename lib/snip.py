@@ -56,6 +56,9 @@ def picker(data):
     for edge in (LS.Edge.LEFT, LS.Edge.RIGHT, LS.Edge.TOP, LS.Edge.BOTTOM):
         LS.set_anchor(win, edge, True)
     LS.set_keyboard_mode(win, LS.KeyboardMode.EXCLUSIVE)
+    sys.path.insert(0, str(ROOT/'widgets'))
+    import chars
+    fancy = dl.cards_ascii()
     area = Gtk.DrawingArea(hexpand=True, vexpand=True)
     win.set_child(area)
     area.set_cursor_from_name('crosshair')
@@ -71,21 +74,24 @@ def picker(data):
         cr.paint()
         cr.restore()
         cr.rectangle(0, 0, width, height)
-        label = 'Drag to snip    •    Esc cancels'
+        label = '[ drag to snip ]   [ Esc cancels ]' if fancy else 'Drag to snip    •    Esc cancels'
         if start:
             x, y, w, h = selection()
-            label = f'{w} × {h} px'
+            label = f'[ {w} x {h} px ]' if fancy else f'{w} × {h} px'
             x, y, w, h = bounds(start, end, (width, height), (width, height))
             cr.rectangle(x, y, w, h)
             cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
         cr.set_source_rgba(.02, .04, .1, .44)
         cr.fill()
         if start:
+            if fancy:
+                chars.outline(cr, x, y, w, h)
+        if start and not fancy:
             cr.set_source_rgb(.52, .98, .88)
             cr.set_line_width(2)
             cr.rectangle(x-1, y-1, w+2, h+2)
             cr.stroke()
-        cr.select_font_face('sans-serif', 0, 1)
+        cr.select_font_face(chars.FACE if fancy else 'sans-serif', 0, 1)
         cr.set_font_size(14)
         tw = cr.text_extents(label).x_advance
         left = (width-tw)/2
@@ -204,10 +210,21 @@ def gallery(paths):
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                               Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9, css_classes=['panel'])
-    win.set_child(box)
+    sys.path.insert(0, str(ROOT/'widgets'))
+    import chars
+    lib = chars.painter() if dl.cards_ascii() else None
     heading = Gtk.Box(spacing=16)
-    heading.append(Gtk.Label(label='RECENT CAPTURES', css_classes=['mint'], hexpand=True, xalign=0))
-    close = Gtk.Button(label='Esc  ×')
+    if lib:
+        import bar_skin
+        import cairo
+        word = chars.heading('SNIPS', lib), 'SNIPS'
+        heading.append(word[0])
+        heading.append(Gtk.Box(hexpand=True))
+        win.set_child(chars.dressed(box, word=word, lib=lib))
+    else:
+        heading.append(Gtk.Label(label='RECENT CAPTURES', css_classes=['mint'], hexpand=True, xalign=0))
+        win.set_child(box)
+    close = Gtk.Button(label='[x]' if lib else 'Esc  ×', css_classes=['close'] if lib else [])
     close.connect('clicked', lambda *_: loop.quit())
     heading.append(close)
     box.append(heading)
@@ -243,8 +260,13 @@ def gallery(paths):
         valid.add(i)
         row = Gtk.Box(spacing=16)
         row.append(Gtk.Label(label=str(i), css_classes=['mint']))
-        pic = Gtk.Picture.new_for_paintable(thumb)
-        pic.set_size_request(110, 56)
+        if lib:
+            pic = bar_skin.Picture(lib, chars.COLOURS[4])
+            pic.set_hexpand(False)
+            pic.put(cairo.ImageSurface.create_from_png(io.BytesIO(data)))
+        else:
+            pic = Gtk.Picture.new_for_paintable(thumb)
+        pic.set_size_request(130 if lib else 110, 56)
         row.append(pic)
         info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, spacing=4)
         info.append(Gtk.Label(label=stamp.strftime('%b %d   %H:%M:%S'), xalign=0))

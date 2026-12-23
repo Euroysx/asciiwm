@@ -29,6 +29,18 @@ class Signs(unittest.TestCase):
     def test_a_blank_sign_is_empty(self):
         self.assertEqual(chars.plan(' ', 100)[2], {})
 
+    def test_a_chart_takes_any_values(self):
+        import cairo
+        from collections import deque
+        for values in ([], [0, 0], [1, None, 5], deque([3], maxlen=60), [None] * 4):
+            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 120, 40)
+            chars.plot(cairo.Context(surface), 120, 40, values, '#86e0d1')
+
+    def test_style_has_no_loose_ends(self):
+        style = chars.drawn_css(*chars.COLOURS[:2])
+        self.assertEqual(style.count('{'), style.count('}'))
+        self.assertNotIn('{{', style)
+
     def test_frame(self):
         self.assertEqual(chars.frame_line(5), '+---+')
         self.assertEqual(chars.frame_line(2), '++')

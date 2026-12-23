@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 from collections import deque
-from kit import Card, GLib, Gtk, Poll, buttons, label, dl, row, cairo_rgba, RED, TEAL, BORDER
+from kit import ASCII, Card, chars, GLib, Gtk, Poll, buttons, label, dl, row, cairo_rgba, RED, TEAL, BORDER
 from gadgets import gateway, ping, loss
 
 card = Card('network', 'AWM   /   CONNECTIVITY', 'Network stability', dl.WIDGET_SIZES['network'], close_escape=True)
@@ -42,6 +42,9 @@ card.body.append(footer)
 
 
 def plot(_, cr, w, h):
+    if ASCII:
+        chars.plot(cr, w, h, samples, TEAL, max([10]+[v for v in samples if v is not None]), RED)
+        return
     cr.set_source_rgba(*cairo_rgba(BORDER, .45))
     for i in range(4):
         cr.rectangle(0, i*(h-1)/3, w, 1)

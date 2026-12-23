@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 signal.signal(signal.SIGCHLD, signal.SIG_IGN)
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 GLib.set_prgname('asciiwm.hud')
+os.environ.setdefault('GSK_RENDERER', 'cairo')
 Gtk.init()
 sys.path[:0] = [str(ROOT), str(ROOT / 'widgets')]
 import awmlib  # noqa: E402
@@ -46,9 +47,10 @@ win = Gtk.Window(title='AsciiWm HUD', decorated=False, resizable=False)
 win.connect('close-request', lambda *_: sys.exit(0))
 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=['card'])
 card.set_size_request(236, -1)  # full width from the start: it is only kept on the screen as it opens
-win.set_child(chars.framed(card) if ASCII else card)
+win.set_child(chars.dressed(card) if ASCII else card)
 
-clock = Gtk.Label(label='--:--', xalign=0, css_classes=['time'])
+clock = (chars.Big('00:00', 44, '#e9eeff') if ASCII and chars.painter() else
+         Gtk.Label(label='--:--', xalign=0, css_classes=['time']))
 date = Gtk.Label(label='', xalign=0, css_classes=['date'])
 card.append(clock)
 card.append(date)

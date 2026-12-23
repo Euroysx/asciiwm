@@ -12,11 +12,12 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-enum { ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD };
+enum { ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD, RULE, CHECK, RING };
 struct item {
     int32_t kind, flags;  // flags: 1 = the part that matters (focused window), 2 = asleep
                           // on a panel's BUTTON: 1 = lit, 2 = no surface, 4 = disabled, 8 = picture,
                           // 16 = the gliding frame stays here, wherever the pointer is
+                          // on a SLIDER: 1 = only shows a value, so it has no handle
     float x, y, w, h, value;
     uint32_t colour;
     char text[8];
@@ -42,6 +43,7 @@ static uint32_t colour[COLOURS];
 static float px = -1, py, sx, sy, speed;  // the pointer, the point that glides after it, px/s
 static float hx0, hx1, hv0, hv1, hover;   // the brackets around the hovered button
 static float hy0, hy1, hu0, hu1;          // and their top and bottom, on a panel
+static bool panel;                        // there is a PANEL among the items
 static bool tall;                         // a panel: the pointer also moves up and down in it
 static struct { float x, y, age; } ping[4];
 static bool seen;
@@ -182,7 +184,7 @@ EXPORT bool strip_open(int w, int h, int factor) {
         return true;
     width = w * scale;
     height = h * scale;
-    tall = h > 100;
+    tall = panel || h > 100;
     cols = (w + CW - 1) / CW;
     rows = (h + CH - 1) / CH;
     free(base);
@@ -203,6 +205,10 @@ EXPORT void strip_items(const struct item *from, int n) {
     count = items ? n : 0;
     if (items)
         memcpy(items, from, n * sizeof *items);
+    panel = false;
+    for (int i = 0; i < count; i++)
+        panel |= items[i].kind == PANEL;
+    tall = panel || height > 100 * scale;
     if (base)
         ground();
 }
@@ -413,7 +419,7 @@ EXPORT float strip_clock_width(const char *s) {
 }
 
 // A panel's name, 5 by 7 dots a letter. Only the letters they need.
-static const char letters[] = "SETINGAPCRDWOVMKY";
+static const char letters[] = "SETINGAPCRDWOVMKYJU";
 static const unsigned char shapes[][7] = {{15, 16, 16, 14, 1, 1, 30}, {31, 16, 16, 30, 16, 16, 31},
                                           {31, 4, 4, 4, 4, 4, 4},     {14, 4, 4, 4, 4, 4, 14},
                                           {17, 25, 21, 19, 17, 17, 17}, {14, 17, 16, 23, 17, 17, 14},
@@ -422,7 +428,8 @@ static const unsigned char shapes[][7] = {{15, 16, 16, 14, 1, 1, 30}, {31, 16, 1
                                           {30, 17, 17, 17, 17, 17, 30}, {17, 17, 17, 21, 21, 21, 10},
                                           {14, 17, 17, 17, 17, 17, 14}, {17, 17, 17, 17, 17, 10, 4},
                                           {17, 27, 21, 21, 17, 17, 17}, {17, 18, 20, 24, 20, 18, 17},
-                                          {17, 17, 10, 4, 4, 4, 4}};
+                                          {17, 17, 10, 4, 4, 4, 4},   {7, 2, 2, 2, 2, 18, 12},
+                                          {17, 17, 17, 17, 17, 17, 14}};
 static void word(uint32_t *out, const struct item *q) {
     float x = q->x + 2, top = q->y + q->h / 2 - 3 * DY;
     for (const char *s = q->text; s < q->text + sizeof q->text && *s; s++, x += 5 * DX + 3.4f) {
@@ -476,7 +483,7 @@ static void slider(uint32_t *out, const struct item *q) {
     int n = MAX(2, (int)(q->w / 5));
     for (int i = 0; i < n; i++) {
         float x = q->x + (i + .5f) * q->w / n, lit = warm(x, y);
-        if (fabsf(x - at) < 8)
+        if (!(q->flags & 1) && fabsf(x - at) < 8)
             continue;
         if (x < at) {
             put(out, 1, MIN(GL - 1, 10 + (int)(5 * lit)), x, y, bright(q->colour, .5f * lit), .8f + .2f * lit);
@@ -485,6 +492,12 @@ static void slider(uint32_t *out, const struct item *q) {
                     put(out, 1, 2 + (int)(4 * lit), x, y + s * 5, q->colour, lit * .9f);
         } else
             put(out, 1, lit > .35f ? 4 : 3, x, y, mix(colour[DIM], q->colour, 1.3f * lit), .5f + .5f * lit);
+    }
+    if (q->flags & 1) {
+        uint32_t c = mix(colour[DIM], q->colour, .3f + warm(at, y));
+        put(out, 0, GL, q->x - 3, y, c, 1);
+        put(out, 0, GL + 1, q->x + q->w + 3, y, c, 1);
+        return;
     }
     uint32_t c = mix(colour[TEXT], bright(q->colour, .5f), warm(at, y));
     for (int s = -1; s < 2; s += 2) {
@@ -508,6 +521,99 @@ static void toggle(uint32_t *out, const struct item *q) {
             put(out, 1, q->value > .5f ? 14 : 8, at + i * 4, y + row * 5, q->value > .5f ? bright(q->colour, .45f) : colour[TEXT],
                 (q->value > .5f ? 1 : .7f) * on);
     }
+}
+
+static void rule(uint32_t *out, const struct item *q) {
+    int n = MAX(1, (int)(q->w / 6));
+    float y = q->y + q->h / 2;
+    for (int i = 0; i < n; i++) {
+        float x = q->x + (i + .5f) * q->w / n, lit = warm(x, y);
+        put(out, 1, lit > .4f ? 4 : 3, x, y, mix(colour[LINE], colour[ACCENT], .25f + 1.3f * lit), .8f + .2f * lit);
+    }
+}
+
+static void check(uint32_t *out, const struct item *q) {
+    float x = q->x + q->w / 2, y = q->y + q->h / 2, lit = warm(x, y);
+    uint32_t c = mix(colour[DIM], q->colour, fmaxf(q->value, lit));
+    for (int row = -1; row < 2; row++) {
+        put(out, 0, GL, x - 8, y + row * 4, c, 1);
+        put(out, 0, GL + 1, x + 8, y + row * 4, c, 1);
+    }
+    for (int i = -1; q->value > .5f && i < 2; i++)
+        for (int s = -1; s < 2; s += 2)
+            put(out, 1, 14, x + i * 3.4f, y + s * i * 3.6f, bright(q->colour, .4f), 1);
+}
+
+// How much of something is over, clockwise from the top.
+static void ring(uint32_t *out, const struct item *q) {
+    float cx = q->x + q->w / 2, cy = q->y + q->h / 2, r = fminf(q->w, q->h) / 2 - 4;
+    for (int j = 0; j < 3; j++, r -= 6) {
+        int n = MAX(8, (int)(2 * (float)M_PI * r / 5.8f));
+        for (int i = 0; i < n; i++) {
+            float t = (i + .5f) / n, a = t * 2 * (float)M_PI - (float)M_PI / 2;
+            float x = cx + cosf(a) * r, y = cy + sinf(a) * r, lit = warm(x, y);
+            if (t < q->value)
+                put(out, 1, MIN(GL - 1, 10 + (int)(5 * lit)), x, y, bright(q->colour, .5f * lit), 1);
+            else
+                put(out, 1, j == 1 ? 3 + (int)(3 * lit) : 2, x, y, mix(colour[LINE], q->colour, .3f + lit), .8f);
+        }
+    }
+}
+
+// A picture (w by h pixels, opaque) in coloured characters. Around mx, my it clears into the picture itself.
+EXPORT void strip_picture(const uint32_t *in, uint32_t *out, int w, int h, float mx, float my, float reach) {
+    int cw = FW * scale, ch = FH * scale;
+    if (!atlas[1] || w < 1 || h < 1) {
+        if (w > 0 && h > 0)
+            memcpy(out, in, (size_t)w * h * 4);
+        return;
+    }
+    int across = (w + cw - 1) / cw, down = (h + ch - 1) / ch;
+    uint32_t *mean = malloc((size_t)across * down * 4);
+    if (!mean)
+        return;
+    float lo = 255, hi = 0;
+    int often[32] = {0}, most = 0;
+    for (int r = 0; r < down; r++)
+        for (int c = 0; c < across; c++) {
+            uint32_t sum[3] = {0}, n = 0;
+            for (int j = r * ch; j < MIN(h, (r + 1) * ch); j++)
+                for (int i = c * cw; i < MIN(w, (c + 1) * cw); i++, n++)
+                    for (int k = 0; k < 3; k++)
+                        sum[k] += in[j * w + i] >> 8 * k & 255;
+            for (int k = 0; k < 3; k++)
+                sum[k] /= n;
+            mean[r * across + c] = sum[2] << 16 | sum[1] << 8 | sum[0];
+            float v = .3f * sum[2] + .59f * sum[1] + .11f * sum[0];
+            lo = fminf(lo, v);
+            hi = fmaxf(hi, v);
+            often[(int)v >> 3]++;
+        }
+    // The level most of the window has is its background. What differs from it gets the heavy characters.
+    for (int k = 1; k < 32; k++)
+        if (often[k] > often[most])
+            most = k;
+    float rest = most * 8 + 4, span = fmaxf(fmaxf(hi - rest, rest - lo), 40);
+    for (int r = 0; r < down; r++)
+        for (int c = 0; c < across; c++) {
+            uint32_t m = mean[r * across + c];
+            float level = .3f * (m >> 16 & 255) + .59f * (m >> 8 & 255) + .11f * (m & 255);
+            float v = sat((fabsf(level - rest) - 4) / span);
+            const unsigned char *g = atlas[1] + (1 + (int)(powf(v, .55f) * (GL - 1.01f))) * ch * cw;
+            uint32_t back = mix(m, 0, .5f - .15f * v), ink = level < rest - 8 && rest > 128 ? mix(m, 0, .75f) : bright(m, .12f + .3f * v);
+            for (int j = 0; j < ch && r * ch + j < h; j++)
+                for (int i = 0; i < cw && c * cw + i < w; i++) {
+                    int at = (r * ch + j) * w + c * cw + i;
+                    uint32_t p = mix(back, ink, g[j * cw + i] / 255.f);
+                    if (reach > 0) {
+                        float d = hypotf(c * cw + i - mx, r * ch + j - my) / reach;
+                        if (d < 1)
+                            p = mix(p, in[at] & 0xffffff, 3 * (1 - d));
+                    }
+                    out[at] = 0xff000000 | p;
+                }
+        }
+    free(mean);
 }
 
 static void rim(uint32_t *out, const struct item *q) {
@@ -571,6 +677,12 @@ EXPORT void strip_paint(uint32_t *out) {
             slider(out, q);
         else if (q->kind == SWITCH)
             toggle(out, q);
+        else if (q->kind == RULE)
+            rule(out, q);
+        else if (q->kind == CHECK)
+            check(out, q);
+        else if (q->kind == RING)
+            ring(out, q);
     }
     for (int n = 0; n < count; n++)
         if (items[n].kind == PANEL)

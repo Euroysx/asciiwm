@@ -153,6 +153,39 @@ class Painter(unittest.TestCase):
             self.assertGreater(max(max(picture[(j*300 + i)*4:(j*300 + i)*4 + 3]) for j in range(12, 42)
                                    for i in range(x, x + 16)), 180, 'SETTINGS'[n])
 
+    def test_bars_checks_and_rings_show_their_value(self):
+        def picture(kind, value, flags=0, box=(20, 60, 200, 200)):
+            self.assertTrue(self.lib.strip_open(300, 400, 1))
+            self.items(skin.Item(skin.PANEL, 0, 0, 0, 300, 400), skin.Item(skin.QUIET, 0, *box, 0),
+                       skin.Item(kind, flags, *box, value, 0x86e0d1))
+            self.settle(-900, 200)
+            out = ct.create_string_buffer(300 * 400 * 4)
+            self.lib.strip_paint(ct.addressof(out))
+            raw, (x, y, wide, high) = out.raw, box
+            return sum(raw[(j*300 + i)*4 + 1] for j in range(y, y + high) for i in range(x, x + wide))
+        for kind, flags, box in ((skin.SLIDER, 1, (20, 60, 200, 12)), (skin.CHECK, 0, (20, 60, 20, 16)),
+                                 (skin.RING, 0, (20, 60, 200, 200))):
+            self.assertGreater(picture(kind, 1, flags, box), 1.02 * picture(kind, 0, flags, box))
+
+    def test_a_picture_keeps_its_colours_and_clears_under_the_mouse(self):
+        w, h = 200, 120
+        source = (ct.c_uint32 * (w*h))(*(0xff202020 if x < 100 else 0xffd02020 for _y in range(h) for x in range(w)))
+        out = (ct.c_uint32 * (w*h))()
+
+        def draw(x, y, reach):
+            self.lib.strip_picture(ct.addressof(source), ct.addressof(out), w, h, x, y, reach)
+            return list(out)
+        plain = draw(0, 0, 0)
+        self.assertTrue(all(p >> 24 == 255 for p in plain))
+        self.assertGreater(len(set(plain)), 20)  # characters, not a flat colour
+        red = [p for y in range(h) for p in plain[y*w + 120:y*w + 190]]
+        self.assertGreater(sum(p >> 16 & 255 for p in red), 2 * sum(p & 255 for p in red))
+        clear = draw(150, 60, 50)
+        self.assertEqual(clear[60*w + 150] & 0xffffff, 0xd02020)
+        self.assertEqual(clear[60*w + 20], plain[60*w + 20])
+        for size in ((1, 1), (3, 200), (200, 3)):  # odd shapes must not write past the end
+            self.lib.strip_picture(ct.addressof(source), ct.addressof(out), *size, 0, 0, 40)
+
     def test_missing_painter_is_not_an_error(self):
         self.assertIsNone(skin.load(pathlib.Path(self.tmp.name) / 'none.so'))
 
