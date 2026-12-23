@@ -481,7 +481,7 @@ class Settings:
                 buttons.append(b)
             self.even(buttons, columns)
         self.section('Drawn with characters')
-        choices(mine, 3, 52)
+        choices(mine, 6, 40)
         self.section('Size')
         self.even([self.button(f'ptr-size-{n}', text, lambda n=n: self.set_pointer(size=n), tip=f'{n} pixels')
                    for n, text in SIZES.items()], 4)

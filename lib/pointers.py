@@ -25,6 +25,18 @@ ARROWS = {
     'fade': (['@', '@@', '@%#', '%#*+', '#*+=-', '*+=', '+ =-', '  -:'], (0, 0)),
     'cross': (['  |  ', '  |  ', '--+--', '  |  ', '  |  '], (2.5, 2.5)),
     'block': (['###', '###', '###', '###', '   ', '___'], (0, 0)),
+    'sword': (['#', '##', ' ##', '  ##  *', '   ##*', '    *#', '   * ==', '      ='], (0, 0)),
+    'wand': ([' * ', '***', ' *#', '   #', '    #', '     #'], (1.5, 0)),
+    'bolt': (['##', '###', ' ###', '#####', '  ###', '   ##', '    #'], (0, 0)),
+    'pencil': (['@', '@%', ' ###', '  ###', '   ##=', '    =='], (0, 0)),
+    'plane': (['#', '###', ' #%###', ' ##%####', '  ##%', '  ###', '   #'], (0, 0)),
+    'candle': ([' | ', ' | ', '###', '###', '###', '###', ' | '], (1.5, 0)),
+    'target': ([' ### ', '#   #', '# + #', '#   #', ' ### '], (2.5, 2.5)),
+    'rocket': (['  #  ', ' ### ', ' #o# ', ' ### ', '#####', ' * * '], (2.5, 0)),
+    'fish': (['  ###  #', '#o##### ', '####### ', '  ###  #'], (0, 2)),
+    'ghost': ([' ### ', '#####', '#o#o#', '#####', '# # #'], (2.5, 0)),
+    'skull': ([' ### ', '#####', '#o#o#', '## ##', ' ### ', ' === '], (2.5, 0)),
+    'heart': ([' # # ', '#####', '#####', ' ### ', '  #  '], (2.5, 5)),
 }
 FULL = {'arrow', 'matrix', 'fade'}  # filled, whatever their characters are
 HAND = ([' _', '|#|', '|#|__', '|#####', '|#####', ' \\###/'], (1.5, 0))
@@ -49,6 +61,12 @@ SHAPES = {
 }
 BADGES = {'help': '?', 'copy': '+', 'alias': '@', 'context-menu': '='}  # beside the style's own arrow
 SPIN = '|/-\\'
+# Characters of a style's own arrow with a colour of their own.
+TINTS = {
+    'sword': {'*': '#ffd166', '=': '#c98a5a'}, 'wand': {'*': '#ffe27a'}, 'pencil': {'@': '#9aa6c4', '%': '#f3d9b0', '=': '#ff8fa3'},
+    'plane': {'%': '#7d9cc8'}, 'target': {'+': '#ffffff'}, 'rocket': {'o': '#6fd3ff', '*': '#ff9a3c'},
+    'fish': {'o': '#ffffff'}, 'ghost': {'o': '#3a4a86'}, 'skull': {'o': '#ff5a5a', '=': '#a9b0bd'},
+}
 
 # Every other name programs ask for: the CSS names a shape covers, then the old X11 ones.
 NAMES = {
@@ -73,6 +91,18 @@ STYLES = {
     'fade': ('Fade', 'Dense at the tip, thin at the tail', '#ffb45c', '#fff0d0'),
     'cross': ('Cross', 'Points with its middle', '#ff7d8f', '#ffd6dc'),
     'block': ('Block', 'The cursor of a terminal', '#b9a1ff', '#efe8ff'),
+    'sword': ('Sword', 'A blade with a golden guard', '#c9d6ea', '#ffffff'),
+    'wand': ('Wand', 'Points with the tip of its star', '#c79bff', '#f0e2ff'),
+    'bolt': ('Bolt', 'A flash of lightning', '#ffd84a', '#fffbe0'),
+    'pencil': ('Pencil', 'Points with its lead', '#ffc145', '#fff0c2'),
+    'plane': ('Plane', 'Folded from paper', '#cfe2ff', '#ffffff'),
+    'candle': ('Candle', 'A green candle; its wick points', '#35d08a', '#c8ffe4'),
+    'target': ('Target', 'A ring around the spot', '#ff6b6b', '#ffd0d0'),
+    'rocket': ('Rocket', 'Points with its nose', '#e6ecf7', '#ffffff'),
+    'fish': ('Fish', 'Swims to the left', '#ff9b5c', '#ffe2cc'),
+    'ghost': ('Ghost', 'Points with the top of its head', '#dfe4ff', '#ffffff'),
+    'skull': ('Skull', 'Red eyes; points with its top', '#e9e4d8', '#ffffff'),
+    'heart': ('Heart', 'Points with its lower tip', '#ff6f9c', '#ffd3e1'),
 }
 
 
@@ -96,8 +126,9 @@ def frames(style, shape):
     return [(*SHAPES[shape], 0)]
 
 
-def draw(rows, hot, size, colour, lit, full=False):
-    """(width, height, hot x, hot y, pixels) of one picture. `full`: every character gets a body."""
+def draw(rows, hot, size, colour, lit, full=False, tints={}):
+    """(width, height, hot x, hot y, pixels) of one picture. `full`: every character gets a body.
+    `tints`: characters with a colour of their own."""
     import cairo
     ch = size * .205  # an arrow of eight rows is a little taller than the size it goes by
     cw = ch * .74
@@ -132,13 +163,15 @@ def draw(rows, hot, size, colour, lit, full=False):
         blocks(edge * .8, d, d)
         cr.fill()
     # A dim body behind the characters keeps the outline whole at small sizes.
-    cr.set_source_rgba(*(v * .42 for v in base), 1)
-    blocks(0)
-    cr.fill()
+    for c, r, s in cells:
+        if (c, r) in solid:
+            cr.set_source_rgb(*(v * .42 for v in rgb(tints.get(s, colour))))
+            cr.rectangle(pad + c*cw, pad + r*ch, cw + .3, ch + .3)
+            cr.fill()
     for c, r, s in cells:
         e = cr.text_extents(s)
-        roof = (c, r) in solid and ((c, r - 1) not in solid or (c - 1, r) not in solid)
-        cr.set_source_rgb(*(top if roof else base))
+        roof = s not in tints and (c, r) in solid and ((c, r - 1) not in solid or (c - 1, r) not in solid)
+        cr.set_source_rgb(*(top if roof else rgb(tints.get(s, colour))))
         cr.move_to(pad + c*cw + (cw - e.x_advance)/2, pad + r*ch + ch*.86)
         cr.text_path(s)
         cr.fill_preserve()
@@ -191,6 +224,7 @@ def write(folder):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     for style, (name, about, colour, lit) in STYLES.items():
+        own = ('default', 'progress', *BADGES)  # shapes made of the style's own arrow
         target = folder / (PREFIX + style)
         if target.exists() and not (target / MARK).is_file():
             raise SystemExit(f'{target} is not ours; left alone')
@@ -200,7 +234,8 @@ def write(folder):
             (new / MARK).touch()
             (new / 'index.theme').write_text(f'[Icon Theme]\nName=AsciiWm {name}\nComment={about}\n')
             for shape in ('default', *SHAPES, *BADGES, 'wait', 'progress'):
-                images = [(size, delay, draw(rows, hot, size, colour, lit, style in FULL and shape in ('default', 'progress', *BADGES)))
+                images = [(size, delay, draw(rows, hot, size, colour, lit, style in FULL and shape in own,
+                                           TINTS.get(style, {}) if shape in own else {}))
                           for size in SIZES for rows, hot, delay in frames(style, shape)]
                 (new / 'cursors' / shape).write_bytes(pack(images))
                 for other in NAMES.get(shape, '').split():
