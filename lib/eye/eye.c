@@ -266,7 +266,7 @@ int main(int argc, char **argv) {
             if (send(ipc, q, sizeof q - 1, MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)sizeof q - 1)
                 break;
             // Keep motion bounded, and sample only position at rest.
-            next = t + (t < active_until ? (mode == EYE ? 16667 : 22000) : 32000);
+            next = t + (t < active_until ? (mode == EYE ? 16667 : pace) : 32000);
             pending = true;
         }
         int rc = poll(fds, 3, pending ? -1 : MAX(0, (next - t + 999) / 1000));

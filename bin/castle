@@ -33,7 +33,8 @@
                ufo|sakura|owl|astronaut|tornado|fireworks|silk|train
                kaiju|bamboo|puppet|snowglobe|pyramids|dandelion|carousel|koi
                plasma|frost|fox|pinball
-               vinyl|jelly|kaleido|highway|bloom
+               vinyl|jelly|kaleido|highway|bloom|castle
+               shrine|titan|wave|phoenix|hourglass
   castle bg cycle  next preset (Alt + Shift + B)
   castle bg image ~/Pictures/x.png [--fixed|--mirror]
   castle bg shader ~/my.glsl     |   castle bg off (layer-shell wallpaper)
@@ -420,7 +421,10 @@ TRACKING = {'eye': 'castle-vermilion', 'skull': 'castle-skull', 'ink': 'castle-i
             'plasma': 'castle-plasma', 'frost': 'castle-frost', 'fox': 'castle-fox',
             'pinball': 'castle-pinball',
             'vinyl': 'castle-vinyl', 'jelly': 'castle-jelly', 'kaleido': 'castle-kaleido',
-            'highway': 'castle-highway', 'bloom': 'castle-bloom'}
+            'highway': 'castle-highway', 'bloom': 'castle-bloom',
+            'castle': 'castle-castle',
+            'shrine': 'castle-shrine', 'titan': 'castle-titan', 'wave': 'castle-wave',
+            'phoenix': 'castle-phoenix', 'hourglass': 'castle-hourglass'}
 WALLPAPERS = tuple(TRACKING)
 PRESETS = SHADERS + WALLPAPERS
 
