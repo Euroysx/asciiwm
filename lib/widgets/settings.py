@@ -141,7 +141,7 @@ LS.set_layer(win, LS.Layer.OVERLAY)
 LS.set_exclusive_zone(win, -1)
 LS.set_anchor(win, LS.Edge.TOP, True)
 LS.set_anchor(win, LS.Edge.RIGHT, True)
-LS.set_margin(win, LS.Edge.TOP, 12)
+LS.set_margin(win, LS.Edge.TOP, 58)  # below the status bar, so its gear can close this again
 LS.set_margin(win, LS.Edge.RIGHT, 12)
 LS.set_keyboard_mode(win, LS.KeyboardMode.ON_DEMAND)
 
