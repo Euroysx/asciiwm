@@ -418,8 +418,11 @@ class Settings:
             thumbs.append(b)
         self.even(thumbs, 6)
         self.group('Window frames', 'frame')
-        self.body.append(self.switch('cards-ascii', 'ASCII cards and signs', lambda on: dl.set_pref('cards_ascii', on),
-                                     'Characters that follow the pointer here; frames and names of characters on cards you open'))
+        self.switches([
+            self.switch('cards-ascii', 'ASCII cards', lambda on: dl.set_pref('cards_ascii', on),
+                        'Characters that follow the pointer here; signs, and frames and names of cards you open'),
+            self.switch('menu-ascii', 'ASCII app menu', lambda on: dl.set_pref('menu_ascii', on),
+                        'Draw the Alt+D menu from characters that follow the pointer')])
 
     def page_control(self):
         self.group('Motion', 'motion')
@@ -718,6 +721,7 @@ class Settings:
                 (b.remove_css_class if key in hidden else b.add_css_class)('lit')
             dl.show_switch(self.controls['bar-ascii'], dl.bar_ascii())
             dl.show_switch(self.controls['cards-ascii'], dl.cards_ascii())
+            dl.show_switch(self.controls['menu-ascii'], dl.menu_ascii())
             dl.show_switch(self.controls['reopen'], dl.prefs().get('reopen', True) is not False)
             last = dl.backups()
             self.controls['restore'].set_sensitive(bool(last))

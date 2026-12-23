@@ -127,6 +127,22 @@ class Painter(unittest.TestCase):
         self.assertNotEqual(self.panel(switch=0), self.panel(switch=1))
         self.assertGreater(self.glow(self.panel(flags=skin.LIT), 80, 116, 14), self.glow(self.panel(), 80, 116, 14))
 
+    def test_the_frame_stays_on_a_held_row(self):
+        rows = [skin.Item(skin.BUTTON, skin.FLAT, 20, 60 + 40*n, 260, 36) for n in range(4)]
+
+        def picture(held):
+            self.assertTrue(self.lib.strip_open(300, 400, 1))
+            self.items(skin.Item(skin.PANEL, 0, 0, 0, 300, 400),
+                       *(skin.Item(skin.BUTTON, skin.LIT | skin.HELD, *map(float, (20, 60 + 40*n, 260, 36)))
+                         if n == held else row for n, row in enumerate(rows)))
+            self.settle(150, 78)  # the pointer lies on the first row all the time
+            out = ct.create_string_buffer(300 * 400 * 4)
+            self.lib.strip_paint(ct.addressof(out))
+            return out.raw
+        first, last = picture(0), picture(3)
+        self.assertGreater(self.glow(last, 40, 198, 16), 1.3 * self.glow(first, 40, 198, 16))
+        self.assertFalse(self.lib.strip_step(150, 78, 1/60))
+
     def test_every_letter_of_the_name_is_drawn(self):
         self.panel()
         self.settle(-900, 200)

@@ -881,6 +881,48 @@ runpy.run_path(script, run_name='__main__')
                         time.sleep(.6)
                         drag(f'click:{x},{top+29}')
                     until(lambda: namespace not in state()['layers'], name + ' closes again')
+
+                # The app menu: search, open, remember, close with the same key, and the plain look.
+                proof, tool = tmp/'opened.txt', tmp/'zzprobe.sh'
+                tool.write_text(f'#!/bin/sh\nenv > {proof}.new && mv {proof}.new {proof}\n')
+                tool.chmod(0o755)
+                entry = home/'.local/share/applications/zzprobe.desktop'
+                entry.parent.mkdir(parents=True, exist_ok=True)
+                entry.write_text(f'[Desktop Entry]\nType=Application\nName=Zzprobe\nExec={tool} %U\n')
+
+                def menu_key():
+                    msg('action', 'exec', str(root/'launch') + ' alt+d')
+
+                def keys(*args):
+                    run('wtype', *args, env_extra={'WAYLAND_DISPLAY': 'wayland-2'})
+                shown = lambda: 'launcher' in state()['layers']  # noqa: E731
+                menu_key()
+                until(shown, 'app menu')
+                assert any((rt/'awm').glob('*/menu.pid')), 'the menu is not the one of characters'
+                time.sleep(.5)
+                menu_key()
+                until(lambda: not shown(), 'the same key closes the menu')
+                time.sleep(.5)
+                menu_key()
+                until(shown, 'app menu again')
+                time.sleep(.5)
+                keys('zzprobe', '-k', 'Return')
+                until(proof.exists, 'the chosen app starts')
+                until(lambda: not shown(), 'the menu closes behind it')
+                given = dict(line.split('=', 1) for line in proof.read_text().splitlines() if '=' in line)
+                assert not {'AWM_NO_CASCADE', 'GSK_RENDERER'} & set(given), 'the app got the settings of the menu'
+                assert 'layer-shell' not in given.get('LD_PRELOAD', ''), 'the app got the library of the menu'
+                assert kept('menu')['zzprobe.desktop'][0] == 1, 'the choice was not remembered'
+                before = kept('panel')
+                (store/'panel.json').write_text(json.dumps({**before, 'menu_ascii': False}))
+                menu_key()
+                until(shown, 'plain app menu')
+                assert not any((rt/'awm').glob('*/menu.pid')), 'fuzzel was not used'
+                time.sleep(.5)
+                keys('-k', 'Escape')
+                until(lambda: not shown(), 'plain app menu closes')
+                (store/'panel.json').write_text(json.dumps(before))
+                print('App menu: search, open, remember, close with its key and plain look OK')
                 only('record')
                 x = middle(islands(3)[1])
                 drag(f'click:{x},{top+29}')
