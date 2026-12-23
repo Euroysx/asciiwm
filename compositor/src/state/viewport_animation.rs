@@ -38,6 +38,13 @@ pub(crate) const MOMENTUM_LAUNCH_DELAY: Duration = Duration::from_millis(50);
 /// Screen px per second that one unit of edge-pan speed covers.
 const EDGE_PAN_PX_PER_SEC_PER_UNIT: f64 = 180.0;
 
+/// How long a long view flight takes to reach full speed.
+const FLIGHT_EASE_IN: Duration = Duration::from_millis(160);
+/// A flight is long when it changes the zoom by more than this ratio,
+const FLIGHT_FAR_ZOOM: f64 = 1.5;
+/// or moves the view by more than this share of the screen.
+const FLIGHT_FAR_SCREENS: f64 = 0.6;
+
 impl DriftWm {
     /// Stop `output`'s camera flight where it stands: both targets, the zoom
     /// anchor they lerp around, and any momentum still feeding them.
@@ -83,6 +90,42 @@ impl DriftWm {
         let base = self.config.camera_speed;
         let dt_secs = dt.as_secs_f64();
         1.0 - (1.0 - base).powf(dt_secs * 60.0)
+    }
+
+    /// The time a view flight on `output` moves by this frame. A long flight (to
+    /// another zoom, or most of a screen away) picks up speed over its first
+    /// moments instead of covering a fifth of the way in one frame. Steps of
+    /// the wheel, a key or a pan are short and answer at full speed.
+    fn flight_dt(&self, output: &Output, dt: Duration) -> Duration {
+        let mut os = output_state(output);
+        if os.camera_target.is_none() && os.zoom_target.is_none() {
+            os.flight_age = None;
+            os.in_flight = false;
+            os.long_flight = false;
+            return dt;
+        }
+        if !os.in_flight {
+            os.in_flight = true;
+            let zoom = os.zoom_target.unwrap_or(os.zoom);
+            let ratio = (zoom / os.zoom).max(os.zoom / zoom);
+            let screen = crate::state::output_logical_size(output);
+            let far = os.camera_target.is_some_and(|to| {
+                let way = to - os.camera;
+                way.x.abs() * os.zoom > f64::from(screen.w) * FLIGHT_FAR_SCREENS
+                    || way.y.abs() * os.zoom > f64::from(screen.h) * FLIGHT_FAR_SCREENS
+            });
+            os.long_flight = ratio > FLIGHT_FAR_ZOOM || far;
+            os.flight_age = os.long_flight.then_some(Duration::ZERO);
+        }
+        let Some(age) = os.flight_age else { return dt };
+        let age = age + dt;
+        let t = age.as_secs_f64() / FLIGHT_EASE_IN.as_secs_f64();
+        if t >= 1.0 {
+            os.flight_age = None;
+            return dt;
+        }
+        os.flight_age = Some(age);
+        dt.mul_f64((t * t * (3.0 - 2.0 * t)).max(0.05))
     }
 
     /// Fire held compositor action if repeat delay/rate has elapsed.
@@ -572,8 +615,9 @@ impl DriftWm {
             self.tick_scroll_momentum_on(output, is_active, dt);
             self.tick_edge_pan_on(output, is_active, dt);
             self.disarm_view_flight_on_fullscreen(output);
-            self.tick_zoom_animation_on(output, is_active, dt);
-            self.tick_camera_animation_on(output, is_active, dt);
+            let flight_dt = self.flight_dt(output, dt);
+            self.tick_zoom_animation_on(output, is_active, flight_dt);
+            self.tick_camera_animation_on(output, is_active, flight_dt);
 
             // The tick that lands a flight also clears it, so udev's
             // still-animating check would leave that final snap undrawn.
@@ -732,7 +776,16 @@ impl DriftWm {
                 output_state(output).zoom_target = None;
             }
         } else {
-            self.set_zoom_on(output, old_zoom + dz * factor);
+            // A long flight goes by ratio, not by difference: each frame then changes
+            // the picture by the same share, and 10% to 100% no longer triples in its
+            // first frame.
+            let by_ratio = output_state(output).long_flight;
+            let stepped = if by_ratio {
+                old_zoom * (target / old_zoom).powf(factor)
+            } else {
+                old_zoom + dz * factor
+            };
+            self.set_zoom_on(output, stepped);
         }
 
         if let Some(anchor) = anim_anchor {

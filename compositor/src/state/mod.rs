@@ -722,6 +722,13 @@ pub struct OutputState {
     pub last_rendered_zoom: f64,
     pub overview_return: Option<(Point<f64, Logical>, f64)>,
     pub camera_target: Option<Point<f64, Logical>>,
+    /// How long the view flight in the air has run, while it still eases in.
+    /// `None` at rest and for a flight too short to need it.
+    pub flight_age: Option<Duration>,
+    /// A flight is in the air, whether or not it eases in.
+    pub in_flight: bool,
+    /// That flight is a long one: it eases in, and zooms by ratio.
+    pub long_flight: bool,
     pub last_scroll_pan: Option<Instant>,
     /// The stepped zoom gesture in progress here (a wheel run, a held key),
     /// which stops at native zoom on its way through.
@@ -802,6 +809,9 @@ pub fn init_output_state(
             last_rendered_zoom: f64::NAN,
             overview_return: None,
             camera_target: None,
+            flight_age: None,
+            in_flight: false,
+            long_flight: false,
             last_scroll_pan: None,
             zoom_step_detent: None,
             wheel_zoom_msec: None,

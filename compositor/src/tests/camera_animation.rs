@@ -2880,3 +2880,41 @@ fn a_touch_window_move_in_the_zone_keeps_edge_panning_through_the_refresh() {
         );
     }
 }
+
+/// A long flight starts gently: its first frame covers a sliver of the way, by
+/// ratio, and the zoom only ever moves toward its target.
+#[test]
+fn long_zoom_flight_eases_in_by_ratio() {
+    let mut f = Fixture::new();
+    let output = f.add_output(1, (1920, 1080));
+    output_state(&output).zoom = 0.1;
+    let centre = Point::from((960.0, 540.0));
+    f.state().set_camera_anchor(&output, centre, centre, 1.0);
+
+    let mut last = f.state().zoom();
+    f.state().tick_viewports(TICK);
+    let first = f.state().zoom();
+    assert!(first > last, "the flight moves from its first frame");
+    assert!(first < 0.12, "the first frame is a sliver of the way, got {first}");
+    for _ in 0..MAX_TICKS {
+        last = f.state().zoom();
+        f.state().tick_viewports(TICK);
+        assert!(f.state().zoom() >= last, "the zoom never turns back");
+    }
+    assert_eq!(f.state().zoom(), 1.0);
+    assert!(f.state().zoom_target().is_none());
+}
+
+/// One step of a pan is short: it answers at full speed from its first frame.
+#[test]
+fn short_pan_starts_at_full_speed() {
+    let mut f = Fixture::new();
+    f.add_output(1, (1920, 1080));
+    let from = f.state().camera();
+    f.state()
+        .execute_action(&Action::PanViewport(Direction::Right));
+    let way = f.state().camera_target().unwrap().x - from.x;
+    f.state().tick_viewports(TICK);
+    let moved = f.state().camera().x - from.x;
+    assert!(moved > way * 0.2, "moved {moved} of {way}");
+}
