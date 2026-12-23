@@ -9,32 +9,32 @@ use crate::backend::udev::{MultiGpuFrame, MultiGpuRenderer};
 // Shared renderer bounds so render code can stay generic over both the concrete
 // GlesRenderer (winit, single-GPU) and the multi-GPU MultiRenderer path. The
 // associated types sidestep unstable associated-type bounds.
-pub trait CastleRenderer:
+pub trait AsciiRenderer:
     ImportAll
     + ImportMem
     + ExportMem
     + Bind<Dmabuf>
     + Offscreen<GlesTexture>
-    + Renderer<TextureId = Self::CastleTextureId, Error = Self::CastleError>
+    + Renderer<TextureId = Self::AsciiTextureId, Error = Self::AsciiError>
     + AsGlesRenderer
 {
-    type CastleTextureId: Texture + Clone + Send + 'static;
-    type CastleError: std::error::Error
+    type AsciiTextureId: Texture + Clone + Send + 'static;
+    type AsciiError: std::error::Error
         + Send
         + Sync
         + From<<GlesRenderer as RendererSuper>::Error>
         + 'static;
 }
 
-impl<R> CastleRenderer for R
+impl<R> AsciiRenderer for R
 where
     R: ImportAll + ImportMem + ExportMem + Bind<Dmabuf> + Offscreen<GlesTexture> + AsGlesRenderer,
     R::TextureId: Texture + Clone + Send + 'static,
     R::Error:
         std::error::Error + Send + Sync + From<<GlesRenderer as RendererSuper>::Error> + 'static,
 {
-    type CastleTextureId = R::TextureId;
-    type CastleError = R::Error;
+    type AsciiTextureId = R::TextureId;
+    type AsciiError = R::Error;
 }
 
 // Reach the underlying GlesRenderer for Gles-only work (custom shader programs).

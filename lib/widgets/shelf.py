@@ -4,7 +4,7 @@ from gi.repository import Gio
 from kit import Card, Gtk, Gdk, GLib, clipped, row, dl, scrolling, empty, task
 from gadgets import copy
 
-card = Card('shelf', 'CASTLE   /   TEMPORARY', 'File shelf', dl.WIDGET_SIZES['shelf'], close_escape=True)
+card = Card('shelf', 'AWM   /   TEMPORARY', 'File shelf', dl.WIDGET_SIZES['shelf'], close_escape=True)
 entry = Gtk.Entry(placeholder_text='Drop files here or enter a local path')
 card.body.append(entry)
 items = scrolling(card)

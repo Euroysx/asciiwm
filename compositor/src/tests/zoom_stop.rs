@@ -7,7 +7,7 @@ use smithay::backend::input::AxisSource;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
 
-use infinitycastlewm::config::{Action, Direction};
+use asciiwm::config::{Action, Direction};
 
 use super::input_backend::{
     FakeDevice, axis_at, key_press, key_release, pointer_to, touch_down_screen_at,

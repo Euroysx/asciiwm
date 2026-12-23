@@ -1,6 +1,6 @@
 //! Generates `docs/cli.md` from the clap command tree and asserts the committed
 //! page is in sync — the CLI analogue of `tests/config_docs_test.rs`. The
-//! `infinitycastlewm` root command and its `msg` subcommands are the single source of
+//! `asciiwm` root command and its `msg` subcommands are the single source of
 //! truth; this walks `Cli::command()` and renders deterministic markdown.
 //!
 //! Lives bin-side because `Cli` and `Msg` are private to the binary crate and a
@@ -23,12 +23,12 @@ const DOCS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/cli.md");
 const INTRO: &str = "\
 # CLI reference
 
-<!-- description: Every command and option of infinitycastlewm and infinitycastlewm msg, with examples and JSON replies. -->
+<!-- description: Every command and option of asciiwm and asciiwm msg, with examples and JSON replies. -->
 
 <!-- Generated from the clap command tree, do not edit by hand.
      Regenerate with: UPDATE_CLI_DOCS=1 cargo test docs_cli_md_is_up_to_date -->
 
-`infinitycastlewm` starts the compositor, and `infinitycastlewm msg` controls a running one.
+`asciiwm` starts the compositor, and `asciiwm msg` controls a running one.
 [IPC](ipc.md) explains how to use it in scripts, and
 [IPC protocol](ipc-protocol.md) the JSON behind it.
 
@@ -37,97 +37,97 @@ const INTRO: &str = "\
 /// One runnable invocation per command section, keyed by its full path. They
 /// live here rather than in the doc comments so `--help` stays terminal-shaped.
 const EXAMPLES: &[(&str, &[&str])] = &[
-    ("infinitycastlewm", &["infinitycastlewm --backend winit --config ~/dev.toml"]),
+    ("asciiwm", &["asciiwm --backend winit --config ~/dev.toml"]),
     (
-        "infinitycastlewm msg",
-        &["infinitycastlewm msg state", "infinitycastlewm msg --json focus --id 5"],
+        "asciiwm msg",
+        &["asciiwm msg state", "asciiwm msg --json focus --id 5"],
     ),
     (
-        "infinitycastlewm msg state",
-        &["infinitycastlewm msg --json state | jq '.Ok.State.windows'"],
+        "asciiwm msg state",
+        &["asciiwm msg --json state | jq '.Ok.State.windows'"],
     ),
     (
-        "infinitycastlewm msg bindings",
+        "asciiwm msg bindings",
         &[
-            "infinitycastlewm msg --json bindings | jq -r '.Ok.Bindings.keys[] | \"\\(.trigger)\\t\\(.action)\"'",
+            "asciiwm msg --json bindings | jq -r '.Ok.Bindings.keys[] | \"\\(.trigger)\\t\\(.action)\"'",
         ],
     ),
     (
-        "infinitycastlewm msg subscribe",
-        &["infinitycastlewm msg --json subscribe | jq --unbuffered -r '.State.zoom'"],
+        "asciiwm msg subscribe",
+        &["asciiwm msg --json subscribe | jq --unbuffered -r '.State.zoom'"],
     ),
     (
-        "infinitycastlewm msg focus",
-        &["infinitycastlewm msg focus firefox", "infinitycastlewm msg focus --id 5"],
+        "asciiwm msg focus",
+        &["asciiwm msg focus firefox", "asciiwm msg focus --id 5"],
     ),
     (
-        "infinitycastlewm msg move",
-        &["infinitycastlewm msg move", "infinitycastlewm msg move -400 200 --id 5"],
+        "asciiwm msg move",
+        &["asciiwm msg move", "asciiwm msg move -400 200 --id 5"],
     ),
     (
-        "infinitycastlewm msg resize",
-        &["infinitycastlewm msg resize", "infinitycastlewm msg resize 800 600 --id 5"],
+        "asciiwm msg resize",
+        &["asciiwm msg resize", "asciiwm msg resize 800 600 --id 5"],
     ),
-    ("infinitycastlewm msg close", &["infinitycastlewm msg close firefox"]),
-    ("infinitycastlewm msg opacity", &["infinitycastlewm msg opacity 0.85 --id 5"]),
+    ("asciiwm msg close", &["asciiwm msg close firefox"]),
+    ("asciiwm msg opacity", &["asciiwm msg opacity 0.85 --id 5"]),
     (
-        "infinitycastlewm msg pin",
-        &["infinitycastlewm msg pin", "infinitycastlewm msg pin on --id 5"],
+        "asciiwm msg pin",
+        &["asciiwm msg pin", "asciiwm msg pin on --id 5"],
     ),
-    ("infinitycastlewm msg suspend", &["infinitycastlewm msg suspend firefox"]),
-    ("infinitycastlewm msg relaunch", &["infinitycastlewm msg relaunch firefox"]),
+    ("asciiwm msg suspend", &["asciiwm msg suspend firefox"]),
+    ("asciiwm msg relaunch", &["asciiwm msg relaunch firefox"]),
     (
-        "infinitycastlewm msg relaunch-command",
+        "asciiwm msg relaunch-command",
         &[
-            "infinitycastlewm msg relaunch-command -- kitty --directory ~/src claude --resume abc123",
-            "infinitycastlewm msg relaunch-command --label notes -- kitty nvim notes.md",
-            "infinitycastlewm msg relaunch-command --clear",
+            "asciiwm msg relaunch-command -- kitty --directory ~/src claude --resume abc123",
+            "asciiwm msg relaunch-command --label notes -- kitty nvim notes.md",
+            "asciiwm msg relaunch-command --clear",
         ],
     ),
     (
-        "infinitycastlewm msg camera",
-        &["infinitycastlewm msg camera", "infinitycastlewm msg camera 500 300"],
+        "asciiwm msg camera",
+        &["asciiwm msg camera", "asciiwm msg camera 500 300"],
     ),
-    ("infinitycastlewm msg zoom", &["infinitycastlewm msg zoom 0.5"]),
+    ("asciiwm msg zoom", &["asciiwm msg zoom 0.5"]),
     (
-        "infinitycastlewm msg bookmark",
+        "asciiwm msg bookmark",
         &[
-            "infinitycastlewm msg bookmark",
-            "infinitycastlewm msg bookmark inbox 500 300",
-            "infinitycastlewm msg bookmark inbox --delete",
+            "asciiwm msg bookmark",
+            "asciiwm msg bookmark inbox 500 300",
+            "asciiwm msg bookmark inbox --delete",
         ],
     ),
-    ("infinitycastlewm msg layout", &["infinitycastlewm msg layout --short"]),
-    ("infinitycastlewm msg cursor", &["infinitycastlewm msg --json cursor"]),
+    ("asciiwm msg layout", &["asciiwm msg layout --short"]),
+    ("asciiwm msg cursor", &["asciiwm msg --json cursor"]),
     (
-        "infinitycastlewm msg action",
+        "asciiwm msg action",
         &[
-            "infinitycastlewm msg action switch-layout next",
-            "infinitycastlewm msg action toggle-fullscreen",
-        ],
-    ),
-    (
-        "infinitycastlewm msg screenshot",
-        &["infinitycastlewm msg screenshot --scale 2 -o ~/canvas.png"],
-    ),
-    (
-        "infinitycastlewm msg screenshot window",
-        &["infinitycastlewm msg screenshot window -o - | wl-copy"],
-    ),
-    (
-        "infinitycastlewm msg screenshot all",
-        &["infinitycastlewm msg screenshot all --scale 0.5"],
-    ),
-    (
-        "infinitycastlewm msg screenshot region",
-        &[
-            "infinitycastlewm msg screenshot region -1000 -500 2000 1000",
-            "infinitycastlewm msg screenshot region \"$(slurp)\" --from-screen",
+            "asciiwm msg action switch-layout next",
+            "asciiwm msg action toggle-fullscreen",
         ],
     ),
     (
-        "infinitycastlewm msg debug-counters",
-        &["infinitycastlewm msg debug-counters"],
+        "asciiwm msg screenshot",
+        &["asciiwm msg screenshot --scale 2 -o ~/canvas.png"],
+    ),
+    (
+        "asciiwm msg screenshot window",
+        &["asciiwm msg screenshot window -o - | wl-copy"],
+    ),
+    (
+        "asciiwm msg screenshot all",
+        &["asciiwm msg screenshot all --scale 0.5"],
+    ),
+    (
+        "asciiwm msg screenshot region",
+        &[
+            "asciiwm msg screenshot region -1000 -500 2000 1000",
+            "asciiwm msg screenshot region \"$(slurp)\" --from-screen",
+        ],
+    ),
+    (
+        "asciiwm msg debug-counters",
+        &["asciiwm msg debug-counters"],
     ),
 ];
 
@@ -148,7 +148,7 @@ fn cli_doc_examples_still_parse() {
 /// Value substituted for each `<name>` before its command is parsed. A missing
 /// name fails the test: add it with a value the CLI accepts.
 const PLACEHOLDERS: &[(&str, &str)] = &[
-    ("path", "/tmp/infinitycastlewm.toml"),
+    ("path", "/tmp/asciiwm.toml"),
     ("ID", "5"),
     ("X", "100"),
     ("Y", "100"),
@@ -167,7 +167,7 @@ struct Found {
     source: Source,
     page: String,
     line: usize,
-    /// The text as written, starting at the word `infinitycastlewm`.
+    /// The text as written, starting at the word `asciiwm`.
     text: String,
 }
 
@@ -193,17 +193,17 @@ const COMMAND_LEADS: &[&str] = &[
     "spawn-locked",
 ];
 
-/// Each `infinitycastlewm ` command in `text`, where a shell starts a command (the
+/// Each `asciiwm ` command in `text`, where a shell starts a command (the
 /// start, after `&&`, `||`, `;`, `|`, `(`, a backtick, an opening quote,
 /// `NAME=value` or a `COMMAND_LEADS` word). A command ends at the end of `text`,
 /// at the quote it stands in, or at an unquoted `)` or backtick; a substitution
 /// inside quotes is quoted anew. Right after an opening quote the second word
-/// must be `msg` or a flag, so `notify-send "infinitycastlewm reloaded"` is prose.
+/// must be `msg` or a flag, so `notify-send "asciiwm reloaded"` is prose.
 fn commands_in(text: &str) -> Vec<String> {
     static ASSIGNMENT: std::sync::LazyLock<Regex> =
         std::sync::LazyLock::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*=").unwrap());
     let mut found = Vec::new();
-    for (at, _) in text.match_indices("infinitycastlewm ") {
+    for (at, _) in text.match_indices("asciiwm ") {
         let before = &text[..at];
         let trimmed = before.trim_end();
         let spaced = trimmed.len() != before.len();
@@ -221,7 +221,7 @@ fn commands_in(text: &str) -> Vec<String> {
                 true
             }
             Some('\'' | '"') => {
-                let second = rest["infinitycastlewm ".len()..].split_whitespace().next();
+                let second = rest["asciiwm ".len()..].split_whitespace().next();
                 !spaced
                     && open.is_some()
                     && second.is_some_and(|w| w == "msg" || w.starts_with('-'))
@@ -341,7 +341,7 @@ fn logical_lines(body: &str, first_line: usize) -> Vec<(usize, String)> {
 
 /// The strings of a parsed config that are run as commands: `autostart`
 /// entries and any `exec`, `spawn` or `spawn-locked` action string. A
-/// `title = "infinitycastlewm settings"` in a rule is not one.
+/// `title = "asciiwm settings"` in a rule is not one.
 fn command_strings(table: &toml::Table) -> Vec<String> {
     fn runs_command(value: &str) -> bool {
         let first = value.split_whitespace().next().unwrap_or("");
@@ -562,7 +562,7 @@ fn shell_words(line: &str) -> Vec<String> {
 struct Walk {
     /// The word where a subcommand, or the action after `msg action`, goes.
     verb_slot: Option<usize>,
-    /// Every word after `infinitycastlewm` is a subcommand or a global flag.
+    /// Every word after `asciiwm` is a subcommand or a global flag.
     only_subcommands: bool,
 }
 
@@ -669,7 +669,7 @@ fn fill_placeholders(
 }
 
 /// Parses one command against the clap tree. A prefix made of subcommands only
-/// (`infinitycastlewm msg`, `infinitycastlewm msg action`) is valid when `--help` is what clap
+/// (`asciiwm msg`, `asciiwm msg action`) is valid when `--help` is what clap
 /// answers. An `action` also goes through the parser the compositor uses.
 fn check_command(words: &[String]) -> Result<(), String> {
     let matches = match crate::Cli::command().try_get_matches_from(words) {
@@ -710,7 +710,7 @@ fn check_command(words: &[String]) -> Result<(), String> {
         .and_then(|action| action.get_many::<String>("spec"));
     if let Some(spec) = spec {
         let spec = spec.cloned().collect::<Vec<_>>().join(" ");
-        infinitycastlewm::config::parse_action(&spec)
+        asciiwm::config::parse_action(&spec)
             .map_err(|err| format!("`{spec}` is not an action: {err}"))?;
     }
     Ok(())
@@ -735,7 +735,7 @@ fn check_words(words: &[String]) -> Outcome {
     }
 }
 
-/// Every `infinitycastlewm` command on the README, on the pages of `docs/` (not the
+/// Every `asciiwm` command on the README, on the pages of `docs/` (not the
 /// generated `cli.md`) and in `extras/` parses against the CLI, and an action
 /// after `msg action` is one the config parser accepts. Fix the command on the
 /// page, or the CLI.
@@ -804,37 +804,37 @@ fn toml_commands_fail(toml: &str) -> bool {
 
 #[test]
 fn a_binding_string_is_read_as_a_command_and_checked() {
-    let good = r#""mod+x" = "spawn infinitycastlewm msg action zoom-to-fit""#;
+    let good = r#""mod+x" = "spawn asciiwm msg action zoom-to-fit""#;
     let found: Vec<_> = toml_texts(good)
         .unwrap()
         .iter()
         .flat_map(|(_, text)| commands_in(text))
         .collect();
-    assert_eq!(found, ["infinitycastlewm msg action zoom-to-fit"]);
+    assert_eq!(found, ["asciiwm msg action zoom-to-fit"]);
     assert!(!toml_commands_fail(good));
     assert!(toml_commands_fail(
-        r#""mod+x" = "spawn infinitycastlewm msg action zoom-to-fitt""#
+        r#""mod+x" = "spawn asciiwm msg action zoom-to-fitt""#
     ));
 }
 
 #[test]
 fn a_rule_title_is_no_command() {
-    let rule = "[[window_rules]]\ntitle = \"infinitycastlewm settings\"\n";
+    let rule = "[[window_rules]]\ntitle = \"asciiwm settings\"\n";
     assert!(toml_texts(rule).unwrap().is_empty());
 }
 
 #[test]
 fn a_comment_span_in_toml_is_read() {
-    let toml = "name = \"eDP-1\"  # `infinitycastlewm msg state` lists them\n";
+    let toml = "name = \"eDP-1\"  # `asciiwm msg state` lists them\n";
     assert_eq!(
         toml_texts(toml).unwrap(),
-        [(1, "infinitycastlewm msg state".to_string())]
+        [(1, "asciiwm msg state".to_string())]
     );
 }
 
 #[test]
 fn a_hot_corner_command_is_checked() {
-    let toml = "[outputs.hot_corners]\nbottom_left = \"spawn infinitycastlewm msg action zoom-to-fitt\"\n";
+    let toml = "[outputs.hot_corners]\nbottom_left = \"spawn asciiwm msg action zoom-to-fitt\"\n";
     assert!(toml_commands_fail(toml));
 }
 
@@ -847,34 +847,34 @@ fn toml_that_does_not_parse_is_an_error() {
 
 #[test]
 fn a_block_of_parts_that_repeat_a_key_is_read_part_by_part() {
-    let parts = "x = \"spawn infinitycastlewm msg state\"\n\nx = \"spawn infinitycastlewm msg layoutt\"\n";
+    let parts = "x = \"spawn asciiwm msg state\"\n\nx = \"spawn asciiwm msg layoutt\"\n";
     assert!(toml_texts(parts).is_ok());
     assert!(toml_commands_fail(parts));
 }
 
 #[test]
 fn an_autostart_entry_is_checked() {
-    assert!(toml_commands_fail("autostart = [\"infinitycastlewm msg statee\"]"));
-    assert!(!toml_commands_fail("autostart = [\"infinitycastlewm msg state\"]"));
+    assert!(toml_commands_fail("autostart = [\"asciiwm msg statee\"]"));
+    assert!(!toml_commands_fail("autostart = [\"asciiwm msg state\"]"));
 }
 
 #[test]
 fn a_hash_inside_a_word_or_quote_is_no_comment() {
     assert_eq!(
-        strip_comment("infinitycastlewm msg focus --id#3"),
-        "infinitycastlewm msg focus --id#3"
+        strip_comment("asciiwm msg focus --id#3"),
+        "asciiwm msg focus --id#3"
     );
-    let quoted = "swayidle t 'infinitycastlewm msg action zoom-to-fit # x'";
+    let quoted = "swayidle t 'asciiwm msg action zoom-to-fit # x'";
     assert_eq!(strip_comment(quoted), quoted);
-    assert_eq!(strip_comment("infinitycastlewm msg state # x"), "infinitycastlewm msg state ");
+    assert_eq!(strip_comment("asciiwm msg state # x"), "asciiwm msg state ");
 }
 
 #[test]
-fn a_quoted_word_that_begins_with_infinitycastlewm_is_prose_unless_it_is_a_command() {
-    assert!(commands_in("notify-send \"infinitycastlewm reloaded\"").is_empty());
+fn a_quoted_word_that_begins_with_asciiwm_is_prose_unless_it_is_a_command() {
+    assert!(commands_in("notify-send \"asciiwm reloaded\"").is_empty());
     assert_eq!(
-        commands_in("notify-send \"infinitycastlewm msg state\""),
-        ["infinitycastlewm msg state"]
+        commands_in("notify-send \"asciiwm msg state\""),
+        ["asciiwm msg state"]
     );
 }
 
@@ -894,93 +894,93 @@ fn a_command_ends_where_its_substitution_or_quote_ends() {
         let found = outcomes(line);
         !found.is_empty() && found.iter().any(|o| matches!(o, Outcome::Checked(Err(_))))
     };
-    assert_eq!(commands_in("x=$(infinitycastlewm msg layout --short)").len(), 1);
-    assert!(ok("x=$(infinitycastlewm msg layout --short)"));
-    assert!(ok("x=`infinitycastlewm msg state`"));
-    assert!(fails("x=$(infinitycastlewm msg layoutt)"));
-    assert!(ok(r#"notify-send "Layout: $(infinitycastlewm msg layout --short)""#));
-    assert!(ok(r#"x="$(infinitycastlewm msg cursor)""#));
-    assert!(fails(r#"notify-send "`infinitycastlewm msg layoutt`""#));
+    assert_eq!(commands_in("x=$(asciiwm msg layout --short)").len(), 1);
+    assert!(ok("x=$(asciiwm msg layout --short)"));
+    assert!(ok("x=`asciiwm msg state`"));
+    assert!(fails("x=$(asciiwm msg layoutt)"));
+    assert!(ok(r#"notify-send "Layout: $(asciiwm msg layout --short)""#));
+    assert!(ok(r#"x="$(asciiwm msg cursor)""#));
+    assert!(fails(r#"notify-send "`asciiwm msg layoutt`""#));
     assert_eq!(
-        commands_in(r#"swayidle timeout 300 "infinitycastlewm msg focus \"Mozilla Firefox\"""#),
-        [r#"infinitycastlewm msg focus "Mozilla Firefox""#]
+        commands_in(r#"swayidle timeout 300 "asciiwm msg focus \"Mozilla Firefox\"""#),
+        [r#"asciiwm msg focus "Mozilla Firefox""#]
     );
     let words = shell_words(
-        &commands_in(r#"swayidle timeout 300 "infinitycastlewm msg focus \"Mozilla Firefox\"""#)[0],
+        &commands_in(r#"swayidle timeout 300 "asciiwm msg focus \"Mozilla Firefox\"""#)[0],
     );
-    assert_eq!(words, ["infinitycastlewm", "msg", "focus", "Mozilla Firefox"]);
+    assert_eq!(words, ["asciiwm", "msg", "focus", "Mozilla Firefox"]);
     assert_eq!(
-        commands_in("swayidle -w timeout 300 'sleep 1; infinitycastlewm msg action zoom-to-fit' resume 'x'"),
-        ["infinitycastlewm msg action zoom-to-fit"]
+        commands_in("swayidle -w timeout 300 'sleep 1; asciiwm msg action zoom-to-fit' resume 'x'"),
+        ["asciiwm msg action zoom-to-fit"]
     );
     assert_eq!(
-        commands_in(r#"sh -c "notify-send \"hi\"; infinitycastlewm msg focus \"a b\"""#),
-        [r#"infinitycastlewm msg focus "a b""#]
+        commands_in(r#"sh -c "notify-send \"hi\"; asciiwm msg focus \"a b\"""#),
+        [r#"asciiwm msg focus "a b""#]
     );
     assert!(ok(
-        r#"sh -c "notify-send \"hi\"; infinitycastlewm msg focus \"a b\"""#
+        r#"sh -c "notify-send \"hi\"; asciiwm msg focus \"a b\"""#
     ));
     assert_eq!(
-        commands_in(r#"sh -c "infinitycastlewm msg focus \\ x""#),
-        [r"infinitycastlewm msg focus \ x"]
+        commands_in(r#"sh -c "asciiwm msg focus \\ x""#),
+        [r"asciiwm msg focus \ x"]
     );
     assert_eq!(
-        commands_in(r#"notify-send "infinitycastlewm --check-config""#),
-        ["infinitycastlewm --check-config"]
+        commands_in(r#"notify-send "asciiwm --check-config""#),
+        ["asciiwm --check-config"]
     );
     assert_eq!(
-        commands_in(r#"echo $(infinitycastlewm msg focus \"a\") done"#),
-        [r#"infinitycastlewm msg focus \"a\""#]
+        commands_in(r#"echo $(asciiwm msg focus \"a\") done"#),
+        [r#"asciiwm msg focus \"a\""#]
     );
     assert_eq!(
-        commands_in("dbus-run-session infinitycastlewm --backend winit"),
-        ["infinitycastlewm --backend winit"]
+        commands_in("dbus-run-session asciiwm --backend winit"),
+        ["asciiwm --backend winit"]
     );
 }
 
 #[test]
 fn commands_are_found_where_a_shell_starts_one() {
     let found = |text: &str| commands_in(text);
-    assert_eq!(found("sleep 1 && infinitycastlewm msg state"), ["infinitycastlewm msg state"]);
+    assert_eq!(found("sleep 1 && asciiwm msg state"), ["asciiwm msg state"]);
     assert_eq!(
-        found("swayidle -w timeout 300 'infinitycastlewm msg action zoom-to-fit' resume x"),
-        ["infinitycastlewm msg action zoom-to-fit"]
+        found("swayidle -w timeout 300 'asciiwm msg action zoom-to-fit' resume x"),
+        ["asciiwm msg action zoom-to-fit"]
     );
     assert_eq!(
-        found("RUST_LOG=debug infinitycastlewm --backend winit"),
-        ["infinitycastlewm --backend winit"]
+        found("RUST_LOG=debug asciiwm --backend winit"),
+        ["asciiwm --backend winit"]
     );
     assert_eq!(
-        found("$ infinitycastlewm --check-config"),
-        ["infinitycastlewm --check-config"]
+        found("$ asciiwm --check-config"),
+        ["asciiwm --check-config"]
     );
-    assert!(found("pacman -S infinitycastlewm xwayland-satellite").is_empty());
-    assert!(found("infinitycastlewm-session start").is_empty());
+    assert!(found("pacman -S asciiwm xwayland-satellite").is_empty());
+    assert!(found("asciiwm-session start").is_empty());
 }
 
 #[test]
 fn a_missing_argument_passes_only_for_a_prefix_of_subcommands() {
     let ok = |line: &str| matches!(check_words(&shell_words(line)), Outcome::Checked(Ok(())));
-    assert!(ok("infinitycastlewm msg"));
-    assert!(ok("infinitycastlewm msg action"));
-    assert!(ok("infinitycastlewm msg screenshot region"));
-    assert!(ok("infinitycastlewm --version"));
-    assert!(ok("infinitycastlewm msg focus --help"));
-    assert!(!ok("infinitycastlewm msg bookmark --delete"));
-    assert!(!ok("infinitycastlewm msg relaunch-command --label notes"));
-    assert!(!ok("infinitycastlewm msg bookmark inbox 500"));
-    assert!(!ok("infinitycastlewm msg screenshot region -o shot.png"));
+    assert!(ok("asciiwm msg"));
+    assert!(ok("asciiwm msg action"));
+    assert!(ok("asciiwm msg screenshot region"));
+    assert!(ok("asciiwm --version"));
+    assert!(ok("asciiwm msg focus --help"));
+    assert!(!ok("asciiwm msg bookmark --delete"));
+    assert!(!ok("asciiwm msg relaunch-command --label notes"));
+    assert!(!ok("asciiwm msg bookmark inbox 500"));
+    assert!(!ok("asciiwm msg screenshot region -o shot.png"));
 }
 
 #[test]
 fn a_placeholder_is_a_verb_only_where_a_subcommand_goes() {
     let skipped = |line: &str| matches!(check_words(&shell_words(line)), Outcome::Skipped);
-    assert!(skipped("infinitycastlewm msg <command> --help"));
-    assert!(skipped("infinitycastlewm msg --json <command>"));
-    assert!(skipped("infinitycastlewm msg screenshot <target>"));
-    assert!(skipped("infinitycastlewm msg action <action>"));
-    assert!(!skipped("infinitycastlewm --config <path>"));
-    assert!(!skipped("infinitycastlewm msg move --id=<ID>"));
+    assert!(skipped("asciiwm msg <command> --help"));
+    assert!(skipped("asciiwm msg --json <command>"));
+    assert!(skipped("asciiwm msg screenshot <target>"));
+    assert!(skipped("asciiwm msg action <action>"));
+    assert!(!skipped("asciiwm --config <path>"));
+    assert!(!skipped("asciiwm msg move --id=<ID>"));
 }
 
 #[test]
@@ -1119,7 +1119,7 @@ fn subcommands(cmd: &Command) -> impl Iterator<Item = &Command> {
     cmd.get_subcommands().filter(|s| s.get_name() != "help")
 }
 
-/// `infinitycastlewm msg move [OPTIONS] [X] [Y]` — the full path, an options marker, each
+/// `asciiwm msg move [OPTIONS] [X] [Y]` — the full path, an options marker, each
 /// positional's value token, and a subcommand slot. Globals an ancestor already
 /// listed don't earn the marker, matching where they're documented.
 fn usage_line(cmd: &Command, title: &str, shown_globals: &[String]) -> String {

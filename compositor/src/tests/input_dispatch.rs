@@ -9,7 +9,7 @@
 
 use std::time::Duration;
 
-use infinitycastlewm::config::{BTN_LEFT, BTN_MIDDLE, Config};
+use asciiwm::config::{BTN_LEFT, BTN_MIDDLE, Config};
 use smithay::backend::input::ButtonState;
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Transform};

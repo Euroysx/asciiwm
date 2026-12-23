@@ -15,12 +15,12 @@ use smithay::backend::renderer::element::memory::{
 use smithay::output::Output;
 use smithay::utils::{Logical, Physical, Point, Transform};
 
-use infinitycastlewm::config::FontWeight;
+use asciiwm::config::FontWeight;
 
 use crate::state::ErrorSource;
 
 use super::elements::{OutputRenderElements, PixelSnapRescaleElement};
-use super::renderer::CastleRenderer;
+use super::renderer::AsciiRenderer;
 
 const ERROR_BAR_FONT: &str = "monospace";
 /// Text size in logical pixels (supersampled by the output scale below).
@@ -41,8 +41,8 @@ pub struct ErrorBarCache {
 }
 
 /// Build the error bar element, or an empty vec when there are no errors.
-pub fn build_error_bar_elements<R: CastleRenderer>(
-    state: &mut crate::state::InfinityCastle,
+pub fn build_error_bar_elements<R: AsciiRenderer>(
+    state: &mut crate::state::AsciiWm,
     renderer: &mut R,
     output: &Output,
 ) -> Vec<OutputRenderElements<R>> {
@@ -59,7 +59,7 @@ pub fn build_error_bar_elements<R: CastleRenderer>(
     let bar_height = ERROR_BAR_FONT_PX.ceil() as i32 + 2 * ERROR_BAR_PAD_Y;
     let width = viewport.w.max(1);
 
-    let key = (text, width, s, infinitycastlewm::text::fonts_ready());
+    let key = (text, width, s, asciiwm::text::fonts_ready());
     if state.render.cached_error_bar.get(&name).map(|c| &c.key) != Some(&key) {
         let buffer = render_error_bar(&key.0, width, bar_height, s);
         state
@@ -118,8 +118,8 @@ fn render_error_bar(text: &str, width: i32, bar_height: i32, scale: i32) -> Memo
     let available = w - 2 * pad_x;
     if available > 0 {
         let (fitted, _) =
-            infinitycastlewm::text::fit_text(text, ERROR_BAR_FONT, font_px, FontWeight::Normal, available);
-        infinitycastlewm::text::rasterize_into(
+            asciiwm::text::fit_text(text, ERROR_BAR_FONT, font_px, FontWeight::Normal, available);
+        asciiwm::text::rasterize_into(
             &mut pixels,
             w,
             h,

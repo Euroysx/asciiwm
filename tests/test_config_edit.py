@@ -17,9 +17,9 @@ from importlib.machinery import SourceFileLoader
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'lib'))
-os.environ['XDG_STATE_HOME'] = tempfile.mkdtemp(prefix='castle-config-')
+os.environ['XDG_STATE_HOME'] = tempfile.mkdtemp(prefix='awm-config-')
 
-import castlelib as dl  # noqa: E402
+import awmlib as dl  # noqa: E402
 
 
 def load_render():
@@ -75,14 +75,14 @@ class SetConfigValue(unittest.TestCase):
 
 class RenderCarryOver(unittest.TestCase):
     def setUp(self):
-        self.root = pathlib.Path(tempfile.mkdtemp(prefix='castle-render-'))
-        self.template = ROOT / 'config' / 'infinitycastlewm.toml'
-        self.src = self.root / 'infinitycastlewm.toml'
+        self.root = pathlib.Path(tempfile.mkdtemp(prefix='awm-render-'))
+        self.template = ROOT / 'config' / 'asciiwm.toml'
+        self.src = self.root / 'asciiwm.toml'
         self.src.write_text(self.template.read_text())
 
     def tuned_install(self):
         # A live config is the template after path rendering, then tuned.
-        text = self.template.read_text().replace('__CASTLE_ROOT__', str(self.root))
+        text = self.template.read_text().replace('__AWM_ROOT__', str(self.root))
         text = text.replace('camera_speed = 0.42', 'camera_speed = 0.25')
         text = text.replace('animation_speed = 0.60', 'animation_speed = 0.35')
         text = text.replace('[background]', '[effects]\nblur_radius = 7\n\n[background]')
@@ -93,10 +93,10 @@ class RenderCarryOver(unittest.TestCase):
         out = load_render().render(self.src, self.root)
         self.assertIn('camera_speed = 0.25', out)
         self.assertIn('animation_speed = 0.35', out)
-        self.assertNotIn('__CASTLE_ROOT__', out)
+        self.assertNotIn('__AWM_ROOT__', out)
 
     def test_panel_switches_and_zoom_step_survive_a_reinstall(self):
-        text = self.template.read_text().replace('__CASTLE_ROOT__', str(self.root))
+        text = self.template.read_text().replace('__AWM_ROOT__', str(self.root))
         for table, key, value in (('zoom', 'step', 1.55), ('', 'focus_follows_mouse', False),
                                   ('navigation.edge_pan', 'cursor_pan', True)):
             text = dl.set_config_value(text, table, key, value)

@@ -3,13 +3,13 @@ use std::time::Instant;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use infinitycastlewm::canvas::{CanvasBounds, Chrome, inward, is_finite_point};
-use infinitycastlewm::config::{CanvasSize, FocusPlacement};
-use infinitycastlewm::stage::StageElement;
+use asciiwm::canvas::{CanvasBounds, Chrome, inward, is_finite_point};
+use asciiwm::config::{CanvasSize, FocusPlacement};
+use asciiwm::stage::StageElement;
 
-use super::{InfinityCastle, OutputState, StageWindow, output_logical_size, output_state};
+use super::{AsciiWm, OutputState, StageWindow, output_logical_size, output_state};
 
-impl InfinityCastle {
+impl AsciiWm {
     // Per-output field accessors. Getters fall back to a sensible default
     // when no output exists; setters silently no-op. Hotplug/lid-close races
     // briefly leave the compositor with zero outputs — must not panic then.
@@ -360,7 +360,7 @@ impl InfinityCastle {
         // The zoom tick steers by the anchor and clears `camera_target`, so
         // while one is armed it alone says where the camera lands.
         let camera = match os.zoom_animation_anchor {
-            Some(anchor) => infinitycastlewm::canvas::zoom_anchor_camera(anchor.canvas, anchor.screen, zoom),
+            Some(anchor) => asciiwm::canvas::zoom_anchor_camera(anchor.canvas, anchor.screen, zoom),
             None => os.camera_target.unwrap_or(os.camera),
         };
         (camera, zoom)
@@ -400,7 +400,7 @@ impl InfinityCastle {
         let Some(loc) = self.stage.position_of(window) else {
             return false;
         };
-        infinitycastlewm::canvas::visible_fraction(
+        asciiwm::canvas::visible_fraction(
             loc,
             StageElement::size(window),
             camera,
@@ -420,7 +420,7 @@ impl InfinityCastle {
             return false;
         };
         let os = output_state(output);
-        infinitycastlewm::canvas::visible_fraction(
+        asciiwm::canvas::visible_fraction(
             loc,
             StageElement::size(window),
             os.camera,

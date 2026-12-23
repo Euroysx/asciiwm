@@ -10,12 +10,12 @@ from kit import Card, label  # noqa: E402
 from gi.repository import GLib, Gtk, Gdk, Pango  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import castlelib as dl  # noqa: E402
+import awmlib as dl  # noqa: E402
 
 
 class Notes:
     def __init__(self):
-        self.card = Card('notes', 'CASTLE   /   NOTES', 'Notebook', (640, 430), resizable=True)
+        self.card = Card('notes', 'AWM   /   NOTES', 'Notebook', (640, 430), resizable=True)
         new_b = Gtk.Button(label='+', css_classes=['ghost'], tooltip_text='New note (Ctrl+N)')
         new_b.connect('clicked', lambda *_: self.new_note())
         self.card.action(new_b)

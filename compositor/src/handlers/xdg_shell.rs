@@ -1,10 +1,10 @@
 use crate::grabs::{MoveGrab, ResizeGrab};
 use crate::state::{
-    InfinityCastle, FocusTarget, MapPending, NavZoom, PopupGrabState, StageWindow, output_logical_size,
+    AsciiWm, FocusTarget, MapPending, NavZoom, PopupGrabState, StageWindow, output_logical_size,
     output_state,
 };
 use crate::surface_tree::focus_belongs_to_toplevel;
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::window_ext::WindowExt;
 use smithay::{
     desktop::{
         PopupKeyboardGrab, PopupKind, PopupPointerGrab, PopupUngrabStrategy, Window,
@@ -30,7 +30,7 @@ use smithay::{
     },
 };
 
-impl XdgShellHandler for InfinityCastle {
+impl XdgShellHandler for AsciiWm {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.xdg_shell_state
     }
@@ -48,12 +48,12 @@ impl XdgShellHandler for InfinityCastle {
             .map(|geo| {
                 let cam = self.camera();
                 let z = self.zoom();
-                infinitycastlewm::canvas::CanvasLoc::truncated(Point::from((
+                asciiwm::canvas::CanvasLoc::truncated(Point::from((
                     cam.x + geo.size.w as f64 / (2.0 * z),
                     cam.y + geo.size.h as f64 / (2.0 * z),
                 )))
             })
-            .unwrap_or_else(|| infinitycastlewm::canvas::CanvasLoc::rounded(self.config.home));
+            .unwrap_or_else(|| asciiwm::canvas::CanvasLoc::rounded(self.config.home));
 
         // Snapshot the focus anchor so `auto_placement_pos` can anchor a new
         // window beside it once mapping steals focus; see `focused_anchor_element`.
@@ -252,7 +252,7 @@ impl XdgShellHandler for InfinityCastle {
         }
     }
 
-    // infinitycastlewm has no minimize concept, but a client that minimizes itself
+    // asciiwm has no minimize concept, but a client that minimizes itself
     // stalls: xdg-shell carries no "minimized" state, so the toolkit stops
     // drawing and only clears its internal minimized flag on a configure with
     // `Activated`. The exclusive-activation gate would suppress that configure
@@ -283,7 +283,7 @@ impl XdgShellHandler for InfinityCastle {
         // buffer parked at the camera origin.
         let fullscreen_restore_rect = fs_output.as_ref().and_then(|output| {
             self.stage.fullscreen_on(&output.name()).map(|entry| {
-                infinitycastlewm::canvas::CanvasRect::new(entry.saved_location, entry.saved_size)
+                asciiwm::canvas::CanvasRect::new(entry.saved_location, entry.saved_size)
             })
         });
         // Also captured before the teardown: the close fade is placed in screen
@@ -525,7 +525,7 @@ impl XdgShellHandler for InfinityCastle {
 
     fn move_request(&mut self, surface: ToplevelSurface, _seat: wl_seat::WlSeat, serial: Serial) {
         let wl_surface = surface.wl_surface().clone();
-        if infinitycastlewm::config::applied_rule(&wl_surface).is_some_and(|r| r.widget_is_immovable()) {
+        if asciiwm::config::applied_rule(&wl_surface).is_some_and(|r| r.widget_is_immovable()) {
             return;
         }
         let Some(window) = self.window_for_surface(&wl_surface) else {
@@ -599,7 +599,7 @@ impl XdgShellHandler for InfinityCastle {
         edges: xdg_toplevel::ResizeEdge,
     ) {
         let wl_surface = surface.wl_surface().clone();
-        if infinitycastlewm::config::applied_rule(&wl_surface).is_some_and(|r| r.widget_is_immovable()) {
+        if asciiwm::config::applied_rule(&wl_surface).is_some_and(|r| r.widget_is_immovable()) {
             return;
         }
         let Some(window) = self.window_for_surface(&wl_surface) else {
@@ -676,9 +676,9 @@ impl XdgShellHandler for InfinityCastle {
 /// Returns the `GrabStartData` if the button click that started the grab
 /// originated on this surface (preventing a client from stealing another's grab).
 fn check_grab(
-    pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+    pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
-) -> Option<GrabStartData<InfinityCastle>> {
+) -> Option<GrabStartData<AsciiWm>> {
     let start_data = pointer.grab_start_data()?;
     let (focus, _) = start_data.focus.as_ref()?;
 
@@ -694,7 +694,7 @@ fn check_grab(
 /// `check_grab` on that grab's own start data, and a second grab built from it
 /// would start over from the window's moved position and size, counting the
 /// drag so far twice.
-fn pointer_moves_or_resizes(pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>) -> bool {
+fn pointer_moves_or_resizes(pointer: &smithay::input::pointer::PointerHandle<AsciiWm>) -> bool {
     pointer
         .with_grab(|_, grab| grab.is::<MoveGrab>() || grab.is::<ResizeGrab>())
         .unwrap_or(false)
@@ -703,9 +703,9 @@ fn pointer_moves_or_resizes(pointer: &smithay::input::pointer::PointerHandle<Inf
 /// Touch analogue of `check_grab`: validate that the active touch grab started
 /// on (a child of) the given surface, returning its start data.
 fn check_touch_grab(
-    touch: &smithay::input::touch::TouchHandle<InfinityCastle>,
+    touch: &smithay::input::touch::TouchHandle<AsciiWm>,
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
-) -> Option<smithay::input::touch::GrabStartData<InfinityCastle>> {
+) -> Option<smithay::input::touch::GrabStartData<AsciiWm>> {
     let start_data = touch.grab_start_data()?;
     let (focus, _) = start_data.focus.as_ref()?;
 
@@ -716,7 +716,7 @@ fn check_touch_grab(
     Some(start_data)
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Make `popup` findable by a grab dismissal. A layer's popup joins its
     /// root's popup tree on its first commit, and a grab sent before that is
     /// answered inside it, so until then a dismissal finds nothing.
@@ -797,7 +797,7 @@ impl InfinityCastle {
     fn parent_visible_canvas_rect(
         &self,
         center: Point<f64, Logical>,
-        origin: infinitycastlewm::canvas::CanvasLoc,
+        origin: asciiwm::canvas::CanvasLoc,
     ) -> Option<Rectangle<i32, Logical>> {
         let output = self.output_showing_parent(center)?;
         let (camera, zoom) = {
@@ -808,8 +808,8 @@ impl InfinityCastle {
         let rel = Point::from((camera.x.round(), camera.y.round())) - origin.to_f64();
         Some(Rectangle::new(
             Point::from((
-                infinitycastlewm::canvas::rel_i32(rel.x),
-                infinitycastlewm::canvas::rel_i32(rel.y),
+                asciiwm::canvas::rel_i32(rel.x),
+                asciiwm::canvas::rel_i32(rel.y),
             )),
             (
                 (f64::from(viewport.w) / zoom).floor() as i32,

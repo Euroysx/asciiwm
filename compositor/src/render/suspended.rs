@@ -15,8 +15,8 @@ use smithay::backend::renderer::element::memory::{
 };
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Size, Transform};
 
-use infinitycastlewm::canvas::{CanvasLoc, CanvasRect};
-use infinitycastlewm::config::DecorationConfig;
+use asciiwm::canvas::{CanvasLoc, CanvasRect};
+use asciiwm::config::DecorationConfig;
 
 use crate::decorations::{DecorationKey, WindowDecoration, bounded_scale};
 use crate::render::PixelSnapRescaleElement;
@@ -25,7 +25,7 @@ use crate::render::chrome::{
     push_title_bar,
 };
 use crate::render::elements::OutputRenderElements;
-use crate::render::renderer::CastleRenderer;
+use crate::render::renderer::AsciiRenderer;
 use crate::state::{RenderCache, SuspendedWindow};
 
 /// Points → logical pixels (96 dpi), matching the title bar's font sizing.
@@ -73,7 +73,7 @@ fn text_line(
     let buf_w = text_w;
     let buf_h = buffer_h(font_px);
     let mut pixels = vec![0u8; (buf_w * buf_h * 4) as usize];
-    infinitycastlewm::text::rasterize_into(
+    asciiwm::text::rasterize_into(
         &mut pixels,
         buf_w,
         buf_h,
@@ -139,7 +139,7 @@ pub(crate) fn ensure_label(
     let font_px = (config.font_size as f32 * PT_TO_PX * scale as f32).max(1.0);
     let avail = (body.w - 2 * LABEL_SIDE_PAD).max(1) * scale;
     let (fitted, text_w) =
-        infinitycastlewm::text::fit_text(&text, &config.font, font_px, config.font_weight, avail);
+        asciiwm::text::fit_text(&text, &config.font, font_px, config.font_weight, avail);
 
     let mut chrome = s.chrome.borrow_mut();
     chrome.relaunch_line = None;
@@ -176,7 +176,7 @@ pub(crate) fn ensure_label(
                 .take(avail as usize)
                 .map(|c| if c.is_control() { ' ' } else { c })
                 .collect();
-            infinitycastlewm::text::fit_text(&text, &config.font, line_px, config.font_weight, avail)
+            asciiwm::text::fit_text(&text, &config.font, line_px, config.font_weight, avail)
         })
         .filter(|(fitted, w)| !fitted.is_empty() && *w > 0);
     if let Some((fitted, w)) = line {
@@ -223,7 +223,7 @@ pub(super) fn cull_rect(
 /// alive. Its label and bar are drawn at `canvas_scale`, lowered to fit
 /// `texture_limit` but never below `plain_scale`.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn push_suspended_element<R: CastleRenderer>(
+pub(super) fn push_suspended_element<R: AsciiRenderer>(
     renderer: &mut R,
     s: &Rc<SuspendedWindow>,
     render_loc: Point<f64, Logical>,
@@ -264,7 +264,7 @@ pub(super) fn push_suspended_element<R: CastleRenderer>(
         plain_scale,
         texture_limit,
         launching,
-        infinitycastlewm::text::fonts_ready(),
+        asciiwm::text::fonts_ready(),
         config,
     );
     {

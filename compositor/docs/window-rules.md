@@ -17,16 +17,16 @@ Every rule is a `[[window_rules]]` section of its own. It names its windows by `
 - [Placement and widgets](rules-placement.md): position, size, fullscreen, focus, monitor,
   pinning, widgets, what comes back after a restart, the order of panels.
 - [Look](rules-look.md): title bar, transparency, blur, border, corners, shadow.
-- [Keys and mouse](rules-input.md): keys that go to the app instead of infinitycastlewm.
+- [Keys and mouse](rules-input.md): keys that go to the app instead of asciiwm.
 - [Examples](rules-examples.md): ready rules to copy.
 
 ## Finding the app_id and the title
 
-`infinitycastlewm msg state` lists every open window with both. Only the two of each window on the
+`asciiwm msg state` lists every open window with both. Only the two of each window on the
 canvas:
 
 ```bash
-infinitycastlewm msg --json state | \
+asciiwm msg --json state | \
 jq '.Ok.State.windows[] | select(.is_widget == false and .suspended != true) | {app_id, title}'
 ```
 
@@ -112,7 +112,7 @@ These are read again each time, so a change counts at once:
 - Rules for [layer surfaces](#panels-and-other-layer-surfaces), except `position`.
 
 Two commands change an open window until it closes, and saving the config doesn't undo them:
-`infinitycastlewm msg opacity` and the action `toggle-decoration`.
+`asciiwm msg opacity` and the action `toggle-decoration`.
 
 A window that takes the place of a [stand-in](suspend.md), the box of a suspended window,
 keeps that place. `position`, `size`, `pinned_to_screen` and `fullscreen` don't count for it,
@@ -149,8 +149,8 @@ several surfaces have the same namespace, the first takes the first matching rul
 
 ## When a rule doesn't work
 
-`infinitycastlewm --check-config` prints mistakes. One misspelled field stops the whole file from loading,
+`asciiwm --check-config` prints mistakes. One misspelled field stops the whole file from loading,
 see [Mistakes](config-file.md#mistakes).
 
-`infinitycastlewm msg state` shows what the rule has to match, and the position, size and `is_widget`
+`asciiwm msg state` shows what the rule has to match, and the position, size and `is_widget`
 that the window got. No log says which rules matched.

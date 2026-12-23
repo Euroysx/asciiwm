@@ -1,4 +1,4 @@
 {
-    "idleInhibitCommand": "~/.config/infinitycastlewm/scripts/caffeine.sh",
-    "lockCommand": "~/.config/infinitycastlewm/scripts/lock.sh"
+    "idleInhibitCommand": "~/.config/asciiwm/scripts/caffeine.sh",
+    "lockCommand": "~/.config/asciiwm/scripts/lock.sh"
 }

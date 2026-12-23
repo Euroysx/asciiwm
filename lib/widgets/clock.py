@@ -10,7 +10,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 
 
 def main():
-    card = Card('clock', 'CASTLE   /   CLOCK', 'Local time', (286, 214))
+    card = Card('clock', 'AWM   /   CLOCK', 'Local time', (286, 214))
     time_l = label('--:--', 'big')
     right = row(spacing=4)
     right.set_valign(Gtk.Align.END)

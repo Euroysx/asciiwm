@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=infinitycastlewm
+Name=asciiwm
 Comment=A trackpad-first infinite canvas Wayland compositor
-Exec=infinitycastlewm-session
+Exec=asciiwm-session
 Type=Application
-DesktopNames=infinitycastlewm
+DesktopNames=asciiwm

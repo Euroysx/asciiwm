@@ -13,7 +13,7 @@ use smithay::backend::renderer::utils::CommitCounter;
 use smithay::output::Output;
 use smithay::utils::{Physical, Point, Scale, Size};
 
-use infinitycastlewm::canvas::CanvasRect;
+use asciiwm::canvas::CanvasRect;
 
 use crate::ipc::protocol::{Request, WindowSelector};
 use crate::render::OutputRenderElements;

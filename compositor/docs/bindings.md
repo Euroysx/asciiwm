@@ -1,10 +1,10 @@
 # Keys and gestures
 
-<!-- description: Change the keys, mouse buttons, trackpad gestures and touchscreen gestures of infinitycastlewm. -->
+<!-- description: Change the keys, mouse buttons, trackpad gestures and touchscreen gestures of asciiwm. -->
 
 Every key, mouse button and gesture can be changed, and a
 [corner of the screen](monitors.md#hot-corners) can run an action too. [Default keys](keys.md) lists the ones
-that are set, and [Actions](actions.md) what they can do. `infinitycastlewm msg bindings` prints the
+that are set, and [Actions](actions.md) what they can do. `asciiwm msg bindings` prints the
 bindings in effect.
 
 ```toml
@@ -33,7 +33,7 @@ At the top of the file, before any section:
 
 Default: `"super"`
 
-The key that "mod" stands for in bindings: "super", "alt" or "mod3" (which some key has to be in the keymap first). Without this line it is Super, or Alt when infinitycastlewm runs in a window on another desktop, because that desktop keeps most Super keys for itself. When it is Alt, a binding that names both "mod" and "alt" is skipped.
+The key that "mod" stands for in bindings: "super", "alt" or "mod3" (which some key has to be in the keymap first). Without this line it is Super, or Alt when asciiwm runs in a window on another desktop, because that desktop keeps most Super keys for itself. When it is Alt, a binding that names both "mod" and "alt" is skipped.
 
 <!-- /settings -->
 

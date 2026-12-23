@@ -4,7 +4,7 @@ import calendar
 from datetime import date
 from kit import Card, GLib, Gtk, dl, label, row
 
-card = Card('calendar', 'CASTLE   /   DATES', 'Calendar', dl.WIDGET_SIZES['calendar'], close_escape=True)
+card = Card('calendar', 'AWM   /   DATES', 'Calendar', dl.WIDGET_SIZES['calendar'], close_escape=True)
 today = selected = date.today()
 heading = row()
 month = label('', 'title')

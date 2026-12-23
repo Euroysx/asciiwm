@@ -3,7 +3,7 @@ from collections import deque
 from kit import Card, GLib, Gtk, Poll, buttons, label, dl, row, cairo_rgba, RED, TEAL, BORDER
 from gadgets import gateway, ping, loss
 
-card = Card('network', 'CASTLE   /   CONNECTIVITY', 'Network stability', dl.WIDGET_SIZES['network'], close_escape=True)
+card = Card('network', 'AWM   /   CONNECTIVITY', 'Network stability', dl.WIDGET_SIZES['network'], close_escape=True)
 samples = deque(maxlen=60)
 mode = 'Pause'
 version = 0

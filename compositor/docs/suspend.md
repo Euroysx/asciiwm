@@ -13,12 +13,12 @@ again in that spot.
   Until the window is there, the name reads `<app> launching…`.
 - **Remove a stand-in:** its close button, `Mod+Q`, or `Mod+Shift+Q` once more.
 
-When infinitycastlewm quits, the open windows become stand-ins too, see
+When asciiwm quits, the open windows become stand-ins too, see
 [Restore after a restart](session.md).
 
 ## Which windows can be suspended
 
-Only an app that infinitycastlewm can start again gets a stand-in. infinitycastlewm looks for the window's
+Only an app that asciiwm can start again gets a stand-in. asciiwm looks for the window's
 `app_id`, the name that an app gives its windows, among the installed `.desktop` files.
 It tries the same file name first, then `StartupWMClass`,
 then the file name in upper or lower case. Entries with `Terminal=true` don't count, because
@@ -33,7 +33,7 @@ can't be suspended.
 
 ## What a stand-in can do
 
-A stand-in can be moved, resized and focused like a window, and it snaps. `infinitycastlewm msg resize`,
+A stand-in can be moved, resized and focused like a window, and it snaps. `asciiwm msg resize`,
 `grow-window`, `shrink-window` and `zoom-to-fit-snapped` work on it too. Three things are
 different:
 
@@ -78,7 +78,7 @@ either in these cases:
   Most of these are splash screens.
 
 An app that asks before it closes, for example about unsaved changes, has 10 seconds for it
-after `Mod+Q`, `Mod+Shift+Q` or `infinitycastlewm msg close`. A window that closes later counts as
+after `Mod+Q`, `Mod+Shift+Q` or `asciiwm msg close`. A window that closes later counts as
 closed by the app.
 
 > [!TIP]
@@ -94,38 +94,38 @@ A stand-in starts its app from the `.desktop` file, so a terminal comes back as 
 shell. A relaunch command brings back what ran in it:
 
 ```bash
-infinitycastlewm msg relaunch-command -- kitty --directory ~/src claude --resume abc123
+asciiwm msg relaunch-command -- kitty --directory ~/src claude --resume abc123
 ```
 
 | Command | Result |
 | --- | --- |
-| `infinitycastlewm msg relaunch-command -- <command>` | sets the command |
-| `infinitycastlewm msg relaunch-command` | prints it |
-| `infinitycastlewm msg relaunch-command --clear` | removes it |
-| `infinitycastlewm msg relaunch-command --label notes -- <command>` | sets it with a short name |
+| `asciiwm msg relaunch-command -- <command>` | sets the command |
+| `asciiwm msg relaunch-command` | prints it |
+| `asciiwm msg relaunch-command --clear` | removes it |
+| `asciiwm msg relaunch-command --label notes -- <command>` | sets it with a short name |
 
 The stand-in shows the command, or its label, on a second line below the app's name. Setting
 a new command without `--label` removes the old label.
 
-**Which window it is for:** the one it runs in. From a shell prompt or a hook, infinitycastlewm goes
+**Which window it is for:** the one it runs in. From a shell prompt or a hook, asciiwm goes
 up through the parent processes to the nearest one that has a window. If that process has
 several windows, or only a widget, or if no window is found, the command is refused.
 
 To set it for another window, name that window before the `--`: by a part of its `app_id`, or
-with `--id` and its number from `infinitycastlewm msg state`
+with `--id` and its number from `asciiwm msg state`
 (see [Choosing the window](ipc.md#choosing-the-window)):
 
 ```bash
-infinitycastlewm msg relaunch-command mpv -- mpv ~/film.mkv
-infinitycastlewm msg relaunch-command --id 5 -- mpv ~/film.mkv
+asciiwm msg relaunch-command mpv -- mpv ~/film.mkv
+asciiwm msg relaunch-command --id 5 -- mpv ~/film.mkv
 ```
 
-From inside an X11 app, use `--id`: infinitycastlewm can't tell X11 windows apart by their process, so
+From inside an X11 app, use `--id`: asciiwm can't tell X11 windows apart by their process, so
 the command can land on the window that the app was started from.
 
 The command stays with the window: in the session file, on the stand-in, and on the window
 that comes back, unless the app has set its own by then. It runs with the rights of the user
-and the environment of infinitycastlewm. [IPC protocol](ipc-protocol.md#requests) has the JSON form.
+and the environment of asciiwm. [IPC protocol](ipc-protocol.md#requests) has the JSON form.
 
 ## How a new window finds its stand-in
 
@@ -135,7 +135,7 @@ answers with a window it has, that window moves there and leaves its old place.
 
 An app that ignores the token is found by its `app_id`: the next window with the same
 `app_id` takes the place. This works for 5 seconds after the start, or up to 30 seconds when
-infinitycastlewm started the app at [the start of the session](session.md#starting-the-apps-too). If several
+asciiwm started the app at [the start of the session](session.md#starting-the-apps-too). If several
 stand-ins of one app are waiting, the first one that was started gets the next window. Dialogs
 and widgets are skipped.
 
@@ -143,7 +143,7 @@ and widgets are skipped.
 size of the stand-in opens in front of it, and the stand-in waits behind it. The next window of the app
 that fits takes the place, however long the sign-in lasts. A window that grows to the size of
 the stand-in by itself, as some games do, takes it too, unless it was moved away. If
-infinitycastlewm quits meanwhile, only the stand-in is saved, and with `restore_windows = "relaunch"`
+asciiwm quits meanwhile, only the stand-in is saved, and with `restore_windows = "relaunch"`
 its app starts again.
 
 Cases where it goes wrong:

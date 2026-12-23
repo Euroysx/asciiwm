@@ -93,7 +93,7 @@ class SessionRow:
 
 
 def main():
-    card = Card('sessions', 'CASTLE   /   SESSIONS', 'Market clock', (330, 300))
+    card = Card('sessions', 'AWM   /   SESSIONS', 'Market clock', (330, 300))
     status = row(spacing=8)
     card.body.append(status)
     pill = label('CHECKING', 'pill')

@@ -7,15 +7,15 @@ socket=$WAYLAND_DISPLAY
 [[ $socket == /* ]] || socket=$XDG_RUNTIME_DIR/$socket
 [[ -S $socket ]] || { echo 'Parent Wayland socket is not available' >&2; exit 1; }
 [[ -f $root/.standalone ]] || { echo 'Use the Hyprland toggle for this installation' >&2; exit 1; }
-export CASTLE_ROOT="$root" PATH="$root:$PATH"
-unset DISPLAY WAYLAND_SOCKET HYPRLAND_INSTANCE_SIGNATURE XDG_ACTIVATION_TOKEN INFINITYCASTLEWM_SOCKET
+export AWM_ROOT="$root" PATH="$root:$PATH"
+unset DISPLAY WAYLAND_SOCKET HYPRLAND_INSTANCE_SIGNATURE XDG_ACTIVATION_TOKEN ASCIIWM_SOCKET
 exec 9>"$root/.running"
-flock -n 9 || { echo 'Castle is already running or updating' >&2; exit 1; }
+flock -n 9 || { echo 'AsciiWm is already running or updating' >&2; exit 1; }
 # Like other compositors the canvas goes before the apps it draws, or a busy CPU
 # makes it stutter. Reset-on-fork keeps the apps themselves at normal priority.
 # Done a moment later, because priority daemons (ananicy) still take this process
 # for a shell when it starts. Where it is not allowed, nothing changes.
 ( ( sleep 2
-    [[ $(readlink "/proc/$$/exe") == "$root/infinitycastlewm" ]] || exit 0
+    [[ $(readlink "/proc/$$/exe") == "$root/asciiwm" ]] || exit 0
     chrt --reset-on-fork --other --pid 0 $$ && renice -n -8 -p $$ ) >/dev/null 2>&1 9>&- & )
-exec "$root/infinitycastlewm" --backend winit --config "$root/config.toml"
+exec "$root/asciiwm" --backend winit --config "$root/config.toml"

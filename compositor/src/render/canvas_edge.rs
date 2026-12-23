@@ -8,11 +8,11 @@ use smithay::backend::renderer::utils::CommitCounter;
 use smithay::output::Output;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
 
-use infinitycastlewm::canvas::CanvasBounds;
-use infinitycastlewm::config::OutputOutlineSettings;
+use asciiwm::canvas::CanvasBounds;
+use asciiwm::config::OutputOutlineSettings;
 
 use super::OutputRenderElements;
-use super::renderer::CastleRenderer;
+use super::renderer::AsciiRenderer;
 
 /// The line's strips, then the void's rects, each as top, bottom, left, right:
 /// the order of [`edge_rects`] and of the ids.
@@ -20,8 +20,8 @@ const PIECES: usize = 8;
 
 /// The line elements and the void elements for `output`, drawn from the frame's
 /// `camera` and `zoom`. Both empty while the canvas has no rect.
-pub(super) fn build_canvas_edge_elements<R: CastleRenderer>(
-    state: &mut crate::state::InfinityCastle,
+pub(super) fn build_canvas_edge_elements<R: AsciiRenderer>(
+    state: &mut crate::state::AsciiWm,
     output: &Output,
     camera: Point<f64, Logical>,
     zoom: f64,
@@ -73,7 +73,7 @@ pub(super) fn build_canvas_edge_elements<R: CastleRenderer>(
 /// that camera is inexact, and a half pixel rounds the way it rounds for a
 /// window flush with the edge. Empty with no canvas rect or with `void = false`.
 pub(super) fn capture_void_elements(
-    state: &crate::state::InfinityCastle,
+    state: &crate::state::AsciiWm,
     camera: Point<f64, Logical>,
     dpi: f64,
     size: Size<i32, Physical>,

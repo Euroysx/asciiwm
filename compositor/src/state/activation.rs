@@ -6,11 +6,11 @@
 //! early splits that batch — hence the `set_activated_exclusive` /
 //! `activate_riding_batch` pair over one shared implementation.
 
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::window_ext::WindowExt;
 
-use super::{InfinityCastle, StageWindow};
+use super::{AsciiWm, StageWindow};
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Replicates `Space`'s activate semantics: xdg Activated set on `target`,
     /// cleared on every other window, and delivered on the wire for any window
     /// whose hint actually changed — so a focus change (click, raise) that

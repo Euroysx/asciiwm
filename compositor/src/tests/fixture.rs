@@ -11,12 +11,12 @@ use smithay::reexports::calloop::{
 };
 use smithay::reexports::wayland_server::backend::GlobalId;
 
-use infinitycastlewm::config::{Config, KeyboardLayout};
+use asciiwm::config::{Config, KeyboardLayout};
 
 use super::client::{Client, ClientId};
 use super::headless;
 use super::server::Server;
-use crate::state::{ClientState, InfinityCastle};
+use crate::state::{ClientState, AsciiWm};
 
 /// Drives the whole graph: an outer calloop loop that nests the server's loop
 /// and every client's loop by their epoll fds. Reading a nested loop's fd means
@@ -108,7 +108,7 @@ impl Fixture {
             .unwrap();
     }
 
-    pub fn state(&mut self) -> &mut InfinityCastle {
+    pub fn state(&mut self) -> &mut AsciiWm {
         &mut self.state.server.state
     }
 
@@ -172,7 +172,7 @@ impl Fixture {
     }
 
     /// [`Fixture::add_output`] seeded the way the udev hotplug arm connects a
-    /// monitor, from [`InfinityCastle::saved_camera_state`] with no runtime state
+    /// monitor, from [`AsciiWm::saved_camera_state`] with no runtime state
     /// file: the real one belongs to the session running the tests.
     pub fn hotplug_output(&mut self, n: u8, size: (u16, u16)) -> Output {
         let saved = self.state().saved_camera_state_over(HashMap::new());
@@ -208,9 +208,9 @@ impl Fixture {
         self.state().output_disconnected(output, is_last);
         self.state().output_globals.remove(&output.name());
         let global = self.output_globals.remove(&output.name()).unwrap();
-        dh.disable_global::<InfinityCastle>(global.clone());
+        dh.disable_global::<AsciiWm>(global.clone());
         self.pump(3);
-        dh.remove_global::<InfinityCastle>(global);
+        dh.remove_global::<AsciiWm>(global);
         self.pump(3);
     }
 
@@ -227,7 +227,7 @@ impl Fixture {
         })
     }
 
-    /// A client taken for the X bridge infinitycastlewm spawned, which production
+    /// A client taken for the X bridge asciiwm spawned, which production
     /// recognises by its process id: every fixture client shares the test's.
     pub fn add_x_bridge_client(&mut self) -> ClientId {
         self.connect_client(ClientState {
@@ -340,8 +340,8 @@ impl Drop for Fixture {
             if active.contains(&name)
                 && let Some(global) = self.state().output_globals.remove(&name)
             {
-                dh.disable_global::<InfinityCastle>(global.clone());
-                dh.remove_global::<InfinityCastle>(global);
+                dh.disable_global::<AsciiWm>(global.clone());
+                dh.remove_global::<AsciiWm>(global);
             }
         }
 
@@ -353,7 +353,7 @@ impl Drop for Fixture {
             baseline,
             "fixture teardown left compositor state above baseline — a \
              window/surface/client-keyed collection leaked (see \
-             InfinityCastle::debug_counters); tear the scenario down cleanly or call \
+             AsciiWm::debug_counters); tear the scenario down cleanly or call \
              skip_baseline_check"
         );
     }

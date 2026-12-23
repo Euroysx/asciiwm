@@ -37,7 +37,7 @@ fn on_own_fd_table(scenario: impl FnOnce() + Send + 'static) {
     // the scenario fills, and a ping queued behind another test's scan would
     // be written to this table's fd number in the shared one.
     let (loaded, wait) = std::sync::mpsc::channel();
-    infinitycastlewm::text::warm_fonts(move || {
+    asciiwm::text::warm_fonts(move || {
         let _ = loaded.send(());
     });
     wait.recv().unwrap();

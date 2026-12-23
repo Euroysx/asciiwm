@@ -10,13 +10,13 @@ use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 use smithay::wayland::compositor::with_states;
 
-use infinitycastlewm::canvas::{CanvasBounds, CanvasLoc};
-use infinitycastlewm::config::CanvasSize;
-use infinitycastlewm::stage::StageElement;
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::canvas::{CanvasBounds, CanvasLoc};
+use asciiwm::config::CanvasSize;
+use asciiwm::stage::StageElement;
+use asciiwm::window_ext::WindowExt;
 
 use super::fence::frame_of;
-use super::{InfinityCastle, StageWindow, output_state};
+use super::{AsciiWm, StageWindow, output_state};
 use crate::grabs::{ResizeState, TouchGestureGrab};
 use crate::input::gestures::GestureState;
 
@@ -32,7 +32,7 @@ pub struct CanvasBoxes {
     last_min: Option<Size<i32, Logical>>,
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     /// The box round the canvas windows, each with `[snap] gap` beyond its
     /// frame as if the border were a neighbour, and the anchors, which get no
     /// margin. `connecting` is a monitor not in the registry yet, counted at

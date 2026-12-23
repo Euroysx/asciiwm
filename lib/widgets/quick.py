@@ -2,7 +2,7 @@
 from kit import Card, GLib, Gtk, Poll, buttons, dl, label, row
 from desktop_data import change, controls
 
-card = Card('quick', 'CASTLE   /   DEVICE', 'Quick controls', dl.WIDGET_SIZES['quick'], close_escape=True)
+card = Card('quick', 'AWM   /   DEVICE', 'Quick controls', dl.WIDGET_SIZES['quick'], close_escape=True)
 
 
 def meter(title):

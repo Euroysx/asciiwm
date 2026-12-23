@@ -6,12 +6,12 @@ use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{EventLoop, Interest, Mode, PostAction};
 use smithay::reexports::wayland_server::Display;
 
-use infinitycastlewm::config::{Config, KeyboardLayout};
+use asciiwm::config::{Config, KeyboardLayout};
 
-use crate::state::{ClientState, InfinityCastle};
+use crate::state::{ClientState, AsciiWm};
 
 /// The real compositor wired onto its own calloop loop with no backend. A test
-/// backend is deliberately absent: `InfinityCastle.backend` stays `None`, so every
+/// backend is deliberately absent: `AsciiWm.backend` stays `None`, so every
 /// render/IPC path that would touch a GPU or socket short-circuits, and only
 /// pure protocol dispatch (configure, enter/leave, flush) drives the state.
 ///
@@ -20,9 +20,9 @@ use crate::state::{ClientState, InfinityCastle};
 /// `gl::uninstall` before teardown, so the `None` contract holds everywhere
 /// else.
 pub struct Server {
-    pub event_loop: EventLoop<'static, InfinityCastle>,
-    pub state: InfinityCastle,
-    display: Display<InfinityCastle>,
+    pub event_loop: EventLoop<'static, AsciiWm>,
+    pub state: AsciiWm,
+    display: Display<AsciiWm>,
     /// The time the zoom settle runs at on every pump, moved only by the
     /// scenario. It starts an hour ahead of the wall clock, so a timer the
     /// settle arms never fires on its own while a test runs.
@@ -42,10 +42,10 @@ impl Server {
     ) -> Self {
         let event_loop = EventLoop::try_new().unwrap();
         let handle = event_loop.handle();
-        let mut display = Display::<InfinityCastle>::new().unwrap();
+        let mut display = Display::<AsciiWm>::new().unwrap();
         let dh = display.handle();
 
-        let state = InfinityCastle::new_with_config(
+        let state = AsciiWm::new_with_config(
             dh,
             handle.clone(),
             event_loop.get_signal(),
@@ -60,7 +60,7 @@ impl Server {
         let poll_fd = display.backend().poll_fd().try_clone_to_owned().unwrap();
         let source = Generic::new(poll_fd, Interest::READ, Mode::Level);
         handle
-            .insert_source(source, |_, _, _: &mut InfinityCastle| Ok(PostAction::Continue))
+            .insert_source(source, |_, _, _: &mut AsciiWm| Ok(PostAction::Continue))
             .unwrap();
 
         // No listening socket, IPC, xwayland, or render timer — a test drives
@@ -93,7 +93,7 @@ impl Server {
         // first, the settle at `clock`.
         // `write_state_file_if_dirty` is intentionally not driven — production
         // only calls it from the render loops, and a test must never write
-        // $XDG_RUNTIME_DIR/infinitycastlewm/state. Anything else added to that closure
+        // $XDG_RUNTIME_DIR/asciiwm/state. Anything else added to that closure
         // has to be mirrored here, or a pump stops standing in for a loop
         // iteration and whatever was added goes untested.
         self.state.keep_up_canvas_box();

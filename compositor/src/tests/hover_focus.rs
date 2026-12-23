@@ -8,8 +8,8 @@
 //! half: a navigation that focused the window it pans to keeps that focus
 //! until the user moves the camera.
 
-use infinitycastlewm::config::{Action, Direction};
-use infinitycastlewm::stage::PinnedSite;
+use asciiwm::config::{Action, Direction};
+use asciiwm::stage::PinnedSite;
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size};
 use smithay::wayland::compositor::get_parent;

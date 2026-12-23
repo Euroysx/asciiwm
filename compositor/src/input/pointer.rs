@@ -22,17 +22,17 @@ use crate::grabs::{AdaptivePanGrab, NavigateGrab, PanGrab, PanGrabState, ResizeG
 use crate::input::actions::ZoomStepKind;
 use crate::input::{DecoTarget, HitKind, PinnedChrome};
 use crate::state::{
-    BindingDrag, CLICK_NAVIGATE_SLOP, ClusterResizeSnapshot, InfinityCastle, FocusTarget, HeldBackPress,
+    BindingDrag, CLICK_NAVIGATE_SLOP, ClusterResizeSnapshot, AsciiWm, FocusTarget, HeldBackPress,
     PendingMiddleClick, PickTarget, PressOrigin, StageWindow, SuspendedWindow, ZoomAnimationAnchor,
 };
-use infinitycastlewm::canvas::{
+use asciiwm::canvas::{
     CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas, zoom_anchor_camera,
 };
-use infinitycastlewm::config::{self, Action, AdaptivePanAction, BindingContext, Direction, MouseAction};
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::config::{self, Action, AdaptivePanAction, BindingContext, Direction, MouseAction};
+use asciiwm::window_ext::WindowExt;
 use smithay::reexports::wayland_server::Resource;
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Determine the binding context for the current pointer position.
     pub(crate) fn pointer_context(
         &self,
@@ -334,7 +334,7 @@ impl InfinityCastle {
                 ));
                 if let Ok(token) =
                     self.loop_handle
-                        .insert_source(timer, |_, _, data: &mut InfinityCastle| {
+                        .insert_source(timer, |_, _, data: &mut AsciiWm| {
                             data.flush_pending_middle_click();
                             TimeoutAction::Drop
                         })
@@ -748,7 +748,7 @@ impl InfinityCastle {
     /// would linger with no dismiss-on-click-outside.
     fn maybe_grab_screen_space_click(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         button: u32,
         serial: smithay::utils::Serial,
     ) {
@@ -770,10 +770,10 @@ impl InfinityCastle {
         if focus != target {
             return;
         }
-        let screen_loc = infinitycastlewm::canvas::screen_space_origin(
+        let screen_loc = asciiwm::canvas::screen_space_origin(
             adjusted_0,
             CanvasPos(canvas_pos_0),
-            infinitycastlewm::canvas::ScreenPos(screen_pos_0),
+            asciiwm::canvas::ScreenPos(screen_pos_0),
         )
         .0;
         let start_data = GrabStartData {
@@ -797,7 +797,7 @@ impl InfinityCastle {
     /// would replace it, orphaning the popup.
     fn layer_button_binding(
         &self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         mods: &smithay::input::keyboard::ModifiersState,
         button: u32,
     ) -> Option<MouseAction> {
@@ -822,7 +822,7 @@ impl InfinityCastle {
     /// its release.
     fn try_layer_button(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         pos: Point<f64, smithay::utils::Logical>,
         button: u32,
         serial: Serial,
@@ -858,7 +858,7 @@ impl InfinityCastle {
     /// viewport drag pans over it, in which case it defers to normal dispatch.
     pub(crate) fn try_suspended_button(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         pos: Point<f64, smithay::utils::Logical>,
         button: u32,
         serial: smithay::utils::Serial,
@@ -952,7 +952,7 @@ impl InfinityCastle {
     /// through to on-canvas bindings.
     pub(crate) fn try_pick_button(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         pos: Point<f64, smithay::utils::Logical>,
         button: u32,
         serial: smithay::utils::Serial,
@@ -1113,7 +1113,7 @@ impl InfinityCastle {
     #[allow(clippy::too_many_arguments)]
     fn start_or_hold_binding_drag(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         mut drag: BindingDrag,
         pos: Point<f64, smithay::utils::Logical>,
         button: u32,
@@ -1216,7 +1216,7 @@ impl InfinityCastle {
     /// grab was installed.
     fn start_binding_drag(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         drag: BindingDrag,
         pos: Point<f64, smithay::utils::Logical>,
         button: u32,
@@ -1418,7 +1418,7 @@ impl InfinityCastle {
     /// `button`. `false` means the move cannot start and nothing was touched.
     pub(crate) fn start_move(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         element: &StageWindow,
         pos: Point<f64, smithay::utils::Logical>,
         button: u32,
@@ -1441,7 +1441,7 @@ impl InfinityCastle {
     #[allow(clippy::too_many_arguments)]
     fn start_suspended_resize(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         s: &Rc<SuspendedWindow>,
         pos: Point<f64, smithay::utils::Logical>,
         button: u32,
@@ -1504,7 +1504,7 @@ impl InfinityCastle {
     #[allow(clippy::too_many_arguments)]
     fn try_pinned_button(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         pos: Point<f64, smithay::utils::Logical>,
         button: u32,
         button_state: ButtonState,
@@ -1692,7 +1692,7 @@ impl InfinityCastle {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn start_compositor_resize_with_edge(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         window: &smithay::desktop::Window,
         pos: Point<f64, smithay::utils::Logical>,
         button: u32,
@@ -1801,7 +1801,7 @@ impl InfinityCastle {
         matches!(self.backend, Some(crate::backend::Backend::Winit(_)))
     }
 
-    /// The scroll source infinitycastlewm acts on and forwards. On the nested backend
+    /// The scroll source asciiwm acts on and forwards. On the nested backend
     /// it follows the delta kind, a line delta being a wheel and a pixel delta
     /// continuous: the virtual device's finger scrolls report both axes on
     /// every event, which the finger paths read as one axis stopping, and may
@@ -2369,7 +2369,7 @@ impl InfinityCastle {
     /// Start a PanGrab for click-drag viewport panning.
     fn start_pan_grab(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         canvas_pos: Point<f64, smithay::utils::Logical>,
         button: u32,
         serial: Serial,
@@ -2406,7 +2406,7 @@ impl InfinityCastle {
 
     fn start_navigate_grab(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         canvas_pos: Point<f64, smithay::utils::Logical>,
         button: u32,
         serial: Serial,
@@ -2429,7 +2429,7 @@ impl InfinityCastle {
     /// Start an AdaptivePanGrab for click-drag viewport panning with adaptive behavior.
     fn start_adaptive_pan_grab(
         &mut self,
-        pointer: &smithay::input::pointer::PointerHandle<InfinityCastle>,
+        pointer: &smithay::input::pointer::PointerHandle<AsciiWm>,
         canvas_pos: Point<f64, smithay::utils::Logical>,
         button: u32,
         serial: Serial,
@@ -2545,7 +2545,7 @@ impl InfinityCastle {
         pointer.button(
             self,
             &smithay::input::pointer::ButtonEvent {
-                button: infinitycastlewm::config::BTN_MIDDLE,
+                button: asciiwm::config::BTN_MIDDLE,
                 state: smithay::backend::input::ButtonState::Pressed,
                 serial,
                 time: press_time,
@@ -2557,7 +2557,7 @@ impl InfinityCastle {
             pointer.button(
                 self,
                 &smithay::input::pointer::ButtonEvent {
-                    button: infinitycastlewm::config::BTN_MIDDLE,
+                    button: asciiwm::config::BTN_MIDDLE,
                     state: smithay::backend::input::ButtonState::Released,
                     serial,
                     time: rt,

@@ -51,7 +51,7 @@ static void cairo_scale(cairo_t *c, double x, double y) { c->sx = x, c->sy = y; 
 static void cairo_text_extents(cairo_t *c, const char *text, cairo_text_extents_t *e) {
     *e = (cairo_text_extents_t){word_box[0], word_box[1], word_box[2], word_box[3]};
 }
-// Either one 7x12 character, or the word CASTLE averaged down to the size asked for.
+// Either one 7x12 character, or the word AWM averaged down to the size asked for.
 static void cairo_show_text(cairo_t *c, const char *text) {
     cairo_surface_t *s = c->to;
     if (c->size < 20) {

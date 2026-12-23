@@ -3,7 +3,7 @@
 //! size, and a change that keeps the size sends none. Logs of configured sizes
 //! are compared whole.
 
-use infinitycastlewm::protocols::output_management::{OutputManagementHandler, RequestedHeadConfig};
+use asciiwm::protocols::output_management::{OutputManagementHandler, RequestedHeadConfig};
 use smithay::output::Output;
 
 use super::Fixture;

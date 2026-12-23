@@ -6,7 +6,7 @@ use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use infinitycastlewm::config::Action;
+use asciiwm::config::Action;
 
 use crate::state::{StageWindow, output_state};
 

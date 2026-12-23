@@ -9,9 +9,9 @@ use std::time::SystemTime;
 use inotify::{Event, EventMask, Inotify, WatchMask, Watches};
 
 use super::output::log_auto_scale;
-use super::{InfinityCastle, ErrorSource, output_state};
+use super::{AsciiWm, ErrorSource, output_state};
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Reloads the config at `path` when it is saved or replaced, and when it
     /// or a folder on its way appears. inotify rather than an mtime poll, so an
     /// idle session never wakes the CPU.
@@ -50,7 +50,7 @@ impl InfinityCastle {
         let source = Generic::new(watch_fd, Interest::READ, Mode::Level);
         let registered = self
             .loop_handle
-            .insert_source(source, move |_, _, data: &mut InfinityCastle| {
+            .insert_source(source, move |_, _, data: &mut AsciiWm| {
                 let mut buffer = [0u8; 1024];
                 let counts = match inotify.read_events(&mut buffer) {
                     Ok(mut events) => events.any(|e| event_counts(&e, &path, target.as_deref())),
@@ -81,7 +81,7 @@ impl InfinityCastle {
     }
 
     pub fn reload_config(&mut self) {
-        self.reload_config_from(&infinitycastlewm::config::config_path());
+        self.reload_config_from(&asciiwm::config::config_path());
     }
 
     pub fn reload_config_from(&mut self, config_path: &Path) {
@@ -106,7 +106,7 @@ impl InfinityCastle {
     /// drive reload without a config file.
     pub fn reload_config_from_contents(&mut self, contents: &str) {
         let (mut new_config, config_errors) =
-            match infinitycastlewm::config::Config::from_toml_collect_for(contents, self.nested) {
+            match asciiwm::config::Config::from_toml_collect_for(contents, self.nested) {
                 Ok((c, errs)) => (c, errs),
                 Err(e) => {
                     tracing::error!("Config reload: parse error: {e}");
@@ -145,7 +145,7 @@ impl InfinityCastle {
                 new_config.keep_keyboard_of(&self.config, self.system_keyboard.as_ref());
             } else {
                 tracing::info!("Config reload: keyboard layout updated");
-                infinitycastlewm::protocols::virtual_keyboard::seat_keymap_changed(self, &keyboard);
+                asciiwm::protocols::virtual_keyboard::seat_keymap_changed(self, &keyboard);
                 let mut mods = keyboard.modifier_state();
                 if mods.num_lock != num_lock {
                     mods.num_lock = num_lock;
@@ -156,7 +156,7 @@ impl InfinityCastle {
                 // virtual keyboard's keymap survives an unchanged one, so put
                 // the seat's back first or its modifiers land on the wrong keymap.
                 let seat = self.seat.clone();
-                infinitycastlewm::protocols::virtual_keyboard::restore_seat_keymap(self, &seat);
+                asciiwm::protocols::virtual_keyboard::restore_seat_keymap(self, &seat);
                 keyboard.advertise_modifier_state(self);
             }
         }
@@ -320,7 +320,7 @@ impl InfinityCastle {
             self.set_cursor_edge_pan(self.config.edge_pan_cursor);
         }
 
-        let kde_mode = infinitycastlewm::window_ext::decoration_mode_to_kde_manager(
+        let kde_mode = asciiwm::window_ext::decoration_mode_to_kde_manager(
             &self.config.decorations.default_mode,
         );
         self.kde_decoration_state.set_default_mode(kde_mode);
@@ -369,7 +369,7 @@ impl InfinityCastle {
     /// in-place via `Output::change_current_state`. Same position lookup as
     /// `output_connected` so reload and startup place outputs identically.
     fn apply_output_rules_after_reload(&mut self) {
-        use infinitycastlewm::config::{OutputMode as ConfigOutputMode, OutputPosition};
+        use asciiwm::config::{OutputMode as ConfigOutputMode, OutputPosition};
         use smithay::utils::Transform;
 
         let mut outputs: Vec<smithay::output::Output> = self.space.outputs().cloned().collect();

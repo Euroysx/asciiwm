@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from widgets import gadgets as g
-import castlelib as dl
+import awmlib as dl
 
 
 class Gadgets(unittest.TestCase):
@@ -41,7 +41,7 @@ class Gadgets(unittest.TestCase):
             cmd.assert_called_once_with('pactl', 'set-sink-input-volume', '42', '100%')
 
     def test_pinned_reference_visible_to_picker(self):
-        ref = {'app_id':'castle-pin', 'id':8}
+        ref = {'app_id':'awm-pin', 'id':8}
         state = {'windows':[], 'pinned':[ref]}
         self.assertEqual(dl.widget_running('pin', state), ref)
         self.assertIsNone(dl.widget_running('ocr', state))

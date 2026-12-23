@@ -5,8 +5,8 @@ import time
 from kit import Card, GLib, Gtk, buttons, clipped, dl, empty, label, row, scrolling, task, ROOT
 from gadgets import RESTART, updates
 
-card = Card('updates', 'CASTLE   /   SYSTEM', 'Updates', dl.WIDGET_SIZES['updates'], close_escape=True)
-STORE = dl.castle_state() / 'updates.json'
+card = Card('updates', 'AWM   /   SYSTEM', 'Updates', dl.WIDGET_SIZES['updates'], close_escape=True)
+STORE = dl.awm_state() / 'updates.json'
 search = Gtk.Entry(placeholder_text='Filter by name')
 card.body.append(search)
 items = scrolling(card)

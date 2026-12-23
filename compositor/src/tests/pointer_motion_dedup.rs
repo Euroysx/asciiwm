@@ -12,8 +12,8 @@
 use smithay::utils::Point;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 
-use infinitycastlewm::canvas::{ScreenPos, screen_to_canvas};
-use infinitycastlewm::config::BTN_LEFT;
+use asciiwm::canvas::{ScreenPos, screen_to_canvas};
+use asciiwm::config::BTN_LEFT;
 
 use crate::state::StageWindow;
 

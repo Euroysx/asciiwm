@@ -4,8 +4,8 @@
 //! leaves it, since the stand-in keeps the fitted spot, and a close that pushed
 //! nothing moves nothing: closes don't tidy gaps.
 
-use infinitycastlewm::config::Action;
-use infinitycastlewm::desktop_entry::DesktopEntryCache;
+use asciiwm::config::Action;
+use asciiwm::desktop_entry::DesktopEntryCache;
 use smithay::desktop::Window;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
@@ -242,7 +242,7 @@ fn closing_an_initially_maximized_window_leaves_later_neighbours_in_place() {
         .visual_frame_rect(&StageWindow::Client(terminal.clone()))
         .unwrap();
     assert!(
-        infinitycastlewm::layout::cluster::adjacent_side(
+        asciiwm::layout::cluster::adjacent_side(
             &browser_rect,
             &terminal_rect,
             f.state().config.snap_gap

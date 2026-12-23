@@ -1,25 +1,25 @@
 # Troubleshooting
 
-<!-- description: What to do when a key, a window, a monitor or an app in infinitycastlewm doesn't work as expected, and where the log is. -->
+<!-- description: What to do when a key, a window, a monitor or an app in asciiwm doesn't work as expected, and where the log is. -->
 
-`infinitycastlewm --check-config` prints what is wrong in the config. The log of the running session:
+`asciiwm --check-config` prints what is wrong in the config. The log of the running session:
 
 ```bash
-journalctl --user -u infinitycastlewm.service -b
+journalctl --user -u asciiwm.service -b
 ```
 
-If `infinitycastlewm` was started by hand, the log is in that terminal.
+If `asciiwm` was started by hand, the log is in that terminal.
 
-Questions go to [Issues](https://github.com/Euroysx/infinitycastlewm/issues), bugs to
-[Issues](https://github.com/Euroysx/infinitycastlewm/issues).
+Questions go to [Issues](https://github.com/Euroysx/asciiwm/issues), bugs to
+[Issues](https://github.com/Euroysx/asciiwm/issues).
 
 ## Install and start
 
-### infinitycastlewm isn't in the session menu
+### asciiwm isn't in the session menu
 
 On GNOME's login screen the menu is the gear in the corner, shown once the user is picked.
 
-`make install` puts infinitycastlewm under `/usr/local`, and some login screens look only under
+`make install` puts asciiwm under `/usr/local`, and some login screens look only under
 `/usr`. Move the install there:
 
 ```bash
@@ -47,9 +47,9 @@ An update of the Fedora package prints this twice:
 Failed to start jobs: Failed to enqueue some jobs, see logs for details: Invalid argument
 ```
 
-The update asks systemd to restart infinitycastlewm, which would close every app. `infinitycastlewm.service`
+The update asks systemd to restart asciiwm, which would close every app. `asciiwm.service`
 refuses that, and the update itself goes through. `systemctl --user stop` and `restart` of it are
-refused too. To end the session from a script, use `infinitycastlewm msg action quit`.
+refused too. To end the session from a script, use `asciiwm msg action quit`.
 
 ### The background is the dot grid, not the chosen one
 
@@ -76,14 +76,14 @@ See [When a rule doesn't work](window-rules.md#when-a-rule-doesnt-work).
 
 ### A binding from the config does nothing
 
-`infinitycastlewm msg bindings` prints the bindings in effect. If it is missing there, the message at the
-bottom of the screen says why, and `infinitycastlewm --check-config` prints it. When Mod is Alt, a binding
+`asciiwm msg bindings` prints the bindings in effect. If it is missing there, the message at the
+bottom of the screen says why, and `asciiwm --check-config` prints it. When Mod is Alt, a binding
 that names both `mod` and `alt` is skipped, such as `mod+alt+x`. Where Mod is Alt only because
-infinitycastlewm runs in a window on another desktop, there is no message, just a line in the log.
+asciiwm runs in a window on another desktop, there is no message, just a line in the log.
 
 ### The keyboard types the wrong letters
 
-With no layout in the config, infinitycastlewm uses the system's keyboard settings, the ones
+With no layout in the config, asciiwm uses the system's keyboard settings, the ones
 `localectl status` shows, and US if there are none. A layout that another desktop keeps in
 its own settings is not among them. Set it in the config:
 
@@ -116,7 +116,7 @@ The program behind the key is missing, see
 
 ### `Alt` + drag doesn't work in Blender or GIMP
 
-infinitycastlewm uses it to move windows. A window rule
+asciiwm uses it to move windows. A window rule
 [gives it to one app](rules-input.md#mouse-buttons).
 
 ### Bindings with `Alt+Shift` do nothing
@@ -144,11 +144,11 @@ Try the settings in [Flicker and crashes](monitors.md#flicker-and-crashes).
 
 ### An old picture in a window, on NVIDIA
 
-With an NVIDIA card, infinitycastlewm in a window on another desktop can show a closed window or an out of
+With an NVIDIA card, asciiwm in a window on another desktop can show a closed window or an out of
 date picture. Starting it this way draws it on the processor with Mesa, which is slower:
 
 ```bash
-__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 infinitycastlewm
+__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 asciiwm
 ```
 
 ### A monitor stays black
@@ -160,7 +160,7 @@ A wrong `mode` can do that, or `gpus = "render"` with a monitor on the other gra
 
 ### An X11 app doesn't start
 
-`xwayland-satellite` wasn't there when infinitycastlewm started.
+`xwayland-satellite` wasn't there when asciiwm started.
 [Install it](install.md#programs-for-the-default-keys), then log out and in.
 
 ### Screen sharing shows no monitors or windows

@@ -3,7 +3,7 @@
 set -euo pipefail
 die(){ printf '%s\n' "$*" >&2; exit 1; }
 base=${XDG_DATA_HOME:-$HOME/.local/share}
-root=$base/infinitycastlewm
+root=$base/asciiwm
 hypr=0; prefix=0; check=0
 while (($#)); do
   case $1 in
@@ -16,19 +16,19 @@ done
 [[ $EUID != 0 ]] || die 'Do not run as root'
 if ((hypr)); then
   (( !prefix )) && [[ $base == "$HOME/.local/share" ]] || die 'Use --hypr alone with the default data location'
-  root=$base/infinitycastlewm-hypr
+  root=$base/asciiwm-hypr
 else
-  [[ $root != "$base/infinitycastlewm-hypr" && -f $root/.standalone ]] || die 'Not a standalone installation'
+  [[ $root != "$base/asciiwm-hypr" && -f $root/.standalone ]] || die 'Not a standalone installation'
 fi
 [[ $root == "$(realpath -m "$root")" && $root != / && $root != "$HOME" && -O $root ]] || die 'Unsafe target'
-[[ -f $root/.infinitycastlewm-install && -f $root/.castle-setup-owner && ! -L $root/.castle-setup-owner && $(<"$root/.castle-setup-owner") == "$root" ]] || die 'Not a managed InfinityCastleWM installation'
+[[ -f $root/.asciiwm-install && -f $root/.awm-setup-owner && ! -L $root/.awm-setup-owner && $(<"$root/.awm-setup-owner") == "$root" ]] || die 'Not a managed AsciiWm installation'
 [[ -f $root/.running && ! -L $root/.running ]] || die 'Missing lock file'
 exec 9<"$root/.running"
 flock -n 9 || die 'Canvas or setup still running. Close it first.'
 if ((hypr)); then
-  status=$(systemctl --user is-active infinitycastlewm.service 2>/dev/null || :)
-  [[ $status == inactive || $status == failed ]] || die 'Check the user bus and close Castle first'
-  for name in castle castlew; do
+  status=$(systemctl --user is-active asciiwm.service 2>/dev/null || :)
+  [[ $status == inactive || $status == failed ]] || die 'Check the user bus and close AsciiWm first'
+  for name in awm awmw; do
     file=$HOME/.local/bin/$name
     [[ ! -L $file ]] && cmp -s "$root/$name" "$file" || die "Changed CLI: $file. Stopped."
   done
@@ -37,7 +37,7 @@ fi
 if ((check)); then printf 'Safe to archive: %s\n' "$root"; exit 0; fi
 if ((hypr)); then
   "$root/rollback"
-  rm -- "$HOME/.local/bin/castle" "$HOME/.local/bin/castlew"
+  rm -- "$HOME/.local/bin/awm" "$HOME/.local/bin/awmw"
 fi
 backup=$(mktemp -d "$root.removed.XXXXXXXX")
 mv -T -- "$root" "$backup/install"

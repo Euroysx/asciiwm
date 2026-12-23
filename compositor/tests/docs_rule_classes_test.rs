@@ -15,7 +15,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Debug;
 
-use infinitycastlewm::config::{AppliedWindowRule, Config, PassList};
+use asciiwm::config::{AppliedWindowRule, Config, PassList};
 use regex::Regex;
 
 mod docs_common;

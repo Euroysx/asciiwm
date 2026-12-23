@@ -6,7 +6,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use infinitycastlewm::config::{KeyboardLayout, SystemKeyboard, parse_locale1_json};
+use asciiwm::config::{KeyboardLayout, SystemKeyboard, parse_locale1_json};
 
 /// The most of an answer that is read; four properties take a few hundred bytes.
 const ANSWER_LIMIT: u64 = 64 * 1024;

@@ -1,6 +1,6 @@
 //! In-process compositor test harness.
 //!
-//! A real [`InfinityCastle`](crate::state::InfinityCastle) runs on its own headless calloop
+//! A real [`AsciiWm`](crate::state::AsciiWm) runs on its own headless calloop
 //! loop with no backend (no renderer, no DRM, no sockets). Real wayland test
 //! clients connect over socket pairs, and an outer calloop loop nests both the
 //! server loop and every client loop by their epoll fds, so one
@@ -182,8 +182,8 @@ use fixture::Fixture;
 
 use std::time::Duration;
 
-use infinitycastlewm::config::Config;
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::config::Config;
+use asciiwm::window_ext::WindowExt;
 use smithay::backend::input::InputTime;
 use smithay::desktop::Window;
 use smithay::input::pointer::MotionEvent;
@@ -243,7 +243,7 @@ trait PositionOfI32 {
         crate::state::StageWindow: PartialEq<Q>;
 }
 
-impl PositionOfI32 for infinitycastlewm::stage::Stage<crate::state::StageWindow> {
+impl PositionOfI32 for asciiwm::stage::Stage<crate::state::StageWindow> {
     fn position_of_i32<Q>(&self, window: &Q) -> Option<Point<i32, Logical>>
     where
         crate::state::StageWindow: PartialEq<Q>,
@@ -380,8 +380,8 @@ fn window_position(f: &mut Fixture, window: &Window) -> Point<i32, Logical> {
 }
 
 /// A canvas location from an integer point the test already holds.
-fn canvas_loc(p: Point<i32, Logical>) -> infinitycastlewm::canvas::CanvasLoc {
-    infinitycastlewm::canvas::CanvasLoc::from((p.x, p.y))
+fn canvas_loc(p: Point<i32, Logical>) -> asciiwm::canvas::CanvasLoc {
+    asciiwm::canvas::CanvasLoc::from((p.x, p.y))
 }
 
 /// `widget` stacks below `window`, and where the two overlap the hit-test finds
@@ -641,7 +641,7 @@ fn server_surface(window: &Window) -> WlSurface {
 /// Canvas-space point that maps to output-relative screen position `screen`.
 fn to_canvas(f: &mut Fixture, screen: Point<f64, Logical>) -> Point<f64, Logical> {
     let (camera, zoom) = (f.state().camera(), f.state().zoom());
-    infinitycastlewm::canvas::screen_to_canvas(infinitycastlewm::canvas::ScreenPos(screen), camera, zoom).0
+    asciiwm::canvas::screen_to_canvas(asciiwm::canvas::ScreenPos(screen), camera, zoom).0
 }
 
 /// Register an SSD title bar for `window` alone, as the compositor does on the
@@ -726,9 +726,9 @@ fn seed_fit(f: &mut Fixture, window: &Window) {
 
 /// [`seed_fit`] for the fill membership, which sets no `Maximized`.
 fn seed_fill(f: &mut Fixture, window: &Window) {
-    use infinitycastlewm::canvas::CanvasLoc;
-    use infinitycastlewm::layout::snap::SnapRect;
-    use infinitycastlewm::stage::FillSaved;
+    use asciiwm::canvas::CanvasLoc;
+    use asciiwm::layout::snap::SnapRect;
+    use asciiwm::stage::FillSaved;
 
     let loc = f.state().stage.position_of_i32(window).expect("staged");
     let size = window.geometry().size;
@@ -768,7 +768,7 @@ impl PartialEq for Edges {
 }
 
 impl Edges {
-    fn of(r: &infinitycastlewm::layout::snap::SnapRect) -> Self {
+    fn of(r: &asciiwm::layout::snap::SnapRect) -> Self {
         Self([r.x_low, r.y_low, r.x_high, r.y_high])
     }
 
@@ -783,11 +783,11 @@ impl Edges {
 /// `PartialEq`.
 #[derive(Debug, PartialEq)]
 struct FillRecord {
-    pre_fill_position: infinitycastlewm::canvas::CanvasLoc,
+    pre_fill_position: asciiwm::canvas::CanvasLoc,
     pre_fill_size: smithay::utils::Size<i32, Logical>,
     viewport_bounds: Edges,
     viewport_output: String,
-    filled_at: infinitycastlewm::canvas::CanvasLoc,
+    filled_at: asciiwm::canvas::CanvasLoc,
 }
 
 impl FillRecord {
@@ -949,7 +949,7 @@ fn install_client_resize_grab(
     let grab = ResizeGrab::new(
         GrabStartData {
             focus: None,
-            button: infinitycastlewm::config::BTN_LEFT,
+            button: asciiwm::config::BTN_LEFT,
             location: start,
         },
         window.clone(),

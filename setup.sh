@@ -1,10 +1,10 @@
 #!/bin/bash
-# InfinityCastleWM. No desktop changes by default. Never run with sudo.
+# AsciiWm. No desktop changes by default. Never run with sudo.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 base=${XDG_DATA_HOME:-$HOME/.local/share}
-root=$base/infinitycastlewm
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/infinitycastlewm-build
+root=$base/asciiwm
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/asciiwm-build
 mode=auto
 do_deploy=1
 do_hypr=0
@@ -33,13 +33,13 @@ have(){ command -v "$1" >/dev/null 2>&1; }
 # downloaded, as one archive that is checked against this sum and built offline.
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/compositor/Cargo.toml" | head -n1)
 VENDOR_SHA=0250f82eebb0ab16c76046a3186519fd5dd909a68740d1926067383c01e1eff1
-VENDOR_URL=https://github.com/Euroysx/infinitycastlewm/releases/download/libraries-1/infinitycastlewm-vendor.tar.xz
+VENDOR_URL=https://github.com/Euroysx/asciiwm/releases/download/libraries-1/asciiwm-vendor.tar.xz
 # A system update can leave a compositor that no longer starts (a library got a
 # new number), and a new release of this repo wants a new one: both rebuild.
-current(){ [[ $("$root/infinitycastlewm" --version 2>/dev/null) == "infinitycastlewm $VERSION" ]]; }
+current(){ [[ $("$root/asciiwm" --version 2>/dev/null) == "asciiwm $VERSION" ]]; }
 if ((do_hypr)); then
   (( !prefix )) || die '--prefix and --hypr are mutually exclusive'
-  root=$base/infinitycastlewm-hypr
+  root=$base/asciiwm-hypr
   [[ $base == "$HOME/.local/share" ]] || die '--hypr needs the standard XDG data location'
   [[ -f $HOME/.config/hypr/custom/keybinds.lua ]] || die 'Missing Lua keybinds; use standalone setup instead'
   for t in hyprctl luac systemctl systemd-run qs slurp hyprshot; do have "$t" || die "missing $t for --hypr"; done
@@ -47,36 +47,36 @@ if ((do_hypr)); then
   [[ -z $(hyprctl configerrors) ]] || die 'Resolve existing Hyprland config errors first'
   systemctl --user show-environment >/dev/null || die 'No systemd user session'
   hyprctl -j layers | grep 'quickshell:bar' >/dev/null || die 'Expected a Quickshell bar'
-  [[ -f $root/.castle-setup-owner ]] || ! grep -q 'BEGIN infinitycastlewm' "$HOME/.config/hypr/custom/keybinds.lua" || die 'Existing Castle binding'
+  [[ -f $root/.awm-setup-owner ]] || ! grep -q 'BEGIN asciiwm' "$HOME/.config/hypr/custom/keybinds.lua" || die 'Existing AsciiWm binding'
 else
-  [[ $(realpath -m "$root") != "$(realpath -m "$base/infinitycastlewm-hypr")" ]] || die 'Reserved Hyprland location'
+  [[ $(realpath -m "$root") != "$(realpath -m "$base/asciiwm-hypr")" ]] || die 'Reserved Hyprland location'
 fi
 if ((do_hypr)); then
-  for name in castle castlew; do
+  for name in awm awmw; do
     file=$HOME/.local/bin/$name
     if [[ -e $file || -L $file ]]; then
-      [[ -f $root/.castle-setup-owner && ! -L $file ]] && cmp -s "$file" "$root/$name" || die "Existing or edited CLI: $file"
+      [[ -f $root/.awm-setup-owner && ! -L $file ]] && cmp -s "$file" "$root/$name" || die "Existing or edited CLI: $file"
     fi
   done
-  link=$HOME/.local/bin/castle-toggle
+  link=$HOME/.local/bin/awm-toggle
   if [[ -e $link || -L $link ]]; then
-    [[ -f $root/.castle-setup-owner && -L $link && $(readlink "$link") == "$root/toggle" ]] || die 'Toggle command already in use'
+    [[ -f $root/.awm-setup-owner && -L $link && $(readlink "$link") == "$root/toggle" ]] || die 'Toggle command already in use'
   fi
 fi
 [[ $EUID != 0 ]] || die 'Run as a normal desktop user, not root'
 [[ $root =~ ^/[a-zA-Z0-9_./+-]+$ && $cache =~ ^/[a-zA-Z0-9_./+-]+$ ]] || die 'Use absolute install/cache paths without spaces or shell punctuation'
 [[ $root == "$(realpath -m "$root")" && $root != / && $root != "$HOME" ]] || die 'Use a dedicated, canonical install directory'
 [[ $cache == "$(realpath -m "$cache")" && $cache != / && $cache != "$HOME" && $cache != "$root" ]] || die 'Choose a separate dedicated build cache'
-[[ ! -L $root/.castle-setup-owner && ! -L $root/.running ]] || die 'Unexpected symlink in install directory'
-[[ $cache != "$root/"* && $root != "$cache/"* && ! -L $cache/.building && ! -L $cache/.castle-cache ]] || die 'Use separate install and cache paths'
+[[ ! -L $root/.awm-setup-owner && ! -L $root/.running ]] || die 'Unexpected symlink in install directory'
+[[ $cache != "$root/"* && $root != "$cache/"* && ! -L $cache/.building && ! -L $cache/.awm-cache ]] || die 'Use separate install and cache paths'
 if [[ -d $cache && -n $(ls -A "$cache") ]]; then
-  [[ -O $cache && -f $cache/.castle-cache && $(<"$cache/.castle-cache") == "$cache" ]] || die 'Choose an empty --cache directory for this build'
+  [[ -O $cache && -f $cache/.awm-cache && $(<"$cache/.awm-cache") == "$cache" ]] || die 'Choose an empty --cache directory for this build'
 fi
-if [[ -e $root/.castle-setup-owner && $(<"$root/.castle-setup-owner") != "$root" ]]; then
+if [[ -e $root/.awm-setup-owner && $(<"$root/.awm-setup-owner") != "$root" ]]; then
   die 'Setup marker belongs to a different prefix'
 fi
-if [[ -d $root && ! -f $root/.castle-setup-owner && -n $(ls -A "$root") ]]; then
-  die 'Install directory is not empty and does not belong to InfinityCastleWM. Choose an empty --prefix.'
+if [[ -d $root && ! -f $root/.awm-setup-owner && -n $(ls -A "$root") ]]; then
+  die 'Install directory is not empty and does not belong to AsciiWm. Choose an empty --prefix.'
 fi
 say 'checking dependencies'
 for tool in python3 sha256sum cmp realpath flock; do have "$tool" || die "missing $tool"; done
@@ -92,15 +92,15 @@ if ((do_deploy)); then
   for tool in dbus-daemon wl-copy wl-paste fuzzel foot; do have "$tool" || die "missing $tool (see README.md)"; done
   /usr/bin/python3 -c 'import sys,os,gi,cairo,tomllib; assert sys.version_info >= (3,11); os.close(os.pidfd_open(os.getpid())); gi.require_foreign("cairo"); gi.require_version("Gtk4LayerShell","1.0"); gi.require_version("Gtk","4.0"); from gi.repository import Gtk4LayerShell, Gtk; assert Gtk.get_major_version()==4 and Gtk.get_minor_version()>=12' || die 'Need Linux with pidfd, system Python 3.11+, PyGObject, Cairo, GTK 4.12+ and gtk4-layer-shell with GI bindings'
 fi
-if [[ $mode == skip ]] && ! "$root/infinitycastlewm" --version >/dev/null 2>&1; then die 'No working compositor for --skip-build'; fi
+if [[ $mode == skip ]] && ! "$root/asciiwm" --version >/dev/null 2>&1; then die 'No working compositor for --skip-build'; fi
 if ((preflight_only)); then say 'dependency checks passed (no changes made)'; exit 0; fi
 mkdir -p -m 700 "$cache" "$root"
 exec 9>>"$root/.running"
 flock -n 9 || die 'Close the standalone canvas or wait for setup to finish'
-printf '%s\n' "$cache" > "$cache/.castle-cache"
+printf '%s\n' "$cache" > "$cache/.awm-cache"
 exec 8>>"$cache/.building"
 flock -n 8 || die 'Another build is using this cache'
-printf '%s\n' "$root" > "$root/.castle-setup-owner"
+printf '%s\n' "$root" > "$root/.awm-setup-owner"
 # ---------------------------------------------------------------- toolchain
 toolchain_ready(){
   local c=$cache/toolchain
@@ -164,27 +164,27 @@ prepare_source(){
   fi
 }
 
-build_infinitycastlewm(){
-  local src=$cache/src out=$cache/out/infinitycastlewm
+build_asciiwm(){
+  local src=$cache/src out=$cache/out/asciiwm
   prepare_source "$src"
   toolchain_env
   # Use Cargo's path override on a private copy. Leave the checksum-verified
   # vendor source, vendor metadata and upstream lockfile intact.
   local shim link
-  shim=$(mktemp -d "$src/.castle-smithay.XXXXXX")
-  link=$(mktemp -d "$src/.castle-winit.XXXXXX")
+  shim=$(mktemp -d "$src/.awm-smithay.XXXXXX")
+  link=$(mktemp -d "$src/.awm-winit.XXXXXX")
   cp -a "$src/vendor/smithay/." "$shim/"
   ( cd "$shim" && patch --batch --forward -p1 < "$here/build/pointer-enter.patch" ) || die "pointer patch failed"
   cp -a "$src/vendor/winit-wayland/." "$link/"
   ( cd "$link" && patch --batch --forward -p1 < "$here/build/host-link.patch" ) || die "host link patch failed"
   say "building the compositor (release, offline)"
   ( cd "$src" && cargo --config "paths=['${shim##*/}','${link##*/}']" build --release --offline --locked \
-       -j "${CASTLE_BUILD_JOBS:-4}" 2>&1 | tee "$cache/build.log" | tail -12 ) || die "see $cache/build.log"
+       -j "${AWM_BUILD_JOBS:-4}" 2>&1 | tee "$cache/build.log" | tail -12 ) || die "see $cache/build.log"
   rm -rf -- "$shim" "$link"
   mkdir -p "$(dirname "$out")"
-  install -m755 "$src/target/release/infinitycastlewm" "$out"
+  install -m755 "$src/target/release/asciiwm" "$out"
   "$out" --version
-  "$out" --config "$here/config/infinitycastlewm.toml" --check-config
+  "$out" --config "$here/config/asciiwm.toml" --check-config
   say "built: $(sha256sum "$out" | cut -c1-16)…"
 }
 
@@ -216,24 +216,24 @@ install_satellite(){
 # ---------------------------------------------------------------- go
 case $mode in
   skip)
-    [[ -x $root/infinitycastlewm ]] || die "no compositor at $root/infinitycastlewm and --skip-build was given" ;;
+    [[ -x $root/asciiwm ]] || die "no compositor at $root/asciiwm and --skip-build was given" ;;
   *)
     if [[ $mode == auto ]] && current; then
       say "compositor already installed (use --rebuild to rebuild)"
     else
       setup_toolchain
-      build_infinitycastlewm
+      build_asciiwm
       status=inactive
-      if [[ -f $root/infinitycastlewm && $root -ef ${XDG_DATA_HOME:-$HOME/.local/share}/infinitycastlewm-hypr ]]; then
-        status=$(systemctl --user is-active infinitycastlewm.service 2>/dev/null || :)
+      if [[ -f $root/asciiwm && $root -ef ${XDG_DATA_HOME:-$HOME/.local/share}/asciiwm-hypr ]]; then
+        status=$(systemctl --user is-active asciiwm.service 2>/dev/null || :)
       fi
       if [[ $status != inactive && $status != failed ]]; then
         # An unavailable user bus is not proof that the compositor has stopped.
-        python3 "$here/lib/upgrade.py" "$root" "$cache/out/infinitycastlewm"
+        python3 "$here/lib/upgrade.py" "$root" "$cache/out/asciiwm"
       else
-        install -m755 "$cache/out/infinitycastlewm" "$root/infinitycastlewm.new"
-        mv -f "$root/infinitycastlewm.new" "$root/infinitycastlewm"
-        rm -f "$root/infinitycastlewm.next" "$root/infinitycastlewm.next.sha256"
+        install -m755 "$cache/out/asciiwm" "$root/asciiwm.new"
+        mv -f "$root/asciiwm.new" "$root/asciiwm"
+        rm -f "$root/asciiwm.next" "$root/asciiwm.next.sha256"
       fi
     fi ;;
 esac
@@ -244,13 +244,13 @@ if ((do_deploy)); then
   say "deploying the dotfile"
   args=()
   ((do_hypr)) || args+=(--no-hypr)
-  CASTLE_ROOT="$root" "$here/install.sh" "${args[@]}"
+  AWM_ROOT="$root" "$here/install.sh" "${args[@]}"
   say "verifying"
-  CASTLE_ROOT="$root" "$here/verify.sh" "${args[@]}" || die "verification failed; see above"
+  AWM_ROOT="$root" "$here/verify.sh" "${args[@]}" || die "verification failed; see above"
 fi
 
 if ((!do_deploy)); then
-  say "Build only: $root/infinitycastlewm"
+  say "Build only: $root/asciiwm"
 elif ((do_hypr)); then
   say 'Installed for Hyprland: Ctrl + Super + D'
 else

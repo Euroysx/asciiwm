@@ -19,7 +19,7 @@ use smithay::utils::{Point, Size};
 use smithay::wayland::seat::WaylandFocus;
 use wayland_client::protocol::wl_surface::WlSurface;
 
-use infinitycastlewm::config::Action;
+use asciiwm::config::Action;
 
 use super::canvas_layer_membership::{commit as layer_commit, create_layer_for};
 use super::client::{ClientId, LayerConfigureProps, PopupProps};
@@ -903,7 +903,7 @@ fn before_any_backend_reports_a_limit_a_window_past_8192_px_stays_plain() {
     );
 }
 
-/// A backend's report is kept, never above the bound infinitycastlewm puts on its own
+/// A backend's report is kept, never above the bound asciiwm puts on its own
 /// buffers.
 #[test]
 fn a_reported_texture_limit_guards_the_sharp_scale_up_to_16384_px() {
@@ -2802,7 +2802,7 @@ fn a_capture_at_a_sharp_rest_redraws_no_stand_in_bar_and_no_label() {
     let captured = crate::render::capture_region_to_png(
         f.state(),
         backend.renderer(),
-        infinitycastlewm::canvas::CanvasRect::new((-500, -300).into(), (1000, 600).into()),
+        asciiwm::canvas::CanvasRect::new((-500, -300).into(), (1000, 600).into()),
         1.0,
         false,
         None,

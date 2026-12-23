@@ -1,4 +1,4 @@
-use infinitycastlewm::config::{Action, Config, Direction};
+use asciiwm::config::{Action, Config, Direction};
 use smithay::input::keyboard::{Keysym, ModifiersState, keysyms};
 
 // ── Modifier helpers ─────────────────────────────────────────────────────
@@ -331,7 +331,7 @@ fn ctrl_print_resolves_to_window_screenshot_spawn() {
     let ctrl = mods(false, true, false, false);
     let result = config.lookup(&ctrl, Keysym::from(keysyms::KEY_Print));
     assert!(
-        matches!(result, Some(Action::Spawn(cmd)) if cmd == "infinitycastlewm msg screenshot window -o - | wl-copy"),
+        matches!(result, Some(Action::Spawn(cmd)) if cmd == "asciiwm msg screenshot window -o - | wl-copy"),
         "Ctrl+Print should spawn the window screenshot into wl-copy, got {result:?}"
     );
 }

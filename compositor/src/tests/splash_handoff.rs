@@ -14,12 +14,12 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use infinitycastlewm::config::{Action, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, Config};
-use infinitycastlewm::layout::cluster::adjacent_side;
-use infinitycastlewm::layout::snap::SnapRect;
-use infinitycastlewm::protocols::foreign_toplevel::ForeignToplevelHandler;
-use infinitycastlewm::session::Origin;
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::config::{Action, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, Config};
+use asciiwm::layout::cluster::adjacent_side;
+use asciiwm::layout::snap::SnapRect;
+use asciiwm::protocols::foreign_toplevel::ForeignToplevelHandler;
+use asciiwm::session::Origin;
+use asciiwm::window_ext::WindowExt;
 use smithay::desktop::Window;
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};

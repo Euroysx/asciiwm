@@ -2,23 +2,23 @@ use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
 use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::utils::{Size, Transform};
 
-use crate::state::InfinityCastle;
+use crate::state::AsciiWm;
 
 /// Create a fake `HEADLESS-{n}` output the way the real backends do — mode,
-/// wl_output global — then hand it to [`InfinityCastle::output_connected`] for the
+/// wl_output global — then hand it to [`AsciiWm::output_connected`] for the
 /// backend-independent connect policy (layout position, per-output viewport
 /// state, focus/pointer bootstrap, Space mapping). Skips only the renderer,
 /// dmabuf global, and render timer a real backend also installs. Outputs tile
 /// left-to-right by creation order. Returns the output plus its `GlobalId`, so
 /// the fixture can later disable/remove the global on disconnect.
-pub fn add_output(state: &mut InfinityCastle, n: u8, size: (u16, u16)) -> (Output, GlobalId) {
+pub fn add_output(state: &mut AsciiWm, n: u8, size: (u16, u16)) -> (Output, GlobalId) {
     add_output_with_saved(state, n, size, &std::collections::HashMap::new())
 }
 
 /// Like [`add_output`] but hands `output_connected` a per-output camera seed,
 /// exercising the fresh-boot camera restore the durable session store drives.
 pub fn add_output_with_saved(
-    state: &mut InfinityCastle,
+    state: &mut AsciiWm,
     n: u8,
     size: (u16, u16),
     saved: &std::collections::HashMap<String, (crate::state::CameraSeed, f64)>,
@@ -28,7 +28,7 @@ pub fn add_output_with_saved(
 
 /// Like [`add_output`] but at a fractional output scale.
 pub fn add_output_scaled(
-    state: &mut InfinityCastle,
+    state: &mut AsciiWm,
     n: u8,
     size: (u16, u16),
     scale: f64,
@@ -46,7 +46,7 @@ pub fn add_output_scaled(
 /// Like [`add_output`] but on a panel `size_mm` large, at the scale the udev
 /// backend connects it at: its config entry's, else the one for its size.
 pub fn add_output_sized(
-    state: &mut InfinityCastle,
+    state: &mut AsciiWm,
     n: u8,
     size: (u16, u16),
     size_mm: (i32, i32),
@@ -62,7 +62,7 @@ pub fn add_output_sized(
 }
 
 fn add_output_full(
-    state: &mut InfinityCastle,
+    state: &mut AsciiWm,
     n: u8,
     size: (u16, u16),
     saved: &std::collections::HashMap<String, (crate::state::CameraSeed, f64)>,
@@ -74,7 +74,7 @@ fn add_output_full(
         PhysicalProperties {
             size: size_mm.unwrap_or((0, 0)).into(),
             subpixel: Subpixel::Unknown,
-            make: "infinitycastlewm".to_string(),
+            make: "asciiwm".to_string(),
             model: "headless".to_string(),
             serial_number: n.to_string(),
         },
@@ -88,7 +88,7 @@ fn add_output_full(
         scale.or_else(|| size_mm.map(|_| Scale::Fractional(state.connect_scale(&output, mode))));
     output.change_current_state(Some(mode), Some(Transform::Normal), scale, None);
     output.set_preferred(mode);
-    let global = output.create_global::<InfinityCastle>(&state.display_handle);
+    let global = output.create_global::<AsciiWm>(&state.display_handle);
     state.output_globals.insert(output.name(), global.clone());
 
     state.output_connected(&output, saved);

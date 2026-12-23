@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Castle keyboard reference. Generated from the live compositor, never hand-typed."""
+"""AsciiWm keyboard reference. Generated from the live compositor, never hand-typed."""
 import os, subprocess, sys, shutil
 from pathlib import Path
 import gi
@@ -7,23 +7,23 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, GLib
 
 root = Path(__file__).resolve().parent
-GLib.set_prgname('castle-keysheet')
+GLib.set_prgname('awm-keysheet')
 
 # ---------- effective bindings straight from the compositor ----------
 def ipc_socket():
     if (root/'.standalone').is_file():
-        import castlelib
-        return castlelib.ipc_socket()
+        import awmlib
+        return awmlib.ipc_socket()
     rt = os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
     wl = os.environ.get('WAYLAND_DISPLAY', '')
     if not wl:
         return None
-    p = Path(rt) / 'infinitycastlewm' / f'ipc-{wl}.sock'
+    p = Path(rt) / 'asciiwm' / f'ipc-{wl}.sock'
     if p.is_socket():
         return str(p)
     # Wayland display unset or wrong (launched from a shell): fall back to the
     # single running instance, never guess between several.
-    socks = sorted((Path(rt) / 'infinitycastlewm').glob('ipc-wayland-*.sock'))
+    socks = sorted((Path(rt) / 'asciiwm').glob('ipc-wayland-*.sock'))
     ours = [s for s in socks if s.is_socket() and s.stat().st_uid == os.getuid()]
     return str(ours[0]) if len(ours) == 1 else None
 
@@ -67,8 +67,8 @@ def read_bindings():
     if sock:
         try:
             out = subprocess.check_output(
-                [str(root / 'infinitycastlewm'), 'msg', 'bindings'],
-                env=dict(os.environ, INFINITYCASTLEWM_SOCKET=sock), timeout=4, text=True)
+                [str(root / 'asciiwm'), 'msg', 'bindings'],
+                env=dict(os.environ, ASCIIWM_SOCKET=sock), timeout=4, text=True)
             return parse(out)
         except Exception:
             pass
@@ -100,7 +100,7 @@ ACTIONS = {
     'pan-viewport down': ('canvas', 'Pan view down'),
     'switch-layout prev': ('canvas', 'Previous keyboard layout'),
     'switch-layout next': ('canvas', 'Next keyboard layout'),
-    'reload-config': ('canvas', 'Reload the Castle config'),
+    'reload-config': ('canvas', 'Reload the AsciiWm config'),
     'close-window': ('window', 'Close the focused window'),
     'suspend-window': ('window', 'Suspend window, keeps its place'),
     'fit-window': ('window', 'Zoom the view onto this window'),
@@ -185,33 +185,33 @@ def gesture_text(k):
 
 def describe(action):
     a = action.strip()
-    if a.endswith('/castlew pick'):
+    if a.endswith('/awmw pick'):
         return ('window', 'Widget picker · open or close a card')
-    if a.endswith('/castle widgets toggle bar'):
+    if a.endswith('/awm widgets toggle bar'):
         return ('window', 'Show or hide the status bar')
-    if a.endswith('/castle widgets toggle'):
+    if a.endswith('/awm widgets toggle'):
         return ('window', 'Show or hide the pinned widgets')
-    if a.endswith('/castlew toggle mission'):
+    if a.endswith('/awmw toggle mission'):
         return ('window', 'Mission Control · all windows with previews, Esc to cancel')
-    if '/castle scratchpad ' in a:
+    if '/awm scratchpad ' in a:
         return ('window', 'Scratchpad · ' + a.rsplit(' ', 1)[-1] + ' (summon or hide)')
-    if a.endswith('/castlew toggle jump'):
+    if a.endswith('/awmw toggle jump'):
         return ('window', 'Window Jump · letter or click to fit, Esc to cancel')
-    if a.endswith('/castle tour'):
+    if a.endswith('/awm tour'):
         return ('canvas', 'Tour · fly through places, signs or windows')
-    if a.endswith('/castle record'):
+    if a.endswith('/awm record'):
         return ('canvas', 'Film the canvas · press again to save')
-    if a.endswith('/castle sign --ask'):
+    if a.endswith('/awm sign --ask'):
         return ('canvas', 'Name this place · a sign you can read from far out')
-    if a.endswith('/castle fit'):
+    if a.endswith('/awm fit'):
         return ('window', 'Fly the view onto this window in one animation')
-    if a.endswith('/castle bg cycle'):
+    if a.endswith('/awm bg cycle'):
         return ('canvas', 'Next background preset')
-    if a.endswith('/castle captures'):
+    if a.endswith('/awm captures'):
         return ('canvas', 'Recent captures · choose to copy again')
-    if a.endswith('/castle snip'):
+    if a.endswith('/awm snip'):
         return ('canvas', 'Snip region · drag to copy, Esc cancels')
-    if a.endswith('/castle shot --copy'):
+    if a.endswith('/awm shot --copy'):
         return ('canvas', 'Save and copy viewport')
     if a.startswith('go-to-bookmark '):
         return ('canvas', 'Bookmark ' + a.rsplit(' ', 1)[-1])
@@ -314,7 +314,7 @@ def main():
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
                                               Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
     loop = GLib.MainLoop()
-    win = Gtk.Window(title='Castle · Keyboard', decorated=False, resizable=False)
+    win = Gtk.Window(title='AsciiWm · Keyboard', decorated=False, resizable=False)
     win.connect('close-request', lambda *_: loop.quit())
     esc = Gtk.EventControllerKey()
 
@@ -333,7 +333,7 @@ def main():
     head = Gtk.Box(spacing=10)
     outer.append(head)
     left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-    left.append(Gtk.Label(label='CASTLE   /   KEYBOARD', xalign=0, css_classes=['brand']))
+    left.append(Gtk.Label(label='AWM   /   KEYBOARD', xalign=0, css_classes=['brand']))
     left.append(Gtk.Label(label='Every binding, live', xalign=0, css_classes=['title']))
     left.set_hexpand(True)
     head.append(left)
@@ -373,17 +373,17 @@ def main():
     outer.append(Gtk.Separator())
     host = Gtk.Label(xalign=0, css_classes=['host'], wrap=True, max_width_chars=150)
     host.set_markup(
-        '<b>Outside Castle:</b> Ctrl + Super + D shows or hides the canvas; the bar, workspaces and system keys stay with Hyprland.    '
-        '<b>On this canvas:</b> Super shortcuts route into Castle — Super+Enter terminal, Super+E files, Super+W browser, '
+        '<b>Outside AsciiWm:</b> Ctrl + Super + D shows or hides the canvas; the bar, workspaces and system keys stay with Hyprland.    '
+        '<b>On this canvas:</b> Super shortcuts route into AsciiWm — Super+Enter terminal, Super+E files, Super+W browser, '
         'Super+C code, Super+X editor, Super+Q close, Super+Shift+S snip, Super+/ this sheet; tap Super for the launcher.')
     if (root/'.standalone').is_file():
         host.set_markup('<b>Standalone:</b> Alt+Enter opens a terminal, Alt+D opens the launcher, Alt+Shift+S snips. Your desktop keeps its own Super shortcuts.')
     outer.append(host)
     tools = Gtk.Label(xalign=0, css_classes=['host'], wrap=True, max_width_chars=150)
     tools.set_markup(
-        '<b>Canvas tools:</b> <tt>castle layout save|load NAME</tt> positions  ·  <tt>castle arrange</tt> tidies the grid  ·  '
-        '<tt>castle find &lt;name&gt;</tt> jumps to a window  ·  <tt>Alt + Shift + B  ·  castle bg list</tt> changes the backdrop  ·  '
-        '<tt>castle widgets on|off</tt> shows the clock and the dock')
+        '<b>Canvas tools:</b> <tt>awm layout save|load NAME</tt> positions  ·  <tt>awm arrange</tt> tidies the grid  ·  '
+        '<tt>awm find &lt;name&gt;</tt> jumps to a window  ·  <tt>Alt + Shift + B  ·  awm bg list</tt> changes the backdrop  ·  '
+        '<tt>awm widgets on|off</tt> shows the clock and the dock')
     outer.append(tools)
 
     win.present()

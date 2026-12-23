@@ -4,20 +4,20 @@
 // over R while others are Gles-only (wrapped in GlesBridge), so a single
 // generic impl block can't express both; we generate one impl per concrete
 // renderer and bridge through AsGlesFrame in the element draws.
-macro_rules! castle_render_elements {
+macro_rules! awm_render_elements {
     ($name:ident<R> => { $($variant:ident = $type:ty),+ $(,)? }) => {
         // No #[derive(Debug)]: some variants (e.g. RoundedCornerElement<R>) hold a
         // renderer-parameterized inner that isn't Debug for the multi-GPU renderer.
         // The smithay render_elements! enum this replaces wasn't Debug either.
         #[allow(clippy::large_enum_variant)]
         pub enum $name<
-            R: $crate::render::renderer::CastleRenderer
+            R: $crate::render::renderer::AsciiRenderer
                 = smithay::backend::renderer::gles::GlesRenderer,
         > {
             $($variant($type)),+
         }
 
-        impl<R: $crate::render::renderer::CastleRenderer>
+        impl<R: $crate::render::renderer::AsciiRenderer>
             smithay::backend::renderer::element::Element for $name<R>
         {
             fn id(&self) -> &smithay::backend::renderer::element::Id {
@@ -135,7 +135,7 @@ macro_rules! castle_render_elements {
             }
         }
 
-        $(impl<R: $crate::render::renderer::CastleRenderer> From<$type> for $name<R> {
+        $(impl<R: $crate::render::renderer::AsciiRenderer> From<$type> for $name<R> {
             fn from(x: $type) -> Self {
                 Self::$variant(x)
             }

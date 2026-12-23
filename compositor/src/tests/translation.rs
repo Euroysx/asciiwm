@@ -30,12 +30,12 @@ use wayland_protocols::xdg::shell::client::xdg_positioner::{
     Anchor, ConstraintAdjustment, Gravity,
 };
 
-use infinitycastlewm::canvas::{CAMERA_LIMIT, CanvasLoc, REL_I32_BOUND};
-use infinitycastlewm::config::{Action, BTN_LEFT, BTN_RIGHT, Config, Direction};
-use infinitycastlewm::desktop_entry::DesktopEntryCache;
-use infinitycastlewm::layout::snap::SnapRect;
-use infinitycastlewm::session::{self, SessionEnvelope};
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::canvas::{CAMERA_LIMIT, CanvasLoc, REL_I32_BOUND};
+use asciiwm::config::{Action, BTN_LEFT, BTN_RIGHT, Config, Direction};
+use asciiwm::desktop_entry::DesktopEntryCache;
+use asciiwm::layout::snap::SnapRect;
+use asciiwm::session::{self, SessionEnvelope};
+use asciiwm::window_ext::WindowExt;
 
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Reply, Request, Response, WindowSelector};

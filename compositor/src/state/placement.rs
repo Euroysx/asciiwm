@@ -4,12 +4,12 @@ use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 use smithay::wayland::seat::WaylandFocus;
 
-use infinitycastlewm::canvas::{CanvasLoc, Chrome};
+use asciiwm::canvas::{CanvasLoc, Chrome};
 
 use super::fence::frame_of;
-use super::{AUTO_PLACE_CLUSTER_THRESHOLD, InfinityCastle, StageWindow};
+use super::{AUTO_PLACE_CLUSTER_THRESHOLD, AsciiWm, StageWindow};
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Spawn pos for `window_placement = "cursor"`: center the visual frame
     /// (titlebar + content + border) on the cursor, clamped to the active
     /// output's usable rect. Returns a content top-left.
@@ -254,7 +254,7 @@ impl InfinityCastle {
 
         // Widgets sit visually below windows (wallpaper-like) — neither
         // anchors nor obstacles for auto placement.
-        let mut rects: Vec<infinitycastlewm::layout::auto_placement::Rect> = Vec::new();
+        let mut rects: Vec<asciiwm::layout::auto_placement::Rect> = Vec::new();
         let mut eligible: HashSet<usize> = HashSet::new();
         let mut anchor_idx: Option<usize> = None;
         for w in self.stage.windows() {
@@ -263,7 +263,7 @@ impl InfinityCastle {
             }
             let widget = w
                 .wl_surface()
-                .and_then(|s| infinitycastlewm::config::applied_rule(&s))
+                .and_then(|s| asciiwm::config::applied_rule(&s))
                 .is_some_and(|r| r.is_widget());
             let is_fs = self.is_window_fullscreen(w);
             // A window awaiting a deferred adopt occupies no visible ground: it
@@ -280,7 +280,7 @@ impl InfinityCastle {
             let b = self.window_ssd_bar(w);
             let bw = self.element_border_width(w) as f64;
             let idx = rects.len();
-            rects.push(infinitycastlewm::layout::auto_placement::Rect {
+            rects.push(asciiwm::layout::auto_placement::Rect {
                 x: loc.x() - bw,
                 y: loc.y() - b as f64 - bw,
                 w: size.w as f64 + 2.0 * bw,
@@ -303,7 +303,7 @@ impl InfinityCastle {
         let vc_screen = self.usable_center_screen();
         let vc = (camera.x + vc_screen.x / zoom, camera.y + vc_screen.y / zoom);
 
-        let pos = infinitycastlewm::layout::auto_placement::place_auto_within(
+        let pos = asciiwm::layout::auto_placement::place_auto_within(
             &rects,
             anchor_idx,
             &eligible,
@@ -351,7 +351,7 @@ impl InfinityCastle {
             .wl_surface()
             .map_or(0, |s| self.window_border_width(&s)) as f64;
         let fs_bar = self.window_ssd_bar(&fs.window);
-        let anchor_rect = infinitycastlewm::layout::auto_placement::Rect {
+        let anchor_rect = asciiwm::layout::auto_placement::Rect {
             x: fs.saved_location.x() - fs_bw,
             y: fs.saved_location.y() - fs_bar as f64 - fs_bw,
             w: fs.saved_size.w as f64 + 2.0 * fs_bw,
@@ -368,7 +368,7 @@ impl InfinityCastle {
             }
             let widget = w
                 .wl_surface()
-                .and_then(|s| infinitycastlewm::config::applied_rule(&s))
+                .and_then(|s| asciiwm::config::applied_rule(&s))
                 .is_some_and(|r| r.is_widget());
             if widget || self.is_window_fullscreen(w) || self.is_pinned(w) {
                 continue;
@@ -380,7 +380,7 @@ impl InfinityCastle {
             let b = self.window_ssd_bar(w);
             let bw = self.element_border_width(w) as f64;
             let idx = rects.len();
-            rects.push(infinitycastlewm::layout::auto_placement::Rect {
+            rects.push(asciiwm::layout::auto_placement::Rect {
                 x: loc.x() - bw,
                 y: loc.y() - b as f64 - bw,
                 w: size.w as f64 + 2.0 * bw,
@@ -399,7 +399,7 @@ impl InfinityCastle {
             anchor_rect.y + anchor_rect.h / 2.0,
         );
 
-        if let Some(pos) = infinitycastlewm::layout::auto_placement::place_auto_within(
+        if let Some(pos) = asciiwm::layout::auto_placement::place_auto_within(
             &rects,
             0,
             &eligible,

@@ -1,4 +1,4 @@
-"""A disposable desktop: private home, runtime directory, Sway and Castle."""
+"""A disposable desktop: private home, runtime directory, Sway and AsciiWm."""
 from contextlib import contextmanager
 import json
 import os
@@ -19,7 +19,7 @@ class Stage:
         for path in (self.rt, self.root, self.home):
             path.mkdir(mode=0o700)
         self.env = dict(PATH='/usr/bin:/bin', HOME=str(self.home), TMPDIR=str(tmp), XDG_RUNTIME_DIR=str(self.rt),
-                        CASTLE_ROOT=str(self.root), WLR_BACKENDS='headless', WLR_LIBINPUT_NO_DEVICES='1',
+                        AWM_ROOT=str(self.root), WLR_BACKENDS='headless', WLR_LIBINPUT_NO_DEVICES='1',
                         WLR_HEADLESS_OUTPUTS='1', XDG_SESSION_TYPE='wayland', GTK_A11Y='none', NO_AT_BRIDGE='1',
                         LANG='C.UTF-8')
         self.env |= dict(WLR_RENDERER='gles2') if gpu else dict(
@@ -30,26 +30,26 @@ class Stage:
 
     def inner(self, **more):
         """Environment of a program inside the canvas."""
-        return dict(self.env, WAYLAND_DISPLAY='wayland-2', XDG_CURRENT_DESKTOP='infinitycastlewm', **more)
+        return dict(self.env, WAYLAND_DISPLAY='wayland-2', XDG_CURRENT_DESKTOP='asciiwm', **more)
 
     def msg(self, *args):
-        return self.run(self.root/'infinitycastlewm', 'msg', *args)
+        return self.run(self.root/'asciiwm', 'msg', *args)
 
     def state(self):
         return json.loads(self.msg('--json', 'state'))['Ok']['State']
 
-    def castle(self, *args, ok=True, timeout=60):
-        got = sp.run([self.root/'castle', *map(str, args)], env=self.env, cwd=self.tmp, timeout=timeout,
+    def awm(self, *args, ok=True, timeout=60):
+        got = sp.run([self.root/'awm', *map(str, args)], env=self.env, cwd=self.tmp, timeout=timeout,
                      capture_output=True, text=True)
         self.log.write(got.stdout + got.stderr)
         self.log.flush()
         if ok and got.returncode:
-            raise RuntimeError(f'castle {args}: {got.stdout}{got.stderr}')
+            raise RuntimeError(f'awm {args}: {got.stdout}{got.stderr}')
         return got
 
     def install(self, config=lambda text: text):
-        shutil.copy2(self.binary, self.root/'infinitycastlewm')
-        (self.root/'.castle-setup-owner').write_text(str(self.root) + '\n')
+        shutil.copy2(self.binary, self.root/'asciiwm')
+        (self.root/'.awm-setup-owner').write_text(str(self.root) + '\n')
         self.run(REPO/'install.sh', '--no-hypr', timeout=120, stderr=self.log)
         path = self.root/'config.toml'
         path.write_text(config(path.read_text()))
@@ -59,10 +59,10 @@ class Stage:
         w, h = self.size
         conf = self.tmp/'sway.conf'
         conf.write_text(f'output HEADLESS-1 mode {w}x{h}\nseat seat0 fallback true\nxwayland disable\n'
-                        'default_border none\nfocus_follows_mouse no\nfor_window [app_id="[.]InfinityCastleWM$"] '
+                        'default_border none\nfocus_follows_mouse no\nfor_window [app_id="[.]AsciiWm$"] '
                         f'floating enable, resize set width {w} px height {h} px, move position 0 px 0 px\n')
         if mhz:
-            self.env['CASTLE_HOST_MHZ'] = str(mhz)
+            self.env['AWM_HOST_MHZ'] = str(mhz)
         try:
             with child(['sway', '-c', conf], self.env, self.log) as sway:
                 self.sway = sway
@@ -72,15 +72,15 @@ class Stage:
                     sock.connect(str(outer))
                     verify_peer(sock, sway.pid)
                 self.env['WAYLAND_DISPLAY'] = outer.name
-                with child([self.root/'start'], self.env, self.log) as castle:
-                    ipc = self.rt/'infinitycastlewm/ipc-wayland-2.sock'
-                    until(ipc.is_socket, 'private Castle')
+                with child([self.root/'start'], self.env, self.log) as awm:
+                    ipc = self.rt/'asciiwm/ipc-wayland-2.sock'
+                    until(ipc.is_socket, 'private AsciiWm')
                     with socket.socket(socket.AF_UNIX) as sock:
                         sock.connect(str(ipc))
-                        verify_peer(sock, castle.pid)
-                    self.env['INFINITYCASTLEWM_SOCKET'] = str(ipc)
+                        verify_peer(sock, awm.pid)
+                    self.env['ASCIIWM_SOCKET'] = str(ipc)
                     until(lambda: self.state()['outputs'], 'canvas output')
-                    yield castle
+                    yield awm
         finally:
             sweep(self.tmp)
 

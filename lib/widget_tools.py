@@ -1,7 +1,7 @@
 #!/usr/bin/python3
-"""Widget runtime and quick tools for the Castle canvas.
+"""Widget runtime and quick tools for the AsciiWm canvas.
 
-Used by ``castlew``. Deliberately separate from ``castle`` so the widget suite
+Used by ``awmw``. Deliberately separate from ``awm`` so the widget suite
 can grow without touching the core CLI: spawn, singleton, placement, map,
 notes, todo, window picker, zoom, palette.
 """
@@ -18,12 +18,12 @@ import time
 from pathlib import Path
 
 HOME = Path.home()
-ROOT = Path(os.environ.get('CASTLE_ROOT', HOME / '.local/share/infinitycastlewm-hypr'))
+ROOT = Path(os.environ.get('AWM_ROOT', HOME / '.local/share/asciiwm-hypr'))
 for _p in (ROOT, Path(__file__).resolve().parent):
-    if (_p / 'castlelib.py').is_file():
+    if (_p / 'awmlib.py').is_file():
         sys.path.insert(0, str(_p))
         break
-import castlelib as dl  # noqa: E402
+import awmlib as dl  # noqa: E402
 
 PY = '/usr/bin/python3'
 DIM = '\033[2m' if sys.stdout.isatty() else ''
@@ -40,7 +40,7 @@ def _run(*cmd, timeout=8, env=None):
 
 
 def in_canvas() -> bool:
-    return (os.environ.get('XDG_CURRENT_DESKTOP') == 'infinitycastlewm' and
+    return (os.environ.get('XDG_CURRENT_DESKTOP') == 'asciiwm' and
             os.environ.get('WAYLAND_DISPLAY') == dl.display_name())
 
 
@@ -65,7 +65,7 @@ def canvas_shown() -> bool:
         mons = json.loads(r.stdout)
     except ValueError:
         return False
-    return any((m.get('specialWorkspace') or {}).get('name') == 'special:castlewm-canvas'
+    return any((m.get('specialWorkspace') or {}).get('name') == 'special:asciiwm-canvas'
                for m in mons)
 
 
@@ -91,7 +91,7 @@ def ensure_canvas(timeout: float = 8.0) -> bool:
 
 # ---------------------------------------------------------------- widget runtime
 def _log(name: str) -> Path:
-    d = dl.castle_state() / 'widgets'
+    d = dl.awm_state() / 'widgets'
     d.mkdir(parents=True, exist_ok=True)
     return d / f'{name}.log'
 
@@ -137,14 +137,14 @@ def _place(name: str, wid: int, st: dict) -> None:
     dl.canvas_msg('move', '--id', str(wid), str(int(x)), str(int(y)))
 
 
-# These are managed by `castle widgets`, not by the normal GTK card launcher.
+# These are managed by `awm widgets`, not by the normal GTK card launcher.
 OVERLAYS = {'hud': 'Small clock · pinned HUD', 'dock': 'Dock · app shortcuts'}
 LAYERS = ('map', 'jump', 'mission', 'settings')
 ALL_NAMES = (*dl.WIDGET_NAMES, *OVERLAYS)
 
 
 def _overlay(name, action):
-    return sp.run([str(ROOT / 'castle'), 'widgets', action, name], timeout=12).returncode
+    return sp.run([str(ROOT / 'awm'), 'widgets', action, name], timeout=12).returncode
 
 
 def wait_layer(name):
@@ -198,7 +198,7 @@ def open_widget(name: str) -> int:
     if not ensure_canvas():
         print('canvas is not available', file=sys.stderr)
         return 1
-    dl.canvas_msg('action', 'exec', str(ROOT / 'castlew'), 'open', name)
+    dl.canvas_msg('action', 'exec', str(ROOT / 'awmw'), 'open', name)
     if name in LAYERS:
         return wait_layer(name)
     w = _wait_window(name)
@@ -217,7 +217,7 @@ def close_widget(name: str) -> int:
     st = dl.state() or {}
     closed = 0
     for w in st.get('windows', []) + st.get('pinned', []):
-        if (w.get('app_id') or '') == f'castle-{name}':
+        if (w.get('app_id') or '') == f'awm-{name}':
             closed += dl.close_window(w)
     dl.clear_pid(name)
     print(f'closed {name}' if closed else f'{name} is not running')
@@ -258,11 +258,11 @@ WIDGET_TITLES = {
 
 def is_open(name, st):
     if name in LAYERS:
-        return 'castle-' + name in st.get('layers', [])
-    if name == 'dock' and 'castlewm-dock' in st.get('layers', []):
+        return 'awm-' + name in st.get('layers', [])
+    if name == 'dock' and 'asciiwm-dock' in st.get('layers', []):
         return True
     if name in OVERLAYS:
-        return any(w.get('app_id') == 'castlewm.' + name for w in st.get('pinned', []))
+        return any(w.get('app_id') == 'asciiwm.' + name for w in st.get('pinned', []))
     return bool(dl.widget_running(name, st))
 
 
@@ -290,7 +290,7 @@ def widget_menu():
     if not in_canvas():
         if not ensure_canvas():
             return 1
-        return int(dl.canvas_msg('action', 'exec', str(ROOT/'castlew'), 'pick') is None)
+        return int(dl.canvas_msg('action', 'exec', str(ROOT/'awmw'), 'pick') is None)
     st = dl.state()
     if not st:
         return 1
@@ -318,7 +318,7 @@ def list_widgets() -> int:
     running = {w.get('app_id'): w for w in st.get('windows', []) + st.get('pinned', [])}
     print(f'{"widget":<10} {"state":<16} {"size":<10} note')
     for name in ALL_NAMES:
-        app = ('castlewm.' if name in OVERLAYS else 'castle-') + name
+        app = ('asciiwm.' if name in OVERLAYS else 'awm-') + name
         win = running.get(app, {})
         size = win.get('size') or dl.WIDGET_SIZES.get(name)
         dims = f'{size[0]}x{size[1]}' if size else '—'
@@ -400,7 +400,7 @@ def switch(argv) -> int:
     for w in sorted(ws, key=lambda q: ((q.get('app_id') or '').lower(), q.get('title') or '')):
         title = (w.get('title') or '').replace('\t', ' ').replace('\n', ' ')
         rows.append(f'{w["id"]}\t{w.get("app_id") or "?"}   {title[:90]}')
-    pick = dl.runtime() / 'castle' / 'picker-windows.txt'
+    pick = dl.runtime() / 'awm' / 'picker-windows.txt'
     pick.parent.mkdir(parents=True, exist_ok=True)
     pick.write_text('\n'.join(rows) + '\n')
     dl.canvas_msg('action', 'exec', str(ROOT / 'picker.py'), 'windows')
@@ -434,7 +434,7 @@ def zoom(argv) -> int:
     else:
         target = dl.parse_zoom(a, cur)
         if target is None:
-            print('usage: castlew zoom [LEVEL|in|out|fit|overview|map|reset]', file=sys.stderr)
+            print('usage: awmw zoom [LEVEL|in|out|fit|overview|map|reset]', file=sys.stderr)
             return 2
     dl.canvas_msg('zoom', f'{target:.4f}')
     time.sleep(0.2)
@@ -447,44 +447,44 @@ def palette(argv) -> int:
     if not ensure_canvas():
         print('canvas is not available', file=sys.stderr)
         return 1
-    castlew = str(ROOT / 'castlew')
+    awmw = str(ROOT / 'awmw')
     rows = [
-        *((f'{castlew} open {name}', 'Widget   ' + WIDGET_TITLES[name])
+        *((f'{awmw} open {name}', 'Widget   ' + WIDGET_TITLES[name])
           for name in WIDGET_TITLES if name in dl.INTERACTIVE and name not in ('notes', 'todo', 'focus')),
-        (f'{castlew} open clock', 'Widget   Clock and date'),
-        (f'{castlew} open sessions', 'Widget   Market sessions'),
-        (f'{castlew} open sysmon', 'Widget   System monitor'),
-        (f'{castlew} open focus', 'Widget   Focus timer'),
-        (f'{castlew} open notes', 'Widget   Notes'),
-        (f'{castlew} open todo', 'Widget   Todo'),
-        (f'{castlew} toggle jump', 'Canvas   Window Jump'),
-        (f'{castlew} map toggle', 'Canvas   Minimap'),
-        (f'{castlew} zoom overview', 'Canvas   Overview 25%'),
-        (f'{castlew} zoom fit', 'Canvas   Fit every window'),
-        (f'{castlew} zoom reset', 'Canvas   Zoom 100%'),
-        (f'{castlew} switch', 'Canvas   Switch window'),
+        (f'{awmw} open clock', 'Widget   Clock and date'),
+        (f'{awmw} open sessions', 'Widget   Market sessions'),
+        (f'{awmw} open sysmon', 'Widget   System monitor'),
+        (f'{awmw} open focus', 'Widget   Focus timer'),
+        (f'{awmw} open notes', 'Widget   Notes'),
+        (f'{awmw} open todo', 'Widget   Todo'),
+        (f'{awmw} toggle jump', 'Canvas   Window Jump'),
+        (f'{awmw} map toggle', 'Canvas   Minimap'),
+        (f'{awmw} zoom overview', 'Canvas   Overview 25%'),
+        (f'{awmw} zoom fit', 'Canvas   Fit every window'),
+        (f'{awmw} zoom reset', 'Canvas   Zoom 100%'),
+        (f'{awmw} switch', 'Canvas   Switch window'),
     ]
     for s in dl.list_scenes():
         name = Path(s['_path']).stem
-        rows.append((f'{castlew} scene {shlex.quote(name)}', f'Layout   Load {name}'))
-    pick = dl.runtime() / 'castle' / 'picker-palette.txt'
+        rows.append((f'{awmw} scene {shlex.quote(name)}', f'Layout   Load {name}'))
+    pick = dl.runtime() / 'awm' / 'picker-palette.txt'
     pick.parent.mkdir(parents=True, exist_ok=True)
     pick.write_text('\n'.join(f'{cmd}\t{label}' for cmd, label in rows) + '\n')
     dl.canvas_msg('action', 'exec', str(ROOT / 'picker.py'), 'palette')
     return 0
 
 
-# Scenes via the core CLI's layout store when present (castle layout save NAME).
+# Scenes via the core CLI's layout store when present (awm layout save NAME).
 def scene(argv) -> int:
     name = argv[0] if argv else ''
     if not name:
-        print('usage: castlew scene NAME  (loads a saved layout)')
+        print('usage: awmw scene NAME  (loads a saved layout)')
         return 2
-    castle = ROOT / 'castle'
-    if not castle.is_file():
-        print('castle CLI not installed', file=sys.stderr)
+    awm = ROOT / 'awm'
+    if not awm.is_file():
+        print('awm CLI not installed', file=sys.stderr)
         return 1
-    return sp.run([str(castle), 'layout', 'load', name]).returncode
+    return sp.run([str(awm), 'layout', 'load', name]).returncode
 
 
 # ---------------------------------------------------------------- notes / todo
@@ -494,7 +494,7 @@ def note(argv) -> int:
     if argv[0] == '--list':
         notes = dl.load_notes()
         if not notes:
-            print('no notes yet — castlew note "text"')
+            print('no notes yet — awmw note "text"')
             return 0
         for i, n in enumerate(notes, 1):
             when = time.strftime('%m-%d %H:%M', time.localtime(n.get('updated', 0)))
@@ -505,7 +505,7 @@ def note(argv) -> int:
         try:
             idx = int(argv[1]) - 1
         except ValueError:
-            print('usage: castlew note --delete N', file=sys.stderr)
+            print('usage: awmw note --delete N', file=sys.stderr)
             return 2
         if not 0 <= idx < len(notes):
             print('no such note', file=sys.stderr)
@@ -516,7 +516,7 @@ def note(argv) -> int:
         return 0
     text = ' '.join(argv).strip()
     if not text:
-        print('usage: castlew note "text" | castlew note --list', file=sys.stderr)
+        print('usage: awmw note "text" | awmw note --list', file=sys.stderr)
         return 2
     n = dl.add_note(text)
     print(f'note saved: {n["title"]}')
@@ -538,7 +538,7 @@ def todo(argv) -> int:
         return open_widget('todo')
     if sub == 'list':
         if not items:
-            print('nothing on the list — castlew todo add "text"')
+            print('nothing on the list — awmw todo add "text"')
             return 0
         for i, it in enumerate(items, 1):
             mark = 'x' if it.get('done') else ' '
@@ -549,7 +549,7 @@ def todo(argv) -> int:
     if sub == 'add':
         text = ' '.join(argv[1:]).strip()
         if not text:
-            print('usage: castlew todo add "text"', file=sys.stderr)
+            print('usage: awmw todo add "text"', file=sys.stderr)
             return 2
         dl.add_todo(text)
         print(f'added: {text}')
@@ -558,7 +558,7 @@ def todo(argv) -> int:
         try:
             idx = int(argv[1]) - 1
         except ValueError:
-            print(f'usage: castlew todo {sub} N', file=sys.stderr)
+            print(f'usage: awmw todo {sub} N', file=sys.stderr)
             return 2
         if not 0 <= idx < len(items):
             print('no such item', file=sys.stderr)
@@ -576,7 +576,7 @@ def todo(argv) -> int:
         dl.save_todo(keep)
         print(f'cleared {len(items) - len(keep)} completed items')
         return 0
-    print('usage: castlew todo [list|add TEXT|done N|undone N|rm N|clear|open]', file=sys.stderr)
+    print('usage: awmw todo [list|add TEXT|done N|undone N|rm N|clear|open]', file=sys.stderr)
     return 2
 
 
@@ -616,7 +616,7 @@ def completions(argv) -> int:
     cmds = ('open close restart toggle pick list map note todo switch zoom palette scene windows completions')
     names = ' '.join(ALL_NAMES)
     if shell == 'bash':
-        print(f'''_castlew() {{
+        print(f'''_awmw() {{
     local cur prev
     cur="${{COMP_WORDS[COMP_CWORD]}}"
     prev="${{COMP_WORDS[COMP_CWORD-1]}}"
@@ -628,11 +628,11 @@ def completions(argv) -> int:
     esac
     COMPREPLY=($(compgen -W "{cmds}" -- "$cur"))
 }}
-complete -F _castlew castlew''')
+complete -F _awmw awmw''')
         return 0
     if shell == 'zsh':
-        print(f'''#compdef castlew
-_castlew() {{
+        print(f'''#compdef awmw
+_awmw() {{
     local -a cmds
     cmds=({cmds})
     _arguments '1:command:({cmds})' '*::arg:->args'
@@ -641,19 +641,19 @@ _castlew() {{
         map) _values action on off toggle status ;;
     esac
 }}
-_castlew "$@"''')
+_awmw "$@"''')
         return 0
     if shell == 'fish':
         for c in cmds.split():
-            print(f'complete -c castlew -n "__fish_use_subcommand" -a {c}')
+            print(f'complete -c awmw -n "__fish_use_subcommand" -a {c}')
         for w in names.split():
-            print(f'complete -c castlew -n "__fish_seen_subcommand_from open close restart toggle" -a {w}')
+            print(f'complete -c awmw -n "__fish_seen_subcommand_from open close restart toggle" -a {w}')
         return 0
-    print('usage: castlew completions bash|zsh|fish', file=sys.stderr)
+    print('usage: awmw completions bash|zsh|fish', file=sys.stderr)
     return 2
 
 
-HELP = '''castlew — canvas widgets and quick tools
+HELP = '''awmw — canvas widgets and quick tools
 
   list                     deployed widgets and whether they run
   pick                     open the widget picker (Alt+Shift+I)
@@ -667,7 +667,7 @@ HELP = '''castlew — canvas widgets and quick tools
   switch [QUERY]           fuzzel window picker (or focus directly)
   zoom [LEVEL|in|out|fit|overview|map|reset]
   palette                  fuzzel command palette on the canvas
-  scene NAME               load a layout saved by `castle layout save`
+  scene NAME               load a layout saved by `awm layout save`
   windows [--json]         every window with its frame
   completions bash|zsh|fish
 

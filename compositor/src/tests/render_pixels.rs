@@ -605,7 +605,7 @@ fn a_canvas_capture_beside_a_client_side_window_includes_its_shadow() {
     let frame = map_shadowed_window(&mut f);
 
     // A region starting 3px right of the frame, as a tile seam would cut it.
-    let region = infinitycastlewm::canvas::CanvasRect::new(
+    let region = asciiwm::canvas::CanvasRect::new(
         (frame.loc.x + frame.size.w + 3, frame.loc.y).into(),
         (40, frame.size.h).into(),
     );

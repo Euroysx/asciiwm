@@ -6,12 +6,12 @@ use smithay::{
     wayland::seat::WaylandFocus,
 };
 
-use super::{InfinityCastle, StageWindow, output_state};
+use super::{AsciiWm, StageWindow, output_state};
 use crate::grabs::SizeConstraints;
-use infinitycastlewm::canvas::{CanvasLoc, NATIVE_ZOOM, NATIVE_ZOOM_NOISE, ScreenPos, screen_to_canvas};
-use infinitycastlewm::config;
-use infinitycastlewm::layout::snap::SnapRect;
-use infinitycastlewm::stage::FillSaved;
+use asciiwm::canvas::{CanvasLoc, NATIVE_ZOOM, NATIVE_ZOOM_NOISE, ScreenPos, screen_to_canvas};
+use asciiwm::config;
+use asciiwm::layout::snap::SnapRect;
+use asciiwm::stage::FillSaved;
 
 /// The window's target content size + map location after filling the free space
 /// around it, or `None` when filling is a no-op (a fit window or one its own
@@ -31,7 +31,7 @@ struct FillGeometry {
     viewport_output: String,
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     /// `output`'s usable area as a canvas rect, through its own camera and zoom.
     pub(super) fn usable_canvas_bounds(&self, output: &Output) -> SnapRect {
         let usable = self.usable_area_on(output);
@@ -136,7 +136,7 @@ impl InfinityCastle {
             _ => bounds,
         };
         let place = |max_size| {
-            let filled = infinitycastlewm::layout::fill::fill_rect(
+            let filled = asciiwm::layout::fill::fill_rect(
                 current,
                 &obstacles,
                 room,

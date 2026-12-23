@@ -5,8 +5,8 @@ from pathlib import Path
 from kit import Card, GLib, Gtk, dl, label, row
 from extra_models import Watch, elapsed_text
 
-card = Card('stopwatch', 'CASTLE   /   SPLITS', 'Stopwatch', dl.WIDGET_SIZES['stopwatch'], close_escape=True)
-path = dl.castle_state() / 'stopwatch.json'
+card = Card('stopwatch', 'AWM   /   SPLITS', 'Stopwatch', dl.WIDGET_SIZES['stopwatch'], close_escape=True)
+path = dl.awm_state() / 'stopwatch.json'
 try:
     boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
 except OSError:

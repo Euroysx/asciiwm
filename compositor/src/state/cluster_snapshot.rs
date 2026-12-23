@@ -2,8 +2,8 @@
 //! plus per-member offsets / classifications for the motion loop. Only reads
 //! `stage`, `decorations`, and `config.snap_gap`.
 
-use infinitycastlewm::canvas::CanvasLoc;
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::canvas::CanvasLoc;
+use asciiwm::window_ext::WindowExt;
 use smithay::{
     desktop::Window,
     reexports::{
@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::decorations::{DecorationKey, WindowDecoration};
 
-use super::{InfinityCastle, PendingRecenter, StageWindow, SuspendedId};
+use super::{AsciiWm, PendingRecenter, StageWindow, SuspendedId};
 
 /// A cluster member a grab holds across motion ticks. `PointerGrab`/`TouchGrab`
 /// require `Send`, but `StageWindow` wraps a non-`Send` `Rc`, so a grab can't
@@ -42,7 +42,7 @@ impl ClusterMember {
     /// The `Client` arm checks *liveness* (`IsAlive`); the `Suspended` arm checks
     /// *stage presence* — two different notions, so this can't be collapsed into
     /// one uniform check.
-    pub fn resolve(&self, stage: &infinitycastlewm::stage::Stage<StageWindow>) -> Option<StageWindow> {
+    pub fn resolve(&self, stage: &asciiwm::stage::Stage<StageWindow>) -> Option<StageWindow> {
         match self {
             Self::Client(w) => {
                 smithay::utils::IsAlive::alive(w).then(|| StageWindow::Client(w.clone()))
@@ -78,9 +78,9 @@ impl From<SuspendedId> for ClusterMember {
 pub struct ClusterResizeMember {
     pub window: ClusterMember,
     pub initial_pos: CanvasLoc,
-    pub initial_rect: infinitycastlewm::layout::snap::SnapRect,
-    pub axis_x: Option<infinitycastlewm::layout::cluster::Side>,
-    pub axis_y: Option<infinitycastlewm::layout::cluster::Side>,
+    pub initial_rect: asciiwm::layout::snap::SnapRect,
+    pub axis_x: Option<asciiwm::layout::cluster::Side>,
+    pub axis_y: Option<asciiwm::layout::cluster::Side>,
 }
 
 impl ClusterResizeMember {
@@ -108,7 +108,7 @@ pub struct ClusterResizeSnapshot {
     /// O(1) dedup mirror of `bonds`.
     bonds_set: HashSet<(usize, usize)>,
     /// Primary's rect frozen at grab start, for primary-push encroachment.
-    pub primary_rect: infinitycastlewm::layout::snap::SnapRect,
+    pub primary_rect: asciiwm::layout::snap::SnapRect,
     /// Active resize edges as raw bitmask (top=1, bottom=2, left=4, right=8).
     /// Combined with `primary_rect` + current deltas, reconstructs the
     /// primary's current rect each frame.
@@ -122,7 +122,7 @@ impl ClusterResizeSnapshot {
             members: Vec::new(),
             bonds: Vec::new(),
             bonds_set: HashSet::new(),
-            primary_rect: infinitycastlewm::layout::snap::SnapRect {
+            primary_rect: asciiwm::layout::snap::SnapRect {
                 x_low: 0.0,
                 x_high: 0.0,
                 y_low: 0.0,
@@ -136,7 +136,7 @@ impl ClusterResizeSnapshot {
     /// exclude set for the active resize. Rebuilt per tick since a grab can't
     /// hold `StageWindow`s.
     #[allow(clippy::mutable_key_type)]
-    pub fn exclude_set(&self, stage: &infinitycastlewm::stage::Stage<StageWindow>) -> HashSet<StageWindow> {
+    pub fn exclude_set(&self, stage: &asciiwm::stage::Stage<StageWindow>) -> HashSet<StageWindow> {
         self.members
             .iter()
             .filter(|m| m.is_shifted())
@@ -148,7 +148,7 @@ impl ClusterResizeSnapshot {
     /// the primary so it stays on top of its own cluster: to the top of the
     /// z-order, or of the widgets for a widget. Writes go through the stage
     /// (the map_window contract, inlined here because the grab owns this
-    /// snapshot, not `InfinityCastle`). A member that moves takes its fit and fill
+    /// snapshot, not `AsciiWm`). A member that moves takes its fit and fill
     /// records and the settle it owes in `pending_recenter` along.
     ///
     /// Returns the members whose *live* position actually changed this call
@@ -159,7 +159,7 @@ impl ClusterResizeSnapshot {
     #[allow(clippy::too_many_arguments)]
     pub fn apply_member_shifts(
         &mut self,
-        stage: &mut infinitycastlewm::stage::Stage<crate::state::StageWindow>,
+        stage: &mut asciiwm::stage::Stage<crate::state::StageWindow>,
         pending_recenter: &mut HashMap<ObjectId, PendingRecenter>,
         primary: &StageWindow,
         initial_size: Size<i32, Logical>,
@@ -219,7 +219,7 @@ impl ClusterResizeSnapshot {
     /// than ghost-push at their frozen rect.
     pub fn compute_shifts(
         &mut self,
-        stage: &infinitycastlewm::stage::Stage<StageWindow>,
+        stage: &asciiwm::stage::Stage<StageWindow>,
         width_delta: i32,
         height_delta: i32,
         gap: f64,
@@ -237,16 +237,16 @@ impl ClusterResizeSnapshot {
     /// returns instead: for trying a size the grab may not take.
     pub fn resolve_shifts(
         &self,
-        stage: &infinitycastlewm::stage::Stage<StageWindow>,
+        stage: &asciiwm::stage::Stage<StageWindow>,
         width_delta: i32,
         height_delta: i32,
         gap: f64,
-    ) -> infinitycastlewm::layout::cluster::ShiftsAndBonds {
-        use infinitycastlewm::layout::cluster::{ResizeClassification, resolve_cluster_shifts};
+    ) -> asciiwm::layout::cluster::ShiftsAndBonds {
+        use asciiwm::layout::cluster::{ResizeClassification, resolve_cluster_shifts};
 
         // Dead windows get a degenerate rect that can't overlap in cascade,
         // preventing ghost-rect collisions from mid-drag unmaps.
-        const DEAD_RECT: infinitycastlewm::layout::snap::SnapRect = infinitycastlewm::layout::snap::SnapRect {
+        const DEAD_RECT: asciiwm::layout::snap::SnapRect = asciiwm::layout::snap::SnapRect {
             x_low: f64::MAX / 2.0,
             x_high: f64::MAX / 2.0,
             y_low: f64::MAX / 2.0,
@@ -300,7 +300,7 @@ impl ClusterResizeSnapshot {
 /// `snap_targets` exclude set from them each tick.
 pub type ClusterDragSnapshot = Vec<(StageWindow, Point<f64, Logical>)>;
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Snap target rects for all windows except `primary` and
     /// `cluster_excludes` (latter used during multi-window cluster drags to
     /// stop members snapping against each other). The targets are `primary`'s own
@@ -311,7 +311,7 @@ impl InfinityCastle {
         &self,
         primary: &StageWindow,
         cluster_excludes: &HashSet<StageWindow>,
-    ) -> (Vec<infinitycastlewm::layout::snap::SnapRect>, i32, i32) {
+    ) -> (Vec<asciiwm::layout::snap::SnapRect>, i32, i32) {
         let self_bar = self.window_ssd_bar(primary);
         let self_bw = self.element_border_width(primary);
 
@@ -335,7 +335,7 @@ impl InfinityCastle {
         &self,
         primary: &StageWindow,
         movable_only: bool,
-    ) -> Vec<(StageWindow, infinitycastlewm::layout::snap::SnapRect)> {
+    ) -> Vec<(StageWindow, asciiwm::layout::snap::SnapRect)> {
         let widgets = primary.is_widget();
         self.stage
             .windows()
@@ -360,10 +360,10 @@ impl InfinityCastle {
         primary: &StageWindow,
         zoom: f64,
         natural: Point<f64, Logical>,
-        snap: &mut infinitycastlewm::layout::snap::SnapState,
+        snap: &mut asciiwm::layout::snap::SnapState,
         excludes: &HashSet<StageWindow>,
     ) -> Point<f64, Logical> {
-        use infinitycastlewm::layout::snap::{SnapParams, update_axis};
+        use asciiwm::layout::snap::{SnapParams, update_axis};
 
         let effective_distance = self.config.snap_distance / zoom;
         let effective_break = self.config.snap_break_force / zoom;
@@ -425,7 +425,7 @@ impl InfinityCastle {
     #[allow(clippy::mutable_key_type)]
     pub fn all_windows_with_snap_rects(
         &self,
-    ) -> Vec<(StageWindow, infinitycastlewm::layout::snap::SnapRect)> {
+    ) -> Vec<(StageWindow, asciiwm::layout::snap::SnapRect)> {
         self.stage
             .windows()
             .filter_map(|w| self.snap_rect_for(w).map(|rect| (w.clone(), rect)))
@@ -440,7 +440,7 @@ impl InfinityCastle {
     /// on top of it. A suspended stand-in's rect mirrors its live window's:
     /// body rect + `window_ssd_bar` strip + the global-default border, so other
     /// windows snap to it exactly as they would to the window it replaced.
-    pub fn snap_rect_for(&self, w: &StageWindow) -> Option<infinitycastlewm::layout::snap::SnapRect> {
+    pub fn snap_rect_for(&self, w: &StageWindow) -> Option<asciiwm::layout::snap::SnapRect> {
         self.snap_rect_for_with(w, false)
     }
 
@@ -452,7 +452,7 @@ impl InfinityCastle {
         &self,
         w: &StageWindow,
         widgets: bool,
-    ) -> Option<infinitycastlewm::layout::snap::SnapRect> {
+    ) -> Option<asciiwm::layout::snap::SnapRect> {
         if self.is_pinned(w) || self.is_window_fullscreen(w) {
             return None;
         }
@@ -488,7 +488,7 @@ impl InfinityCastle {
     /// on the canvas — the *navigation* rect. Delegates to
     /// [`Self::snap_rect_for`] (stand-ins are snap targets too); kept as a
     /// named alias so navigation / IPC callsites read by intent.
-    pub fn visual_frame_rect(&self, w: &StageWindow) -> Option<infinitycastlewm::layout::snap::SnapRect> {
+    pub fn visual_frame_rect(&self, w: &StageWindow) -> Option<asciiwm::layout::snap::SnapRect> {
         self.snap_rect_for(w)
     }
 
@@ -574,7 +574,7 @@ impl InfinityCastle {
         primary_pos: CanvasLoc,
     ) -> ClusterDragSnapshot {
         let rects = self.snap_rects_for_layer(window, true);
-        let component = infinitycastlewm::layout::cluster::cluster_of(window, &rects, self.config.snap_gap);
+        let component = asciiwm::layout::cluster::cluster_of(window, &rects, self.config.snap_gap);
 
         let mut members = Vec::new();
         for m in component {
@@ -622,11 +622,11 @@ impl InfinityCastle {
         &self,
         window: &StageWindow,
         edges: xdg_toplevel::ResizeEdge,
-        rects: &[(StageWindow, infinitycastlewm::layout::snap::SnapRect)],
+        rects: &[(StageWindow, asciiwm::layout::snap::SnapRect)],
     ) -> ClusterResizeSnapshot {
         use crate::grabs::{has_bottom, has_left, has_right, has_top};
-        use infinitycastlewm::layout::cluster::{Side, adjacent_side, cluster_of};
-        use infinitycastlewm::layout::snap::SnapRect;
+        use asciiwm::layout::cluster::{Side, adjacent_side, cluster_of};
+        use asciiwm::layout::snap::SnapRect;
 
         let gap = self.config.snap_gap;
         let full = cluster_of(window, rects, gap);
@@ -760,16 +760,16 @@ impl InfinityCastle {
 /// for SSD windows; the rect is inflated by border_width on all four sides
 /// so snap/cluster math operates on the visible footprint. `None` for
 /// unmapped / surfaceless windows, and for widgets unless `widgets` is set
-/// (the widget layer's own snapping, [`InfinityCastle::snap_rects_for_layer`]).
+/// (the widget layer's own snapping, [`AsciiWm::snap_rects_for_layer`]).
 fn window_snap_rect(
-    stage: &infinitycastlewm::stage::Stage<crate::state::StageWindow>,
+    stage: &asciiwm::stage::Stage<crate::state::StageWindow>,
     decorations: &HashMap<DecorationKey, WindowDecoration>,
-    decoration_config: &infinitycastlewm::config::DecorationConfig,
+    decoration_config: &asciiwm::config::DecorationConfig,
     w: &Window,
     widgets: bool,
-) -> Option<(WlSurface, infinitycastlewm::layout::snap::SnapRect)> {
+) -> Option<(WlSurface, asciiwm::layout::snap::SnapRect)> {
     let surface = w.wl_surface()?.into_owned();
-    let applied = infinitycastlewm::config::applied_rule(&surface);
+    let applied = asciiwm::config::applied_rule(&surface);
     if !widgets && applied.as_ref().is_some_and(|r| r.is_widget()) {
         return None;
     }
@@ -780,11 +780,11 @@ fn window_snap_rect(
     } else {
         0
     };
-    let mode = infinitycastlewm::config::effective_decoration_mode(
+    let mode = asciiwm::config::effective_decoration_mode(
         applied.as_ref().and_then(|r| r.decoration.as_ref()),
         &decoration_config.default_mode,
     );
-    let bw = infinitycastlewm::config::effective_border_width(applied.as_ref(), mode, decoration_config);
+    let bw = asciiwm::config::effective_border_width(applied.as_ref(), mode, decoration_config);
     Some((surface, super::fit::snap_rect_at(loc, size, bar, bw)))
 }
 
@@ -792,12 +792,12 @@ fn window_snap_rect(
 mod tests {
     use std::rc::Rc;
 
-    use infinitycastlewm::canvas::CanvasLoc;
-    use infinitycastlewm::desktop_entry::AppIdentity;
-    use infinitycastlewm::layout::cluster::Side;
-    use infinitycastlewm::layout::snap::SnapRect;
-    use infinitycastlewm::session::Origin;
-    use infinitycastlewm::stage::Stage;
+    use asciiwm::canvas::CanvasLoc;
+    use asciiwm::desktop_entry::AppIdentity;
+    use asciiwm::layout::cluster::Side;
+    use asciiwm::layout::snap::SnapRect;
+    use asciiwm::session::Origin;
+    use asciiwm::stage::Stage;
     use smithay::utils::Size;
 
     use super::{ClusterMember, ClusterResizeMember, ClusterResizeSnapshot};

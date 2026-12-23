@@ -10,14 +10,14 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{IsAlive, SERIAL_COUNTER};
 use smithay::wayland::seat::WaylandFocus;
 
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::window_ext::WindowExt;
 
 use super::{
-    InfinityCastle, FocusIntent, FocusTarget, StageWindow, SuspendedId, layer_counts_for_exclusive_focus,
+    AsciiWm, FocusIntent, FocusTarget, StageWindow, SuspendedId, layer_counts_for_exclusive_focus,
     layer_is_mapped,
 };
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Innermost modal descendant for focus redirect. Chases modal chains
     /// (e.g. file picker → overwrite confirm); capped at 10 to guard against
     /// circular parents. A closing dialog is still in the stage while its
@@ -229,7 +229,7 @@ impl InfinityCastle {
         self.set_keyboard_focus(target, serial);
     }
 
-    /// Release the popup grab infinitycastlewm tracks, and the keyboard grab it took;
+    /// Release the popup grab asciiwm tracks, and the keyboard grab it took;
     /// the pointer ungrab is deferred to an idle because a focus change can
     /// originate inside a PointerGrab's own callback (PanGrab's
     /// click-on-empty-canvas moves focus from its button handler), and
@@ -245,7 +245,7 @@ impl InfinityCastle {
         // outright, and that one is not ours to end either.
         let keyboard = self.seat.get_keyboard().unwrap();
         if g.has_keyboard_grab
-            && keyboard.with_grab(|_, grab| grab.is::<PopupKeyboardGrab<InfinityCastle>>()) == Some(true)
+            && keyboard.with_grab(|_, grab| grab.is::<PopupKeyboardGrab<AsciiWm>>()) == Some(true)
         {
             keyboard.unset_grab(self);
         }
@@ -254,7 +254,7 @@ impl InfinityCastle {
             // its own — a drag, a new menu — and that one is not ours to end.
             let pointer = data.seat.get_pointer().unwrap();
             let still_the_dead_popup_grab = data.popup_grab.is_none()
-                && pointer.with_grab(|_, grab| grab.is::<PopupPointerGrab<InfinityCastle>>())
+                && pointer.with_grab(|_, grab| grab.is::<PopupPointerGrab<AsciiWm>>())
                     == Some(true);
             if still_the_dead_popup_grab {
                 let time = crate::input::monotonic_time();

@@ -10,12 +10,12 @@ use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use infinitycastlewm::canvas::{CanvasLoc, rel_i32};
+use asciiwm::canvas::{CanvasLoc, rel_i32};
 
 use super::window_animation::{AnimSpace, ContentPolicy, GeometryRole};
-use super::{InfinityCastle, StageWindow, output_logical_size, output_state};
+use super::{AsciiWm, StageWindow, output_logical_size, output_state};
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Pin `window` at the on-screen rect it is drawn at right now, on the
     /// output showing it. No-op when it is already pinned; `Err` when there is
     /// no output to pin to.
@@ -50,8 +50,8 @@ impl InfinityCastle {
             let os = output_state(&output);
             (os.camera, os.zoom)
         };
-        let screen = infinitycastlewm::canvas::canvas_to_screen(
-            infinitycastlewm::canvas::CanvasPos(loc.to_f64()),
+        let screen = asciiwm::canvas::canvas_to_screen(
+            asciiwm::canvas::CanvasPos(loc.to_f64()),
             camera,
             zoom,
         )
@@ -61,7 +61,7 @@ impl InfinityCastle {
         self.stage.drop_from_focus_history(window);
         self.stage.set_pin(
             window,
-            infinitycastlewm::stage::PinnedSite {
+            asciiwm::stage::PinnedSite {
                 output: output.name(),
                 screen_pos,
             },
@@ -114,8 +114,8 @@ impl InfinityCastle {
                 (os.camera, os.zoom)
             };
             let canvas = CanvasLoc::rounded(
-                infinitycastlewm::canvas::screen_to_canvas(
-                    infinitycastlewm::canvas::ScreenPos(site.screen_pos.to_f64()),
+                asciiwm::canvas::screen_to_canvas(
+                    asciiwm::canvas::ScreenPos(site.screen_pos.to_f64()),
                     camera,
                     zoom,
                 )
@@ -174,7 +174,7 @@ impl InfinityCastle {
         if !self.stage.has_pinned() {
             return;
         }
-        let pinned: Vec<(StageWindow, infinitycastlewm::stage::PinnedSite)> = self
+        let pinned: Vec<(StageWindow, asciiwm::stage::PinnedSite)> = self
             .stage
             .pinned_windows()
             .map(|(w, site)| (w.clone(), site.clone()))
@@ -188,8 +188,8 @@ impl InfinityCastle {
                 (os.camera, os.zoom)
             };
             let canvas = CanvasLoc::rounded(
-                infinitycastlewm::canvas::screen_to_canvas(
-                    infinitycastlewm::canvas::ScreenPos(site.screen_pos.to_f64()),
+                asciiwm::canvas::screen_to_canvas(
+                    asciiwm::canvas::ScreenPos(site.screen_pos.to_f64()),
                     camera,
                     zoom,
                 )
@@ -233,7 +233,7 @@ impl InfinityCastle {
     pub fn reassign_orphaned_pinned(&mut self, to: &Output) {
         let live: Vec<String> = self.space.outputs().map(|o| o.name()).collect();
         let to_size = output_logical_size(to);
-        let orphans: Vec<(StageWindow, infinitycastlewm::stage::PinnedSite)> = self
+        let orphans: Vec<(StageWindow, asciiwm::stage::PinnedSite)> = self
             .stage
             .pinned_windows()
             .filter(|(_, site)| !live.contains(&site.output))
@@ -307,7 +307,7 @@ pub(crate) fn clamp_pin_frame(
     screen_pos: Point<i32, Logical>,
     content_size: Size<i32, Logical>,
     output_size: Size<i32, Logical>,
-    chrome: infinitycastlewm::canvas::Chrome,
+    chrome: asciiwm::canvas::Chrome,
 ) -> Point<i32, Logical> {
     let frame_size = chrome.frame_size(content_size);
     let frame = chrome.frame_loc(screen_pos);

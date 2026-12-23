@@ -1,4 +1,4 @@
-//! `InfinityCastle::refresh_pointer_focus` runs once per iteration from
+//! `AsciiWm::refresh_pointer_focus` runs once per iteration from
 //! `refresh_and_flush_clients`, so every fixture pump is a pull. Coverage
 //! scenarios: a popup or layer mapping under a stationary cursor, a
 //! compositor-side move shoving a neighbour or nudging a window. Contract
@@ -19,12 +19,12 @@ use smithay::input::pointer::{
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 
-use infinitycastlewm::config::{Action, BTN_LEFT, Direction};
+use asciiwm::config::{Action, BTN_LEFT, Direction};
 
 use crate::input::PointerGrabKind;
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, Response, WindowSelector};
-use crate::state::{InfinityCastle, StageWindow};
+use crate::state::{AsciiWm, StageWindow};
 
 use super::client::ClientId;
 use super::input_backend::{
@@ -537,16 +537,16 @@ fn a_layer_surface_mapping_under_a_stationary_cursor_gets_enter_and_a_click_grab
 /// A `PointerGrab` that counts every `motion` it receives, standing in for
 /// any grab that supplies its own focus and does work in `motion`.
 struct CountingGrab {
-    start_data: GrabStartData<InfinityCastle>,
+    start_data: GrabStartData<AsciiWm>,
     motions: Arc<AtomicUsize>,
 }
 
-impl PointerGrab<InfinityCastle> for CountingGrab {
+impl PointerGrab<AsciiWm> for CountingGrab {
     fn motion(
         &mut self,
-        data: &mut InfinityCastle,
-        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
-        _focus: Option<(<InfinityCastle as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
+        data: &mut AsciiWm,
+        handle: &mut PointerInnerHandle<'_, AsciiWm>,
+        _focus: Option<(<AsciiWm as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         self.motions.fetch_add(1, Ordering::SeqCst);
@@ -555,15 +555,15 @@ impl PointerGrab<InfinityCastle> for CountingGrab {
 
     fn button(
         &mut self,
-        data: &mut InfinityCastle,
-        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
+        data: &mut AsciiWm,
+        handle: &mut PointerInnerHandle<'_, AsciiWm>,
         event: &ButtonEvent,
     ) {
         handle.button(data, event);
         handle.unset_grab(self, data, event.serial, event.time, true);
     }
 
-    fn unset(&mut self, _data: &mut InfinityCastle) {}
+    fn unset(&mut self, _data: &mut AsciiWm) {}
 
     crate::grabs::forward_pointer_grab_methods!();
 }

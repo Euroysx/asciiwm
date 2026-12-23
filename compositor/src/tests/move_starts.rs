@@ -7,7 +7,7 @@
 //! under window "b", which holds the keyboard; a stand-in, where there is one,
 //! sits under "b" too.
 
-use infinitycastlewm::config::BTN_LEFT;
+use asciiwm::config::BTN_LEFT;
 use smithay::backend::input::{ButtonState, InputTime};
 use smithay::desktop::Window;
 use smithay::input::pointer::{ButtonEvent, MotionEvent};
@@ -198,7 +198,7 @@ fn alt_press(f: &mut Fixture, at: Point<f64, Logical>) {
 }
 
 /// A press the client itself takes, as for a move request off its own
-/// content: straight to smithay, so infinitycastlewm neither raises nor focuses for it.
+/// content: straight to smithay, so asciiwm neither raises nor focuses for it.
 fn client_press(f: &mut Fixture, window: &Window, at: Point<f64, Logical>) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let focus = Some((FocusTarget(server_surface(window)), pt(0.0, 0.0)));

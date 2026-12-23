@@ -1,6 +1,6 @@
 # Extras
 
-An example setup for infinitycastlewm, ready to install: a config, the scripts it calls,
+An example setup for asciiwm, ready to install: a config, the scripts it calls,
 a sheet of shortcuts, a lock screen, a launcher theme and wallpapers.
 [flotsam](#flotsam), an island at the top of the screen with a control center
 and notifications, is optional.
@@ -23,7 +23,7 @@ and notifications, is optional.
 ./install.sh
 ```
 
-It copies the files into `~/.config/infinitycastlewm/` (fuzzel's into
+It copies the files into `~/.config/asciiwm/` (fuzzel's into
 `~/.config/fuzzel/`). On Fedora and Arch it asks whether to install flotsam.
 Then it lists the programs you are missing, with one command that installs them
 on Fedora, Arch, Debian, Ubuntu or openSUSE. Log out and back in, and press
@@ -45,10 +45,10 @@ After a `git pull`, run it again to get the new versions.
 - Other files in `scripts/` and `wallpapers/` stay as they are.
 
 It compares with the copies it keeps in
-`~/.local/state/infinitycastlewm-extras/installed/`.
+`~/.local/state/asciiwm-extras/installed/`.
 
 If you have the extras with the Quickshell dashboard, its files stay in
-`~/.config/infinitycastlewm/quickshell/`, and the script prints the command that goes back
+`~/.config/asciiwm/quickshell/`, and the script prints the command that goes back
 to it.
 
 ## Home
@@ -59,16 +59,16 @@ config.toml has two rules, commented out, that place your notes app and your
 messenger left and right of the sheet, and start them at login if they were open
 when you logged out. Put in their app ids and remove the `#`.
 
-To remove the sheet, delete the `infinitycastlewm-shortcuts` line in `autostart`. To
-close it right away, run `pkill -f infinitycastlewm-shortcuts`.
+To remove the sheet, delete the `asciiwm-shortcuts` line in `autostart`. To
+close it right away, run `pkill -f asciiwm-shortcuts`.
 
 ## Wallpaper
 
 The photo is [Seaside during daytime](https://unsplash.com/photos/seaside-during-daytime-Kc7xqFTtcc4)
 by [Robert Bye](https://unsplash.com/@robertbye) on Unsplash. It is under the
-[Unsplash License](https://unsplash.com/license), not infinitycastlewm's GPL.
+[Unsplash License](https://unsplash.com/license), not asciiwm's GPL.
 
-To use your own picture, one of the shaders or infinitycastlewm's own dot grid, change
+To use your own picture, one of the shaders or asciiwm's own dot grid, change
 `[background]` in config.toml. The comments there show how.
 
 ## flotsam
@@ -82,8 +82,8 @@ It is a small island at the top of the screen with the clock and the playing
 track. Notifications show up in it, and the volume and brightness as you change
 them. It slides away while a window covers it and comes back when the spot is
 free, or when the pointer touches the top edge. It starts as a user service when
-you log in to infinitycastlewm from the login screen. When that service is off, the
-flotsam line in `autostart` starts it. If you start infinitycastlewm from a console,
+you log in to asciiwm from the login screen. When that service is off, the
+flotsam line in `autostart` starts it. If you start asciiwm from a console,
 where the service doesn't start, put `"flotsam",` in place of that line.
 
 | | |
@@ -93,7 +93,7 @@ where the service doesn't start, put `"flotsam",` in place of that line.
 | Super+V | clipboard history, with cliphist installed |
 
 `install.sh` fetches a fixed version of it into
-`~/.cache/infinitycastlewm-extras/flotsam/` and runs its installer, which uses sudo to
+`~/.cache/asciiwm-extras/flotsam/` and runs its installer, which uses sudo to
 install packages, and itself into `/usr`. It builds from source for several
 minutes. Tried on Fedora 45 and Arch. It can't be installed on a system with a
 read-only `/usr`, such as Fedora Silverblue or Bazzite.
@@ -108,7 +108,7 @@ What it sends over the network is in
 ### Removing it
 
 ```sh
-~/.cache/infinitycastlewm-extras/flotsam/install.sh --uninstall
+~/.cache/asciiwm-extras/flotsam/install.sh --uninstall
 ```
 
 It turns off its service and asks whether to remove the Quickshell it built. The
@@ -143,9 +143,9 @@ Super+V. If flotsam is installed, turn off its service too:
   - `spotlight.sh`: the search on Super+D.
   - `lock.sh`, `idle.sh`: lock on Super+L and before sleep.
   - `battery_notify.sh`: the low-battery notification.
-  - `infinitycastlewm-decal`: puts a picture on the canvas. The sheet is one, see
+  - `asciiwm-decal`: puts a picture on the canvas. The sheet is one, see
     [window rules](../docs/window-rules.md).
-  - `infinitycastlewm-summon`: a drop-down terminal on one key, see
+  - `asciiwm-summon`: a drop-down terminal on one key, see
     [window rules](../docs/window-rules.md).
   - `caffeine.sh`: the island's caffeine button. While it is on, closing the lid
     doesn't suspend the machine.

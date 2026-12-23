@@ -1,12 +1,12 @@
 #!/usr/bin/python3
-"""castle tour: fly the view through your windows, signs or saved places.
+"""awm tour: fly the view through your windows, signs or saved places.
 
-  castle tour                 start (run it again to stop)
-  castle tour windows|signs|places
-  castle tour --hold 3        seconds to stay at each stop
-  castle tour --speed 1.5     faster or slower flights
-  castle tour --loop          until you stop it
-  castle tour --dry           print the stops and leave the view alone
+  awm tour                 start (run it again to stop)
+  awm tour windows|signs|places
+  awm tour --hold 3        seconds to stay at each stop
+  awm tour --speed 1.5     faster or slower flights
+  awm tour --loop          until you stop it
+  awm tour --dry           print the stops and leave the view alone
 
 The camera follows the path from van Wijk and Nuij, "Smooth and efficient
 zooming and panning" (2003): it pulls back, travels, then dives in, and the
@@ -25,7 +25,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import castlelib as dl  # noqa: E402
+import awmlib as dl  # noqa: E402
 
 RHO = 1.35          # how much a flight prefers zooming out over travelling
 SECONDS = .62       # per unit of path length
@@ -114,7 +114,7 @@ def stops(st, kind=None, places=None):
     """[(name, (x, y, zoom))]: places if you saved some, else signs, else windows."""
     size = dl.viewport(st)
     every = dl.windows(st)
-    signs = [w for w in every if w.get('app_id') == 'castle-sign']
+    signs = [w for w in every if w.get('app_id') == 'awm-sign']
     rest = [w for w in every if w not in signs and not w.get('suspended')]
     apps = [w for w in rest if dl.is_app(w)]
     places = dl.places() if places is None else places
@@ -127,8 +127,8 @@ def stops(st, kind=None, places=None):
     if kind == 'places':
         return [(n, (*map(float, p['camera']), float(p['zoom']))) for n, p in places.items()]
     if kind == 'signs':
-        return [(s.get('title', '').removeprefix('Castle sign · '), fit([s, *near], 90))
-                for s, near in zones(reading_order(signs), rest)]  # Castle's own cards belong to a place too
+        return [(s.get('title', '').removeprefix('AsciiWm sign · '), fit([s, *near], 90))
+                for s, near in zones(reading_order(signs), rest)]  # AsciiWm's own cards belong to a place too
     return [(w.get('title') or w['app_id'], fit([w], 70)) for w in reading_order(apps)]
 
 
@@ -212,7 +212,7 @@ class Pilot:
 
 
 def lock_path():
-    path = dl.runtime() / 'castle'
+    path = dl.runtime() / 'awm'
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     return path / 'tour.lock'
 
@@ -232,7 +232,7 @@ def stop_running():
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(prog='castle tour', description=__doc__,
+    ap = argparse.ArgumentParser(prog='awm tour', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('kind', nargs='?', choices=('windows', 'signs', 'places', 'stop'))
     ap.add_argument('--hold', type=float, default=1.6)

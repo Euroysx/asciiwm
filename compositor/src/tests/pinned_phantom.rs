@@ -24,9 +24,9 @@
 //! `decoration_under`, which skips pins and would answer for a canvas window
 //! drawn behind the one actually there.
 
-use infinitycastlewm::canvas::{CanvasPos, canvas_to_screen};
-use infinitycastlewm::config::{BTN_LEFT, BTN_RIGHT, BindingContext};
-use infinitycastlewm::stage::PinnedSite;
+use asciiwm::canvas::{CanvasPos, canvas_to_screen};
+use asciiwm::config::{BTN_LEFT, BTN_RIGHT, BindingContext};
+use asciiwm::stage::PinnedSite;
 use smithay::desktop::Window;
 use smithay::input::keyboard::ModifiersState;
 use smithay::input::pointer::{CursorIcon, CursorImageStatus};

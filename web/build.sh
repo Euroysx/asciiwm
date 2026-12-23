@@ -28,9 +28,9 @@ cp "$repo"/docs/media/{change.webp,change-still.webp,tour.webp,overview.webp,soc
 PYTHONPATH="$repo/lib" python3 -B - > "$out/scenes.js" <<'PY'
 import json
 from pathlib import Path
-import castlelib
+import awmlib
 # The page picks a scene by number, so the order has to be the one in lib/eye/scenes.h.
-print('export default ' + json.dumps([[n, colour] for n, (_, colour) in castlelib.BACKDROPS.items()]) + ';')
+print('export default ' + json.dumps([[n, colour] for n, (_, colour) in awmlib.BACKDROPS.items()]) + ';')
 PY
 shrink=$(command -v magick || command -v convert)
 for f in "$repo"/config/backgrounds/*.jpg; do

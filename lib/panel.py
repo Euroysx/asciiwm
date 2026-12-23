@@ -5,7 +5,7 @@ launcher=str(Path(__file__).resolve().parent/'launch')
 signal.signal(signal.SIGCHLD,signal.SIG_IGN)
 gi.require_version('Gtk','4.0')
 from gi.repository import Gtk, Gdk, GLib
-GLib.set_prgname('castle-guide')
+GLib.set_prgname('awm-guide')
 Gtk.init()
 css = Gtk.CssProvider()
 css.load_from_string("""
@@ -24,7 +24,7 @@ separator { background:#2c384d; margin:6px 0; }
 """)
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER+1)
 loop=GLib.MainLoop()
-w=Gtk.Window(title='Castle · Quick start',decorated=False,resizable=False)
+w=Gtk.Window(title='AsciiWm · Quick start',decorated=False,resizable=False)
 w.connect('close-request',lambda *_: loop.quit())
 box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=11,css_classes=['main']); w.set_child(box)
 def row():
@@ -33,7 +33,7 @@ def label(r,text,style,expand=False):
     r.append(Gtk.Label(label=text,xalign=0,hexpand=expand,css_classes=[style]))
 def button(r,text,style,fn):
     b=Gtk.Button(label=text,hexpand=style!='close',css_classes=[style]); b.connect('clicked',lambda *_: fn()); r.append(b)
-r=row(); label(r,'CASTLE   /   CANVAS','brand',True); button(r,'×','close',w.close)
+r=row(); label(r,'AWM   /   CANVAS','brand',True); button(r,'×','close',w.close)
 if len(sys.argv)>1:
     label(box,sys.argv[1]+' is already running','title')
     label(box,'This running Wine window cannot move between displays.','hint')
@@ -47,7 +47,7 @@ button(r,'Terminal    Alt + Enter','secondary',lambda:subprocess.Popen([launcher
 r=row()
 button(r,'Files    Alt + E','secondary',lambda:subprocess.Popen([launcher,'alt+e']))
 button(r,'Firefox    Alt + B','secondary',lambda:subprocess.Popen([launcher,'alt+b']))
-label(box,'Castle uses separate browser and messaging profiles.','hint')
+label(box,'AsciiWm uses separate browser and messaging profiles.','hint')
 r=row()
 button(r,'Keyboard    Alt + /','secondary',lambda:subprocess.Popen([launcher,'alt+slash']))
 button(r,'Guide    Alt + H','secondary',lambda:subprocess.Popen([launcher,'--welcome']))
@@ -55,6 +55,6 @@ box.append(Gtk.Separator())
 for text,keys in [('Move / resize a window','Alt + left / right drag'),('Show all windows','Alt + W'),('Reset zoom','Alt + 0'),('Overview 25% / map 10%','Alt + 9 / Alt + 8'),('Fit / pin / suspend','Alt + X / P / S'),('Text editor','Alt + M'),('Bookmarks 1-4','Alt + 1…4'),('Tour / record / name a place','Alt + T / Shift + R / N'),('Snip / full capture','Alt + Shift + S / P'),('Full keyboard sheet','Alt + /'),('Recent captures','Alt + Shift + G')]:
     r=row(); label(r,text,'hint',True); label(r,keys,'key')
 box.append(Gtk.Separator())
-for text,keys in [('Save / load a layout','castle layout save W  ·  castle layout load W'),('Tidy the windows','castle arrange'),('Window Jump / previews','Alt + J  ·  Tab'),('Change the backdrop','Alt + Shift + B  ·  castle bg list'),('Widget picker / dock + clock','Alt + Shift + I  /  Alt + I')]:
+for text,keys in [('Save / load a layout','awm layout save W  ·  awm layout load W'),('Tidy the windows','awm arrange'),('Window Jump / previews','Alt + J  ·  Tab'),('Change the backdrop','Alt + Shift + B  ·  awm bg list'),('Widget picker / dock + clock','Alt + Shift + I  /  Alt + I')]:
     r=row(); label(r,text,'hint',True); label(r,keys,'key')
 w.present(); loop.run()

@@ -1,12 +1,12 @@
 # Install
 
 Run `./setup.sh` in the top folder of this repository. It builds the compositor from
-`compositor/`, installs it in `~/.local/share/infinitycastlewm` and adds the bar, tools and
+`compositor/`, installs it in `~/.local/share/asciiwm` and adds the bar, tools and
 scenes. The [main README](../../README.md) lists the packages it needs.
 
 ## Programs for the default keys
 
-These are the keys the compositor uses without Castle's own settings file. They start these programs. Without a terminal and a launcher nothing can be
+These are the keys the compositor uses without AsciiWm's own settings file. They start these programs. Without a terminal and a launcher nothing can be
 opened, so install at least the first two in each command below.
 
 | Program                                | Use                                       |
@@ -19,7 +19,7 @@ opened, so install at least the first two in each command below.
 | `brightnessctl`, `playerctl`           | brightness and media keys                                     |
 | `wpctl`, part of WirePlumber           | volume keys; most distros have it already                     |
 | `xdg-desktop-portal-wlr` and `-gtk`    | [screen sharing](screenshots.md#screen-sharing-and-recording), file dialogs |
-| Adwaita fonts                          | the font of infinitycastlewm's own title bars; without them it takes another |
+| Adwaita fonts                          | the font of asciiwm's own title bars; without them it takes another |
 
 ```bash
 # Arch Linux
@@ -40,6 +40,6 @@ cargo install --locked --git https://github.com/Supreeeme/xwayland-satellite
 sudo install ~/.cargo/bin/xwayland-satellite /usr/local/bin/
 ```
 
-infinitycastlewm looks for a terminal in this order: `$TERMINAL`, foot, alacritty, ptyxis,
+asciiwm looks for a terminal in this order: `$TERMINAL`, foot, alacritty, ptyxis,
 kitty, wezterm, gnome-terminal, konsole. For a launcher: `$LAUNCHER`, fuzzel,
 wofi, rofi, bemenu-run, wmenu-run, tofi-drun, mew-run. To use another one, [change the key](bindings.md).

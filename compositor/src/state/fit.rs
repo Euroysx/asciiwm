@@ -8,11 +8,11 @@ use smithay::{
 };
 
 use super::fence::frame_of;
-use super::{InfinityCastle, PendingView, StageWindow, ZoomAnimationAnchor, output_state};
-use infinitycastlewm::canvas::CanvasLoc;
-use infinitycastlewm::config;
-use infinitycastlewm::stage::{ElementId, FitPush, FitSaved};
-use infinitycastlewm::window_ext::WindowExt;
+use super::{AsciiWm, PendingView, StageWindow, ZoomAnimationAnchor, output_state};
+use asciiwm::canvas::CanvasLoc;
+use asciiwm::config;
+use asciiwm::stage::{ElementId, FitPush, FitSaved};
+use asciiwm::window_ext::WindowExt;
 
 /// Build a `SnapRect` from a hypothetical canvas position, size, SSD
 /// bar, and border width — used by `fit_window_snapped` /
@@ -30,9 +30,9 @@ pub(super) fn snap_rect_at(
     size: Size<i32, Logical>,
     bar: i32,
     border_width: i32,
-) -> infinitycastlewm::layout::snap::SnapRect {
+) -> asciiwm::layout::snap::SnapRect {
     let bw = border_width as f64;
-    infinitycastlewm::layout::snap::SnapRect {
+    asciiwm::layout::snap::SnapRect {
         x_low: loc.x() - bw,
         x_high: loc.x() + size.w as f64 + bw,
         y_low: loc.y() - bar as f64 - bw,
@@ -43,8 +43,8 @@ pub(super) fn snap_rect_at(
 /// How far each edge moves from `from` to `to` — left, top, right, bottom — or
 /// `None` when none does.
 fn edge_deltas(
-    from: infinitycastlewm::layout::snap::SnapRect,
-    to: infinitycastlewm::layout::snap::SnapRect,
+    from: asciiwm::layout::snap::SnapRect,
+    to: asciiwm::layout::snap::SnapRect,
 ) -> Option<(i32, i32, i32, i32)> {
     let deltas = (
         (to.x_low - from.x_low) as i32,
@@ -74,7 +74,7 @@ struct FitGeometry {
     shift: Point<f64, Logical>,
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     /// The size `window` has on the canvas, for a fit to measure from: what it
     /// committed, where that became its restore size (a hand resize the client
     /// rounded: the size last configured is what the hand asked for, not what is
@@ -325,8 +325,8 @@ impl InfinityCastle {
     fn snap_rects_with_primary(
         &self,
         primary: &StageWindow,
-        rect: infinitycastlewm::layout::snap::SnapRect,
-    ) -> Vec<(StageWindow, infinitycastlewm::layout::snap::SnapRect)> {
+        rect: asciiwm::layout::snap::SnapRect,
+    ) -> Vec<(StageWindow, asciiwm::layout::snap::SnapRect)> {
         let mut rects = self.all_windows_with_snap_rects();
         // A primary with no rect of its own (widget, pinned, unmapped) stays
         // absent, which is what degrades its cluster to `{self}`.
@@ -348,8 +348,8 @@ impl InfinityCastle {
     fn shift_cluster_around_primary(
         &mut self,
         primary: &Window,
-        old_rect: infinitycastlewm::layout::snap::SnapRect,
-        new_rect: infinitycastlewm::layout::snap::SnapRect,
+        old_rect: asciiwm::layout::snap::SnapRect,
+        new_rect: asciiwm::layout::snap::SnapRect,
     ) {
         use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 
@@ -425,9 +425,9 @@ impl InfinityCastle {
     pub(super) fn cluster_shift_plan(
         &self,
         window: &Window,
-        from: infinitycastlewm::layout::snap::SnapRect,
-        to: infinitycastlewm::layout::snap::SnapRect,
-        layout: &mut Vec<(StageWindow, infinitycastlewm::layout::snap::SnapRect)>,
+        from: asciiwm::layout::snap::SnapRect,
+        to: asciiwm::layout::snap::SnapRect,
+        layout: &mut Vec<(StageWindow, asciiwm::layout::snap::SnapRect)>,
     ) -> HashMap<StageWindow, Point<i32, Logical>> {
         use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge;
 
@@ -571,8 +571,8 @@ impl InfinityCastle {
     pub(crate) fn shift_fit_cluster(
         &mut self,
         window: &Window,
-        from: infinitycastlewm::layout::snap::SnapRect,
-        to: infinitycastlewm::layout::snap::SnapRect,
+        from: asciiwm::layout::snap::SnapRect,
+        to: asciiwm::layout::snap::SnapRect,
         waits_for: Option<ElementId>,
     ) -> bool {
         let primary = StageWindow::Client(window.clone());
@@ -582,7 +582,7 @@ impl InfinityCastle {
         #[allow(clippy::mutable_key_type)]
         let cluster_members: Vec<StageWindow> = {
             let rects = self.snap_rects_with_primary(&primary, from);
-            infinitycastlewm::layout::cluster::cluster_of(&primary, &rects, self.config.snap_gap)
+            asciiwm::layout::cluster::cluster_of(&primary, &rects, self.config.snap_gap)
                 .into_iter()
                 .filter(|w| w != window)
                 .collect()

@@ -24,7 +24,7 @@ use std::fmt;
 use std::ops::{Range, RangeInclusive};
 use std::sync::LazyLock;
 
-use infinitycastlewm::config::{
+use asciiwm::config::{
     ACTION_NAMES, BindingContext, Config, GestureBinding, GestureTrigger, KeyCombo, ModKey,
     MouseBinding, parse_gesture_binding, parse_key_combo, parse_mouse_binding, parse_touch_trigger,
 };
@@ -120,7 +120,7 @@ fn rows() -> Vec<Row> {
         walk(
             "`Ctrl+Print`",
             Anywhere,
-            "spawn infinitycastlewm msg screenshot window -o - | wl-copy",
+            "spawn asciiwm msg screenshot window -o - | wl-copy",
         ),
         walk("`Mod+Ctrl+Shift+Q`", Anywhere, "quit"),
         walk("`Mod+Q`", Anywhere, "close-window"),
@@ -280,7 +280,7 @@ const TO_THE_APP: &str = "touches that go to the app, of no one gesture type";
 const NOT_BINDINGS: [(&str, &str); 12] = [
     (
         "gestures with 3 or 4 fingers",
-        "the gestures that a nested infinitycastlewm never gets",
+        "the gestures that a nested asciiwm never gets",
     ),
     (
         "Two fingers, a drag and the wheel",
@@ -789,7 +789,7 @@ fn title(row: &Row) -> String {
     }
 }
 
-/// The default bindings with `mod_key` as Mod: for Alt, those infinitycastlewm starts
+/// The default bindings with `mod_key` as Mod: for Alt, those asciiwm starts
 /// with in a window on another desktop.
 fn defaults(mod_key: ModKey) -> Config {
     let config = match mod_key {
@@ -1730,7 +1730,7 @@ fn every_row_gives_its_action_in_the_default_bindings() {
 const SHEET: &str = "extras/shortcuts.svg";
 const EXTRAS_CONFIG: &str = "extras/config.toml";
 /// The title of the sheet's window, in its window rule and its autostart line.
-const SHEET_TITLE: &str = "infinitycastlewm-shortcuts";
+const SHEET_TITLE: &str = "asciiwm-shortcuts";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Column {
@@ -1747,13 +1747,13 @@ const SHEET_WORDS: &[(Column, &str, &str)] = &[
     (
         Column::Key,
         "find windows and apps",
-        "exec ~/.config/infinitycastlewm/scripts/spotlight.sh",
+        "exec ~/.config/asciiwm/scripts/spotlight.sh",
     ),
     (Column::Key, "close the window", "close-window"),
     (
         Column::Key,
         "lock the screen",
-        "spawn ~/.config/infinitycastlewm/scripts/lock.sh",
+        "spawn ~/.config/asciiwm/scripts/lock.sh",
     ),
     (Column::Key, "log out", "quit"),
     (Column::Key, "move", "move-window"),
@@ -1834,7 +1834,7 @@ fn sheet_pins() -> Vec<(&'static str, &'static str, Vec<Row>)> {
                 gesture("3-finger-pinch", Anywhere, "zoom"),
             ],
         ),
-        // flotsam's own click, no binding of infinitycastlewm.
+        // flotsam's own click, no binding of asciiwm.
         ("Click the island", "control center", vec![]),
     ]
 }
@@ -2459,8 +2459,8 @@ const SHEET_EDITS: &[(&str, &str, Replaces, Option<&str>)] = &[
         "a note with a key in it",
         SHEET,
         &[(
-            "run infinitycastlewm msg bindings in",
-            r#"run <tspan class="key">infinitycastlewm msg bindings</tspan> in"#,
+            "run asciiwm msg bindings in",
+            r#"run <tspan class="key">asciiwm msg bindings</tspan> in"#,
         )],
         None,
     ),
@@ -2468,7 +2468,7 @@ const SHEET_EDITS: &[(&str, &str, Replaces, Option<&str>)] = &[
         "a title in two colours",
         SHEET,
         &[(
-            r#"class="title">infinitycastlewm</text>"#,
+            r#"class="title">asciiwm</text>"#,
             r##"class="title">drift<tspan fill="#8a8a8a">wm</tspan></text>"##,
         )],
         None,
@@ -2551,8 +2551,8 @@ const SHEET_EDITS: &[(&str, &str, Replaces, Option<&str>)] = &[
     (
         "no sheet in autostart",
         EXTRAS_CONFIG,
-        &[("--title infinitycastlewm-shortcuts", "")],
-        Some("has no infinitycastlewm-shortcuts line in autostart"),
+        &[("--title asciiwm-shortcuts", "")],
+        Some("has no asciiwm-shortcuts line in autostart"),
     ),
     (
         "a heading after its cells",

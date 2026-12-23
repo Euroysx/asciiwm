@@ -1,4 +1,4 @@
-# The InfinityCastleWM compositor
+# The AsciiWm compositor
 
 A Wayland compositor with an infinite canvas, made to run as a window of another desktop. Build and install it with `./setup.sh` in the folder above; that also sets up the bar, tools and scenes.
 

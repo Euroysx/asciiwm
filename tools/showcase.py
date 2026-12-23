@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Film the scenes on a private desktop: tools/showcase.py INFINITYCASTLEWM OUTDIR [mouse|change]
+"""Film the scenes on a private desktop: tools/showcase.py ASCIIWM OUTDIR [mouse|change]
 
 mouse   one clip per scene while a scripted mouse moves over it
 change  one take: apps stay open while the scene behind them changes
@@ -76,12 +76,12 @@ class Film:
         return done
 
     def scene(self, name):
-        self.s.castle('bg', 'set', name)
+        self.s.awm('bg', 'set', name)
         layer = demo_layers()[name]
         until(lambda: layer in self.s.state()['layers'], name + ' scene', 15)
 
     def record(self, name, seconds):
-        proc = sp.Popen([self.s.root/'castle', 'record', self.out/f'{name}.mp4', '--fps', '30', '--seconds', str(seconds)],
+        proc = sp.Popen([self.s.root/'awm', 'record', self.out/f'{name}.mp4', '--fps', '30', '--seconds', str(seconds)],
                         env=self.s.env, stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
         proc.stdout.readline()                      # "recording ...": the first frame is next
 
@@ -110,7 +110,7 @@ class Film:
         d.at(s.open(demo.term('flight.py', f'exec vim +118 {code}', (520, 330)), 'term'), -490, -210)
         d.widget('clock', 600, -300)
         s.msg('action', 'exec', f'{s.root}/launch --bar')
-        until(lambda: 'castlewm-bar' in s.state()['layers'], 'bar', 15)
+        until(lambda: 'asciiwm-bar' in s.state()['layers'], 'bar', 15)
         self.scene(CHANGE[0])
         d.view(0, 0, .8)
         self.glide([WANDER[0]] * 2, .3)()
@@ -120,15 +120,15 @@ class Film:
         moved = self.glide(WANDER, total)
         for n, name in enumerate(CHANGE[1:], 1):
             time.sleep(max(0, started + n * each - time.monotonic()))
-            s.castle('bg', 'set', name)
+            s.awm('bg', 'set', name)
         moved()
         filmed()
 
 
 def demo_layers():
     sys.path.insert(0, str(demo.REPO/'lib'))
-    import castlelib
-    return {name: layer for name, (layer, _) in castlelib.BACKDROPS.items()}
+    import awmlib
+    return {name: layer for name, (layer, _) in awmlib.BACKDROPS.items()}
 
 
 def main():
@@ -137,7 +137,7 @@ def main():
     only = sys.argv[3:] or ['mouse', 'change']
     os.environ['TZ'] = 'UTC'
     for what in only:
-        with tempfile.TemporaryDirectory(prefix='castle-film.', ignore_cleanup_errors=True) as tmp:
+        with tempfile.TemporaryDirectory(prefix='awm-film.', ignore_cleanup_errors=True) as tmp:
             tmp = Path(tmp)
             with (tmp/'log').open('w+') as log:
                 stage = Stage(tmp, binary, log, SIZE, gpu=True)

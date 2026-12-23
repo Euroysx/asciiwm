@@ -3,7 +3,7 @@
 from kit import Card, GLib, Gtk, Poll, buttons, clipped, dl, empty, label, row, scrolling
 from desktop_data import bluetooth, bt_connect, bt_pair, bt_power, bt_scan
 
-card = Card('bluetooth', 'CASTLE   /   CONNECTIVITY', 'Bluetooth', dl.WIDGET_SIZES['bluetooth'], close_escape=True)
+card = Card('bluetooth', 'AWM   /   CONNECTIVITY', 'Bluetooth', dl.WIDGET_SIZES['bluetooth'], close_escape=True)
 now, nearby, shown = None, [], None
 
 head = row(8)

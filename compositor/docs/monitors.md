@@ -17,9 +17,9 @@ mode = "2560x1440@144"
 position = [2560, 0]
 ```
 
-`infinitycastlewm msg state` lists the names of the monitors. Changes count when the file is saved.
+`asciiwm msg state` lists the names of the monitors. Changes count when the file is saved.
 
-When infinitycastlewm runs in a window on another desktop, that desktop sets the size and the scale. Of
+When asciiwm runs in a window on another desktop, that desktop sets the size and the scale. Of
 an entry only `position`, `focus_placement`, `outer_gap` and the hot corners count.
 
 What a monitor shows is on [Several monitors](several-monitors.md).
@@ -32,7 +32,7 @@ In each `[[outputs]]` entry:
 
 ### `name`
 
-Name of the connector, such as "DP-1". `infinitycastlewm msg state` lists them. "*" is for every monitor without an entry of its own. The two are not added together.
+Name of the connector, such as "DP-1". `asciiwm msg state` lists them. "*" is for every monitor without an entry of its own. The two are not added together.
 
 ### `scale`
 
@@ -44,7 +44,7 @@ Resolution and refresh rate (default: "preferred").
 
 - `"preferred"`: what the monitor asks for. The safe choice.
 - `"max"`: the highest resolution, then the highest refresh rate.
-- `"1920x1080"`: a resolution that the monitor lists. infinitycastlewm starts with "preferred" if it isn't listed.
+- `"1920x1080"`: a resolution that the monitor lists. asciiwm starts with "preferred" if it isn't listed.
 - `"2560x1440@144"`: also one that the monitor doesn't list. Some monitors stay black with it.
 
 ### `position`
@@ -70,7 +70,7 @@ Actions for the corners of the screen, in a table of its own: `[outputs.hot_corn
 <!-- /settings -->
 
 `wlr-randr` and `wdisplays` can change mode, scale, position and rotation too, until the config is
-saved or infinitycastlewm quits. They can also turn a monitor off. On a monitor with no `scale` in the
+saved or asciiwm quits. They can also turn a monitor off. On a monitor with no `scale` in the
 config, the scale follows a new mode unless one of these tools set it.
 
 ## Hot corners
@@ -136,7 +136,7 @@ No action while a mouse button is held or something is dragged (default: true).
 Many laptops have two graphics cards: one in the processor and a stronger one that is often
 wired to the HDMI port.
 
-With `gpus = "render"` and `render_gpu = "integrated"`, infinitycastlewm leaves the stronger card alone.
+With `gpus = "render"` and `render_gpu = "integrated"`, asciiwm leaves the stronger card alone.
 Monitors that are wired to it stay dark then.
 
 <!-- settings: backend.text, backend.render_gpu, backend.gpus -->
@@ -169,13 +169,13 @@ In `[backend]`:
 
 Default: `false`
 
-Show a frame only when the GPU has finished it. Try it when the picture flickers or looks broken. Where the driver needs it, infinitycastlewm does it anyway.
+Show a frame only when the GPU has finished it. Try it when the picture flickers or looks broken. Where the driver needs it, asciiwm does it anyway.
 
 ### `disable_direct_scanout`
 
 Default: `false`
 
-Never hand the picture of a fullscreen app straight to the monitor. Try it when fullscreen apps flicker or infinitycastlewm crashes.
+Never hand the picture of a fullscreen app straight to the monitor. Try it when fullscreen apps flicker or asciiwm crashes.
 
 ### `disable_hardware_cursor`
 
@@ -186,7 +186,7 @@ Draw the pointer into the frame. Helps when the pointer stutters on NVIDIA.
 <!-- /settings -->
 
 With the NVIDIA driver, these environment variables can help too. They have to be set before
-infinitycastlewm starts, for example in `~/.profile`, so `[env]` is too late for them:
+asciiwm starts, for example in `~/.profile`, so `[env]` is too late for them:
 
 ```bash
 export SMITHAY_USE_LEGACY=1      # the older way to control the monitor

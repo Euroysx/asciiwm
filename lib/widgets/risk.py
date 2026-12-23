@@ -6,8 +6,8 @@ from kit import Card, GLib, Gtk, clipped, dl, label, row, task
 from extra_models import lot_size
 from gadgets import copy
 
-card = Card('risk', 'CASTLE   /   TRADING', 'Risk calculator', dl.WIDGET_SIZES['risk'], close_escape=True)
-STORE = dl.castle_state() / 'risk.json'
+card = Card('risk', 'AWM   /   TRADING', 'Risk calculator', dl.WIDGET_SIZES['risk'], close_escape=True)
+STORE = dl.awm_state() / 'risk.json'
 ROWS = (('balance', 'Balance', '1000', 'Your account balance'),
         ('risk', 'Risk %', '1', 'How much of the balance this trade may lose'),
         ('stop', 'Stop, points', '100', 'Distance from entry to stop loss'),

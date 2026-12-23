@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use infinitycastlewm::layout::snap::SnapState;
+use asciiwm::layout::snap::SnapState;
 use smithay::utils::Point;
 
 use crate::state::StageWindow;

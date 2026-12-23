@@ -1,19 +1,19 @@
 # IPC
 
-<!-- description: Read and control a running infinitycastlewm from scripts with infinitycastlewm msg. -->
+<!-- description: Read and control a running asciiwm from scripts with asciiwm msg. -->
 
-Scripts and other programs can read and control a running infinitycastlewm, with `infinitycastlewm msg` on
+Scripts and other programs can read and control a running asciiwm, with `asciiwm msg` on
 the command line or with [JSON over a socket](ipc-protocol.md) from any language.
 
 ```bash
-infinitycastlewm msg state                        # windows, views, layouts
-infinitycastlewm msg focus firefox                # go to a window
-infinitycastlewm msg move 0 0                     # the focused window to the middle of the canvas
-infinitycastlewm msg action zoom-to-fit           # any action that a key can have
+asciiwm msg state                        # windows, views, layouts
+asciiwm msg focus firefox                # go to a window
+asciiwm msg move 0 0                     # the focused window to the middle of the canvas
+asciiwm msg action zoom-to-fit           # any action that a key can have
 ```
 
 [CLI](cli.md) has every command with its arguments and replies, and so does
-`infinitycastlewm msg <command> --help`.
+`asciiwm msg <command> --help`.
 
 ## In a script
 
@@ -21,7 +21,7 @@ Use `--json` and read that. The plain output is for people and can change. This 
 `app_id` of the focused window each time something changes:
 
 ```bash
-infinitycastlewm msg --json subscribe \
+asciiwm msg --json subscribe \
   | jq --unbuffered -r '.State.windows[] | select(.is_focused) | .app_id'
 ```
 
@@ -37,7 +37,7 @@ the list.
 
 ## Choosing the window
 
-`--id <n>` takes the `id` from `state`, which stays the same while infinitycastlewm runs. Most commands
+`--id <n>` takes the `id` from `state`, which stays the same while asciiwm runs. Most commands
 also take a part of the `app_id`, in upper or lower case. That skips widgets and prefers a
 window to a [stand-in](suspend.md). With several matches it takes the lowest one in the
 stacking order, so use the `id` to be sure.
@@ -50,8 +50,8 @@ stacking order, so use the `id` to be sure.
 ## Reading and writing
 
 `camera`, `zoom`, `focus`, `move`, `resize`, `opacity`, `pin`, `bookmark` and
-`relaunch-command` read without a value and write with one. So `infinitycastlewm msg move --id 5` prints
-the place of a window, and `infinitycastlewm msg move --id 5 100 200` changes it.
+`relaunch-command` read without a value and write with one. So `asciiwm msg move --id 5` prints
+the place of a window, and `asciiwm msg move --id 5 100 200` changes it.
 
 ## Coordinates
 
@@ -67,7 +67,7 @@ locked, `canvas` is missing.
 
 ## Sizes
 
-A size is the whole window, with the title bar and border if infinitycastlewm draws them. So windows laid
+A size is the whole window, with the title bar and border if asciiwm draws them. So windows laid
 out with these numbers fit together exactly, whoever draws the title bar. A fullscreen window has
 neither.
 
@@ -112,7 +112,7 @@ own.
 - `close` removes it.
 - `pin`, `opacity` and `suspend` fail.
 - `relaunch` starts its app again. Its `app_id` finds only stand-ins.
-- `suspend` turns a window into a stand-in. The window doesn't need the focus. One that infinitycastlewm
+- `suspend` turns a window into a stand-in. The window doesn't need the focus. One that asciiwm
   can't start again is closed.
 
 The window that comes back has the `id` of the stand-in. A splash screen that opens first is in
@@ -122,15 +122,15 @@ the list beside it, so count windows by `id` and not by `app_id`.
 
 `screenshot` takes the view, a window, all windows or a region, also what is off the screen. See
 [Screenshots of the canvas](screenshots.md#screenshots-of-the-canvas) and
-[CLI](cli.md#infinitycastlewm-msg-screenshot).
+[CLI](cli.md#asciiwm-msg-screenshot).
 
 ## Subscribing to changes
 
-`infinitycastlewm msg --json subscribe` prints one line for every change, or one per frame while something
+`asciiwm msg --json subscribe` prints one line for every change, or one per frame while something
 moves, and nothing in between. Each line is the whole state, not "this window opened". Compare two
 lines to see what changed. The [JSON of a line](ipc-protocol.md#events) is the same as that of `state`.
 
 ## Debug counters
 
-`debug-counters` prints the sizes of infinitycastlewm's internal lists, and how many monitors show an app's
+`debug-counters` prints the sizes of asciiwm's internal lists, and how many monitors show an app's
 picture directly. It is for finding leaks. The names can change at any time.

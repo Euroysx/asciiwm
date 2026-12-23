@@ -4,7 +4,7 @@
 //! the walks in `hit_test.rs` this writes state: what the pointer is over, and
 //! the record of what its client was last told.
 
-use infinitycastlewm::canvas::CanvasRect;
+use asciiwm::canvas::CanvasRect;
 use smithay::backend::input::InputTime;
 use smithay::desktop::{PopupPointerGrab, Window};
 use smithay::input::pointer::{ClickGrab, MotionEvent, PointerHandle, RelativeMotionEvent};
@@ -21,14 +21,14 @@ use super::hit_test::{DecoTarget, HitKind, PinnedChrome};
 use super::window_origin_for_surface;
 use super::zero_relative_motion_armed;
 use crate::decorations::{DecorationHit, DecorationKey};
-use crate::state::{InfinityCastle, FocusTarget, PointerOver, StageWindow};
+use crate::state::{AsciiWm, FocusTarget, PointerOver, StageWindow};
 
 /// What holds the pointer grab, as far as focus delivery is concerned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PointerGrabKind {
     /// No grab: `under` reaches the client as is.
     Free,
-    /// smithay's popup grab, live in infinitycastlewm's bookkeeping too: it forwards
+    /// smithay's popup grab, live in asciiwm's bookkeeping too: it forwards
     /// `under` to the popup's client and `None` to anyone else.
     Popup,
     /// smithay's implicit click grab: it keeps delivering to the surface the
@@ -38,7 +38,7 @@ pub(crate) enum PointerGrabKind {
     Other,
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Hit-test the pointer against all surface layers in z-order. Sets
     /// `self.pointer_over` as a side effect. The caller is responsible for
     /// issuing `pointer.motion()` / `pointer.relative_motion()` /
@@ -194,8 +194,8 @@ impl InfinityCastle {
         // Pinned windows render above the canvas and hit-test in screen space,
         // so they take focus priority — mirror the pointer-focus ordering
         // (pinned_window_under sits above the canvas in pointer_focus_under).
-        let screen_pos = infinitycastlewm::canvas::canvas_to_screen(
-            infinitycastlewm::canvas::CanvasPos(canvas_pos),
+        let screen_pos = asciiwm::canvas::canvas_to_screen(
+            asciiwm::canvas::CanvasPos(canvas_pos),
             self.camera(),
             self.zoom(),
         )
@@ -250,7 +250,7 @@ impl InfinityCastle {
     fn hover_focus_window(&mut self, window: Window) {
         let is_widget = window
             .wl_surface()
-            .and_then(|s| infinitycastlewm::config::applied_rule(&s))
+            .and_then(|s| asciiwm::config::applied_rule(&s))
             .is_some_and(|r| r.is_widget());
         if is_widget {
             return;
@@ -512,17 +512,17 @@ impl InfinityCastle {
         );
     }
 
-    pub(crate) fn pointer_grab_kind(&self, pointer: &PointerHandle<InfinityCastle>) -> PointerGrabKind {
+    pub(crate) fn pointer_grab_kind(&self, pointer: &PointerHandle<AsciiWm>) -> PointerGrabKind {
         let kinds = pointer.with_grab(|_, grab| {
             (
-                grab.is::<PopupPointerGrab<InfinityCastle>>(),
-                grab.is::<ClickGrab<InfinityCastle>>(),
+                grab.is::<PopupPointerGrab<AsciiWm>>(),
+                grab.is::<ClickGrab<AsciiWm>>(),
             )
         });
         match kinds {
             None => PointerGrabKind::Free,
             Some((true, _)) if self.popup_grab.is_some() => PointerGrabKind::Popup,
-            // The pointer grab outlives infinitycastlewm's own teardown by one idle
+            // The pointer grab outlives asciiwm's own teardown by one idle
             // (`tear_down_popup_grab` defers the ungrab). Dispatched into, the
             // dead grab unsets itself and restores focus from the `under` it
             // is handed, so it delivers as no grab does.
@@ -533,7 +533,7 @@ impl InfinityCastle {
     }
 
     /// The tool of the pen that owns the seat pointer, if one does.
-    pub(crate) fn pointer_pen_tool(&self) -> Option<TabletToolHandle<InfinityCastle>> {
+    pub(crate) fn pointer_pen_tool(&self) -> Option<TabletToolHandle<AsciiWm>> {
         self.seat.tablet_seat().get_tool(self.pointer_pen.as_ref()?)
     }
 
@@ -553,7 +553,7 @@ impl InfinityCastle {
     /// pull, so it never shares a frame with the leave.
     pub(crate) fn reseat_pointer_after_pen(
         &mut self,
-        tool: &TabletToolHandle<InfinityCastle>,
+        tool: &TabletToolHandle<AsciiWm>,
         time: InputTime,
     ) {
         let pointer = self.seat.get_pointer().unwrap();
@@ -615,7 +615,7 @@ impl InfinityCastle {
     /// [`PointerGrabKind`].
     fn delivered_focus(
         &self,
-        pointer: &PointerHandle<InfinityCastle>,
+        pointer: &PointerHandle<AsciiWm>,
         grab: PointerGrabKind,
         under: Option<(FocusTarget, Point<f64, Logical>)>,
     ) -> Option<(FocusTarget, Point<f64, Logical>)> {
@@ -693,7 +693,7 @@ impl InfinityCastle {
         // carried motion in `warp_pointer` drive those, and the first pull after
         // the release repicks. A popup grab forwards what it is handed and does
         // nothing else while live, so a menu keeps its hover state as things
-        // move under a stationary cursor. Once ended, infinitycastlewm's own teardown
+        // move under a stationary cursor. Once ended, asciiwm's own teardown
         // runs first — smithay's would unset the keyboard grab and rewrite
         // keyboard focus from inside the pointer dispatch — and the pick then
         // goes through the dead grab, so the focus it restores is this pick,
@@ -720,8 +720,8 @@ impl InfinityCastle {
             return;
         }
         let canvas_pos = pointer.current_location();
-        let screen_pos = infinitycastlewm::canvas::canvas_to_screen(
-            infinitycastlewm::canvas::CanvasPos(canvas_pos),
+        let screen_pos = asciiwm::canvas::canvas_to_screen(
+            asciiwm::canvas::CanvasPos(canvas_pos),
             self.camera(),
             self.zoom(),
         )
@@ -911,8 +911,8 @@ impl InfinityCastle {
         }
         // Pinned windows are screen-space; check them first (they're above
         // normal windows), then fall back to the canvas decoration hit-test.
-        let screen_pos = infinitycastlewm::canvas::canvas_to_screen(
-            infinitycastlewm::canvas::CanvasPos(canvas_pos),
+        let screen_pos = asciiwm::canvas::canvas_to_screen(
+            asciiwm::canvas::CanvasPos(canvas_pos),
             self.camera(),
             self.zoom(),
         )

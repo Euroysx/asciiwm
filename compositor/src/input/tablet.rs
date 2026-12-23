@@ -11,8 +11,8 @@ use smithay::{
 };
 
 use crate::input::touch::{as_libinput_device, is_internal_output, physical_size_matches};
-use crate::state::{InfinityCastle, output_state};
-use infinitycastlewm::canvas::{ScreenPos, screen_to_canvas};
+use crate::state::{AsciiWm, output_state};
+use asciiwm::canvas::{ScreenPos, screen_to_canvas};
 
 /// Wrapper to route tablet tip events through the standard pointer button logic.
 pub struct TabletTipButtonEvent<I: InputBackend> {
@@ -57,7 +57,7 @@ fn changed_axes<I: InputBackend>(event: &impl TabletToolEvent<I>) -> tool::AxisF
     }
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     pub fn on_device_added<I: InputBackend>(&mut self, device: &I::Device) {
         if device.has_capability(DeviceCapability::TabletTool) {
             let tablet_seat = self.seat.tablet_seat();

@@ -16,7 +16,7 @@ from gi.repository import Gtk, Gdk, GLib
 ROOT = Path(__file__).resolve().parent.parent
 signal.signal(signal.SIGCHLD, signal.SIG_IGN)
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-GLib.set_prgname('castlewm.hud')
+GLib.set_prgname('asciiwm.hud')
 Gtk.init()
 
 css = Gtk.CssProvider()
@@ -34,7 +34,7 @@ window { background: transparent; }
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                           Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 
-win = Gtk.Window(title='Castle HUD', decorated=False, resizable=False)
+win = Gtk.Window(title='AsciiWm HUD', decorated=False, resizable=False)
 win.connect('close-request', lambda *_: sys.exit(0))
 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=['card'])
 win.set_child(card)
@@ -92,7 +92,7 @@ def mem_percent():
 def canvas_state():
     env = dict(os.environ)
     try:
-        out = subprocess.run([str(ROOT / 'infinitycastlewm'), 'msg', '--json', 'state'],
+        out = subprocess.run([str(ROOT / 'asciiwm'), 'msg', '--json', 'state'],
                              capture_output=True, text=True, timeout=2, env=env)
         s = json.loads(out.stdout)['Ok']['State']
         return s.get('zoom', 1.0), len(s.get('windows', []))

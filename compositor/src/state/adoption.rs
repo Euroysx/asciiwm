@@ -11,11 +11,11 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size};
 use smithay::wayland::seat::WaylandFocus;
 
-use infinitycastlewm::canvas::CanvasLoc;
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::canvas::CanvasLoc;
+use asciiwm::window_ext::WindowExt;
 
 use crate::decorations::DecorationKey;
-use crate::state::{InfinityCastle, RelaunchCommand, StageWindow, SuspendedId, SuspendedWindow};
+use crate::state::{AsciiWm, RelaunchCommand, StageWindow, SuspendedId, SuspendedWindow};
 use crate::surface_tree::focus_belongs_to_toplevel;
 
 /// Which path stashed a deferred adopt, which decides how much of the carve-out
@@ -52,7 +52,7 @@ pub enum RevealCause {
 /// One adopt a live grab held back. Four things drain it — the grab-release
 /// flush, the per-frame liveness sweep, `cleanup_surface_state`, and a second
 /// deferral superseding it — and every one of the first three goes through
-/// [`InfinityCastle::reveal_deferred_adopt`], because a first-commit entry is also
+/// [`AsciiWm::reveal_deferred_adopt`], because a first-commit entry is also
 /// what keeps its window off the screen.
 pub struct DeferredAdopt {
     /// The relaunched window's root surface.
@@ -61,7 +61,7 @@ pub struct DeferredAdopt {
     pub origin: AdoptOrigin,
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Whether adopting into `sid` would fight a live grab — on the window being
     /// adopted, or on the stand-in whose slot it takes. Either side is destroyed
     /// or teleported by the adopt, which leaves the grab that was driving it
@@ -251,7 +251,7 @@ impl InfinityCastle {
         // and an adopt that follows finds no history slot to restore. Widgets
         // and `focus_on_open = false` keep their exemption.
         let may_focus =
-            Self::rule_allows_focus_on_map(infinitycastlewm::config::applied_rule(root).as_ref());
+            Self::rule_allows_focus_on_map(asciiwm::config::applied_rule(root).as_ref());
         // The background arm of the placement never focuses or raises a window
         // it tucked behind a fullscreen one, and the reveal stands in for that
         // placement. Asked against the membership as it is now, since the

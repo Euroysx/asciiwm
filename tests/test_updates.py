@@ -19,14 +19,14 @@ class Updates(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.current = self.root / 'infinitycastlewm'
+        self.current = self.root / 'asciiwm'
         self.current.write_bytes(b'old')
         self.config = self.root / 'config.toml'
         self.config.write_text('[background]\ntype = "default"\n\n[bindings]\n')
         self.source = self.root / 'build'
         self.source.write_bytes(b'new')
-        self.candidate = self.root / 'infinitycastlewm.next'
-        self.cli = runpy.run_path(str(REPO / 'bin/castle'))
+        self.candidate = self.root / 'asciiwm.next'
+        self.cli = runpy.run_path(str(REPO / 'bin/awm'))
         self.mock = patch.object(upgrade.sp, 'run', return_value=Mock(returncode=0))
         self.mock_run = self.mock.start()
         self.addCleanup(self.mock.stop)
@@ -41,7 +41,7 @@ class Updates(unittest.TestCase):
         self.assertTrue(upgrade.promote(self.root))
         self.assertFalse(upgrade.promote(self.root))
         self.assertEqual(self.current.read_bytes(), b'new')
-        self.assertEqual((self.root / 'infinitycastlewm.previous').read_bytes(), b'old')
+        self.assertEqual((self.root / 'asciiwm.previous').read_bytes(), b'old')
         self.assertEqual(self.mock_run.call_count, 2)
 
     def test_corrupt_or_stale_update(self):
@@ -70,7 +70,7 @@ class Updates(unittest.TestCase):
 
     def test_protected_clients(self):
         restart = self.cli['cmd_restart']
-        protect = {'CASTLE_PROTECT': 'terminal64.exe,metaeditor64.exe'}
+        protect = {'AWM_PROTECT': 'terminal64.exe,metaeditor64.exe'}
         for status, windows in [('active', None), ('active', {}), ('', None),
                                 ('activating', None),
                                 ('active', {'windows': [{'app_id': 'TERMINAL64.EXE'}]}),
@@ -86,7 +86,7 @@ class Updates(unittest.TestCase):
         windows = {'windows': [{'app_id': 'firefox'}]}
         with redirect_stdout(io.StringIO()), \
                 patch.dict(restart.__globals__, unit=lambda _: 'active', state=lambda: windows), \
-                patch.dict(os.environ, {'CASTLE_PROTECT': ''}):
+                patch.dict(os.environ, {'AWM_PROTECT': ''}):
             self.assertEqual(restart(), 0)
 
     def test_cycle_starts_tracking_only_for_interactive_presets(self):
@@ -110,7 +110,7 @@ class Updates(unittest.TestCase):
         dispatch = Mock()
         with patch.dict(bg.__globals__, ROOT=self.root, socket=lambda: 'private', msg=dispatch,
                         state=lambda: {'layers': list(self.cli['TRACKING'].values())}), redirect_stdout(io.StringIO()):
-            self.assertEqual(bg(['castle', 'bg', 'set', 'eye']), 0)
+            self.assertEqual(bg(['awm', 'bg', 'set', 'eye']), 0)
             self.assertIn('eye.jpg', self.config.read_text())
             for preset in ('skull', 'ink', 'matrix', 'torii', 'peaks', 'knot',
                            'blackhole', 'whale', 'wheat', 'forest', 'swarm', 'city',
@@ -120,10 +120,10 @@ class Updates(unittest.TestCase):
                            'plasma', 'frost', 'fox', 'pinball',
                            'vinyl', 'jelly', 'kaleido', 'highway', 'bloom', 'castle',
                            'shrine', 'titan', 'wave', 'phoenix', 'hourglass'):
-                self.assertEqual(bg(['castle', 'bg', 'cycle']), 0)
+                self.assertEqual(bg(['awm', 'bg', 'cycle']), 0)
                 self.assertIn(preset + '.jpg', self.config.read_text())
             self.assertEqual(dispatch.call_count, 52)
-            self.assertEqual(bg(['castle', 'bg', 'cycle']), 0)
+            self.assertEqual(bg(['awm', 'bg', 'cycle']), 0)
             self.assertIn('eye.jpg', self.config.read_text())
         self.assertEqual(dispatch.call_count, 53)
         dispatch.assert_called_with('action', 'exec', str(self.root / 'eye-start'))
@@ -133,7 +133,7 @@ class Updates(unittest.TestCase):
         picture = self.root / 'my "blue" sky.png'
         picture.touch()
         with patch.dict(fn.__globals__, ROOT=self.root), redirect_stdout(io.StringIO()):
-            self.assertEqual(fn(['castle', 'bg', 'image', str(picture), '--mirror']), 0)
+            self.assertEqual(fn(['awm', 'bg', 'image', str(picture), '--mirror']), 0)
         self.assertIn(r'my \"blue\" sky.png', self.config.read_text())
         self.assertIn('mirror_tile = true', self.config.read_text())
         self.assertTrue(self.config.read_text().endswith('[bindings]\n'))

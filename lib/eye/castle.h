@@ -1,4 +1,4 @@
-// Infinity castle. You fall for ever down a shaft whose four walls are stacked
+// Infinity Castle. You fall for ever down a shaft whose four walls are stacked
 // rooms, each with its own idea of "down". Every strum of an unseen biwa sends
 // a wave along the shaft and the rooms slam into new places.
 // One ray per character cell: walk a lattice of rooms, then test the bridges
