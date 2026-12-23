@@ -21,6 +21,7 @@
   awm bench      idle CPU, driven-IPC cost, RSS
   awm zen        dim everything except the focused window (again to undo)
   awm fit [q | --id N]   fit a window (no toggle: safe to repeat)
+  awm center     put the focused window in the middle, under the status bar
   awm tour       fly through your places, signs or windows (again to stop)
   awm record [f.mp4|f.gif]   film the canvas (again to stop) [--tour]
   awm sign TEXT  put a big name on the canvas | list | go N | rm N|all
@@ -561,7 +562,7 @@ def fit_flight(wid, centre, zoom):
     msg('zoom', '%.4f' % zoom)
 
 
-def fit_settle(wid, zoom, wait=0.4):
+def fit_settle(wid, zoom, wait=0.4, up=0.0):
     """Check the composed flight landed, and re-aim once if it drifted.
 
     A correction is camera+zoom only: re-sending `focus` would re-apply the
@@ -576,11 +577,48 @@ def fit_settle(wid, zoom, wait=0.4):
         cam = (next((o for o in now.get('outputs', []) if o.get('active')), {}) or {}).get('camera')
         if not win or not cam:
             return
-        dx, dy = cam[0] - win['position'][0], cam[1] - win['position'][1]
+        dx, dy = cam[0] - win['position'][0], cam[1] - win['position'][1] - up
         if abs(dx) <= 1 and abs(dy) <= 1 and abs(float(now.get('zoom', zoom)) - zoom) <= 0.005:
             return
-        msg('camera', '%.2f' % win['position'][0], '%.2f' % win['position'][1])
+        msg('camera', '%.2f' % win['position'][0], '%.2f' % (win['position'][1] + up))
         msg('zoom', '%.4f' % zoom)
+
+
+BAR_ROOM = 58  # px the status bar takes at the top of the view, its margin included
+
+
+def center_plan(win, view, top):
+    """(new height or None, zoom, how far the view sits above the window's middle)
+    that puts a window in the middle of the space under the bar."""
+    (w, h), (vw, vh) = win['size'], view
+    room = vh - top
+    # A window that filled the screen gives up the strip behind the bar and stays sharp at
+    # 100%. One that is bigger than the screen on purpose keeps its size: the view backs off.
+    height = room if room < h <= vh else None
+    zoom = min(1.0, vw / max(w, 1), room / max(height or h, 1))
+    return height, zoom, top / 2 / zoom
+
+
+def cmd_center(argv):
+    """Alt+C: the focused window in the middle of the space under the status bar."""
+    st = canvas_state()
+    if not st:
+        print('canvas is not running', file=sys.stderr)
+        return 1
+    win = next((w for w in st.get('windows', []) if w.get('is_focused') and not w.get('is_widget')), None)
+    out = next((o for o in st.get('outputs', []) if o.get('active')), None)
+    if (not win or not out or win.get('suspended') or st.get('fullscreen')
+            or not any(n.endswith('-bar') for n in st.get('layers', []))):
+        return 0 if msg('action', 'center-window') is not None else 1  # nothing in the way
+    wid = str(win['id'])
+    height, zoom, up = center_plan(win, out['size'], BAR_ROOM)
+    if height:
+        msg('resize', '--id', wid, '%d' % win['size'][0], '%d' % height)
+        win = next((w for w in (canvas_state() or st)['windows'] if str(w['id']) == wid), win)
+    x, y = win['position']
+    fit_flight(wid, (x, y + up), zoom)
+    fit_settle(wid, zoom, up=up)
+    return 0
 
 
 def cmd_fit(argv):
@@ -1379,6 +1417,7 @@ def main(argv):
              'sheet': lambda: open_window('alt+slash'),
              'guide': lambda: open_window('--welcome'),
              'fit': lambda: cmd_fit(sys.argv),
+             'center': lambda: cmd_center(sys.argv),
              'scratchpad': lambda: cmd_scratchpad(sys.argv),
              'pan': lambda: cmd_pan(sys.argv),
              'tour': lambda: _tool('tour.py'),

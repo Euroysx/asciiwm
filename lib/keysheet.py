@@ -202,6 +202,8 @@ def describe(action):
         return ('canvas', 'Film the canvas · press again to save')
     if a.endswith('/awm sign --ask'):
         return ('canvas', 'Name this place · a sign you can read from far out')
+    if a.endswith('/awm center'):
+        return ('window', 'Center it under the status bar')
     if a.endswith('/awm fit'):
         return ('window', 'Fly the view onto this window in one animation')
     if a.endswith('/awm bg cycle'):

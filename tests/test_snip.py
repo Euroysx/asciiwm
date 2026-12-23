@@ -104,3 +104,15 @@ class Capture(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 snip.capture('test.sock', False)  # invalid PNG must be rejected
             self.assertEqual(run.call_args.args[0][2:], ['screenshot', '--scale', '0.03', '-o', '-'])
+
+    def test_the_view_is_taken_as_seen_and_a_window_on_its_own(self):
+        png = b'\x89PNG\r\n\x1a\n..IEND\xaeB`\x82'
+        with patch.object(snip.sp, 'run') as run:
+            run.return_value.returncode, run.return_value.stdout = 0, png
+            self.assertEqual(snip.capture('test.sock', False, 'wayland-8'), png)
+            self.assertEqual(run.call_args.args[0], ['grim', '-'])
+            self.assertEqual(run.call_args.kwargs['env']['WAYLAND_DISPLAY'], 'wayland-8')
+            snip.capture('test.sock', True, 'wayland-8')
+            self.assertEqual(run.call_args.args[0][2:], ['screenshot', 'window', '-o', '-'])
+        with patch.object(snip.sp, 'run', side_effect=FileNotFoundError):
+            self.assertIsNone(snip.screen('wayland-8'))  # no grim: the compositor's own picture

@@ -284,7 +284,24 @@ def choose(data, display, paths=None):
     return p.stdout.decode().strip()
 
 
-def capture(sock, window):
+def whole(data):
+    return data.startswith(b'\x89PNG\r\n\x1a\n') and data.endswith(b'IEND\xaeB`\x82')
+
+
+def screen(display):
+    """The view as you see it, with the bar, cards, dock and blur. None when that is not possible."""
+    try:
+        p = sp.run(['grim', '-'], env=display_env(display), capture_output=True, timeout=3)
+    except (OSError, sp.TimeoutExpired):  # no grim, or a hidden canvas that draws no frames
+        return None
+    return p.stdout if p.returncode == 0 and whole(p.stdout) else None
+
+
+def capture(sock, window, display=None):
+    seen = None if window or not display else screen(display)
+    if seen:
+        return seen
+
     def msg(*args):
         p = sp.run([ROOT/'asciiwm', 'msg', *args], env=dict(os.environ, ASCIIWM_SOCKET=sock),
                    capture_output=True, timeout=10)
@@ -298,7 +315,7 @@ def capture(sock, window):
         if not math.isfinite(zoom) or zoom <= 0:
             raise ValueError('invalid canvas zoom')
         data = msg('screenshot', '--scale', str(zoom), '-o', '-')
-    if not data.startswith(b'\x89PNG\r\n\x1a\n') or not data.endswith(b'IEND\xaeB`\x82'):
+    if not whole(data):
         raise RuntimeError('incomplete PNG from compositor')
     return data
 
@@ -393,7 +410,7 @@ def main(argv):
             path = paths[int(number)-1]
             data = read_png(path)
         else:
-            data = capture(sock, not snip and args.window)
+            data = capture(sock, not snip and args.window, inner)
             if snip:
                 spec = args.region if args.region is not None else choose(data, inner)
                 if not spec:
