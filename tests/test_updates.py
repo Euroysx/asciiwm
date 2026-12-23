@@ -101,7 +101,8 @@ class Updates(unittest.TestCase):
                      'silk.jpg', 'train.jpg',
                      'kaiju.jpg', 'bamboo.jpg', 'puppet.jpg', 'snowglobe.jpg', 'pyramids.jpg',
                      'dandelion.jpg', 'carousel.jpg', 'koi.jpg',
-                     'plasma.jpg', 'frost.jpg', 'fox.jpg', 'pinball.jpg'):
+                     'plasma.jpg', 'frost.jpg', 'fox.jpg', 'pinball.jpg',
+                     'vinyl.jpg', 'jelly.jpg', 'kaleido.jpg', 'highway.jpg', 'bloom.jpg'):
             (folder / name).touch()
         renderer = self.root / 'eye-render'
         renderer.touch(mode=0o755)
@@ -115,13 +116,14 @@ class Updates(unittest.TestCase):
                            'dragon', 'kraken', 'spider', 'dungeon', 'lighthouse', 'gears', 'harp', 'letters',
                            'ufo', 'sakura', 'owl', 'astronaut', 'tornado', 'fireworks', 'silk', 'train',
                            'kaiju', 'bamboo', 'puppet', 'snowglobe', 'pyramids', 'dandelion', 'carousel', 'koi',
-                           'plasma', 'frost', 'fox', 'pinball'):
+                           'plasma', 'frost', 'fox', 'pinball',
+                           'vinyl', 'jelly', 'kaleido', 'highway', 'bloom'):
                 self.assertEqual(bg(['drift', 'bg', 'cycle']), 0)
                 self.assertIn(preset + '.jpg', self.config.read_text())
-            self.assertEqual(dispatch.call_count, 41)
+            self.assertEqual(dispatch.call_count, 46)
             self.assertEqual(bg(['drift', 'bg', 'cycle']), 0)
             self.assertIn('eye.jpg', self.config.read_text())
-        self.assertEqual(dispatch.call_count, 42)
+        self.assertEqual(dispatch.call_count, 47)
         dispatch.assert_called_with('action', 'exec', str(self.root / 'eye-start'))
 
     def test_background_never_restarts(self):

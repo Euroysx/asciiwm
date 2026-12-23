@@ -485,6 +485,11 @@ BACKDROPS = {
     'frost': ('drift-frost', '#a1ddff'),
     'fox': ('drift-fox', '#ff742a'),
     'pinball': ('drift-pinball', '#ff51ad'),
+    'vinyl': ('drift-vinyl', '#ff8a5c'),
+    'jelly': ('drift-jelly', '#b385ff'),
+    'kaleido': ('drift-kaleido', '#e2af48'),
+    'highway': ('drift-highway', '#ff439d'),
+    'bloom': ('drift-bloom', '#ff78b0'),
 }
 STILL_ACCENT = '#86e0d1'
 
