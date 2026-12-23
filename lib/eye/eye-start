@@ -11,7 +11,9 @@ bg = tomllib.loads((root / 'config.toml').read_text()).get('background', {})
 asset = Path(bg.get('path', ''))
 if (bg.get('type') != 'wallpaper' or asset.parent != root / 'backgrounds' or
         asset.name not in ('eye.jpg', 'skull.jpg', 'ink.jpg', 'matrix.jpg', 'torii.jpg', 'peaks.jpg', 'knot.jpg',
-                       'blackhole.jpg', 'whale.jpg', 'wheat.jpg', 'forest.jpg', 'swarm.jpg', 'city.jpg')):
+                       'blackhole.jpg', 'whale.jpg', 'wheat.jpg', 'forest.jpg', 'swarm.jpg', 'city.jpg',
+                       'dragon.jpg', 'kraken.jpg', 'spider.jpg', 'dungeon.jpg', 'lighthouse.jpg', 'gears.jpg',
+                       'harp.jpg', 'letters.jpg')):
     raise SystemExit(0)
 if not os.access(root / 'eye-render', os.X_OK):
     raise SystemExit('Background: still image only; native renderer not built')
