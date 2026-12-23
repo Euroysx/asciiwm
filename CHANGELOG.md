@@ -3,7 +3,7 @@
 ## Unreleased
 
 **New**
-- The mouse pointer is drawn with characters. There are eighteen: `arrow`, `outline`, `matrix`, `fade`, `cross`, `block`, `sword`, `wand`, `bolt`, `pencil`, `plane`, `candle`, `target`, `rocket`, `fish`, `ghost`, `skull` and `heart`, each with its own hand, text, busy, grab and resize shapes.
+- The mouse pointer is drawn with characters. There are 28: `arrow`, `outline`, `matrix`, `fade`, `cross`, `block`, `sword`, `wand`, `bolt`, `pencil`, `plane`, `candle`, `target`, `rocket`, `fish`, `ghost`, `skull`, `heart`, `comet`, `cat`, `bull`, `ufo`, `invader`, `eye`, `ninja`, `snake`, `gem` and `rose`, each with its own hand, text, busy, grab and resize shapes.
 - *Settings, Mouse* picks one, or any pointer theme installed on the computer, in four sizes. It changes at once, and a row of shapes lets you try it. *System* brings your usual pointer back.
 - Hover focus and edge pan moved from *Control* to *Mouse*.
 - Three more scenes that never stop moving, each with one big event on a flick of the mouse: `hollow` (the Six Eyes, and blue and red that fuse into purple), `thunder` (a sleeping swordsman, six strides and a lightning dragon) and `clash` (a beam struggle you lean on). That makes 55.

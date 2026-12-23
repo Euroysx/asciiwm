@@ -37,6 +37,16 @@ ARROWS = {
     'ghost': ([' ### ', '#####', '#o#o#', '#####', '# # #'], (2.5, 0)),
     'skull': ([' ### ', '#####', '#o#o#', '## ##', ' ### ', ' === '], (2.5, 0)),
     'heart': ([' # # ', '#####', '#####', ' ### ', '  #  '], (2.5, 5)),
+    'comet': (['##', '###', ' ##%', '  %%*', '   **+', '    ++:', '      :'], (0, 0)),
+    'cat': (['#   #', '## ##', '#o#o#', '##w##', ' ### '], (0, 0)),
+    'bull': (['=    =', '==  ==', '######', '#o##o#', ' #### ', ' #::# '], (0, 0)),
+    'ufo': (['  oo  ', ' oooo ', '######', '#*##*#', '  ::  ', ' :::: '], (3, 0)),
+    'invader': ([' #   # ', '  ###  ', ' #o#o# ', '#######', '# ### #', '  # #  '], (1.5, 0)),
+    'eye': (['   ###   ', ' ##ooo## ', '##oo@oo##', ' ##ooo## ', '   ###   '], (4.5, 0)),
+    'ninja': (['#   #', '## ##', ' #+# ', '## ##', '#   #'], (0, 0)),
+    'snake': (['##   ', '#o#  ', ' ##  ', '  %## ', '    #%', ' #%## ', ' ##   '], (0, 0)),
+    'gem': ([' ##### ', '##%#%##', ' ##%## ', '  ###  ', '   #   '], (3.5, 5)),
+    'rose': ([' ## ', '#@@#', '#@##', ' ## ', ' =  ', ' == ', ' =  '], (2, 0)),
 }
 FULL = {'arrow', 'matrix', 'fade'}  # filled, whatever their characters are
 HAND = ([' _', '|#|', '|#|__', '|#####', '|#####', ' \\###/'], (1.5, 0))
@@ -65,6 +75,10 @@ SPIN = '|/-\\'
 TINTS = {
     'sword': {'*': '#ffd166', '=': '#c98a5a'}, 'wand': {'*': '#ffe27a'}, 'pencil': {'@': '#9aa6c4', '%': '#f3d9b0', '=': '#ff8fa3'},
     'plane': {'%': '#7d9cc8'}, 'target': {'+': '#ffffff'}, 'rocket': {'o': '#6fd3ff', '*': '#ff9a3c'},
+    'comet': {'%': '#8fd8ff', '*': '#5f9bff', '+': '#6a6cff', ':': '#8a5ce0'}, 'cat': {'o': '#7dff9a', 'w': '#ff9fc4'},
+    'bull': {'=': '#fff3d6', 'o': '#ffe14a', ':': '#ffb0a0'}, 'ufo': {'o': '#8fe9ff', '*': '#ffe14a', ':': '#6dffa0'},
+    'invader': {'o': '#ff5af0'}, 'eye': {'o': '#3fb8ff', '@': '#39405c'}, 'ninja': {'+': '#ff5a5a'},
+    'snake': {'o': '#ffe14a', '%': '#d8ff6a'}, 'gem': {'%': '#ffffff'}, 'rose': {'@': '#ff9db0', '=': '#58c46a'},
     'fish': {'o': '#ffffff'}, 'ghost': {'o': '#3a4a86'}, 'skull': {'o': '#ff5a5a', '=': '#a9b0bd'},
 }
 
@@ -103,6 +117,16 @@ STYLES = {
     'ghost': ('Ghost', 'Points with the top of its head', '#dfe4ff', '#ffffff'),
     'skull': ('Skull', 'Red eyes; points with its top', '#e9e4d8', '#ffffff'),
     'heart': ('Heart', 'Points with its lower tip', '#ff6f9c', '#ffd3e1'),
+    'comet': ('Comet', 'A white head and a tail that cools to violet', '#eefaff', '#ffffff'),
+    'cat': ('Cat', 'Points with its left ear', '#ff9d4a', '#ffe0b8'),
+    'bull': ('Bull', 'Points with its left horn', '#d9573f', '#ffb39c'),
+    'ufo': ('Ufo', 'Points with its dome; the beam is on', '#aeb8d0', '#ffffff'),
+    'invader': ('Invader', 'From space; points with an antenna', '#5dff7a', '#dcffe2'),
+    'eye': ('Eye', 'Points with its upper lid', '#eef0ff', '#ffffff'),
+    'ninja': ('Ninja', 'A throwing star; points with its upper left blade', '#b8c2d6', '#ffffff'),
+    'snake': ('Snake', 'Points with its head', '#4fc46a', '#c4ffd0'),
+    'gem': ('Gem', 'Points with its lower tip', '#4ad4ff', '#d8f7ff'),
+    'rose': ('Rose', 'Points with the top of its flower', '#ff3f62', '#ffb8c6'),
 }
 
 

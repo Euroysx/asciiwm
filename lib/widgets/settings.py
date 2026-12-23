@@ -328,8 +328,8 @@ class Settings:
         self.controls[name] = b
         return b
 
-    def even(self, widgets, columns):
-        grid = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
+    def even(self, widgets, columns, gap=6):
+        grid = Gtk.Grid(column_spacing=gap, row_spacing=6, column_homogeneous=True)
         for i, w in enumerate(widgets):
             w.set_hexpand(True)
             grid.attach(w, i % columns, i // columns, 1, 1)
@@ -479,9 +479,9 @@ class Settings:
                 self.controls['ptr-' + name] = b
                 self.arrows[name] = pic, high
                 buttons.append(b)
-            self.even(buttons, columns)
-        self.section('Drawn with characters')
-        choices(mine, 6, 40)
+            self.even(buttons, columns, 2)  # narrow gaps leave room for the names
+        self.section('Drawn with characters', label('open apps change when reopened', 'dim'))
+        choices(mine, 7, 34)
         self.section('Size')
         self.even([self.button(f'ptr-size-{n}', text, lambda n=n: self.set_pointer(size=n), tip=f'{n} pixels')
                    for n, text in SIZES.items()], 4)
@@ -506,9 +506,7 @@ class Settings:
             self.switch('edge', 'Edge pan', lambda on: run(AWM, 'pan', 'on' if on else 'off'),
                         'Move the view when the pointer reaches a screen edge')])
         self.section('Installed on this computer')
-        choices(['none', *(n for n in found if n not in mine)], 4, 34)
-        self.body.append(label('Apps that are already open may keep their old pointer until you open them again.', 'dim',
-                               wrap=True, max_width_chars=48))
+        choices(['none', *(n for n in found if n not in mine)], 4, 28)
 
     def page_control(self):
         self.group('Motion', 'motion')

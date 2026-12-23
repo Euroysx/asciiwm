@@ -32,7 +32,8 @@ title_bar_style = "ascii"
 [cursor]
 # A mouse pointer drawn with characters: asciiwm-arrow, -outline, -matrix, -fade, -cross,
 # -block, -sword, -wand, -bolt, -pencil, -plane, -candle, -target, -rocket, -fish, -ghost,
-# -skull or -heart. Any installed pointer theme works too; "none" is the system's own.
+# -skull, -heart, -comet, -cat, -bull, -ufo, -invader, -eye, -ninja, -snake, -gem or -rose.
+# Any installed pointer theme works too; "none" is the system's own.
 theme = "asciiwm-arrow"
 size = 32
 
