@@ -761,6 +761,7 @@ static void knot(bool first) {
 #include "castle.h"
 #include "legends.h"
 #include "fables.h"
+#include "domains.h"
 static void cells_render(struct slot *s) {
     bool first = !cells || PW != s->w || PH != s->h;
     if (first) {
@@ -926,6 +927,15 @@ static void cells_render(struct slot *s) {
         break;
     case HOURGLASS:
         hourglass(first);
+        break;
+    case HOLLOW:
+        hollow(first);
+        break;
+    case THUNDER:
+        thunder(first);
+        break;
+    case CLASH:
+        clash(first);
         break;
     case BLOOM:
         bloom(first);

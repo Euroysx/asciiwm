@@ -35,6 +35,7 @@
                plasma|frost|fox|pinball
                vinyl|jelly|kaleido|highway|bloom|castle
                shrine|titan|wave|phoenix|hourglass
+               hollow|thunder|clash
   awm bg cycle  next preset (Alt + Shift + B)
   awm bg image ~/Pictures/x.png [--fixed|--mirror]
   awm bg shader ~/my.glsl     |   awm bg off (layer-shell wallpaper)
@@ -424,7 +425,8 @@ TRACKING = {'eye': 'awm-vermilion', 'skull': 'awm-skull', 'ink': 'awm-ink', 'mat
             'highway': 'awm-highway', 'bloom': 'awm-bloom',
             'castle': 'awm-castle',
             'shrine': 'awm-shrine', 'titan': 'awm-titan', 'wave': 'awm-wave',
-            'phoenix': 'awm-phoenix', 'hourglass': 'awm-hourglass'}
+            'phoenix': 'awm-phoenix', 'hourglass': 'awm-hourglass',
+            'hollow': 'awm-hollow', 'thunder': 'awm-thunder', 'clash': 'awm-clash'}
 WALLPAPERS = tuple(TRACKING)
 PRESETS = SHADERS + WALLPAPERS
 
