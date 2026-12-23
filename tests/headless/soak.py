@@ -5,6 +5,7 @@ Every round opens, moves, zooms to and closes windows and cards. Memory and open
 files must level off, and nothing may crash or be left behind.
 """
 from pathlib import Path
+from statistics import median
 import subprocess as sp
 import sys
 import tempfile
@@ -17,6 +18,16 @@ from rig import Stage, quiet_config
 def usage(pid):
     rss = int(next(l for l in Path(f'/proc/{pid}/status').read_text().splitlines() if l.startswith('VmRSS')).split()[1])
     return rss / 1024, len(list(Path(f'/proc/{pid}/fd').iterdir()))
+
+
+def growth(seen):
+    """How much a typical round of the last third uses over one of the middle third.
+
+    Single rounds of a healthy canvas differ by up to 35 MB, so two of them say
+    nothing. The first third is left out because caches are still filling.
+    """
+    n = len(seen) // 3
+    return [median(last) - median(middle) for middle, last in zip(zip(*seen[n:2 * n]), zip(*seen[-n:]))]
 
 
 def exercise(tmp, binary, log, rounds):
@@ -54,10 +65,9 @@ def exercise(tmp, binary, log, rounds):
             seen.append(usage(awm.pid))
             if i % 5 == 0:
                 print(f'round {i:3}: canvas {seen[-1][0]:.0f} MB, {seen[-1][1]} files; bar {usage(bar.pid)[0]:.0f} MB', flush=True)
-    half = seen[len(seen) // 2:]
-    grew, files = half[-1][0] - half[0][0], half[-1][1] - half[0][1]
-    print(f'second half: {grew:+.1f} MB, {files:+} open files')
-    assert grew < 25 and files < 12, 'the canvas keeps growing'
+    grew, files = growth(seen)
+    print(f'middle third to last third: {grew:+.1f} MB, {files:+.0f} open files')
+    assert grew < 20 and files < 12, 'the canvas keeps growing'
     text = Path(log.name).read_text(errors='replace')
     assert 'Traceback' not in text and 'panicked' not in text, text[text.find('Traceback'):][:1500]
     print(f'Soak: {rounds} rounds, no crash, no traceback, no leak OK')
@@ -66,7 +76,7 @@ def exercise(tmp, binary, log, rounds):
 def main():
     with tempfile.TemporaryDirectory(prefix='awm-soak.', ignore_cleanup_errors=True) as tmp:
         with (Path(tmp)/'log').open('w+') as log:
-            exercise(Path(tmp), Path(sys.argv[1]).resolve(), log, int((sys.argv[2:] or [30])[0]))
+            exercise(Path(tmp), Path(sys.argv[1]).resolve(), log, int((sys.argv[2:] or [40])[0]))
 
 
 if __name__ == '__main__':
