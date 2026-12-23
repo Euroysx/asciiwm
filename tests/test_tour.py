@@ -111,6 +111,16 @@ class Film(unittest.TestCase):
                 record.read_ppm(bad)
 
 
+class Mission(unittest.TestCase):
+    def test_few_windows_get_large_pictures(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib/widgets'))
+        import jump
+        cols = [jump.mission_cols(n, 4, 1850, 940) for n in range(13)]
+        self.assertEqual(cols[:7], [1, 1, 2, 3, 2, 3, 3])
+        self.assertEqual(cols[12], 4)
+        self.assertTrue(all(c <= 4 for c in cols))
+
+
 class Signs(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

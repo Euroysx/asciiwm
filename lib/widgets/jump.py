@@ -34,9 +34,19 @@ def grid_size(width, height, dense):
     return cols, rows
 
 
-def thumbnail(w, sock):
+def mission_cols(count, limit, width, height):
+    """Columns that make the pictures as large as possible for this many windows."""
+    count = max(1, count)
+
+    def scale(cols):
+        rows = -(-count // cols)
+        return min((width / cols - 40) / 16, (height / rows - 110) / 10)
+    return max(range(1, min(limit, count) + 1), key=scale)
+
+
+def thumbnail(w, sock, longest=300):
     # Only explicit requests use the compositor capture API. Never write a file.
-    scale = min(1, 300 / max(1, *(w.get('size') or (300, 160))))
+    scale = min(1, longest / max(1, *(w.get('size') or (300, 160))))
     try:
         result = sp.run([dl.root()/'driftwm', 'msg', 'screenshot', '--scale', str(scale),
                          '-o', '-', 'window', '--id', str(w['id'])],
@@ -51,6 +61,9 @@ def thumbnail(w, sock):
 
 CSS = """
 window { background: transparent; }
+@keyframes arrive { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+.panel { animation: arrive 170ms cubic-bezier(.2,.8,.2,1); }
+.tile { animation: arrive 260ms cubic-bezier(.2,.8,.2,1) both; }
 .panel { background: #101724; border-radius: 22px; border: 1px solid #435167;
          padding: 18px; color: #ecf3ff; font: 14px Sans; }
 .heading { font-weight: bold; font-size: 19px; }
@@ -88,6 +101,7 @@ class Jump:
         self.cols, rows = grid_size(width, height, mode == 'mission')
         self.limit = self.cols * rows
         self.pages = max(1, (len(self.items) + self.limit - 1) // self.limit)
+        self.most, self.space = self.cols, (width - 70, height - 140)
         self.cols = min(self.cols, max(1, len(self.items)))
         title = 'Mission Control' if mode == 'mission' else 'Window Jump'
         self.win = Gtk.Window(title=title, decorated=False, resizable=False)
@@ -120,6 +134,8 @@ class Jump:
         top.append(close)
         panel.append(top)
         self.grid = Gtk.Grid(column_spacing=9, row_spacing=9, column_homogeneous=True, row_homogeneous=True)
+        if mode == 'mission':
+            self.grid.set_vexpand(True)
         panel.append(self.grid)
         self.hint = label('', 'dim', True)
         panel.append(self.hint)
@@ -179,6 +195,8 @@ class Jump:
         else:
             self.hint.set_text('Letter or click to fit   ·   Tab to ' + ('hide' if self.previews else 'show') +
                                ' previews' + ('   ·   ← → pages' if self.pages > 1 else ''))
+        if self.mode == 'mission':
+            self.cols = mission_cols(len(self.visible), self.most, *self.space)
         jobs = []
         for i, w in enumerate(self.visible):
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -193,12 +211,13 @@ class Jump:
                 # Don't let a portrait or late-loading texture resize/reposition tiles.
                 frame = Gtk.Overlay()
                 frame.set_size_request(1, 88)
+                frame.set_vexpand(self.mode == 'mission')
                 frame.add_overlay(picture)
                 frame.set_clip_overlay(picture, True)
                 card.append(frame)
                 jobs.append((w, picture))
             card.append(label(' '.join((w.get('title') or 'Untitled').split()), 'dim', True))
-            btn = Gtk.Button(child=card)
+            btn = Gtk.Button(child=card, css_classes=['tile'])
             btn.connect('clicked', lambda _, n=i: self.select(n))
             self.grid.attach(btn, i % self.cols, i // self.cols, 1, 1)
         if jobs:
@@ -208,7 +227,7 @@ class Jump:
         for w, picture in jobs:
             if generation != self.generation:
                 break
-            data = thumbnail(w, self.sock)
+            data = thumbnail(w, self.sock, int(self.space[0] / self.cols) if self.mode == 'mission' else 300)
             GLib.idle_add(self.show_preview, generation, picture, data)
 
     def show_preview(self, generation, picture, data):
