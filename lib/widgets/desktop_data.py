@@ -55,6 +55,16 @@ def change(key, mute=None):
     return False
 
 
+def level(key, percent):
+    """Set the volume or the backlight to a percentage; never a black screen."""
+    percent = round(max(5 if key == 'brightness' else 0, min(100, percent)))
+    if key == 'volume':
+        return cmd('wpctl', 'set-volume', '-l', '1.0', SINK, f'{percent/100:.2f}') is not None
+    if key == 'brightness':
+        return cmd('brightnessctl', '-c', 'backlight', 'set', f'{percent}%') is not None
+    return False
+
+
 def players():
     # The desktop and the nested compositor may use separate activation buses.
     rt = Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))

@@ -14,6 +14,7 @@ import subprocess as sp
 import sys
 import tempfile
 import time
+import tomllib
 
 import cairo
 
@@ -65,18 +66,23 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
         fake = tmp/'fake'
         fake.mkdir()
         (tmp/'volume').write_text('0.50')
+        (tmp/'light').write_text('70')
         for name, body in {
             'wpctl': """case $1 in
 get-volume) echo "Volume: $(cat %VOL%)$(test -e %MUTE% && echo ' [MUTED]')";;
 set-mute) if [ "$3" = 1 ]; then : >%MUTE%; else rm -f %MUTE%; fi; echo "$*" >>%LOG%;;
-set-volume) echo "$*" >>%LOG%;;
+set-volume) echo "$*" >>%LOG%; case $5 in 0.*|1.00) echo "$5" >%VOL%;; esac;;
+esac""",
+            'brightnessctl': """case "$*" in
+*' set '*) echo "light $*" >>%LOG%; echo "$4" | tr -d % >%LIGHT%;;
+*) echo "fake,backlight,1,$(cat %LIGHT%)%,100";;
 esac""",
             'playerctl': """case "$*" in
 -l) echo demo;;
 *metadata*) printf 'Playing\\t30000000\\t120000000\\tArtist\\tDemo song\\n';;
 *) echo "$*" >>%LOG%;;
 esac"""}.items():
-            for key, path in (('VOL', 'volume'), ('MUTE', 'muted'), ('LOG', 'media.log')):
+            for key, path in (('VOL', 'volume'), ('LIGHT', 'light'), ('MUTE', 'muted'), ('LOG', 'media.log')):
                 body = body.replace(f'%{key}%', str(tmp/path))
             (fake/name).write_text('#!/bin/sh\n' + body + '\n')
             (fake/name).chmod(0o755)
@@ -328,6 +334,102 @@ esac"""}.items():
                 msg('action', 'exec', str(root/'driftw'), 'toggle', 'mission')
                 until(lambda: 'drift-mission' not in state()['layers'], 'mission closes again')
                 print('Bar: app icons, +N, media and volume clicks OK')
+
+                # Settings: click every control where it really is on screen.
+                config = root/'config.toml'
+
+                def tuned(table, key):
+                    data = tomllib.loads(config.read_text())
+                    for part in filter(None, table.split('.')):
+                        data = data.get(part, {})
+                    return data.get(key)
+
+                spots = tmp/'spots.json'
+                probe = tmp/'probe.py'
+                probe.write_text(f"""import sys, json, os
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+m = SourceFileLoader('panel', {str(root/'widgets/settings.py')!r}).load_module()
+s = m.Settings()
+def dump():
+    out = {{}}
+    for name, w in s.controls.items():
+        ok, r = w.compute_bounds(s.win)
+        out[name] = [r.get_x(), r.get_y(), r.get_width(), r.get_height(), w.get_mapped()]
+    out['size'] = [s.win.get_width(), s.win.get_height()]
+    Path({str(spots)!r}).write_text(json.dumps(out))
+m.GLib.timeout_add(1500, dump)
+s.run()
+""")
+                lib = '/usr/lib/libgtk4-layer-shell.so'
+                panel_env = dict(env, WAYLAND_DISPLAY='wayland-2', XDG_CURRENT_DESKTOP='driftwm',
+                                 LD_PRELOAD=lib if Path(lib).is_file() else 'libgtk4-layer-shell.so.0')
+                with child(['/usr/bin/python3', '-B', probe], panel_env, log) as panel:
+                    until(spots.exists, 'settings layout')
+                    time.sleep(.3)
+                    at = json.loads(spots.read_text())
+                    wide, high = at['size']
+                    assert wide < 460 and high <= 900-58-14, ('panel does not fit', wide, high)
+
+                    def press(name, across=.5):
+                        x, y, w, h, shown = at[name]
+                        assert shown, name + ' is not visible'
+                        drag(f'click:{round(1440-12-wide + x + w*across)},{round(top+58+y+h/2)}')
+
+                    def layer(name):
+                        return any(n.endswith(name) for n in state()['layers'])
+
+                    press('bg-torii')
+                    until(lambda: str(tuned('background', 'path')).endswith('/torii.jpg'), 'thumbnail sets background')
+                    until(lambda: layer('drift-torii'), 'chosen background is moving')
+                    press('flight', .2)
+                    until(lambda: .15 < tuned('navigation', 'camera_speed') < .4, 'flight slider')
+                    press('effects', .3)
+                    until(lambda: .2 < tuned('effects', 'animation_speed') < .55, 'window slider')
+                    press('zoom', .8)
+                    until(lambda: tuned('zoom', 'step') > 1.6, 'zoom step slider')
+                    step = tuned('zoom', 'step')
+                    time.sleep(.6)
+                    msg('zoom', '1')
+                    until(lambda: abs(state()['zoom']-1) < .001, 'zoom reset')
+                    msg('action', 'zoom-out')
+                    until(lambda: abs(state()['zoom']-1/step) < .01, 'compositor uses the new zoom step')
+                    press('reset')
+                    until(lambda: (tuned('navigation', 'camera_speed'), tuned('effects', 'animation_speed'),
+                                   tuned('zoom', 'step')) == (.42, .6, 1.3), 'reset')
+                    for name, table, key in (('hover', '', 'focus_follows_mouse'),
+                                             ('edge', 'navigation.edge_pan', 'cursor_pan')):
+                        was = tuned(table, key)
+                        for want in (not was, was):
+                            press(name)
+                            until(lambda: tuned(table, key) is want, f'{name} switch')
+                            time.sleep(1.8)  # edge pan bounces its value to clear a live toggle
+                            assert tuned(table, key) is want, name + ' did not stay put'
+                    for name in ('dock', 'bar'):
+                        was = layer('-' + name)
+                        for want in (not was, was):
+                            press(name)
+                            until(lambda: layer('-' + name) is want, f'{name} switch')
+                            time.sleep(1.8)
+                    press('volume', .25)
+                    until(lambda: re.search(r'set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 0[.][12]', (tmp/'media.log').read_text()),
+                          'volume slider')
+                    mutes = (tmp/'media.log').read_text().count('set-mute')
+                    press('mute')
+                    until(lambda: (tmp/'media.log').read_text().count('set-mute') == mutes+1, 'mute')
+                    press('brightness', .5)
+                    until(lambda: heard('light -c backlight set'), 'brightness slider')
+                    shown = pad_is(True)
+                    press('pad-terminal')
+                    until(lambda: pad_is(True) is not shown, 'scratchpad button')
+                    good = config.read_text()
+                    bad = "import driftlib as d; raise SystemExit(d.tune({('zoom', 'step'): 'fast'}))"
+                    assert sp.run(['/usr/bin/python3', '-c', bad], env=dict(panel_env, PYTHONPATH=str(root)),
+                                  stderr=log).returncode == 0 and config.read_text() == good, 'invalid value was written'
+                    press('close')
+                    until(lambda: not layer('drift-settings'), 'close button')
+                    assert panel.wait(5) == 0
+                print('Settings: backgrounds, sliders, switches, sound, scratchpad, reset and close OK')
                 return
 
             def picking():

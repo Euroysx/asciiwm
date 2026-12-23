@@ -3,11 +3,33 @@ import os
 from pathlib import Path
 import re
 import sys
+import tomllib
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from driftlib import set_config_value  # noqa: E402
 
 BACKGROUND = re.compile(r'(?ms)^\[background\][ \t]*\n.*?(?=^\[|\Z)')
 # The settings panel tunes these live; an install must not quietly undo it.
 EFFECTS = re.compile(r'(?ms)^\[effects\][ \t]*\n.*?(?=^\[|\Z)')
+KEPT = (('zoom', 'step'), ('', 'focus_follows_mouse'), ('navigation.edge_pan', 'cursor_pan'))
 CAMERA_SPEED = re.compile(r'(?m)^[ \t]*camera_speed[ \t]*=[^\n]*$')
+
+
+def keep_values(text, old_text):
+    """Copy the switches and steps the settings panel owns, when they differ."""
+    def value(data, table, key):
+        for part in filter(None, table.split('.')):
+            data = data.get(part, {})
+        return data.get(key)
+    try:
+        new, old = tomllib.loads(text), tomllib.loads(old_text)
+    except tomllib.TOMLDecodeError:
+        return text
+    for table, key in KEPT:
+        was = value(old, table, key)
+        if isinstance(was, (bool, int, float)) and was != value(new, table, key):
+            text = set_config_value(text, table, key, was)
+    return text
 
 
 def render(source, root, keep=True):
@@ -23,6 +45,7 @@ def render(source, root, keep=True):
         old_speed = CAMERA_SPEED.search(old_text)
         if old_speed and CAMERA_SPEED.search(text):
             text = CAMERA_SPEED.sub(lambda _: old_speed.group(), text, count=1)
+        text = keep_values(text, old_text)
     if source.name == 'driftwm.toml' and not (root / 'xwayland-satellite').is_file():
         text = text.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')
     return text

@@ -64,6 +64,14 @@ class SetConfigValue(unittest.TestCase):
         self.assertIsInstance(tomllib.loads(out)['effects']['animation_scale'], float)
 
 
+    def test_the_top_of_the_file_is_editable_without_touching_tables(self):
+        text = 'focus_follows_mouse = true  # hover\n\n[zoom]\nstep = 1.3\n'
+        out = dl.set_config_value(text, '', 'focus_follows_mouse', False)
+        self.assertEqual(out, text.replace('= true', '= false'))
+        added = tomllib.loads(dl.set_config_value('a = 1\n\n[zoom]\nstep = 1.3\n', '', 'b', True))
+        self.assertEqual(added, {'a': 1, 'b': True, 'zoom': {'step': 1.3}})
+
+
 class RenderCarryOver(unittest.TestCase):
     def setUp(self):
         self.root = pathlib.Path(tempfile.mkdtemp(prefix='drift-render-'))
@@ -85,6 +93,22 @@ class RenderCarryOver(unittest.TestCase):
         self.assertIn('camera_speed = 0.25', out)
         self.assertIn('animation_speed = 0.35', out)
         self.assertNotIn('__DRIFT_ROOT__', out)
+
+    def test_panel_switches_and_zoom_step_survive_a_reinstall(self):
+        text = self.template.read_text().replace('__DRIFT_ROOT__', str(self.root))
+        for table, key, value in (('zoom', 'step', 1.55), ('', 'focus_follows_mouse', False),
+                                  ('navigation.edge_pan', 'cursor_pan', True)):
+            text = dl.set_config_value(text, table, key, value)
+        (self.root / 'config.toml').write_text(text)
+        kept = tomllib.loads(load_render().render(self.src, self.root))
+        self.assertEqual((kept['zoom']['step'], kept['focus_follows_mouse'],
+                          kept['navigation']['edge_pan']['cursor_pan']), (1.55, False, True))
+        fresh = tomllib.loads(load_render().render(self.src, self.root, keep=False))
+        self.assertEqual((fresh['zoom']['step'], fresh['focus_follows_mouse']), (1.3, True))
+
+    def test_every_shipped_background_has_a_tile(self):
+        shipped = {p.stem for p in (ROOT / 'config' / 'backgrounds').glob('*.jpg')}
+        self.assertEqual(shipped, set(dl.BACKDROPS))
 
     def test_reset_restores_the_shipped_speeds(self):
         self.tuned_install()
