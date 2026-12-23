@@ -18,6 +18,10 @@ signal.signal(signal.SIGCHLD, signal.SIG_IGN)
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 GLib.set_prgname('asciiwm.hud')
 Gtk.init()
+sys.path[:0] = [str(ROOT), str(ROOT / 'widgets')]
+import awmlib  # noqa: E402
+import chars  # noqa: E402
+ASCII = awmlib.cards_ascii()
 
 css = Gtk.CssProvider()
 css.load_from_string("""
@@ -30,14 +34,19 @@ window { background: transparent; }
 .k { color:#7f8ea8; font-size:12px; }
 .v { color:#cfe4ff; font-size:12px; font-weight:600; }
 .zoom { color:#95e5d7; }
-""")
+""" + ("""
+.card { border-color:transparent; border-radius:0; padding:18px 20px;
+    font-family:'JetBrains Mono','DejaVu Sans Mono',monospace; }
+.time { font-size:31px; }
+""" if ASCII else ''))
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                           Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 
 win = Gtk.Window(title='AsciiWm HUD', decorated=False, resizable=False)
 win.connect('close-request', lambda *_: sys.exit(0))
 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=['card'])
-win.set_child(card)
+card.set_size_request(236, -1)  # full width from the start: it is only kept on the screen as it opens
+win.set_child(chars.framed(card) if ASCII else card)
 
 clock = Gtk.Label(label='--:--', xalign=0, css_classes=['time'])
 date = Gtk.Label(label='', xalign=0, css_classes=['date'])

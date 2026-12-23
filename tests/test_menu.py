@@ -40,6 +40,45 @@ class MenuTest(unittest.TestCase):
         self.assertIn('Visual Studio Code', self.names('vsc'))
         self.assertEqual(self.names('zzqq'), [])
 
+    def test_scattered_letters_do_not_clutter_a_real_match(self):
+        apps = APPS + [app('Koi'), app('Kernel Options Installer')]
+        self.assertEqual([a['name'] for a in menu.search(apps, 'koi', {}, NOW)], ['Koi'])
+
+    def test_other_things_wait_for_text_and_give_way_to_apps(self):
+        more = [menu.entry('scene', 'owl', 'Owl', 'show scene', '~', less=6),
+                menu.entry('key', 'fit', 'Files on screen', 'Alt + W', '>', less=8)]
+        found = lambda text: [a['name'] for a in menu.search(APPS + more, text, {}, NOW)]  # noqa: E731
+        self.assertEqual(len(found('')), len(APPS))
+        self.assertEqual(found('owl'), ['Owl'])
+        self.assertEqual(found('alt w'), ['Files on screen'])
+        self.assertEqual(found('files'), ['Files', 'Files on screen'])
+        self.assertNotIn('Files on screen', found('fos'))  # scattered letters never count for them
+
+    def test_sums(self):
+        for text, want in (('(12.5+7)*4', '78'), ('2+2=', '4'), ('200*15%', '30'), ('10/4', '2.5')):
+            self.assertEqual([a['copy'] for a in menu.total(text)], [want], text)
+        for text in ('', '42', 'x-plane 11', '7-zip', '1/0', '3d (beta)', '2+'):
+            self.assertEqual(menu.total(text), [], text)
+
+    def test_a_given_list_keeps_its_order(self):
+        rows = menu.listed([{'name': 'Zebra', 'mark': '[x]'}, {'name': 'Ant', 'about': 'small'}])
+        self.assertEqual([a['number'] for a in menu.search(rows, '', {}, NOW)], [0, 1])
+        self.assertEqual([a['number'] for a in menu.search(rows, 'small', {}, NOW)], [1])
+
+    def test_only_a_number_from_the_list_is_a_choice(self):
+        rows = [{'name': 'a'}, {'name': 'b'}]
+        for text, want in (('1\n', 1), ('2', None), ('-1', None), ('rm -rf', None), ('', None)):
+            self.assertEqual(menu.dl._chosen(text, rows), want)
+        self.assertEqual(menu.dl._chosen(' HOME \n', None), 'HOME')
+        self.assertIsNone(menu.dl._chosen('\n', None))
+
+    def test_the_menu_can_write_every_title(self):
+        source = (ROOT/'lib/eye/strip.c').read_text()
+        have = source.split('letters[] = "')[1].split('"')[0]
+        for title in ('APPS', 'CARDS', 'WINDOWS', 'CANVAS', 'NAME', 'SETTINGS'):
+            self.assertLessEqual(set(title), set(have))
+            self.assertLessEqual(len(title), 8)
+
     def test_nothing_typed_shows_all_with_other_desktops_last(self):
         names = self.names('')
         self.assertEqual(len(names), len(APPS))

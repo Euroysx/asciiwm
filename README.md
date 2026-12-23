@@ -76,7 +76,8 @@ Remove it with `./uninstall.sh`. Other distributions work if they have the same 
 
 | Press | |
 | --- | --- |
-| **Alt + Enter** / **Alt + D** | terminal / app launcher |
+| **Alt + D** | find and open anything |
+| **Alt + Enter** | terminal |
 | **Alt + wheel**, **Alt + Ctrl + drag** | zoom, move around |
 | **Alt + W** / **Alt + 0** | see everything / back to 100% |
 | **Alt + X** | fly to the window under your pointer |
@@ -98,6 +99,12 @@ Signs lie on the canvas floor like town names on a map. Click one and you fly th
 ### A camera that flies
 
 Tours follow the [van Wijk and Nuij](https://doi.org/10.1109/INFVIS.2003.1249004) path: pull back, travel, dive in, at a pace that looks constant. Every long jump inside the compositor starts softly too. Going from 10% to 100% used to magnify the picture 4.7 times in its first frame; now it is 1.06.
+
+### One box for everything
+
+![The app menu with apps, a card and shortcuts in one list](docs/media/menu.webp)
+
+**Alt + D**, then type. It finds apps, open windows, cards, scenes and every shortcut, with its key beside it, and Enter opens it, goes there or runs it. Type `(12.5+7)*4` and it is a calculator.
 
 ### Mission Control, settings and cards
 

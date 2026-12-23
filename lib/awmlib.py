@@ -666,6 +666,37 @@ def menu_ascii() -> bool:
     return prefs().get('menu_ascii', True) is not False
 
 
+def choose(title: str, rows=None, prompt: str = 'Type to search', wide: int = 54):
+    """Let the user pick one of rows, or type a line when there are none. Each row is a dict
+    with a name and, if you like, about and mark. Returns the row's number, the line, or None.
+    The menu of characters shows it; fuzzel does where that is switched off or cannot run."""
+    if menu_ascii():
+        layer = '/usr/lib/libgtk4-layer-shell.so'
+        env = dict(os.environ)
+        if Path(layer).is_file():
+            env['LD_PRELOAD'] = ':'.join(p for p in (layer, env.get('LD_PRELOAD')) if p)
+        got = sp.run(['/usr/bin/python3', str(root()/'widgets/menu.py'), '--list'], text=True, stdout=sp.PIPE, env=env,
+                     input=json.dumps({'title': title, 'rows': rows, 'prompt': prompt}))
+        if got.returncode in (0, 2) or got.returncode < 0:  # 2: closed without a choice
+            return _chosen(got.stdout, rows) if got.returncode == 0 else None
+    cmd = ['fuzzel', '--dmenu', '--config=/dev/null', f'--prompt={prompt}  ', f'--width={wide}',
+           f'--lines={min(15, len(rows or []))}', '--font=monospace:size=11',
+           '--background-color=141b2aff', '--text-color=edf2ffff', '--selection-color=263c4fff',
+           '--input-color=edf2ffff', '--prompt-color=86e0d1ff', '--selection-text-color=9ff0e2ff',
+           '--border-color=52877fff', '--border-radius=16', *(['--index'] if rows else [])]
+    lines = [' '.join('  '.join(r[k] for k in ('mark', 'name', 'about') if r.get(k)).split('\n')) for r in rows or []]
+    got = sp.run(cmd, input='\n'.join(lines) + '\n' if lines else '', text=True, stdout=sp.PIPE, timeout=120)
+    return _chosen(got.stdout, rows) if got.returncode == 0 else None
+
+
+def _chosen(text: str, rows):
+    """Only a number from the list counts, never text that was typed over it."""
+    text = text.strip()
+    if not rows:
+        return text or None
+    return int(text) if text in {str(n) for n in range(len(rows))} else None
+
+
 def show_switch(switch, on: bool) -> None:
     """Show a value on a GTK switch. Setting the value it already has would cancel a click
     that is still sliding, so a refresh at that moment would swallow it."""

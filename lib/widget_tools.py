@@ -270,7 +270,10 @@ def picker_rows(st):
     titles = {**OVERLAYS, **WIDGET_TITLES}
     active = {n for n in titles if is_open(n, st)}
     names = sorted(titles, key=lambda n: n not in active)
-    rows = [('● OPEN   ' if n in active else '○        ') + titles[n] for n in names]
+    rows = []
+    for n in names:
+        name, _, about = titles[n].partition(' · ')
+        rows.append({'name': name, 'about': about, 'mark': '[x]' if n in active else '[ ]'})
     return names, rows
 
 
@@ -296,21 +299,12 @@ def widget_menu():
         return 1
     names, rows = picker_rows(st)
     try:
-        pick = sp.run(['fuzzel', '--dmenu', '--index', '--config=/dev/null', '--prompt=Widgets  ',
-                       '--width=54', f'--lines={min(15, len(names))}', '--font=monospace:size=11',
-                       '--background-color=141b2aff', '--text-color=edf2ffff', '--selection-color=263c4fff',
-                       '--input-color=edf2ffff', '--prompt-color=86e0d1ff', '--selection-text-color=9ff0e2ff', '--border-color=52877fff', '--border-radius=16'],
-                      input='\n'.join(rows) + '\n', text=True, stdout=sp.PIPE, timeout=120)
+        index = dl.choose('CARDS', rows, 'Open or close a card')
     except (OSError, sp.TimeoutExpired) as exc:
         print('Widget picker:', exc, file=sys.stderr)
         return 1
-    if pick.returncode:
-        return 0 if pick.returncode == 2 else 1
-    index = pick.stdout.strip()
-    if index not in {str(i) for i in range(len(names))}:
-        return 2
     # Keep the identity from the displayed list; re-check before toggling.
-    return toggle_widget(names[int(index)])
+    return 0 if index is None else toggle_widget(names[index])
 
 
 def list_widgets() -> int:
@@ -664,9 +658,9 @@ HELP = '''awmw — canvas widgets and quick tools
   map [on|off|toggle|status]   layer-shell minimap overlay
   note ["text"|--list]     save a note (no text: open the notes widget)
   todo [list|add TEXT|done N|undone N|rm N|clear]
-  switch [QUERY]           fuzzel window picker (or focus directly)
+  switch [QUERY]           window picker (or focus directly)
   zoom [LEVEL|in|out|fit|overview|map|reset]
-  palette                  fuzzel command palette on the canvas
+  palette                  command palette on the canvas
   scene NAME               load a layout saved by `awm layout save`
   windows [--json]         every window with its frame
   completions bash|zsh|fish

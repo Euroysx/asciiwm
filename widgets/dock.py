@@ -49,6 +49,10 @@ signal.signal(signal.SIGCHLD, signal.SIG_IGN)
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 GLib.set_prgname('asciiwm.dock')
 Gtk.init()
+sys.path[:0] = [str(ROOT), str(ROOT / 'widgets')]
+import awmlib  # noqa: E402
+import chars  # noqa: E402
+ASCII = awmlib.cards_ascii()
 
 css = Gtk.CssProvider()
 css.load_from_string("""
@@ -61,7 +65,14 @@ button { background:#1c2739; color:#dfe8ff; border:0; border-radius:11px;
 button:hover { background:#2b3b55; }
 button.accent { background:#1f3b3b; color:#9ff0e2; }
 button.quit { background:#31202a; color:#ffb4c0; min-width:44px; }
-""")
+""" + ("""
+.bar { border-color:transparent; border-radius:0; padding:14px 16px; }
+button, button.accent, button.quit { background:transparent; border-radius:0; min-width:0; min-height:30px; padding:2px 5px;
+    font-family:'JetBrains Mono','DejaVu Sans Mono',monospace; font-weight:700; letter-spacing:0; }
+button:hover { background:#dfe8ff; color:#101624; }
+button.accent:hover { background:#9ff0e2; color:#101624; }
+button.quit:hover { background:#ff8fa3; color:#101624; }
+""" if ASCII else ''))
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                           Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 
@@ -81,7 +92,7 @@ LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
 
 bar = Gtk.Box(spacing=8, css_classes=['bar'])
 bar.set_halign(Gtk.Align.CENTER)
-win.set_child(bar)
+win.set_child(chars.framed(bar) if ASCII else bar)
 
 APPS = [
     ('TERMINAL', 'alt+return', ''),
@@ -110,11 +121,11 @@ def run(token):
 
 
 for label, token, extra in APPS:
-    b = Gtk.Button(label=label, css_classes=[extra] if extra else [])
+    b = Gtk.Button(label=f'[ {label} ]' if ASCII else label, css_classes=[extra] if extra else [])
     b.connect('clicked', lambda _w, t=token: run(t))
     bar.append(b)
 
-quit_btn = Gtk.Button(label='✕', css_classes=['quit'])
+quit_btn = Gtk.Button(label='[x]' if ASCII else '✕', css_classes=['quit'])
 quit_btn.connect('clicked', lambda *_: sys.exit(0))
 bar.append(quit_btn)
 

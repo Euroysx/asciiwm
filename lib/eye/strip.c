@@ -413,11 +413,16 @@ EXPORT float strip_clock_width(const char *s) {
 }
 
 // A panel's name, 5 by 7 dots a letter. Only the letters they need.
-static const char letters[] = "SETINGAP";
+static const char letters[] = "SETINGAPCRDWOVMKY";
 static const unsigned char shapes[][7] = {{15, 16, 16, 14, 1, 1, 30}, {31, 16, 16, 30, 16, 16, 31},
                                           {31, 4, 4, 4, 4, 4, 4},     {14, 4, 4, 4, 4, 4, 14},
                                           {17, 25, 21, 19, 17, 17, 17}, {14, 17, 16, 23, 17, 17, 14},
-                                          {14, 17, 17, 31, 17, 17, 17}, {30, 17, 17, 30, 16, 16, 16}};
+                                          {14, 17, 17, 31, 17, 17, 17}, {30, 17, 17, 30, 16, 16, 16},
+                                          {14, 17, 16, 16, 16, 17, 14}, {30, 17, 17, 30, 20, 18, 17},
+                                          {30, 17, 17, 17, 17, 17, 30}, {17, 17, 17, 21, 21, 21, 10},
+                                          {14, 17, 17, 17, 17, 17, 14}, {17, 17, 17, 17, 17, 10, 4},
+                                          {17, 27, 21, 21, 17, 17, 17}, {17, 18, 20, 24, 20, 18, 17},
+                                          {17, 17, 10, 4, 4, 4, 4}};
 static void word(uint32_t *out, const struct item *q) {
     float x = q->x + 2, top = q->y + q->h / 2 - 3 * DY;
     for (const char *s = q->text; s < q->text + sizeof q->text && *s; s++, x += 5 * DX + 3.4f) {

@@ -7,7 +7,6 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, GLib
 
 root = Path(__file__).resolve().parent
-GLib.set_prgname('awm-keysheet')
 
 # ---------- effective bindings straight from the compositor ----------
 def ipc_socket():
@@ -305,12 +304,38 @@ window { background:#0d131d; color:#eef3ff; font-family:'Google Sans Flex',sans-
 .host { color:#9fb0ca; font-size:11px; }
 button { background:#1f2c3e; color:#e8eeff; border:0; border-radius:9px; min-height:24px; padding:1px 10px; font-weight:600; font-size:11px; }
 button:hover { background:#2f4058; }
+entry { background:#121b29; color:#eef3ff; border:1px solid #33415a; border-radius:9px; min-height:26px; font-size:12px; }
+.off { opacity:.16; }
 """
 
+# On top, where cards are drawn with characters.
+ASCII = """
+window, .sheet { border-radius:0; border-color:transparent; }
+.sheet { padding:22px 24px 19px; }
+.brand, .title, .head, button, entry { font-family:'JetBrains Mono','DejaVu Sans Mono',monospace; }
+.title { font-size:18px; letter-spacing:0; }
+button, entry { border-radius:0; }
+"""
+
+
+def fits(words, key, text):
+    """Every typed word is in the shortcut or in what it does. "alt+x" and "alt x" both work."""
+    have = f'{key} {text}'.lower()
+    return all(w in have for w in words.lower().replace('+', ' ').split())
+
 def main():
+    GLib.set_prgname('awm-keysheet')
     Gtk.init()
     prov = Gtk.CssProvider()
-    prov.load_from_string(CSS)
+    ascii_look = False
+    try:
+        sys.path[:0] = [str(root), str(root/'widgets')]
+        import awmlib
+        import chars
+        ascii_look = awmlib.cards_ascii()
+    except ImportError:
+        pass
+    prov.load_from_string(CSS + (ASCII if ascii_look else ''))
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
                                               Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
     loop = GLib.MainLoop()
@@ -320,7 +345,10 @@ def main():
 
     def on_key(_c, keyval, _code, _state):
         if keyval == Gdk.KEY_Escape:
-            win.close()
+            if search.get_text():
+                search.set_text('')
+            else:
+                win.close()
             return True
         return False
 
@@ -328,7 +356,7 @@ def main():
     win.add_controller(esc)
 
     outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, css_classes=['sheet'])
-    win.set_child(outer)
+    win.set_child(chars.framed(outer) if ascii_look else outer)
 
     head = Gtk.Box(spacing=10)
     outer.append(head)
@@ -337,11 +365,15 @@ def main():
     left.append(Gtk.Label(label='Every binding, live', xalign=0, css_classes=['title']))
     left.set_hexpand(True)
     head.append(left)
-    btn = Gtk.Button(label='Esc', valign=Gtk.Align.START)
+    search = Gtk.Entry(placeholder_text='Find a key or what it does', width_chars=30, valign=Gtk.Align.START)
+    head.append(search)
+    btn = Gtk.Button(label='[x]' if ascii_look else 'Esc', valign=Gtk.Align.START)
     btn.connect('clicked', lambda *_: win.close())
     head.append(btn)
 
     data = build(read_bindings())
+
+    shown = []
 
     def section(title, rows, parent):
         if not rows:
@@ -355,6 +387,7 @@ def main():
             d = Gtk.Label(label=text, xalign=0, css_classes=['desc'])
             grid.attach(k, 0, i, 1, 1)
             grid.attach(d, 1, i, 1, 1)
+            shown.append((key, text, k, d))
         parent.append(grid)
 
     cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=22)
@@ -386,7 +419,15 @@ def main():
         '<tt>awm widgets on|off</tt> shows the clock and the dock')
     outer.append(tools)
 
+    def filtered(*_):
+        words = search.get_text().strip()
+        for key, text, *labels in shown:
+            for w in labels:
+                (w.remove_css_class if not words or fits(words, key, text) else w.add_css_class)('off')
+
+    search.connect('changed', filtered)
     win.present()
+    search.grab_focus()
     loop.run()
 
 if __name__ == '__main__':

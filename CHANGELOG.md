@@ -1,8 +1,21 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
-- The app menu (Alt+D) is drawn from characters that follow the mouse. It searches names, descriptions and keywords, puts what you open often first, and closes with the same key. *Settings, Look, ASCII app menu* brings fuzzel back.
+One box for everything, drawn with characters.
+
+**New**
+- The app menu (Alt+D) is drawn from characters that follow the mouse. What you open often comes first, and the same key closes it.
+- Type in it and it finds more than apps: open windows, cards, scenes and every shortcut, with its key beside it. Enter goes there, opens it or runs it.
+- It works out sums too: `(12.5+7)*4`, then Enter copies the answer.
+- The card list (Alt+Shift+I), window switcher, command list and the box that names a place look the same. Open cards are marked `[x]`.
+- The keyboard sheet (Alt+/) has a search: type `zoom` and only those keys stay lit.
+- The dock, the small clock and the minimap have frames of characters.
+
+**Fixed**
+- The small clock no longer hangs off the edge of screens narrower than 1920 pixels.
+
+*Settings, Look, ASCII menus* brings fuzzel back for the lists; *ASCII cards* switches the rest.
 
 ## 1.2.1
 

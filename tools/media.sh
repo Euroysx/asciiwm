@@ -9,7 +9,7 @@ if [[ ${2:-} ]]; then cp "$2"/* "$raw"/; else
   /usr/bin/python3 "$here/tools/demo.py" "$1" "$raw"
   /usr/bin/python3 "$here/tools/showcase.py" "$1" "$raw"
 fi
-for name in overview build plan settings mission; do
+for name in overview build plan menu settings mission; do
   magick "$raw/$name.png" -strip -quality 84 "$out/$name.webp"
 done
 ffmpeg -v error -y -i "$raw/tour.mp4" -vf 'fps=20,scale=960:-2:flags=lanczos' -c:v libwebp_anim \

@@ -1112,10 +1112,7 @@ def cmd_sign(argv):
             return 0
     else:
         if args[0] == '--ask':
-            got = sp.run(['fuzzel', '--dmenu', '--config=/dev/null', '--lines=0', '--width=34', '--prompt=Name this place  ',
-                          '--background-color=141b2aff', '--input-color=edf2ffff', '--prompt-color=86e0d1ff',
-                          '--border-color=52877fff', '--border-radius=16'], input='', text=True, stdout=sp.PIPE)
-            args = got.stdout.split()
+            args = (dl.choose('NAME', prompt='Name this place', wide=34) or '').split()
         size = 200
         if '--size' in args[:-1]:
             at = args.index('--size')
