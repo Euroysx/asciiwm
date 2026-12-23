@@ -196,7 +196,7 @@ def describe(action):
     if a.endswith('/driftw toggle jump'):
         return ('window', 'Window Jump · letter or click to fit, Esc to cancel')
     if a.endswith('/drift fit'):
-        return ('window', 'Zoom the view onto this window')
+        return ('window', 'Fly the view onto this window in one animation')
     if a.endswith('/drift bg cycle'):
         return ('canvas', 'Next background preset')
     if a.endswith('/drift captures'):
