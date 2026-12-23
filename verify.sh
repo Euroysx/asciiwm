@@ -28,7 +28,7 @@ subst(){ local t; t=$(mktemp)
   printf '%s' "$t"; }
 for pair in config/driftwm.toml:config.toml config/atlas.glsl:atlas.glsl \
             config/fuzzel.ini:fuzzel.ini hypr/99-driftwm.lua:binding.lua \
-            lib/launch:launch lib/toggle:toggle lib/rollback:rollback \
+            lib/eye/eye-start:eye-start lib/launch:launch lib/toggle:toggle lib/rollback:rollback \
             lib/keysheet.py:keysheet.py lib/panel.py:panel.py \
             lib/driftlib.py:driftlib.py lib/widget_tools.py:widget_tools.py \
             lib/session_bus.py:session_bus.py lib/upgrade.py:upgrade.py lib/snip.py:snip.py lib/picker.py:picker.py bin/drift:drift bin/driftw:driftw \
@@ -36,6 +36,12 @@ for pair in config/driftwm.toml:config.toml config/atlas.glsl:atlas.glsl \
   src=${pair%%:*}; dst=${pair##*:}; tmp=$(subst "$here/$src") || { no "$dst" "template failed"; continue; }
   cmp -s "$tmp" "$root/$dst"; pass "$dst" $? "matches repo"
   rm -f "$tmp"
+done
+
+for f in "$here"/config/backgrounds/*.{glsl,jpg}; do
+  [[ -e $f ]] || continue
+  name=${f##*/}
+  cmp -s "$f" "$root/backgrounds/$name"; pass "backgrounds/$name" $? "matches repo"
 done
 
 # 1b - every canvas widget script, and the two entry points in ~/.local/bin

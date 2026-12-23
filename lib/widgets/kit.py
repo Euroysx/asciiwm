@@ -54,6 +54,7 @@ button { background: #1f2c3e; color: #e8eeff; border: 0; border-radius: 10px;
 button:hover { background: #2f4058; }
 button.primary { background: #95e5d7; color: #0c3136; }
 button.primary:hover { background: #b4f4e8; }
+button.primary label { color: #0c3136; }
 button.ghost { background: transparent; color: #93a2bd; min-width: 26px; padding: 1px 6px; }
 button.ghost:hover { background: #263449; color: #ffffff; }
 entry { background: #0f1624; color: #e9eeff; border: 1px solid #2c384d;
@@ -158,6 +159,51 @@ def label(text='', cls=None, xalign=0, wrap=False, markup=False):
     return lab
 
 
+def clipped(text='', style=None):
+    lab = label(text, style)
+    lab.set_ellipsize(Pango.EllipsizeMode.END)
+    lab.set_hexpand(True)
+    lab.set_max_width_chars(24)
+    return lab
+
+
+def buttons(*pairs):
+    box = row(6)
+    box.set_homogeneous(True)
+    items = []
+    for text, fn in pairs:
+        b = Gtk.Button(label=text)
+        b.connect('clicked', lambda _, call=fn: call())
+        box.append(b)
+        items.append(b)
+    return box, items
+
+
+class Poll:
+    """Keep subprocesses off GTK. Serialize button actions with refreshes."""
+    def __init__(self, seconds, read, draw):
+        from concurrent.futures import ThreadPoolExecutor
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.read, self.draw, self.pending = read, draw, 0
+        self.tick()
+        GLib.timeout_add_seconds(seconds, self.tick)
+
+    def tick(self, action=None):
+        if self.pending and not action or self.pending >= 5:
+            return True
+        self.pending += 1
+        def run():
+            ok = action() if action else None
+            return self.read(), ok
+        self.pool.submit(run).add_done_callback(lambda f: GLib.idle_add(self.done, f))
+        return True
+
+    def done(self, f):
+        self.pending -= 1
+        self.draw(*f.result())
+        return False
+
+
 def row(spacing=8, cls=None):
     return Gtk.Box(spacing=spacing, css_classes=[cls] if cls else [])
 
@@ -177,3 +223,59 @@ def rounded_rect(cr, x, y, w, h, r):
 def cairo_rgba(hex_color: str, alpha: float = 1.0):
     h = hex_color.lstrip('#')
     return (int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255, alpha)
+
+
+def scrolling(card):
+    panel = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+    items = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    panel.set_child(items)
+    card.body.append(panel)
+    return items
+
+
+def empty(box):
+    while (child := box.get_first_child()) is not None:
+        box.remove(child)
+
+
+def task(work, finish):
+    # One-off work (OCR, clipboard) must never stall the main loop or log private data.
+    import threading
+    import subprocess
+    def run():
+        try:
+            result = work()
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            result = None
+        GLib.idle_add(finish, result)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def region_image(card, finish):
+    # Pin only our own window so it is omitted from the canvas screenshot.
+    # Keep the reference card pinned; restore OCR to its original layer.
+    import snip
+    import tempfile
+    from pathlib import Path
+    import subprocess as sp
+    def select():
+        state = dl.state() or {}
+        own = dl.widget_running(card.name, state)
+        if not own or own.get('pid') != os.getpid():
+            return None
+        wid = str(own['id'])
+        already = own in state.get('pinned', [])
+        if not already and not dl.msg_ok('pin', '--id', wid, 'true'):
+            return None
+        data = b''
+        try:
+            with tempfile.TemporaryDirectory(dir=dl.runtime(), prefix='drift-region-') as tmp:
+                path = Path(tmp)/'selection.png'
+                sp.run([ROOT/'drift', 'snip', '--no-copy', '--quiet', path],
+                       check=True, timeout=110, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+                data = snip.read_png(path) if path.exists() else b''
+                return data
+        finally:
+            if not already and (card.name != 'pin' or not data):
+                dl.msg_ok('pin', '--id', wid, 'false')
+    task(select, finish)

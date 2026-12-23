@@ -185,8 +185,12 @@ def gesture_text(k):
 
 def describe(action):
     a = action.strip()
+    if a.endswith('/driftw pick'):
+        return ('window', 'Widget picker · open or close a card')
     if a.endswith('/drift widgets toggle'):
         return ('window', 'Show or hide the pinned widgets')
+    if a.endswith('/driftw toggle jump'):
+        return ('window', 'Window Jump · letter or click to fit, Esc to cancel')
     if a.endswith('/drift fit'):
         return ('window', 'Zoom the view onto this window')
     if a.endswith('/drift bg cycle'):
@@ -366,7 +370,7 @@ def main():
     tools = Gtk.Label(xalign=0, css_classes=['host'], wrap=True, max_width_chars=150)
     tools.set_markup(
         '<b>Canvas tools:</b> <tt>drift layout save|load NAME</tt> positions  ·  <tt>drift arrange</tt> tidies the grid  ·  '
-        '<tt>drift find &lt;name&gt;</tt> jumps to a window  ·  <tt>drift bg set grid|stars|aurora</tt> changes the backdrop  ·  '
+        '<tt>drift find &lt;name&gt;</tt> jumps to a window  ·  <tt>Alt + Shift + B  ·  drift bg list</tt> changes the backdrop  ·  '
         '<tt>drift widgets on|off</tt> shows the clock and the dock')
     outer.append(tools)
 

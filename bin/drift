@@ -20,11 +20,11 @@
   drift widgets    on|off|toggle the clock HUD and dock
   drift bench      idle CPU, driven-IPC cost, RSS
   drift zen        dim everything except the focused window (again to undo)
-  drift fit [q]    fit the focused window (no toggle: safe to repeat)
+  drift fit [q | --id N]   fit a window (no toggle: safe to repeat)
   drift pan        edge pan: off | on   (moving the mouse never pans)
   drift bg         show the canvas background
   drift bg list    built-in presets and where they live
-  drift bg set dots|grid|space|stars|aurora|plain
+  drift bg set eye|dragon|singularity|storm|koi|phoenix|aurora|galaxy|mandala|ember
   drift bg cycle  next preset (Alt + Shift + B)
   drift bg image ~/Pictures/x.png [--fixed|--mirror]
   drift bg shader ~/my.glsl     |   drift bg off (layer-shell wallpaper)
@@ -260,11 +260,10 @@ def _fixes():
         text = cfg.read_text()
         m = re.search(r'(?ms)^\[background\].*?^path = "([^"]+)"', text)
         if m and not Path(m.group(1)).expanduser().is_file():
-            dots = ROOT / 'backgrounds' / 'dots.glsl'
-            if dots.is_file():
-                text = text.replace(m.group(1), str(dots))
-                cfg.write_text(text)
-                out.append(('background', 'path was missing, reset to dots'))
+            _, fallback = _preset(PRESETS[0])
+            if fallback.is_file():
+                _bg_write('shader', str(fallback)).check_returncode()
+                out.append(('background', 'path was missing, reset to ' + PRESETS[0]))
     # 3. widgets missing while the canvas runs
     st = canvas_state()
     if st:
@@ -389,7 +388,23 @@ def cmd_logs():
     os.execvp('journalctl', ['journalctl', '--user', '-b', '-u', UNIT, '-f', '-o', 'cat'])
 
 
-PRESETS = ('dots', 'grid', 'space', 'stars', 'aurora', 'plain')
+SHADERS = ()
+TRACKING = {'eye': 'drift-vermilion', 'dragon': 'drift-dragon',
+            'singularity': 'drift-singularity', 'storm': 'drift-storm', 'koi': 'drift-koi',
+            'phoenix': 'drift-phoenix', 'aurora': 'drift-aurora', 'galaxy': 'drift-galaxy',
+            'mandala': 'drift-mandala', 'ember': 'drift-ember'}
+WALLPAPERS = tuple(TRACKING)
+PRESETS = SHADERS + WALLPAPERS
+
+
+def _preset(name):
+    if name in WALLPAPERS:
+        return 'wallpaper', ROOT / 'backgrounds' / (name + '.jpg')
+    return 'shader', ROOT / 'backgrounds' / (name + '.glsl')
+
+
+def _tracker(path):
+    return next((name for name in TRACKING if path == str(ROOT / 'backgrounds' / (name + '.jpg'))), None)
 
 
 def _bg_write(kind, path=None, mirror=False):
@@ -421,6 +436,18 @@ def _bg_write(kind, path=None, mirror=False):
             if cfgp.read_text() != original:
                 raise ValueError('config changed during validation, try again')
             candidate.replace(cfgp)
+    scene = _tracker(path)
+    if result.returncode == 0 and kind == 'wallpaper' and scene:
+        if not os.access(ROOT / 'eye-render', os.X_OK):
+            print('Background: static fallback; tracking renderer not installed', file=sys.stderr)
+        elif socket():
+            msg('action', 'exec', str(ROOT / 'eye-start'))
+            for _ in range(20):
+                if TRACKING[scene] in (state() or {}).get('layers', []):
+                    break
+                time.sleep(0.06)
+            else:
+                print('Background: static fallback; tracking layer not confirmed', file=sys.stderr)
     return result
 
 
@@ -435,7 +462,15 @@ def cmd_fit(argv):
         return 1
     wins = [w for w in st.get('windows', []) if not w.get('is_widget')]
     query = ' '.join(argv[2:]).lower().strip()
-    if query:
+    if argv[2:3] == ['--id']:
+        if len(argv) != 4 or not argv[3].isdecimal():
+            print('usage: drift fit --id N', file=sys.stderr)
+            return 2
+        wins = [w for w in wins if str(w['id']) == argv[3] and not w.get('suspended')]
+        if not wins:
+            print('window no longer available', file=sys.stderr)
+            return 1
+    elif query:
         wins = [w for w in wins if query in (w.get('app_id') or '').lower()
                 or query in (w.get('title') or '').lower()]
         if not wins:
@@ -547,28 +582,32 @@ def change_background(argv):
         print('type: %s' % (cur_type.group(1) if cur_type else 'default'))
         if cur_path:
             print('path: %s' % cur_path.group(1))
+            scene = _tracker(cur_path.group(1))
+            if scene:
+                active = TRACKING[scene] in (state() or {}).get('layers', [])
+                print(scene + ': ' + ('tracking' if active else 'still / inactive'))
         print('presets: %s' % ', '.join(PRESETS))
         print('images : drift bg image <file> [--fixed|--mirror]   (tiles the canvas)')
         return 0
     if args[0] == 'list':
-        print('built-in: default (dot grid), none (layer-shell wallpaper)')
+        print('Background presets:')
         for p in PRESETS:
-            f = ROOT / 'backgrounds' / (p + '.glsl')
+            _, f = _preset(p)
             print('  %-8s %s' % (p, f if f.is_file() else '(missing)'))
         return 0
     if args[0] in ('cycle', 'next', 'prev'):
-        cur = Path(cur_path.group(1)).stem if cur_path else 'dots'
+        cur = Path(cur_path.group(1)).stem if cur_path else None
         step = -1 if args[0] == 'prev' else 1
         order = list(PRESETS)
         if cur in order:
             name = order[(order.index(cur) + step) % len(order)]
         else:
             name = order[0]
-        f = ROOT / 'backgrounds' / (name + '.glsl')
+        kind, f = _preset(name)
         if not f.is_file():
             print('no such preset: %s' % name)
             return 2
-        r = _bg_write('shader', str(f))
+        r = _bg_write(kind, str(f))
         if r.returncode == 0:
             print('background: %s' % name)
             if os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
@@ -585,11 +624,11 @@ def change_background(argv):
         if name in ('default', 'none'):
             r = _bg_write('default' if name == 'default' else 'none')
         else:
-            f = ROOT / 'backgrounds' / (name + '.glsl')
-            if not f.is_file():
+            kind, f = _preset(name)
+            if name not in PRESETS or not f.is_file():
                 print('no such preset: %s (try: drift bg list)' % name)
                 return 2
-            r = _bg_write('shader', str(f))
+            r = _bg_write(kind, str(f))
     elif args[0] == 'shader' and len(args) > 1:
         src = Path(args[1]).expanduser().resolve()
         if not src.is_file():
@@ -887,7 +926,18 @@ def _stop_widget(app, item):
 
 def cmd_widgets(argv):
     action = argv[2] if len(argv) > 2 else 'status'
-    have = _pinned()
+    # Alt+I controls the pair. The picker must target just one overlay.
+    targets = WIDGETS
+    if len(argv) > 3:
+        targets = {k: v for k, v in WIDGETS.items() if k.split('.')[-1] == argv[3]}
+        if len(argv) != 4 or not targets:
+            print('expected hud or dock', file=sys.stderr)
+            return 2
+
+    def visible():
+        return {k: v for k, v in _pinned().items() if k in targets}
+
+    have = visible()
     if action == 'toggle':
         action = 'off' if have else 'on'
     if action in ('status', 'list'):
@@ -901,20 +951,21 @@ def cmd_widgets(argv):
                                                  p['size'][1], p['position']))
         return 0
     if action == 'on':
-        for app, token in WIDGETS.items():
+        for app, token in targets.items():
             if app in have:
                 print('  %-10s already there' % app)
                 continue
             msg('action', 'exec', str(ROOT / 'launch'), token)
             print('  %-10s launched' % app)
         # wait for them to map, so a script can chain on this command
-        deadline = time.time() + 6
-        while time.time() < deadline:
+        deadline = time.monotonic() + 6
+        now = have
+        while time.monotonic() < deadline:
             time.sleep(.3)
-            now = _pinned()
-            if all(a in now for a in WIDGETS):
+            now = visible()
+            if all(a in now for a in targets):
                 break
-        missing = [a for a in WIDGETS if a not in _pinned()]
+        missing = [a for a in targets if a not in now]
         if missing:
             print('  still missing: %s' % ', '.join(missing))
             return 1
@@ -924,13 +975,13 @@ def cmd_widgets(argv):
             if not _stop_widget(app, item):
                 print('  cannot verify process for ' + app)
         for _ in range(20):
-            if not _pinned():
+            if not visible():
                 print('widgets off')
                 return 0
             time.sleep(.1)
-        print('still open:', ', '.join(_pinned()))
+        print('still open:', ', '.join(visible()))
         return 1
-    print('drift widgets [on|off|toggle]')
+    print('drift widgets [on|off|toggle] [hud|dock]')
     return 2
 
 

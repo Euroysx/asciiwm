@@ -2,7 +2,8 @@
 # Super stays with Hyprland. Alt is Drift's modifier while the canvas has focus.
 # Validate:  ./driftwm --config config.toml --check-config
 autostart = ["__DRIFT_ROOT__/launch --welcome",
-             "__DRIFT_ROOT__/launch --dock"]
+             "__DRIFT_ROOT__/launch --dock",
+             "__DRIFT_ROOT__/eye-start"]
 
 # Placement: "auto" (dock beside the focused window) drops windows outside the
 # viewport once the canvas is scrolled, and "cursor" inherits wherever the
@@ -56,7 +57,7 @@ animation_scale = 1.0
 
 [background]
 type = "shader"
-path = "__DRIFT_ROOT__/backgrounds/dots.glsl"
+path = "__DRIFT_ROOT__/backgrounds/mist.glsl"
 
 [bindings]
 disable_defaults = ["keys"]
@@ -81,6 +82,7 @@ disable_defaults = ["keys"]
 "alt+minus" = "zoom-out"
 # pinned widgets: status card and dock
 "alt+i" = "exec __DRIFT_ROOT__/drift widgets toggle"
+"alt+shift+i" = "exec __DRIFT_ROOT__/driftw pick"
 "alt+0" = "zoom-reset"
 "alt+w" = "zoom-to-fit"
 "alt+shift+w" = "zoom-to-fit-snapped"
@@ -112,6 +114,7 @@ disable_defaults = ["keys"]
 # ---- windows ----------------------------------------------------------------
 "alt+q" = "close-window"
 "alt+s" = "suspend-window"
+"alt+j" = "exec __DRIFT_ROOT__/driftw toggle jump"
 "alt+x" = "exec __DRIFT_ROOT__/drift fit"
 "alt+g" = "fill-window"
 "alt+f" = "toggle-fullscreen"

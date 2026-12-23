@@ -21,8 +21,10 @@ from pathlib import Path
 HOME = Path.home()
 UNIT = 'dcanvas-driftwm.service'
 SCENE_VERSION = 1
-WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map')
-INTERACTIVE = ('focus', 'notes', 'todo')
+WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world')
+# Avoid shadowing the standard library calendar module in the script directory.
+WIDGET_SCRIPTS = {n: ('month.py' if n == 'calendar' else f'{n}.py') for n in WIDGET_NAMES}
+INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world')
 
 # Fixed card sizes, also used for placement. Keep in sync with the widget
 # scripts' set_default_size calls.
@@ -34,6 +36,16 @@ WIDGET_SIZES = {
     'notes': (640, 430),
     'todo': (350, 420),
     'map': (340, 236),
+    'jump': (880, 580),  # maximum; adapts to output and window count
+    'calendar': (374, 388),
+    'calc': (314, 400),
+    'stopwatch': (348, 360),
+    'world': (334, 350),
+    'clipboard': (384, 406), 'ocr': (380, 340), 'pin': (390, 328),
+    'shelf': (380, 374), 'network': (378, 324),
+    'mixer': (386, 376), 'services': (390, 410),
+    'quick': (344, 320), 'media': (356, 268),
+    'radar': (370, 392), 'thermal': (358, 374),
 }
 
 
@@ -162,7 +174,7 @@ def canvas_env() -> dict:
 def canvas_msg(*args, timeout=5) -> str | None:
     """Send one IPC command; returns stdout on success, None on failure."""
     sock = ipc_socket()
-    if not sock:
+    if not sock or not (root() / 'driftwm').is_file():
         return None
     e = canvas_env()
     e['DRIFTWM_SOCKET'] = sock
@@ -619,7 +631,8 @@ def clear_pid(name: str) -> None:
 
 def widget_running(name: str, st: dict | None = None) -> dict | None:
     app = f'drift-{name}'
-    for w in (st or state() or {}).get('windows', []):
+    live = st or state() or {}
+    for w in live.get('windows', []) + live.get('pinned', []):
         if (w.get('app_id') or '') == app:
             return w
     return None
@@ -651,6 +664,26 @@ def widget_target(name: str, st: dict | None = None) -> tuple[float, float]:
 
     # interactive: scan a grid for the least overlap, prefer above-centre
     ws = windows(st)
+    # Leave room for four small cards without moving previously placed windows.
+    # At 100% the cells fit even on a 1440x900 canvas. On smaller outputs
+    # clamp to the visible rectangle and prefer unobstructed positions.
+    if name in ('clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world'):
+        def rank(point):
+            x, y = point
+            area = 0
+            for item in ws:
+                ox, oy = item['position']
+                ow, oh = item['size']
+                dx = max(0, min(x+w/2+8, ox+ow/2) - max(x-w/2-8, ox-ow/2))
+                dy = max(0, min(y+h/2+8, oy+oh/2) - max(y-h/2-8, oy-oh/2))
+                area += dx * dy
+            return area
+        dx = max(0, hw - w/2 - 12)
+        dy = max(0, hh - h/2 - 12)
+        sx, sy = min(198, dx), min(212, dy)
+        points = [(cx+x, cy+y) for y in (sy, -sy) for x in (-sx, sx)]
+        points.extend((cx+x, cy+y) for y in (dy, -dy, 0) for x in (-dx, dx, 0))
+        return tuple(map(round, min(points, key=rank)))
     best = None
     for gy in range(5):
         for gx in range(5):

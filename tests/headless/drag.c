@@ -56,6 +56,11 @@ int main(int argc, char **argv) {
     step(300, 20);  // simulated bar, outside the canvas
     if (!strcmp(argv[2], "enter")) {
         step(521, 410);
+    } else if (!strcmp(argv[2], "jump-middle")) {
+        step(714, 510);
+        step(720, 510);
+        step(-BTN_LEFT, 1);
+        step(-BTN_LEFT, 0);
     } else if (!strcmp(argv[2], "cancel")) {
         step(788, 435);
         step(-BTN_RIGHT, 1);

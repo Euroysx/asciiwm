@@ -89,6 +89,29 @@ class Updates(unittest.TestCase):
                 patch.dict(os.environ, {'DRIFT_PROTECT': ''}):
             self.assertEqual(restart(), 0)
 
+    def test_cycle_starts_tracking_only_for_interactive_presets(self):
+        bg = self.cli['cmd_bg']
+        folder = self.root / 'backgrounds'
+        folder.mkdir()
+        for name in ('eye.jpg', 'dragon.jpg', 'singularity.jpg', 'storm.jpg', 'koi.jpg',
+                    'phoenix.jpg', 'aurora.jpg', 'galaxy.jpg', 'mandala.jpg', 'ember.jpg'):
+            (folder / name).touch()
+        renderer = self.root / 'eye-render'
+        renderer.touch(mode=0o755)
+        dispatch = Mock()
+        with patch.dict(bg.__globals__, ROOT=self.root, socket=lambda: 'private', msg=dispatch,
+                        state=lambda: {'layers': list(self.cli['TRACKING'].values())}), redirect_stdout(io.StringIO()):
+            self.assertEqual(bg(['drift', 'bg', 'set', 'eye']), 0)
+            self.assertIn('eye.jpg', self.config.read_text())
+            for preset in ('dragon', 'singularity', 'storm', 'koi', 'phoenix', 'aurora', 'galaxy', 'mandala', 'ember'):
+                self.assertEqual(bg(['drift', 'bg', 'cycle']), 0)
+                self.assertIn(preset + '.jpg', self.config.read_text())
+            self.assertEqual(dispatch.call_count, 10)
+            self.assertEqual(bg(['drift', 'bg', 'cycle']), 0)
+            self.assertIn('eye.jpg', self.config.read_text())
+        self.assertEqual(dispatch.call_count, 11)
+        dispatch.assert_called_with('action', 'exec', str(self.root / 'eye-start'))
+
     def test_background_never_restarts(self):
         fn = self.cli['cmd_bg']
         picture = self.root / 'my "blue" sky.png'
