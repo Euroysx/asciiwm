@@ -161,6 +161,20 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
                 until(lambda: 'drift-mission' not in state()['layers'], 'mission close')
                 assert abs(state()['zoom']-1) < .001
                 print('Mission Control: open, thumbnails, close, view unchanged OK')
+                before = {w['id'] for w in state()['windows']}
+                msg('action', 'exec', str(root/'drift'), 'scratchpad', 'terminal')
+                def foot_win():
+                    for w in state()['windows']:
+                        if (w.get('app_id') or '').lower() == 'foot' and w['id'] not in before:
+                            return w
+                    return None
+                until(foot_win, 'scratchpad launch')
+                assert not foot_win().get('suspended')
+                msg('action', 'exec', str(root/'drift'), 'scratchpad', 'terminal')
+                until(lambda: foot_win() and foot_win().get('suspended'), 'scratchpad hide')
+                msg('action', 'exec', str(root/'drift'), 'scratchpad', 'terminal')
+                until(lambda: foot_win() and not foot_win().get('suspended'), 'scratchpad summon')
+                print('Scratchpad: launch, hide, summon OK')
                 return
 
             def picking():

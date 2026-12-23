@@ -191,6 +191,8 @@ def describe(action):
         return ('window', 'Show or hide the pinned widgets')
     if a.endswith('/driftw toggle mission'):
         return ('window', 'Mission Control · all windows with previews, Esc to cancel')
+    if '/drift scratchpad ' in a:
+        return ('window', 'Scratchpad · ' + a.rsplit(' ', 1)[-1] + ' (summon or hide)')
     if a.endswith('/driftw toggle jump'):
         return ('window', 'Window Jump · letter or click to fit, Esc to cancel')
     if a.endswith('/drift fit'):
