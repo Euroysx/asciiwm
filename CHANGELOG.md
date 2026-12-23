@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.0
+
+Every card and sheet is drawn with characters now, not only its frame.
+
+**New**
+- Mission Control (Alt+Shift+J) and Window Jump (Alt+J) show each window as a picture made of characters. It clears under the mouse, so you can read what is there.
+- All cards, the keyboard sheet, the guide, recent captures, the minimap, the dock and the small clock have the look of the settings panel: characters that follow the mouse and lie still when it does.
+- Buttons, switches, sliders, bars, check boxes, lines and charts are characters too. The clock, focus timer and system monitor have big solid digits.
+- Taking a snip shows a frame of characters outside the area, with a fine line on its exact edge.
+
+**Fixed**
+- The guide and the keyboard sheet were taller than a 900 pixel high screen, so the close button was out of reach. They fit now, and open in the middle.
+- New windows could be moved partly off screens smaller than 1920 by 1080.
+
+**Lighter:** cards and sheets open sooner. *Settings, Look, ASCII cards* brings the plain look back.
+
 ## 1.3.0
 
 One box for everything, drawn with characters.

@@ -119,7 +119,7 @@ class Card:
         self.win.set_resizable(resizable)
         self.win.set_default_size(*size)
         self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=['card'])
-        self.win.set_child(chars.framed(self.card) if ASCII else self.card)
+        self.win.set_child(chars.dressed(self.card) if ASCII else self.card)
 
         self.head = Gtk.Box(spacing=8, css_classes=['head'])
         self.card.append(self.head)
@@ -174,6 +174,13 @@ def label(text='', cls=None, xalign=0, wrap=False, markup=False):
         lab.set_wrap(True)
         lab.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
     return lab
+
+
+def figure(text='', size=58):
+    """The one big number of a card."""
+    if ASCII and chars.painter():
+        return chars.Big(text, size, TEXT)
+    return label(text, 'big')
 
 
 def clipped(text='', style=None):

@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Colours from any part of the canvas, ready to paste as HEX, RGB or MQL5."""
-from kit import Card, GLib, Gtk, buttons, cairo_rgba, clipped, dl, label, region_image, rounded_rect, row, task
+from kit import ASCII, Card, chars, GLib, Gtk, buttons, cairo_rgba, clipped, dl, label, region_image, rounded_rect, row, task
 from gadgets import FORMATS, colour_text, copy, palette
 
 card = Card('colors', 'AWM   /   DESIGN', 'Colours', dl.WIDGET_SIZES['colors'], close_escape=True)
@@ -18,6 +18,9 @@ def swatch(value, height):
     area = Gtk.DrawingArea(content_height=height, hexpand=True)
 
     def paint(_a, cr, w, h):
+        if ASCII:
+            chars.block(cr, w, h, value)
+            return
         rounded_rect(cr, 0, 0, w, h, 7)
         cr.set_source_rgba(*cairo_rgba(value))
         cr.fill()
