@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The status bar is drawn from characters that follow the mouse from anywhere on the canvas: gauges turn toward it, a glow runs along the islands, and the clock is brushed aside as you pass. *Settings, Bar* switches back to the plain look.
+
 ## 1.1.0
 
 The project is now **InfinityCastleWM**. It was InfiniteCastleVM for one release; it is a window manager, not a virtual machine.

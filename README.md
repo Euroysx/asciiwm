@@ -37,7 +37,7 @@ There are more than forty. Each one is drawn live from characters: the owl and t
 
 ![Eight scenes changing behind an open editor and a clock](docs/media/change.webp)
 
-**Alt + Shift + B** goes to the next one, `castle bg set owl` to the one you want. Windows stay where they are and the bar takes on the scene's colour.
+**Alt + Shift + B** goes to the next one, `castle bg set owl` to the one you want. Windows stay where they are and the bar takes on the scene's colour. The bar is made of characters too, and follows the mouse the same way.
 
 <details>
 <summary>All the scenes in one picture</summary>
