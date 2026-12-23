@@ -1,15 +1,14 @@
 // Pointer-driven scenes. All frames are rendered in the same process as the
 // ASCII eye. Static content is cached at output size; animation sleeps at rest.
-enum scene { EYE, DRAGON, BLACKHOLE, STORM, KOI, PHOENIX, AURORA, GALAXY, MANDALA, EMBER };
+enum scene { EYE, DRAGON, BLACKHOLE, STORM, KOI };
 static enum scene mode = EYE;
-static const char *names[] = {"eye", "dragon", "singularity", "storm", "koi", "phoenix", "aurora", "galaxy", "mandala", "ember"};
+static const char *names[] = {"eye", "dragon", "singularity", "storm", "koi"};
 static const char *layers[] = {"drift-vermilion", "drift-dragon", "drift-singularity", "drift-storm",
-                               "drift-koi", "drift-phoenix", "drift-aurora", "drift-galaxy", "drift-mandala",
-                               "drift-ember"};
+                               "drift-koi"};
 static bool choose(const char *path) {
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
-    for (int i = 0; i <= EMBER; i++) {
+    for (int i = 0; i <= KOI; i++) {
         size_t n = strlen(names[i]);
         if (!strncmp(base, names[i], n) && (!base[n] || !strcmp(base + n, ".jpg"))) {
             mode = i;
@@ -756,199 +755,6 @@ static void koi(void) {
 
 
 
-static void oval(float x,float y,float a,float b,int col,float alpha){
-    cairo_save(c);cairo_translate(c,x,y);cairo_scale(c,a,b);ball(0,0,1,col,alpha);cairo_restore(c);
-}
-static void ring(float x,float y,float r,int col,float w,float alpha){
-    cairo_new_sub_path(c);cairo_arc(c,x,y,r,0,tau);stroke(col,w,alpha);
-}
-
-// ---- aurora: northern lights curtains over snowy peaks ----
-static void aurora_plate(void){
-    sky(0x02040f,0x0a1a3a,0x030a1c);
-    motes(1200,0xbfd8ff);
-    halo(W*.78f,180,300,0x9fc4ff,.5f);ball(W*.78f,180,90,0xe8f2ff,1);
-    for(int j=0;j<4;j++){
-        mv(0,H*.62f);float prev=0;
-        for(int x=0;x<W+8;x+=4){float a=x*.007f+j*2.7f;prev=.9f*prev+uniform(-9,9);
-            ln(x,H*.62f+j*70+70*sinf(a)+30*sinf(2.1f*a)+prev);}
-        ln(W,H);fill((int[]){0x0a1a3a,0x07122a,0x040b1c,0x02060f}[j],1);
-    }
-}
-static void aurora(void){
-    Point p=wake(0);
-    float steer=(p.x/W-.5f)*2;
-    cairo_set_operator(c,CAIRO_OPERATOR_ADD);
-    for(int band=0;band<5;band++){
-        float bx=W*(.5f+steer*.3f)+(band-2)*W*.16f;
-        float ph=phase*.5f+band*1.7f;
-        float top=H*.02f,bot=H*.55f;
-        int steps=60;
-        cairo_pattern_t *g=cairo_pattern_create_linear(0,top,0,bot);
-        int c1=band%2?0x2fd4a0:0x7a5cff;
-        stop(g,0,c1,0);stop(g,.4f,c1,.5f);stop(g,1,c1,.9f);
-        cairo_set_source(c,g);
-        float x0=bx+sinf(top*.011f+ph)*W*.07f+sinf(top*.027f+ph*1.9f)*W*.035f;
-        mv(x0-W*.05f,top);
-        for(int i=1;i<=steps;i++){
-            float tt=(float)i/steps;
-            float y=top+tt*(bot-top);
-            float x=bx+sinf(y*.011f+ph)*W*.07f+sinf(y*.027f+ph*1.9f)*W*.035f;
-            float w=W*.05f*(1-tt*.5f);
-            ln(x-w,y);
-        }
-        for(int i=steps;i>=0;i--){
-            float tt=(float)i/steps;
-            float y=top+tt*(bot-top);
-            float x=bx+sinf(y*.011f+ph)*W*.07f+sinf(y*.027f+ph*1.9f)*W*.035f;
-            float w=W*.05f*(1-tt*.5f);
-            ln(x+w,y);
-        }
-        cairo_fill(c);
-        cairo_pattern_destroy(g);
-    }
-    cairo_set_operator(c,CAIRO_OPERATOR_OVER);
-}
-
-// ---- galaxy: a spiral galaxy that tilts toward the cursor ----
-static void galaxy_plate(void){
-    sky(0x01030d,0x050a1e,0x02040f);
-    motes(3000,0x9fb8ff);
-    motes(800,0xffd9a0);
-    if(!sprites[0]){
-        cairo_t *saved=sprite_begin(0,900,900,450,450);
-        for(int arm=0;arm<3;arm++){
-            float a0=arm*tau/3;
-            for(int i=0;i<1300;i++){
-                float t=i/1300.f;
-                float r=t*t*430;
-                float a=a0+t*4.2f;
-                float x=cosf(a)*r,y=sinf(a)*r;
-                float w=uniform(1,4)*(1-t*.6f);
-                int col=(i%7==0)?0xffd9a0:0x6f8fff;
-                ball(x+uniform(-12,12),y+uniform(-12,12),w,col,uniform(.1f,.7f)*(1-t*.5f));
-            }
-        }
-        // dust lanes: darker filaments between the arms
-        for(int arm=0;arm<3;arm++){
-            float a0=arm*tau/3+tau/6;
-            for(int i=0;i<400;i++){
-                float t=i/400.f;
-                float r=t*t*400;
-                float a=a0+t*4.2f;
-                float x=cosf(a)*r,y=sinf(a)*r;
-                ball(x+uniform(-14,14),y+uniform(-14,14),uniform(2,6),0x0a0f2a,uniform(.1f,.5f));
-            }
-        }
-        halo(0,0,150,0xffe0a0,1);halo(0,0,70,0xfff0d0,1);ball(0,0,34,0xffffff,1);
-        sprite_end(saved);
-    }
-}
-static void galaxy(void){
-    Point p=wake(0);
-    float cx=W/2+(p.x-W/2)*.3f,cy=H/2+(p.y-H/2)*.3f;
-    float tilt=(p.x/W-.5f)*.6f+phase*.03f;
-    stamp(0,P(cx,cy),tilt,1,1,450,450);
-    for(int i=0;i<30;i++){
-        float a=rand1(i)*tau;float r=rand1(i+50)*200;
-        ball(cx+cosf(a)*r,cy+sinf(a)*r,uniform(1,2),0xffffff,uniform(.3f,.9f));
-    }
-}
-
-// ---- phoenix: a fire bird with flame wings and an ember trail ----
-static void phoenix_plate(void){
-    sky(0x0a0208,0x2a0a12,0x050208);
-    motes(600,0xff8a5a);
-    halo(W*.7f,200,400,0xff5a2a,.4f);
-}
-static void flame_wing(float flap){
-    for(int layer=0;layer<6;layer++){
-        float s=1-layer*.18f,a=flap*(1+layer*.2f);
-        cairo_save(c);cairo_scale(c,1,s);
-        cairo_pattern_t *g=cairo_pattern_create_linear(0,0,150,-60);
-        stop(g,0,0xff5a2a,.9f);stop(g,.5f,0xffa050,.7f);stop(g,1,0xffd060,.2f);
-        cairo_set_source(c,g);
-        mv(0,0);cv(30,-40-a*20,90,-70-a*30,150,-50-a*40);cv(120,-10,60,10,0,0);cairo_fill(c);
-        cairo_pattern_destroy(g);
-        cairo_restore(c);
-    }
-}
-static void phoenix(void){
-    Point p=wake(0);
-    float flap=sinf(phase*2)*.5f;
-    cairo_save(c);cairo_translate(c,p.x,p.y);
-    for(int i=0;i<7;i++){
-        float a=sinf(phase+i)*.3f;
-        mv(0,0);cv(-40,40+a*20,-90,90+a*30,-150,150+a*45);stroke(i%2?0xff8a3a:0xffc060,3,.7f);
-    }
-    for(int j=-1;j<=1;j+=2){
-        cairo_save(c);cairo_scale(c,j,1);flame_wing(flap);cairo_restore(c);
-    }
-    oval(0,0,30,60,0xffb050,1);
-    oval(0,-20,20,30,0xffd080,1);
-    ball(0,-70,14,0xffd080,1);
-    ball(4,-72,3,0x2a0a12,1);
-    cairo_restore(c);
-    for(int i=0;i<20;i++){
-        Point q=wake(i);
-        ball(q.x,q.y,uniform(1,3),0xffa050,uniform(.2f,.8f));
-    }
-}
-
-// ---- mandala: an iridescent kaleidoscope that rotates with the cursor ----
-static void mandala_plate(void){
-    sky(0x05030a,0x0a0614,0x030208);
-    motes(400,0x8a7bd0);
-}
-static void mandala(void){
-    Point p=wake(0);
-    float cx=W/2,cy=H/2;
-    float rot=(p.x/W-.5f)*tau+phase*.1f;
-    float scale=.85f+.35f*(1-p.y/H);
-    cairo_save(c);cairo_translate(c,cx,cy);cairo_rotate(c,rot);cairo_scale(c,scale,scale);
-    int N=14;
-    int cols[6]={0xff5a8a,0xffa050,0xffd060,0x5ad0a0,0x5aa0ff,0xa05aff};
-    for(int i=0;i<N;i++){
-        cairo_save(c);cairo_rotate(c,i*tau/N);
-        cairo_pattern_t *g=cairo_pattern_create_linear(0,0,0,-260);
-        stop(g,0,cols[i%6],.9f);stop(g,1,cols[(i+1)%6],.1f);
-        cairo_set_source(c,g);
-        mv(0,0);cv(30,-60,90,-140,130,-180);cv(90,-60,30,-20,0,0);cairo_fill(c);
-        cairo_pattern_destroy(g);
-        cairo_restore(c);
-    }
-    for(int r=20;r<=120;r+=20)ring(0,0,r,0xd0c0ff,1.5f,.5f);
-    ball(0,0,16,0xffd060,1);
-    cairo_restore(c);
-}
-
-// ---- ember: a glowing ember trail that follows the cursor ----
-static void ember_plate(void){
-    sky(0x020208,0x08060f,0x020208);
-    motes(300,0x5a4a6a);
-}
-static void ember(void){
-    Point p=wake(0);
-    // fixed comet tail, always visible, sweeping up-left
-    for(int i=0;i<40;i++){
-        float tt=i/40.f;
-        float x=p.x-tt*W*.3f;
-        float y=p.y-tt*H*.15f;
-        float w=uniform(2,8)*(1-tt);
-        int col=i%2?0xff8a3a:0xffc060;
-        ball(x+uniform(-10,10),y+uniform(-10,10),w,col,(1-tt)*.6f);
-        if(i%3==0)halo(x,y,30*(1-tt),col,.3f*(1-tt));
-    }
-    halo(p.x,p.y,100,0xffa050,.9f);
-    halo(p.x,p.y,50,0xffe0a0,1);
-    ball(p.x,p.y,12,0xfff0c0,1);
-    for(int i=0;i<40;i++){
-        float a=rand1(i)*tau;
-        float r=rand1(i+40)*120;
-        ball(p.x+cosf(a)*r,p.y+sinf(a)*r,uniform(1,3),0xffc060,uniform(.2f,.7f));
-    }
-}
-
 static void animate(struct slot *s) {
     if (!plate || s->w != cairo_image_surface_get_width(plate) ||
         s->h != cairo_image_surface_get_height(plate)) {
@@ -976,21 +782,6 @@ static void animate(struct slot *s) {
         case KOI:
             pond();
             break;
-        case PHOENIX:
-            phoenix_plate();
-            break;
-        case AURORA:
-            aurora_plate();
-            break;
-        case GALAXY:
-            galaxy_plate();
-            break;
-        case MANDALA:
-            mandala_plate();
-            break;
-        case EMBER:
-            ember_plate();
-            break;
         default:
             break;
         }
@@ -1017,21 +808,6 @@ static void animate(struct slot *s) {
         break;
     case KOI:
         koi();
-        break;
-    case PHOENIX:
-        phoenix();
-        break;
-    case AURORA:
-        aurora();
-        break;
-    case GALAXY:
-        galaxy();
-        break;
-    case MANDALA:
-        mandala();
-        break;
-    case EMBER:
-        ember();
         break;
     default:
         break;

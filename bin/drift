@@ -24,7 +24,7 @@
   drift pan        edge pan: off | on   (moving the mouse never pans)
   drift bg         show the canvas background
   drift bg list    built-in presets and where they live
-  drift bg set eye|dragon|singularity|storm|koi|phoenix|aurora|galaxy|mandala|ember
+  drift bg set eye|dragon|singularity|storm|koi
   drift bg cycle  next preset (Alt + Shift + B)
   drift bg image ~/Pictures/x.png [--fixed|--mirror]
   drift bg shader ~/my.glsl     |   drift bg off (layer-shell wallpaper)
@@ -391,8 +391,7 @@ def cmd_logs():
 SHADERS = ()
 TRACKING = {'eye': 'drift-vermilion', 'dragon': 'drift-dragon',
             'singularity': 'drift-singularity', 'storm': 'drift-storm', 'koi': 'drift-koi',
-            'phoenix': 'drift-phoenix', 'aurora': 'drift-aurora', 'galaxy': 'drift-galaxy',
-            'mandala': 'drift-mandala', 'ember': 'drift-ember'}
+            'koi': 'drift-koi'}
 WALLPAPERS = tuple(TRACKING)
 PRESETS = SHADERS + WALLPAPERS
 
