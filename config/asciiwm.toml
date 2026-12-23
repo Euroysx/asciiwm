@@ -29,6 +29,11 @@ title_bar_height = 30
 font = "monospace"
 title_bar_style = "ascii"
 
+[cursor]
+# A mouse pointer drawn with characters: asciiwm-arrow, -outline, -matrix, -fade, -cross
+# or -block. Any installed pointer theme works too; "none" is the system's own.
+theme = "asciiwm-arrow"
+size = 32
 
 [navigation]
 # 0.3 is asciiwm's default; a touch quicker reads better on a 144 Hz panel.

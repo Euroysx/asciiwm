@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- The mouse pointer is drawn with characters. There are six: `arrow`, `outline`, `matrix`, `fade`, `cross` and `block`, each with its own hand, text, busy, grab and resize shapes.
+- *Settings, Mouse* picks one, or any pointer theme installed on the computer, in four sizes. It changes at once, and a row of shapes lets you try it. *System* brings your usual pointer back.
+- Hover focus and edge pan moved from *Control* to *Mouse*.
+
 ## 1.3.0
 
 One box for everything, drawn with characters.

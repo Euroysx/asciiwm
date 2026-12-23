@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""AsciiWm settings in five pages: look, control, widgets, bar and system.
+"""AsciiWm settings in six pages: look, mouse, control, widgets, bar and system.
 
 Everything applies at once and shows its real state. Values are written to the
 live config.toml after the compositor has checked them, and render_config keeps
@@ -48,12 +48,14 @@ gi.require_version('Gtk4LayerShell', '1.0')
 from gi.repository import Gtk4LayerShell as LS  # noqa: E402
 gi.require_version('Gtk', '4.0')
 gi.require_version('GdkPixbuf', '2.0')
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango  # noqa: E402
+gi.require_version('Graphene', '1.0')
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Graphene, Pango  # noqa: E402
 
 import awmlib as dl  # noqa: E402
 import bar_skin as skin  # noqa: E402
 import chars  # noqa: E402
 import desktop_data as dd  # noqa: E402
+import pointers  # noqa: E402
 import widget_tools as wt  # noqa: E402
 
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
@@ -61,7 +63,7 @@ CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
 TOP, WIDTH, THUMB = 58, 396, (54, 33)  # TOP clears the status bar, so its gear can close this again
 
-PAGES = {'look': 'Look', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
+PAGES = {'look': 'Look', 'mouse': 'Mouse', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
 
 # control -> (group, table, key, shipped value, lowest, highest, step, caption, hint)
 TUNES = {
@@ -71,6 +73,10 @@ TUNES = {
     'title-bar': ('frame', 'decorations', 'title_bar_height', 30, 20, 44, 1, 'Title bar', 'Height of window title bars'),
     'corners': ('frame', 'decorations', 'corner_radius', 16, 0, 28, 1, 'Corners', 'How round window corners are'),
 }
+# Shapes to try on the Mouse page, by the names the toolkits use.
+SHAPES = {'default': 'Arrow', 'pointer': 'Links', 'text': 'Text', 'wait': 'Busy', 'grab': 'Grab', 'move': 'Move',
+          'crosshair': 'Exact spot', 'not-allowed': 'Not allowed'}
+SIZES = {24: 'Small', 32: 'Medium', 48: 'Large', 64: 'Huge'}
 POWER = {'power-saver': 'Saver', 'balanced': 'Balanced', 'performance': 'Fast'}
 
 
@@ -145,6 +151,35 @@ def run(*cmd):
 
 def label(text='', cls='', **kw):
     return Gtk.Label(label=text, xalign=kw.pop('xalign', 0), css_classes=cls.split(), **kw)
+
+
+def picture(path, size):
+    """The first image of a pointer file, or None."""
+    got = pointers.read(path, size) if path else []
+    if not got:
+        return None
+    w, h, _x, _y, _delay, pixels = got[0]
+    return Gdk.MemoryTexture.new(w, h, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, GLib.Bytes.new(pixels), w * 4)
+
+
+class Preview(Gtk.DrawingArea):
+    """A small picture in the middle of a box that keeps its height whatever the picture is."""
+    def __init__(self, high):
+        super().__init__(content_height=high)
+        self.shown = None
+
+    def show_picture(self, texture):
+        self.shown = texture
+        self.queue_draw()
+        return False
+
+    def do_snapshot(self, snap):
+        if self.shown:
+            wide, high = self.get_width(), self.get_height()
+            w, h = self.shown.get_width(), self.shown.get_height()
+            k = min(1, wide / w, high / h)
+            area = Graphene.Rect().init(round((wide - w*k)/2), round((high - h*k)/2), w*k, h*k)
+            snap.append_texture(self.shown, area)
 
 
 class Settings:
@@ -375,7 +410,7 @@ class Settings:
             self.button('keys', 'Keys', lambda: self.start(AWM, 'sheet'), 'keyboard', tip='Keyboard shortcuts'),
         ], 4)
         self.even([self.button('tab-' + key, text, lambda k=key: self.turn(k), cls='tab')
-                   for key, text in PAGES.items()], 5)
+                   for key, text in PAGES.items()], len(PAGES))
         self.pages = Gtk.Stack(vhomogeneous=False, hhomogeneous=True)
         for key in PAGES:
             self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
@@ -424,6 +459,57 @@ class Settings:
             self.switch('menu-ascii', 'ASCII menus', lambda on: dl.set_pref('menu_ascii', on),
                         'Alt+D and every other list, drawn from characters that follow the pointer')])
 
+    def page_mouse(self):
+        self.pointer = None  # (theme, size) on show
+        self.arrows = {}
+        found = pointers.themes(ROOT)
+        mine = [n for n in found if n.startswith(pointers.PREFIX)]
+
+        def choices(names, columns, high):
+            buttons = []
+            for name in names:
+                pic = Preview(high)
+                box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+                box.append(pic)
+                text = found.get(name, 'System')
+                box.append(label(text, xalign=.5, ellipsize=Pango.EllipsizeMode.END, max_width_chars=12))
+                about = pointers.STYLES.get(name.removeprefix(pointers.PREFIX), ('', text))[1]
+                b = Gtk.Button(child=box, css_classes=['thumb'], tooltip_text=about)
+                b.connect('clicked', lambda *_, n=name: self.set_pointer(theme=n))
+                self.controls['ptr-' + name] = b
+                self.arrows[name] = pic, high
+                buttons.append(b)
+            self.even(buttons, columns)
+        self.section('Drawn with characters')
+        choices(mine, 3, 52)
+        self.section('Size')
+        self.even([self.button(f'ptr-size-{n}', text, lambda n=n: self.set_pointer(size=n), tip=f'{n} pixels')
+                   for n, text in SIZES.items()], 4)
+        named = label('move over these', 'dim')
+        self.section('Try it', named)
+        self.trial = {}
+        cells = []
+        for shape, text in SHAPES.items():
+            pic = Preview(40)
+            pic.set_cursor_from_name(shape)
+            over = Gtk.EventControllerMotion()  # a tooltip would cover the pointer
+            over.connect('enter', lambda *_, t=text: named.set_text(t))
+            over.connect('leave', lambda *_: named.set_text('move over these'))
+            pic.add_controller(over)
+            self.trial[shape] = pic
+            cells.append(pic)
+        self.even(cells, len(cells))
+        self.section('Behaviour')
+        self.switches([
+            self.switch('hover', 'Hover focus', lambda on: dl.tune({('', 'focus_follows_mouse'): on}),
+                        'Focus the window under the pointer without clicking'),
+            self.switch('edge', 'Edge pan', lambda on: run(AWM, 'pan', 'on' if on else 'off'),
+                        'Move the view when the pointer reaches a screen edge')])
+        self.section('Installed on this computer')
+        choices(['none', *(n for n in found if n not in mine)], 4, 34)
+        self.body.append(label('Apps that are already open may keep their old pointer until you open them again.', 'dim',
+                               wrap=True, max_width_chars=48))
+
     def page_control(self):
         self.group('Motion', 'motion')
         mute = self.button('mute', '', self.mute, cls='quiet mute', tip='Mute or unmute')
@@ -450,12 +536,6 @@ class Settings:
                                tip='Headphones and other devices'),
                    self.button('awake', 'Keep awake', self.awake, 'coffee',
                                tip='Hold off lock, screen-off and sleep until you switch it off or AsciiWm stops')], 3)
-        self.section('Pointer')
-        self.switches([
-            self.switch('hover', 'Hover focus', lambda on: dl.tune({('', 'focus_follows_mouse'): on}),
-                        'Focus the window under the pointer without clicking'),
-            self.switch('edge', 'Edge pan', lambda on: run(AWM, 'pan', 'on' if on else 'off'),
-                        'Move the view when the pointer reaches a screen edge')])
 
     def page_widgets(self):
         part = lambda n: lambda on: run(AWM, 'widgets', 'on' if on else 'off', n)  # noqa: E731
@@ -557,6 +637,12 @@ class Settings:
     def background(self, name):
         self.mark(name)
         self.do(lambda: run(AWM, 'bg', 'set', name))
+
+    def set_pointer(self, theme=None, size=None):
+        """The compositor swaps the pointer as soon as the change is written."""
+        change = {('cursor', 'theme'): theme} if theme else {('cursor', 'size'): size}
+        self.mark_pointer(theme or self.pointer[0], size or self.pointer[1])
+        self.do(lambda: dl.tune(change))
 
     def reset(self, group):
         mine = {name: spec for name, spec in TUNES.items() if spec[0] == group}
@@ -670,6 +756,18 @@ class Settings:
             self.accent = accent
             self.restyle()
 
+    def mark_pointer(self, theme, size):
+        if (theme, size) == self.pointer:
+            return
+        self.pointer = theme, size
+        nearest = min(SIZES, key=lambda n: abs(n - size))
+        for key, b in self.controls.items():
+            if key.startswith('ptr-'):
+                on = key in ('ptr-' + theme, f'ptr-size-{nearest}')
+                (b.add_css_class if on else b.remove_css_class)('lit')
+        for shape, pic in self.trial.items():
+            pic.show_picture(picture(pointers.find('default' if theme == 'none' else theme, shape, ROOT), 32))
+
     def read_config(self):
         try:
             self.stamp = CONFIG.stat().st_mtime_ns
@@ -685,6 +783,8 @@ class Settings:
         dl.show_switch(self.controls['hover'], bool(data.get('focus_follows_mouse', False)))
         edge = data.get('navigation', {}).get('edge_pan', {})
         dl.show_switch(self.controls['edge'], bool(edge.get('cursor_pan', False)))
+        mouse = data.get('cursor', {})
+        self.mark_pointer(str(mouse.get('theme') or 'none'), int(mouse.get('size') or 24))
         back = data.get('background', {})
         self.mark(Path(back['path']).stem if back.get('path') else back.get('type', 'default'))
 
@@ -770,6 +870,9 @@ class Settings:
             self.wake.wait(1.5)
 
     def thumbnails(self):
+        for name, (pic, high) in self.arrows.items():
+            texture = picture(pointers.find('default' if name == 'none' else name, 'default', ROOT), high * self.pixels)
+            GLib.idle_add(pic.show_picture, texture)
         for path, pic in self.pictures.items():
             # Exactly as many pixels as it shows: scaling 46 pictures for every frame is slow.
             w, h = (n * self.pixels for n in THUMB)
