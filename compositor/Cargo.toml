@@ -1,12 +1,12 @@
 [package]
 name = "infinitecastlevm"
-version = "0.24.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.88"
 license = "GPL-3.0-or-later"
-authors = ["Klim Kostiuk <2601074@gmail.com>"]
-description = "A trackpad-first infinite canvas Wayland compositor"
-repository = "https://github.com/malbiruk/driftwm"
+authors = ["Klim Kostiuk <2601074@gmail.com>", "Euroysx"]
+description = "Infinite canvas compositor that runs as a window of your desktop. A fork of driftwm 0.24.0"
+repository = "https://github.com/Euroysx/infinitecastlevm"
 
 [dependencies]
 smithay = { git = "https://github.com/Smithay/smithay.git", rev = "0eee9828df7e036d9235caf445ff68b286b3fb6a", default-features = false, features = [

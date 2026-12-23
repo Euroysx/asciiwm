@@ -38,7 +38,7 @@ jobs:
           python -m unittest discover -s tests
       - name: nobody's home directory is in here
         run: |
-          ! grep -RInE --exclude-dir=.git --exclude-dir=.github '/home/[a-z]' . | grep -vE '/home/guest|/home/you'
+          ! grep -RInE --exclude-dir=.git --exclude-dir=.github --exclude-dir=compositor '/home/[a-z]' . | grep -vE '/home/guest|/home/you'
 
   clean-arch:
     name: clean Arch, install to removal

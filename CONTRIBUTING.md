@@ -33,7 +33,8 @@ The headless ones start a private desktop with its own home and a virtual mouse.
 | `web/` | the same scenes as a [web page](https://euroysx.github.io/infinitecastlevm/): `web/build.sh OUTDIR` |
 | `tools/media.sh` | films every picture in the README on a private desktop |
 | `widgets/bar.py` | the status bar |
-| `build/` | patches on top of InfiniteCastleVM |
+| `compositor/` | the compositor, in Rust |
+| `build/` | two small fixes to the libraries it uses |
 
 ## A new scene
 
@@ -45,4 +46,4 @@ Copy `lib/widgets/stopwatch.py`. Register its name and size in `lib/castlelib.py
 
 ## Compositor changes
 
-If it would help everybody who uses InfiniteCastleVM, send it [upstream](https://github.com/malbiruk/driftwm). Patches here are for what only makes sense inside another desktop, or has not landed yet.
+The source is in `compositor/`; `./setup.sh --rebuild` builds what is there. It is a fork of [driftwm](https://github.com/malbiruk/driftwm), so a fix that would help its users too is worth sending there as well.

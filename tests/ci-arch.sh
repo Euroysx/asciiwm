@@ -7,7 +7,7 @@ src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # The package list is read from the README, so the README cannot go stale.
 mapfile -t need < <(sed -n '/^sudo pacman -S --needed/,/[^\\]$/p' "$src/README.md" | sed 's/^sudo pacman -S --needed//; s/\\$//' | tr -s ' ' '\n' | sed '/^$/d')
 [[ ${#need[@]} -gt 20 ]] || { echo 'No package list in README.md' >&2; exit 1; }
-pacman -Syu --noconfirm --needed --disable-download-timeout "${need[@]}" sway lua shellcheck >/dev/null
+pacman -Syu --noconfirm --needed --disable-download-timeout "${need[@]}" sway lua shellcheck wtype >/dev/null
 pacman -Q libdisplay-info rust gtk4 sway
 # Arch gives sway cap_sys_nice. A container without that right refuses to start it at
 # all, and the tests need no realtime priority.
@@ -28,6 +28,7 @@ export PYTHONDONTWRITEBYTECODE=1
 /usr/bin/python3 tests/headless/check.py --startup "$root/infinitecastlevm"
 /usr/bin/python3 tests/headless/check.py --hover "$root/infinitecastlevm"
 /usr/bin/python3 tests/headless/check.py "$root/infinitecastlevm"
+/usr/bin/python3 tests/headless/check.py --jump "$root/infinitecastlevm"
 /usr/bin/python3 tests/headless/fly.py "$root/infinitecastlevm"
 /usr/bin/python3 tests/headless/host.py "$root/infinitecastlevm"
 /usr/bin/python3 tests/headless/soak.py "$root/infinitecastlevm" 12

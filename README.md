@@ -1,6 +1,6 @@
 <div align="center">
 
-# Castle
+# InfiniteCastleVM
 
 **Your Linux desktop on an infinite canvas, inside a window of the desktop you already use.**
 
@@ -19,11 +19,11 @@
 
 Zoom out and see everything you have open. Give each area a name you can read from far away. Press **Alt + T** and the camera flies you through it.
 
-Castle runs the [InfiniteCastleVM](https://github.com/malbiruk/driftwm) compositor as an ordinary window of your Wayland desktop (tested under Hyprland and Sway), and adds the tools, cards and moving scenes around it. Your own desktop, bar and shortcuts stay exactly as they are.
+InfiniteCastleVM (**Castle** for short) is a Wayland compositor that runs as an ordinary window of your desktop (tested under Hyprland and Sway), with its own bar, tools, cards and moving scenes. Your own desktop, bar and shortcuts stay exactly as they are.
 
 - **Nothing to undo.** One folder, no root, no login manager, no edits to your config.
 - **Real windows.** Browsers, terminals, editors and games run natively, not as screenshots.
-- **Not a VM and not a sandbox.** Apps run as you, at native speed.
+- **Not a virtual machine, whatever the name says, and not a sandbox.** Apps run as you, at native speed.
 
 ## Scenes made of letters that watch your mouse
 
@@ -117,7 +117,7 @@ castle fit firefox              # fly to a window by name
 ## How it holds up
 
 - Every push builds the whole thing from source on a clean Arch system, then drives a private desktop with a virtual mouse: it opens cards, drags signs, flies tours and checks what the compositor really did. The same job runs weekly, because Arch moves.
-- Source, vendored crates and toolchain packages are pinned or checksum-verified before they are used. The build is offline after the download.
+- The compositor's source is in this repository. The Rust libraries and toolchain packages it needs are checksum-verified before they are used, and the build is offline after that download.
 - If a system update breaks the compositor's libraries, running `./setup.sh` again notices and rebuilds it.
 
 Limits worth knowing: x86-64 only, Wayland hosts only, one canvas at a time, and an animated scene costs some CPU while the pointer moves.
@@ -132,6 +132,6 @@ Scenes are the easiest way in: one C function that fills a grid of characters. S
 
 ## Credits
 
-The infinite canvas itself is [InfiniteCastleVM](https://github.com/malbiruk/driftwm) by Klim Kostiuk and contributors, built on [Smithay](https://github.com/Smithay/smithay). If you like the idea, star that too. This repository adds the nested setup, four small patches in [build/](build), and everything drawn on top.
+The compositor in [compositor/](compositor) is a fork of [driftwm](https://github.com/malbiruk/driftwm) 0.24.0 by Klim Kostiuk and contributors, built on [Smithay](https://github.com/Smithay/smithay). The infinite canvas is their idea and mostly their code; star that too. The fork changes how it runs inside another desktop and how the camera flies. The bar, tools, cards and scenes were made for this project.
 
 GPL-3.0-or-later, see [LICENSE](LICENSE) and [NOTICE](NOTICE).

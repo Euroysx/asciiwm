@@ -33,14 +33,12 @@ current desktop, and `Mod` is `Alt` there.
 
 [Troubleshooting](troubleshooting.md) has the common problems and says where the log is.
 
-Questions go to [Discussions](https://github.com/malbiruk/driftwm/discussions), bugs to
-[Issues](https://github.com/malbiruk/driftwm/issues).
+Questions and bugs go to [Issues](https://github.com/Euroysx/infinitecastlevm/issues).
 
 ## All pages
 
 **Start:**
 [Install](install.md) ·
-[NixOS](nixos.md) ·
 [Getting started](getting-started.md) ·
 [Troubleshooting](troubleshooting.md)
 
