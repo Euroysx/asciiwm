@@ -21,9 +21,9 @@ from pathlib import Path
 HOME = Path.home()
 UNIT = 'dcanvas-driftwm.service'
 SCENE_VERSION = 1
-WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world')
+WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world')
 # Avoid shadowing the standard library calendar module in the script directory.
-WIDGET_SCRIPTS = {n: ('month.py' if n == 'calendar' else f'{n}.py') for n in WIDGET_NAMES}
+WIDGET_SCRIPTS = {n: ('month.py' if n == 'calendar' else 'jump.py' if n == 'mission' else f'{n}.py') for n in WIDGET_NAMES}
 INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world')
 
 # Fixed card sizes, also used for placement. Keep in sync with the widget
@@ -37,6 +37,7 @@ WIDGET_SIZES = {
     'todo': (350, 420),
     'map': (340, 236),
     'jump': (880, 580),  # maximum; adapts to output and window count
+    'mission': (1200, 700),  # full-screen overview
     'calendar': (374, 388),
     'calc': (314, 400),
     'stopwatch': (348, 360),

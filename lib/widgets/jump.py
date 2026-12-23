@@ -1,5 +1,10 @@
 #!/usr/bin/python3
-"""An on-demand, keyboard-driven layer. Opening it never focuses a canvas window."""
+"""An on-demand, keyboard-driven layer. Opening it never focuses a canvas window.
+
+Two modes share this file:
+  jump    (Alt+J)      letter or click to fit; Tab toggles thumbnails
+  mission (Alt+Shift+J) full-screen overview with live thumbnails, click to fit
+"""
 import fcntl
 import os
 from pathlib import Path
@@ -12,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import driftlib as dl
 
 KEYS = 'asdfghjkl'
+MODE = 'mission' if '--mission' in sys.argv else 'jump'
 
 
 def targets(st):
@@ -22,12 +28,14 @@ def targets(st):
                    and w.get('app_id') not in cards), key=lambda w: w['id'])
 
 
-def grid_size(width, height):
-    return max(1, min(3, int((width - 40) // 240))), max(1, min(3, int((height - 135) // 181)))
+def grid_size(width, height, dense):
+    cols = min(4 if dense else 3, max(1, int((width - 40) // 240)))
+    rows = min(3, max(1, int((height - 135) // 181)))
+    return cols, rows
 
 
 def thumbnail(w, sock):
-    # Only explicit Tab requests use the compositor capture API. Never write a file.
+    # Only explicit requests use the compositor capture API. Never write a file.
     scale = min(1, 300 / max(1, *(w.get('size') or (300, 160))))
     try:
         result = sp.run([dl.root()/'driftwm', 'msg', 'screenshot', '--scale', str(scale),
@@ -68,21 +76,23 @@ def label(text, style, expand=False):
 
 
 class Jump:
-    def __init__(self, st, sock):
+    def __init__(self, st, sock, mode):
         self.sock = sock
+        self.mode = mode
         self.items = targets(st)
         self.page = self.generation = 0
-        self.previews = False
+        self.previews = mode == 'mission'
         self.chosen = None
         self.loop = GLib.MainLoop()
         width, height = dl.viewport(st)
-        self.cols, rows = grid_size(width, height)
+        self.cols, rows = grid_size(width, height, mode == 'mission')
         self.limit = self.cols * rows
         self.pages = max(1, (len(self.items) + self.limit - 1) // self.limit)
         self.cols = min(self.cols, max(1, len(self.items)))
-        self.win = Gtk.Window(title='Window Jump', decorated=False, resizable=False)
+        title = 'Mission Control' if mode == 'mission' else 'Window Jump'
+        self.win = Gtk.Window(title=title, decorated=False, resizable=False)
         LS.init_for_window(self.win)
-        LS.set_namespace(self.win, 'drift-jump')
+        LS.set_namespace(self.win, 'drift-' + mode)
         LS.set_layer(self.win, LS.Layer.OVERLAY)
         LS.set_exclusive_zone(self.win, -1)
         LS.set_keyboard_mode(self.win, LS.KeyboardMode.EXCLUSIVE)
@@ -91,10 +101,13 @@ class Jump:
         Gtk.StyleContext.add_provider_for_display(self.win.get_display(), css, 810)
         panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         panel.add_css_class('panel')
-        panel.set_size_request(int(min(width-32, max(455, self.cols*278))), -1)
+        if mode == 'mission':
+            panel.set_size_request(int(width - 32), int(height - 32))
+        else:
+            panel.set_size_request(int(min(width-32, max(455, self.cols*278))), -1)
         self.win.set_child(panel)
         top = Gtk.Box(spacing=10)
-        top.append(label('Window Jump', 'heading', True))
+        top.append(label(title, 'heading', True))
         self.counter = label('', 'dim')
         top.append(self.counter)
         if self.pages > 1:
@@ -130,7 +143,7 @@ class Jump:
     def turn(self, step):
         if self.pages > 1:
             self.page = (self.page + step) % self.pages
-            self.previews = False
+            self.previews = self.mode == 'mission'
             self.draw()
 
     def key(self, _, val, code, state):
@@ -160,8 +173,12 @@ class Jump:
         if not self.visible:
             self.hint.set_text('No running apps to jump to. Press Esc to close.')
             return
-        self.hint.set_text('Letter or click to fit   ·   Tab to ' + ('hide' if self.previews else 'show') +
-                           ' previews' + ('   ·   ← → pages' if self.pages > 1 else ''))
+        if self.mode == 'mission':
+            self.hint.set_text('Click a window to fit it   ·   Esc to close' +
+                               ('   ·   ← → pages' if self.pages > 1 else ''))
+        else:
+            self.hint.set_text('Letter or click to fit   ·   Tab to ' + ('hide' if self.previews else 'show') +
+                               ' previews' + ('   ·   ← → pages' if self.pages > 1 else ''))
         jobs = []
         for i, w in enumerate(self.visible):
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -203,7 +220,7 @@ class Jump:
                 return False
             except GLib.Error:
                 pass
-        self.hint.set_text('Some previews unavailable   ·   Letter or click to fit   ·   Esc to close')
+        self.hint.set_text('Some previews unavailable   ·   Click to fit   ·   Esc to close')
         return False
 
     def run(self):
@@ -233,19 +250,20 @@ if __name__ == '__main__':
     sock = dl.ipc_socket()
     if not sock or dl.display_name() != os.environ.get('WAYLAND_DISPLAY'):
         sys.exit('Start Window Jump inside Drift')
+    # One shared lock: jump and mission are the same overlay, never both at once.
     with dl.widget_pid_path('jump').with_suffix('.lock').open('a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             sys.exit(0)
-        dl.write_pid('jump', os.getpid())
+        dl.write_pid(MODE, os.getpid())
         try:
-            GLib.set_prgname('drift-jump')
+            GLib.set_prgname('drift-' + MODE)
             Gtk.init()
-            chosen = Jump(dl.state() or {}, sock).run()
+            chosen = Jump(dl.state() or {}, sock, MODE).run()
         finally:
-            if dl.read_pid('jump') == os.getpid():
-                dl.clear_pid('jump')
+            if dl.read_pid(MODE) == os.getpid():
+                dl.clear_pid(MODE)
     if chosen is not None:
         # Unmap the exclusive layer before giving the client keyboard focus.
         now = targets(dl.state() or {})

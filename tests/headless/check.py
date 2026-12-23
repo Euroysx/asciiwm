@@ -153,6 +153,14 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
 
                 until(landed, 'exact off-screen duplicate, zoom and centering')
                 print('Jump: OPEN, toggle, no camera change on cancel, click offscreen duplicate OK')
+                msg('action', 'exec', str(root/'driftw'), 'toggle', 'mission')
+                until(lambda: 'drift-mission' in state()['layers'], 'mission open')
+                time.sleep(1.0)  # thumbnails load in the background
+                assert 'drift-mission' in state()['layers']
+                msg('action', 'exec', str(root/'driftw'), 'toggle', 'mission')
+                until(lambda: 'drift-mission' not in state()['layers'], 'mission close')
+                assert abs(state()['zoom']-1) < .001
+                print('Mission Control: open, thumbnails, close, view unchanged OK')
                 return
 
             def picking():

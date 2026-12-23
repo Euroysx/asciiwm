@@ -103,7 +103,8 @@ def _spawn(name: str) -> int:
     log.flush()
     env = dict(os.environ)
     env.setdefault('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
-    p = sp.Popen([PY, str(script)], start_new_session=True, env=env,
+    env['NO_AT_BRIDGE'] = '1'  # skip AT-SPI; avoids a ~2s DBus timeout during GTK init
+    p = sp.Popen([PY, str(script)] + (['--mission'] if name == 'mission' else []), start_new_session=True, env=env,
                  stdin=sp.DEVNULL, stdout=log, stderr=log, close_fds=True)
     if name == 'map':  # jump publishes its own PID only after acquiring the lock
         dl.write_pid(name, p.pid)
@@ -134,7 +135,7 @@ def _place(name: str, wid: int, st: dict) -> None:
 
 # These are managed by `drift widgets`, not by the normal GTK card launcher.
 OVERLAYS = {'hud': 'Small clock · pinned HUD', 'dock': 'Dock · app shortcuts'}
-LAYERS = ('map', 'jump')
+LAYERS = ('map', 'jump', 'mission')
 ALL_NAMES = (*dl.WIDGET_NAMES, *OVERLAYS)
 
 
@@ -143,7 +144,7 @@ def _overlay(name, action):
 
 
 def wait_layer(name):
-    for _ in range(35):
+    for _ in range(100):  # ~6s: GTK init + layer-shell map can be slow on a busy canvas
         if is_open(name, dl.state() or {}):
             print(f'{name} on')
             return 0
@@ -230,6 +231,7 @@ WIDGET_TITLES = {
     'quick': 'Quick controls · volume, mic, brightness',
     'media': 'Media · Spotify and playback',
     'jump': 'Window Jump · overview and previews (Alt+J)',
+    'mission': 'Mission Control · all windows with previews (Alt+Shift+J)',
     'radar': 'Window radar · search and jump',
     'thermal': 'Thermals · GPU, VRAM, CPU, battery',
     'calendar': 'Calendar · days until a date', 'calc': 'Calculator · arithmetic and percentages',

@@ -115,6 +115,7 @@ disable_defaults = ["keys"]
 "alt+q" = "close-window"
 "alt+s" = "suspend-window"
 "alt+j" = "exec __DRIFT_ROOT__/driftw toggle jump"
+"alt+shift+j" = "exec __DRIFT_ROOT__/driftw toggle mission"
 "alt+x" = "exec __DRIFT_ROOT__/drift fit"
 "alt+g" = "fill-window"
 "alt+f" = "toggle-fullscreen"
