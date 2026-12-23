@@ -15,6 +15,8 @@ First tagged release.
 - Long flights start softly and zoom by ratio. The first frame from 10% to 100% magnifies 1.06 times; it was 4.7.
 
 **Fixed**
+- A canvas could lose its host connection and hang when a mouse was unplugged while the clipboard changed. The bug is in the winit release that DriftWM 0.24 uses.
+- When the host desktop goes away, the canvas now ends instead of running on unseen.
 - Installing on a current Arch system. libdisplay-info 0.4 made the old pin impossible to build.
 - `./setup.sh` rebuilds a compositor that no longer starts after a system update.
 - A fresh install opened on a missing background.

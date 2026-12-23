@@ -115,6 +115,6 @@ Scenes are the easiest way in: one C function that fills a grid of characters. S
 
 ## Credits
 
-The infinite canvas itself is [DriftWM](https://github.com/malbiruk/driftwm) by Klim Kostiuk and contributors, built on [Smithay](https://github.com/Smithay/smithay). If you like the idea, star that too. This repository adds the nested setup, three small patches in [build/](build), and everything drawn on top.
+The infinite canvas itself is [DriftWM](https://github.com/malbiruk/driftwm) by Klim Kostiuk and contributors, built on [Smithay](https://github.com/Smithay/smithay). If you like the idea, star that too. This repository adds the nested setup, four small patches in [build/](build), and everything drawn on top.
 
 GPL-3.0-or-later, see [LICENSE](LICENSE) and [NOTICE](NOTICE).

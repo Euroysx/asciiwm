@@ -1,0 +1,73 @@
+--- a/src/event_loop/mod.rs
++++ b/src/event_loop/mod.rs
+@@ -15,6 +15,7 @@
+ use rustix::event::{PollFd, PollFlags};
+ use rustix::pipe::{self, PipeFlags};
+ use sctk::reexports::calloop_wayland_source::WaylandSource;
++use sctk::reexports::client::backend::WaylandError;
+ use sctk::reexports::client::{Connection, QueueHandle, globals};
+ use tracing::warn;
+ use winit_core::application::ApplicationHandler;
+@@ -952,7 +953,17 @@
+                         }
+                         let _ = rustix::event::poll(&mut [poll_fd, pipe_poll_fd], None);
+                         // Non-blocking read the connection.
+-                        let _ = read_guard.read_without_dispatch();
++                        match read_guard.read_without_dispatch() {
++                            Err(WaylandError::Io(err))
++                                if err.kind() != std::io::ErrorKind::WouldBlock =>
++                            {
++                                break
++                            },
++                            // The connection is gone for good: let the main loop see it
++                            // instead of asking again forever.
++                            Err(WaylandError::Protocol(_)) => break,
++                            _ => (),
++                        }
+                     }
+ 
+                     awakener.ping();
+--- a/src/seat/mod.rs
++++ b/src/seat/mod.rs
+@@ -161,15 +161,22 @@
+                     )
+                     .expect("failed to create pointer with present capability.");
+ 
+-                seat_state.data_device = self
+-                    .data_device_manager_state
+-                    .as_ref()
+-                    .map(|device| device.get_data_device(queue_handle, &seat));
+-
+-                seat_state.primary_selection_device = self
+-                    .primary_selection_manager_state
+-                    .as_ref()
+-                    .map(|manager| manager.get_selection_device(queue_handle, &seat));
++                // These belong to the seat, so they stay when a pointer goes away.
++                // Releasing one while the host sends it an offer leaves a hole in
++                // libwayland's object ids, and the next offer ends the connection.
++                if seat_state.data_device.is_none() {
++                    seat_state.data_device = self
++                        .data_device_manager_state
++                        .as_ref()
++                        .map(|device| device.get_data_device(queue_handle, &seat));
++                }
++
++                if seat_state.primary_selection_device.is_none() {
++                    seat_state.primary_selection_device = self
++                        .primary_selection_manager_state
++                        .as_ref()
++                        .map(|manager| manager.get_selection_device(queue_handle, &seat));
++                }
+ 
+                 seat_state.relative_pointer = self.relative_pointer.as_ref().map(|manager| {
+                     manager.get_relative_pointer(
+@@ -263,9 +270,6 @@
+                     pointer_gesture_hold.destroy();
+                 }
+ 
+-                seat_state.data_device = None;
+-                seat_state.primary_selection_device = None;
+-
+                 if let Some(pointer) = seat_state.pointer.take() {
+                     let pointer_data = pointer.pointer().winit_data();
+ 

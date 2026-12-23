@@ -1,5 +1,5 @@
 diff --git a/src/backend/winit.rs b/src/backend/winit.rs
-index 88452f7..ade9c4e 100644
+index 88452f7..dc2b13a 100644
 --- a/src/backend/winit.rs
 +++ b/src/backend/winit.rs
 @@ -18,13 +18,27 @@ use crate::backend::Backend;
@@ -55,10 +55,12 @@ index 88452f7..ade9c4e 100644
      let timer = Timer::immediate();
      event_loop
          .handle()
-@@ -137,6 +157,28 @@ pub fn init_winit(
+@@ -136,7 +156,29 @@ pub fn init_winit(
+ 
              // --- Dispatch winit events ---
              let mut stop = false;
-             winit_evt.dispatch_new_events(|event| match event {
+-            winit_evt.dispatch_new_events(|event| match event {
++            let pumped = winit_evt.dispatch_new_events(|event| match event {
 +                WinitEvent::Redraw => frame_ready = true,
 +                WinitEvent::Focus(f) => {
 +                    focused = f;
@@ -84,15 +86,24 @@ index 88452f7..ade9c4e 100644
                  WinitEvent::Resized { size, scale_factor } => {
                      host_resized(data, &output, size, scale_factor);
                  }
-@@ -146,7 +188,6 @@ pub fn init_winit(
+@@ -146,8 +188,15 @@ pub fn init_winit(
                  WinitEvent::CloseRequested => {
                      stop = true;
                  }
 -                _ => {}
              });
++            // The host desktop closed or dropped us. Nobody can see this canvas any
++            // more, so leave through the normal exit instead of running on unseen.
++            if let smithay::reexports::winit::event_loop::pump_events::PumpStatus::Exit(code) = pumped {
++                tracing::error!("the host's Wayland connection ended (code {code}), exiting");
++                data.loop_signal.stop();
++                return TimeoutAction::Drop;
++            }
++
  
              if stop {
-@@ -163,9 +204,27 @@ pub fn init_winit(
+                 data.session_store_cancel_debounce();
+@@ -163,9 +212,27 @@ pub fn init_winit(
              // --- Flush Wayland client messages before rendering ---
              data.display_handle.flush_clients().ok();
  
@@ -120,7 +131,7 @@ index 88452f7..ade9c4e 100644
              // A head disabled via wlr-output-management advertised enabled(0):
              // composing it would keep painting behind the protocol's back.
              let head_disabled = data.disabled_outputs.contains_key("winit");
-@@ -199,7 +258,12 @@ pub fn init_winit(
+@@ -199,7 +266,12 @@ pub fn init_winit(
                      output.current_scale().fractional_scale(),
                      1.0,
                  );
@@ -134,7 +145,7 @@ index 88452f7..ade9c4e 100644
                  if data.render.cached_bg.values().any(|b| b.is_tile())
                      && (camera_moved || zoom_changed)
                  {
-@@ -246,7 +310,9 @@ pub fn init_winit(
+@@ -246,7 +318,9 @@ pub fn init_winit(
                  if let Some((all_elements, damage)) = frame {
                      // `None` skips the buffer swap so the host compositor isn't forced
                      // to recomposite at 60fps while nothing on screen moves.
@@ -145,7 +156,7 @@ index 88452f7..ade9c4e 100644
                          // EGL's default interval, 1, makes the swap wait until the host has
                          // shown the previous frame. The host puts that off while the window
                          // is out of sight, and the whole compositor would stall. Applies to
-@@ -258,8 +324,17 @@ pub fn init_winit(
+@@ -258,8 +332,17 @@ pub fn init_winit(
                              .get_display_handle();
                          // SAFETY: the display handle is valid while the renderer lives.
                          unsafe { ffi::egl::SwapInterval(display.handle, 0) };
@@ -165,7 +176,7 @@ index 88452f7..ade9c4e 100644
                          }
                      }
                      // After the swap, which needs the window's surface current: a capture
-@@ -298,7 +373,14 @@ pub fn init_winit(
+@@ -298,7 +381,14 @@ pub fn init_winit(
                  tracy_client::Client::running().map(|c| c.frame_mark());
              }
  
@@ -181,7 +192,7 @@ index 88452f7..ade9c4e 100644
          })?;
  
      Ok(())
-@@ -314,7 +396,7 @@ pub(crate) fn host_resized(
+@@ -314,7 +404,7 @@ pub(crate) fn host_resized(
  ) {
      let new_mode = Mode {
          size,
