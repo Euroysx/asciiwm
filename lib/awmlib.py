@@ -16,6 +16,7 @@ import struct
 import subprocess as sp
 import tempfile
 import time
+import tomllib
 from pathlib import Path
 
 HOME = Path.home()
@@ -549,6 +550,40 @@ def tune(changes: dict) -> bool:
     except (OSError, sp.SubprocessError):
         return False
     canvas_msg('action', 'reload-config')
+    return True
+
+
+SEE_THROUGH = 35  # percent, when it is first switched on
+
+
+def solid() -> float:
+    """How opaque the app windows are, from the live config."""
+    try:
+        return float(tomllib.loads((root() / 'config.toml').read_text())['decorations']['opacity'])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 1.0
+
+
+def see_through(percent: float) -> bool:
+    """Let the background show through every window; 0 makes them solid again.
+
+    The first time it also blurs what is behind them, so text stays readable."""
+    old, new = solid(), round(1 - min(90, max(0, percent)) / 100, 2)
+    changes = {('decorations', 'opacity'): new, ('decorations', 'opacity_focused'): new}
+    try:
+        if new < 1 and 'blur' not in tomllib.loads((root() / 'config.toml').read_text()).get('decorations', {}):
+            changes['decorations', 'blur'] = True
+    except (OSError, ValueError):
+        return False
+    if not tune(changes):
+        return False
+    if new < 1:
+        set_pref('see_through', round(percent))
+    # A window that was given an opacity of its own (focus mode does that) ignores the config.
+    for w in (state() or {}).get('windows', []) if new != old else []:
+        got = canvas_json('opacity', '--id', str(w['id'])) or {}
+        if abs(((got.get('Ok') or {}).get('Opacity') or 0) - old) < .005:
+            canvas_msg('opacity', '--id', str(w['id']), str(new))
     return True
 
 

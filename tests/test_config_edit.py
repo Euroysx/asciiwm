@@ -107,6 +107,15 @@ class RenderCarryOver(unittest.TestCase):
         fresh = tomllib.loads(load_render().render(self.src, self.root, keep=False))
         self.assertEqual((fresh['zoom']['step'], fresh['focus_follows_mouse']), (1.3, True))
 
+    def test_see_through_apps_survive_a_reinstall(self):
+        want = {'opacity': 0.75, 'opacity_focused': 0.75, 'blur': True}
+        text = self.template.read_text().replace('__AWM_ROOT__', str(self.root))
+        for key, value in want.items():
+            text = dl.set_config_value(text, 'decorations', key, value)
+        (self.root / 'config.toml').write_text(text)
+        kept = tomllib.loads(load_render().render(self.src, self.root))['decorations']
+        self.assertEqual({k: kept[k] for k in want}, want)
+
     def test_every_shipped_background_has_a_tile(self):
         shipped = {p.stem for p in (ROOT / 'config' / 'backgrounds').glob('*.jpg')}
         self.assertEqual(shipped, set(dl.BACKDROPS))
