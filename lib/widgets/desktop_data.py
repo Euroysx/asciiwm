@@ -1,4 +1,5 @@
 """On-demand Linux desktop integrations. No shell, no stored window titles or metadata."""
+import math
 import os
 from pathlib import Path
 import re
@@ -442,3 +443,56 @@ def forecast(place):
 
 def degrees(celsius, unit='C'):
     return f'{celsius*9/5+32 if unit == "F" else celsius:.0f}°'
+
+
+# ------------------------------------------------------------------ trading clock
+FRAMES = {'M1': 60, 'M5': 300, 'M15': 900, 'M30': 1800, 'H1': 3600, 'H4': 14400, 'D1': 86400}
+
+
+def candle(frame, now):
+    """(seconds left, part done) of the current candle, counted in UTC."""
+    size = FRAMES[frame]
+    past = now % size
+    return max(1, math.ceil(size - past)), past/size
+
+
+def countdown(seconds):
+    return f'{seconds//3600}:{seconds//60%60:02d}:{seconds%60:02d}' if seconds >= 3600 else f'{seconds//60}:{seconds%60:02d}'
+
+
+def terminal_installed(home=None):
+    return next((home or Path.home()).glob('.wine*/drive_c/Program Files*/*/terminal64.exe'), None) is not None
+
+
+def terminal_running(prefix=None, proc=Path('/proc')):
+    """Is MetaTrader 5 running, and in this Wine prefix if one is named? Only looks, never touches it."""
+    want = Path(prefix).expanduser().resolve() if prefix else None
+    for d in proc.glob('[0-9]*'):
+        try:
+            argv = (d/'cmdline').read_bytes().split(b'\0')
+            if not any(re.split(rb'[\\/]', a)[-1].lower() == b'terminal64.exe' for a in argv[:2]):
+                continue
+            if want is None:
+                return True
+            env = dict(v.partition(b'=')[::2] for v in (d/'environ').read_bytes().split(b'\0'))
+            if Path(os.fsdecode(env.get(b'WINEPREFIX') or bytes(Path.home()/'.wine'))).resolve() == want:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def recording():
+    """Is `drift record` filming? Read only: taking its lock could look like a second start."""
+    pid = number(Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))/'drift/record.lock')
+    try:
+        return bool(pid) and b'record.py' in (Path('/proc')/str(pid)/'cmdline').read_bytes()
+    except OSError:
+        return False
+
+
+def leave(how):
+    """Lock, sleep, restart or shut down the whole PC."""
+    session = os.environ.get('XDG_SESSION_ID')
+    return cmd(*{'lock': ('loginctl', 'lock-session', *([session] if session else [])), 'sleep': ('systemctl', 'suspend'),
+                 'restart': ('systemctl', 'reboot'), 'off': ('systemctl', 'poweroff')}[how], timeout=10) is not None

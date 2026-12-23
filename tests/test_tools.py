@@ -5,6 +5,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import time
@@ -197,6 +198,43 @@ class Risk(unittest.TestCase):
         for bad in (('0', '1', '1', '1', '1', '1'), ('1', '1', '-1', '1', '1', '1'), ('1', '101', '1', '1', '1', '1')):
             with self.assertRaises(ValueError):
                 self.size(*bad)
+
+
+class TradingClock(unittest.TestCase):
+    def test_candles_count_down_in_utc(self):
+        noon = 1766491200  # 12:00:00 UTC
+        self.assertEqual(dd.candle('M15', noon), (900, 0))
+        self.assertEqual(dd.candle('M15', noon + 899.5)[0], 1)
+        self.assertEqual(dd.candle('H4', noon + 3600), (10800, .25))
+        self.assertEqual(dd.candle('D1', noon)[0], 43200)
+        self.assertEqual([dd.countdown(s) for s in (9, 60, 899, 3599, 3600, 43200)],
+                         ['0:09', '1:00', '14:59', '59:59', '1:00:00', '12:00:00'])
+
+    def test_terminal_is_matched_by_program_and_prefix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = pathlib.Path(tmp)
+            for pid, argv, prefix in ((1, b'vim\0-p\0terminal64.exe', b'/a'), (2, b'C:\\MT5\\Terminal64.exe\0', b'/live')):
+                (proc/str(pid)).mkdir()
+                (proc/str(pid)/'cmdline').write_bytes(argv)
+                (proc/str(pid)/'environ').write_bytes(b'A=1\0WINEPREFIX=' + prefix + b'\0')
+            self.assertTrue(dd.terminal_running(proc=proc))
+            self.assertTrue(dd.terminal_running('/live', proc))
+            self.assertFalse(dd.terminal_running('/a', proc))
+
+    def test_a_stale_record_file_is_not_a_recording(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, XDG_RUNTIME_DIR=tmp):
+            self.assertFalse(dd.recording())
+            (pathlib.Path(tmp)/'drift').mkdir()
+            (pathlib.Path(tmp)/'drift/record.lock').write_text(str(os.getpid()))
+            self.assertFalse(dd.recording())
+
+    def test_bar_parts_are_consistent(self):
+        source = (ROOT/'widgets/bar.py').read_text()
+        order = set(re.findall(r"'(\w+)'", re.search(r'DROP_ORDER = \((.*?)\)', source, re.S)[1]))
+        self.assertLessEqual(order | dl.BAR_FEW, set(dl.BAR_PARTS))
+        self.assertFalse(order & (dl.BAR_FEW - {'date'}))
+        cli = (ROOT/'bin/drift').read_text()
+        self.assertEqual(*(re.search(r"^ZEN_MARK = (.+)$", t, re.M)[1] for t in (source, cli)))
 
 
 if __name__ == '__main__':

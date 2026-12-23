@@ -21,10 +21,10 @@ from pathlib import Path
 HOME = Path.home()
 UNIT = 'dcanvas-driftwm.service'
 SCENE_VERSION = 1
-WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk')
+WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power')
 # Avoid shadowing the standard library calendar module in the script directory.
 WIDGET_SCRIPTS = {n: ('month.py' if n == 'calendar' else 'jump.py' if n == 'mission' else f'{n}.py') for n in WIDGET_NAMES}
-INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk')
+INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power')
 # Cards placed beside each other near the middle of the view.
 CARDS = tuple(n for n in INTERACTIVE if n not in ('focus', 'notes', 'todo'))
 
@@ -53,6 +53,7 @@ WIDGET_SIZES = {
     'procs': (392, 440), 'layouts': (360, 420), 'watch': (600, 400),
     'colors': (340, 372), 'updates': (408, 440),
     'wifi': (372, 440), 'bluetooth': (352, 372), 'weather': (352, 356), 'risk': (352, 440),
+    'power': (300, 256),
 }
 
 
@@ -621,12 +622,18 @@ def set_pref(key: str, value) -> None:
     write_json(prefs_path(), {**prefs(), key: value})
 
 
-BAR_PARTS = {'radar': 'Radar', 'title': 'Window title', 'apps': 'App icons', 'media': 'Media',
-             'stats': 'CPU, memory', 'speed': 'Net speed', 'volume': 'Volume', 'battery': 'Battery',
-             'weather': 'Weather', 'wifi': 'Wi-Fi', 'bluetooth': 'Bluetooth', 'awake': 'Keep awake',
-             'updates': 'Updates', 'background': 'Background', 'date': 'Date'}
+BAR_GROUPS = {
+    'Tools': {'launcher': 'Apps', 'picker': 'Widgets', 'snip': 'Screenshot', 'record': 'Record', 'clipboard': 'Clipboard',
+              'ocr': 'Read text', 'colors': 'Colours', 'notes': 'Notes', 'calc': 'Calculator', 'zen': 'Focus mode'},
+    'Trading': {'candle': 'Candle timer', 'mt5': 'MT5 status'},
+    'Canvas': {'radar': 'Radar', 'title': 'Title', 'apps': 'App icons', 'background': 'Background'},
+    'Status': {'media': 'Media', 'stats': 'CPU, RAM', 'speed': 'Net speed', 'wifi': 'Wi-Fi', 'bluetooth': 'Bluetooth',
+               'weather': 'Weather', 'updates': 'Updates', 'awake': 'Keep awake', 'volume': 'Volume', 'mic': 'Mic',
+               'brightness': 'Brightness', 'battery': 'Battery', 'date': 'Date', 'power': 'Power'},
+}
+BAR_PARTS = {name: text for group in BAR_GROUPS.values() for name, text in group.items()}
 
-BAR_FEW = {'apps', 'volume', 'battery', 'wifi', 'date'}
+BAR_FEW = {'launcher', 'snip', 'apps', 'volume', 'battery', 'wifi', 'date', 'power'}
 
 
 def bar_hidden() -> set:

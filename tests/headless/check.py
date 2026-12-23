@@ -85,8 +85,10 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
             (tmp/name).write_text(text)
         for name, body in {
             'wpctl': """case $1 in
-get-volume) echo "Volume: $(cat %VOL%)$(test -e %MUTE% && echo ' [MUTED]')";;
-set-mute) if [ "$3" = 1 ]; then : >%MUTE%; else rm -f %MUTE%; fi; echo "$*" >>%LOG%;;
+get-volume) case $2 in *SOURCE*) echo "Volume: 0.80$(test -e %HUSH% && echo ' [MUTED]')";;
+*) echo "Volume: $(cat %VOL%)$(test -e %MUTE% && echo ' [MUTED]')";; esac;;
+set-mute) case $2 in *SOURCE*) echo "$*" >>%LOG%; if [ "$3" = 1 ]; then : >%HUSH%; else rm -f %HUSH%; fi; exit;; esac
+if [ "$3" = 1 ]; then : >%MUTE%; else rm -f %MUTE%; fi; echo "$*" >>%LOG%;;
 set-volume) echo "$*" >>%LOG%; case $5 in 0.*|1.00) echo "$5" >%VOL%;; esac;;
 esac""",
             'powerprofilesctl': """case $1 in
@@ -122,6 +124,9 @@ devices) echo 'Device AA:BB:CC:DD:EE:01 Test Buds'; echo 'Device AA:BB:CC:DD:EE:
 *'pair AA:BB:CC:DD:EE:02') : >%PAIRED%;;
 esac""",
             'rfkill': ':',
+            # Never the real ones: these would lock or stop the machine running the test.
+            'loginctl': 'echo "session $*" >>%LOG%',
+            'systemctl': 'case "$1" in suspend|reboot|poweroff) echo "session $*" >>%LOG%;; *) exec /usr/bin/systemctl "$@";; esac',
             'curl': """case "$*" in
 *geocoding*) echo '{"results": [{"name": "Testville", "admin1": "Nowhere", "latitude": 1, "longitude": 2}]}';;
 *forecast*) echo '{"current": {"temperature_2m": 20, "apparent_temperature": 18, "weather_code": 61, "wind_speed_10m": 10, "relative_humidity_2m": 60, "is_day": 1}, "daily": {"time": ["2026-01-01", "2026-01-02"], "weather_code": [61, 0], "temperature_2m_max": [21, 25], "temperature_2m_min": [10, 12], "precipitation_probability_max": [80, 0]}}';;
@@ -140,7 +145,7 @@ esac""",
 esac"""}.items():
             for key, path in (('VOL', 'volume'), ('LIGHT', 'light'), ('POWER', 'power'), ('MUTE', 'muted'), ('LOG', 'media.log'),
                               ('RADIO', 'radio'), ('NET', 'net'), ('KNOWN', 'known'), ('BT', 'bt'), ('BUDS', 'buds'),
-                              ('PAIRED', 'paired')):
+                              ('PAIRED', 'paired'), ('HUSH', 'hush')):
                 body = body.replace(f'%{key}%', str(tmp/path))
             (fake/name).write_text('#!/bin/sh\n' + body + '\n')
             (fake/name).chmod(0o755)
@@ -301,9 +306,9 @@ esac"""}.items():
                 drawn = grab()
                 changed = [i//4 for i in range(0, len(empty), 4) if empty[i:i+4] != drawn[i:i+4]]
                 left, right = changed[0], changed[-1]
-                assert left > 20 and abs(left - (1439-right)) <= 2, ('bar is not centred', left, right)
+                assert left >= 4 and abs(left - (1439-right)) <= 2, ('bar is not centred', left, right)
                 top = 44  # canvas offset inside the headless desktop
-                zoom_x, gear_x = left+27, right-27
+                zoom_x, gear_x = left+27, right-57  # power sits after the gear
                 drag(f'wheel:{zoom_x},{top+29},1')
                 until(lambda: state()['zoom'] < .99, 'scroll down zooms out')
                 drag(f'wheel:{zoom_x},{top+29},-1')
@@ -332,7 +337,7 @@ esac"""}.items():
                 until(lambda: 'drift-settings' not in state()['layers'], 'settings closes')
                 print(f'Bar: up in {took:.1f}s, centred, scroll zoom, radar flight, map and settings clicks OK')
 
-                def islands():
+                def islands(count=5):
                     row = grab()
                     on = [row[i:i+4] != empty[i:i+4] for i in range(0, len(row), 4)]
                     edges = [i for i in range(1, len(on)) if on[i] != on[i-1]]
@@ -343,7 +348,7 @@ esac"""}.items():
                             runs[-1][1] = z
                         else:
                             runs.append([a, z])
-                    assert len(runs) == 4, ('expected four islands', runs)
+                    assert len(runs) == count, (f'expected {count} islands', runs)
                     return runs
 
                 def clear_view():
@@ -359,19 +364,19 @@ esac"""}.items():
                 order = sorted(w['id'] for w in state()['windows'])
                 for place in (0, len(order)-1):
                     clear_view()
-                    x = islands()[1][1] - 22 - 34*(len(order)-1-place)
+                    x = islands()[2][1] - 22 - 34*(len(order)-1-place)
                     drag(f'click:{x},{top+29}')
                     until(lambda: next(w for w in state()['windows'] if w['id'] == order[place])['is_focused'] and
                           state()['camera'][1] > -19000, f'app icon {place} flies to its window')
                     time.sleep(.5)
                 clear_view()
-                media_x = islands()[3][0] + 26
+                media_x = islands()[4][0] + 26
                 drag(f'click:{media_x},{top+29}')
                 until(lambda: heard('-p demo play-pause'), 'media click plays or pauses')
                 drag(f'menu:{media_x},{top+29}')
                 until(lambda: heard('-p demo next'), 'media right-click skips')
                 assert (tmp/'media.log').read_text().count('play-pause') == 1, 'right-click also paused'
-                a, z = islands()[3]
+                a, z = islands()[4]
                 for vol_x in range(z-60, a+60, -18):
                     drag(f'wheel:{vol_x},{top+29},-1')
                     time.sleep(.15)
@@ -390,8 +395,8 @@ esac"""}.items():
                     msg('action', 'exec', f'foot -a demo -T More-{i} -w 620x380 sleep 600')
                     until(lambda: len(state()['windows']) == count+1, 'more windows')
                 clear_view()
-                assert islands()[0][0] > 0 and islands()[3][1] < 1439, 'bar outgrew the screen'
-                drag(f'click:{islands()[1][1]-20},{top+29}')
+                assert islands()[0][0] > 0 and islands()[4][1] < 1439, 'bar outgrew the screen'
+                drag(f'click:{islands()[2][1]-20},{top+29}')
                 until(lambda: 'drift-mission' in state()['layers'], '+N opens Mission Control with 11 windows')
                 msg('action', 'exec', str(root/'driftw'), 'toggle', 'mission')
                 until(lambda: 'drift-mission' not in state()['layers'], 'mission closes again')
@@ -536,13 +541,14 @@ s.run()
                     def width():
                         a, z = islands()[-1]
                         return z-a
+                    press('bar-few')
+                    until(lambda: {'radar', 'weather', 'stats'} <= hidden() and 'wifi' not in hidden(), 'essentials')
+                    time.sleep(1)
                     before = width()
                     press('part-date')
                     until(lambda: width() < before-30, 'date leaves the bar')
                     press('part-date')
                     until(lambda: abs(width()-before) < 4, 'date returns')
-                    press('bar-few')
-                    until(lambda: {'radar', 'weather', 'stats'} <= hidden() and 'wifi' not in hidden(), 'essentials')
                     press('bar-all')
                     until(lambda: not hidden(), 'everything')
 
@@ -773,9 +779,21 @@ runpy.run_path(script, run_name='__main__')
                 time.sleep(1)
                 clear_view()
                 awake = rt/'drift/awake.pid'
-                all_four = islands()
-                assert all_four[0][0] >= 4 and all_four[3][1] <= 1436, ('bar outgrew the screen', all_four)
-                a, z = all_four[2]
+                every = islands()
+                assert every[0][0] >= 4 and every[4][1] <= 1436, ('bar outgrew the screen', every)
+
+                # Show only some parts, so a button is clicked where it is really drawn.
+                def only(*names):
+                    path = store/'panel.json'
+                    path.with_suffix('.new').write_text(json.dumps({**kept('panel'), 'bar_hide': sorted(set(dl.BAR_PARTS) - set(names))}))
+                    path.with_suffix('.new').replace(path)
+                    time.sleep(1.2)
+                    clear_view()
+
+                def middle(run):
+                    return round(sum(run)/2)
+                only('weather', 'wifi', 'bluetooth', 'awake', 'updates')
+                a, z = islands(3)[1]
                 spots = range(a+20, z-8, 12)
 
                 def press_until(test, what):
@@ -797,6 +815,103 @@ runpy.run_path(script, run_name='__main__')
                         clear_view()
                         press_until(lambda: open_card(name), name)
                 print('Bar connections: keep awake, Wi-Fi, Bluetooth, weather and updates OK')
+
+                sys.path.insert(1, str(root/'widgets'))
+                import desktop_data as dd
+                clean = [w['id'] for w in state()['windows'] if w['app_id'].startswith('drift-')]
+                for wid in clean:
+                    msg('close', '--id', str(wid))
+                for name in ('clipboard', 'ocr', 'colors', 'notes', 'calc'):
+                    only(name)
+                    x = middle(islands(3)[1])
+                    drag(f'click:{x},{top+29}')
+                    until(lambda: open_card(name), name + ' opens from the bar')
+                    time.sleep(1)
+                    drag(f'click:{x},{top+29}')
+                    until(lambda: not open_card(name), name + ' closes from the bar')
+                for name, namespace in (('launcher', 'launcher'), ('picker', 'launcher'), ('snip', 'drift-snip')):
+                    only(name)
+                    x = middle(islands(3)[1])
+                    drag(f'click:{x},{top+29}')
+                    until(lambda: namespace in state()['layers'], name + ' opens from the bar')
+                    if name == 'snip':
+                        run('wtype', '-k', 'Escape', env_extra={'WAYLAND_DISPLAY': 'wayland-2'})
+                    else:
+                        time.sleep(.6)
+                        drag(f'click:{x},{top+29}')
+                    until(lambda: namespace not in state()['layers'], name + ' closes again')
+                only('record')
+                x = middle(islands(3)[1])
+                drag(f'click:{x},{top+29}')
+                lock = rt/'drift/record.lock'
+                until(lambda: lock.exists() and lock.read_text().strip(), 'recording starts')
+                time.sleep(3)
+                drag(f'click:{x},{top+29}')
+                until(lambda: [p for p in (home/'Videos/Drift').glob('drift-*.mp4') if p.stat().st_size > 1000], 'film saved', 30)
+                only('zen')
+                x = middle(islands(3)[1])
+                for want in (True, False):
+                    drag(f'click:{x},{top+29}')
+                    until(lambda: (rt/'drift-zen.json').exists() is want, 'focus mode')
+                    time.sleep(1)
+                print('Bar tools: apps, widgets, screenshot, record, clipboard, text, colours, notes, calculator, focus OK')
+
+                only('mic')
+                a, z = islands(2)[1]
+                for x in range(a+18, z, 14):
+                    drag(f'click:{x},{top+29}')
+                    time.sleep(.4)
+                    if heard('set-mute @DEFAULT_AUDIO_SOURCE@ 1'):
+                        break
+                until(lambda: heard('set-mute @DEFAULT_AUDIO_SOURCE@ 1'), 'microphone muted')
+                time.sleep(.5)
+                drag(f'click:{x},{top+29}')
+                until(lambda: heard('set-mute @DEFAULT_AUDIO_SOURCE@ 0'), 'microphone back on')
+                only('brightness')
+                lights = (tmp/'media.log').read_text().count('light -c')
+                drag(f'wheel:{islands(2)[1][0]+20},{top+29},1')
+                until(lambda: (tmp/'media.log').read_text().count('light -c') == lights+1, 'brightness scroll')
+
+                # The trading parts appear once a terminal is installed. Its stand-in is only a sleep.
+                prefix = home/'.wine-demo'
+                app = prefix/'drive_c/Program Files/MT5/terminal64.exe'
+                app.parent.mkdir(parents=True)
+                app.write_text('')
+                assert dd.terminal_installed(home) and not dd.terminal_running(prefix)
+                with sp.Popen(['terminal64.exe', '60'], executable='/usr/bin/sleep', env=dict(env, WINEPREFIX=str(prefix))) as sleeper:
+                    until(lambda: dd.terminal_running(prefix), 'terminal seen')
+                    assert not dd.terminal_running(home/'.wine-other'), 'another prefix counted'
+                    sleeper.terminate()
+                for marker in rt.glob('drift-bar-*.pid'):
+                    os.kill(int(marker.read_text()), 15)
+                until(lambda: not layer('-bar'), 'bar gone for a restart')
+                msg('action', 'exec', str(root/'launch'), '--bar')
+                until(lambda: layer('-bar'), 'bar back')
+                only('candle')
+                time.sleep(3.5)
+                x = islands(2)[1][0] + 20
+                drag(f'click:{x},{top+29}')
+                until(lambda: kept('panel').get('candle') == 'M30', 'next timeframe')
+                drag(f'menu:{x},{top+29}')
+                until(lambda: kept('panel').get('candle') == 'M15', 'previous timeframe')
+                only('power')
+                drag(f'click:{islands(2)[1][1]-20},{top+29}')
+                until(lambda: open_card('power'), 'power card opens from the bar')
+                msg('close', '--id', str(next(w['id'] for w in state()['windows'] if w['app_id'] == 'drift-power')))
+                until(lambda: not open_card('power'), 'power card closed')
+                assert shutil.which('systemctl', path=env['PATH']) == str(fake/'systemctl')
+                assert shutil.which('loginctl', path=env['PATH']) == str(fake/'loginctl')
+                with card('power') as (push, _):
+                    push('Lock the screen')
+                    until(lambda: heard('session lock-session'), 'lock')
+                    push('Sleep')
+                    time.sleep(.8)
+                    assert not heard('session suspend'), 'one click put the PC to sleep'
+                    push('Click again: Sleep')
+                    until(lambda: heard('session suspend'), 'sleep on the second click')
+                    assert not heard('session reboot') and not heard('session poweroff')
+                only(*dl.BAR_PARTS)
+                print('Bar status: mic, brightness, candle timer, MT5 and power OK')
 
                 # A new compositor has no marker file. Widgets and Alt+1-4 places must come back.
                 msg('bookmark', '2', '1234', '567')

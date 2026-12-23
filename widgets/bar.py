@@ -1,10 +1,12 @@
 #!/usr/bin/python3
-"""Drift status bar: four floating islands over the canvas.
+"""Drift status bar: five floating islands over the canvas.
 
   left    zoom ring and a live radar of the whole canvas (click to fly there)
+  tools   apps, widgets, screenshot, record, clipboard, read text, colours, notes, calculator, focus mode
   middle  the focused window, then every open window as its own icon
   links   weather, network speed, Wi-Fi, Bluetooth, keep awake, updates
-  right   media, CPU, memory, volume, battery, background, clock, settings
+  right   media, CPU, memory, volume, mic, brightness, battery, background, candle timer, MT5, clock,
+          settings, power
 
 State is pushed by `driftwm msg subscribe`, so the radar moves with the camera
 and an idle canvas costs nothing. The accent follows the running background and
@@ -69,9 +71,11 @@ STILL = ('still', dl.STILL_ACCENT)
 WARN = '#ff838b'
 SHELL_COLORS = dl.shell_colors()
 MAX_ICONS = 9
-# On a narrow screen the first of these go first; app icons, volume, battery, Wi-Fi and the clock always stay.
-DROP_ORDER = ('speed', 'title', 'weather', 'stats', 'media', 'updates', 'background', 'date', 'radar', 'awake',
-              'bluetooth')
+ZEN_MARK = 'drift-zen.json'
+# On a narrow screen the first of these go first; apps, snip, icons, volume, battery, Wi-Fi, clock and power always stay.
+DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'brightness', 'media', 'notes', 'zen', 'weather', 'stats',
+              'mic', 'background', 'updates', 'clipboard', 'date', 'radar', 'record', 'candle', 'awake', 'bluetooth',
+              'picker', 'mt5')
 
 
 def css(p, accent):
@@ -91,6 +95,12 @@ window {{ background: transparent; }}
                  transition: background 160ms ease; }}
 .island button:hover {{ background: alpha({p['text']}, .10); }}
 .island button:active {{ background: alpha({p['text']}, .18); }}
+.island button.lit {{ background: alpha({accent}, .26); }}
+.island button.hot {{ background: alpha({WARN}, .30); }}
+.island button.hot label {{ color: {WARN}; }}
+.island button.tool {{ padding: 0 4px; }}
+.island button.tool .glyph {{ font-size: 18px; }}
+.island .timer {{ font-size: 12px; font-weight: 700; font-feature-settings: 'tnum'; }}
 .island button.app.focused {{ background: alpha({accent}, .22); }}
 .dash {{ background: {p['dim']}; border-radius: 2px; min-height: 3px; min-width: 4px;
         transition: min-width 220ms cubic-bezier(.2,.9,.3,1.2), background 160ms ease; }}
@@ -112,6 +122,21 @@ def run(*cmd):
         except (OSError, subprocess.SubprocessError):
             pass
     threading.Thread(target=work, daemon=True).start()
+
+
+def start(*cmd):
+    """Like run(), for things that stay open. Returns the process, in a group of its own."""
+    try:
+        proc = subprocess.Popen([str(c) for c in cmd], env=dict(CHILD_ENV, DRIFTWM_SOCKET=SOCK), start_new_session=True,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+    threading.Thread(target=proc.wait, daemon=True).start()
+    return proc
+
+
+def lit(widget, on, cls='lit'):
+    (widget.add_css_class if on else widget.remove_css_class)(cls)
 
 
 def label(cls, text='', chars=0):
@@ -147,6 +172,7 @@ class Ring(Gtk.Overlay):
     def __init__(self, bar, glyph='', word='', size=28):
         super().__init__(valign=Gtk.Align.CENTER)
         self.bar, self.value, self.warn = bar, 0.0, False
+        bar.rings.append(self)
         self.area = Gtk.DrawingArea(content_width=size, content_height=size)
         self.area.set_draw_func(self.draw)
         self.set_child(self.area)
@@ -269,6 +295,8 @@ class Bar:
         self.wake, self.link_wake = threading.Event(), threading.Event()
         self.stream = None
         self.hidden = dl.bar_hidden()
+        self.rings, self.cards, self.menus = [], {}, {}
+        self.frame = self.chosen_frame()
 
         win = self.win = Gtk.Window(title='Drift Bar', decorated=False, resizable=False)
         families = {f.get_name() for f in win.get_pango_context().list_families()}
@@ -291,12 +319,15 @@ class Bar:
         win.set_child(row)
         self.centre = self.middle()
         self.links = self.connections()
-        for island in (self.left(), self.centre, self.links, self.right()):
+        self.tools = self.toolbox()
+        for island in (self.left(), self.tools, self.centre, self.links, self.right()):
             row.append(island)
         self.parts = {'radar': self.radar, 'title': self.focus_button, 'apps': self.strip, 'media': self.media,
                       'stats': self.stats, 'speed': self.speed, 'volume': self.volume, 'battery': self.battery,
                       'weather': self.weather, 'wifi': self.wifi, 'bluetooth': self.bluetooth, 'awake': self.awake,
-                      'updates': self.updates, 'background': self.swatch, 'date': self.date}
+                      'updates': self.updates, 'background': self.swatch, 'date': self.date, 'mic': self.mic,
+                      'brightness': self.light, 'candle': self.candle, 'mt5': self.mt5, 'power': self.power, **self.kit}
+        self.want(power=True, **dict.fromkeys(self.kit, True))
 
     # ------------------------------------------------------------ layout
     @staticmethod
@@ -314,6 +345,48 @@ class Bar:
         self.radar = Radar(self)
         return self.island(self.zoom_button, self.radar)
 
+    def toolbox(self):
+        self.kit = {}
+        for name, glyph, word, tip, action in (
+                ('launcher', 'apps', 'APPS', 'Apps · click again to close', lambda: self.menu('launcher', ROOT / 'launch', 'alt+d')),
+                ('picker', 'widgets', 'ADD', 'All widgets · open or hide one', lambda: self.menu('picker', DRIFTW, 'pick')),
+                ('snip', 'screenshot_region', 'SNIP', 'Screenshot · drag an area, right-click for the whole view',
+                 lambda: start(DRIFT, 'snip')),
+                ('record', 'videocam', 'REC', '', self.film),
+                ('clipboard', 'content_paste', 'CLIP', 'Clipboard history', None),
+                ('ocr', 'document_scanner', 'TEXT', 'Read text from the screen', None),
+                ('colors', 'colorize', 'HUE', 'Pick colours from the screen', None),
+                ('notes', 'edit_note', 'NOTE', 'Notes', None),
+                ('calc', 'calculate', 'CALC', 'Calculator', None),
+                ('zen', 'filter_center_focus', 'ZEN', 'Focus mode · dim every other window',
+                 lambda: self.act(lambda: subprocess.run([DRIFT, 'zen'], env=dict(CHILD_ENV, DRIFTWM_SOCKET=SOCK), timeout=15,
+                                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))):
+            text = label('glyph' if self.symbols else 'word', glyph if self.symbols else word)
+            self.kit[name] = button(text, tip, action or self.card(name), 'tool')
+            if action is None:
+                self.cards[name] = self.kit[name]
+        on_press(self.kit['snip'], 3, lambda *_: run(DRIFT, 'shot', '--copy'))
+        return self.island(*self.kit.values(), spacing=0)
+
+    @staticmethod
+    def card(name):
+        return lambda: run(DRIFTW, 'toggle', name)
+
+    def menu(self, name, *cmd):
+        """A list that closes when its button is clicked again."""
+        old = self.menus.pop(name, None)
+        if old and old.poll() is None:
+            try:
+                os.killpg(old.pid, signal.SIGTERM)
+            except OSError:
+                pass
+            return
+        self.menus[name] = start(*cmd)
+
+    def film(self):
+        start(DRIFT, 'record')
+        GLib.timeout_add(900, lambda: self.wake.set() or False)
+
     def middle(self):
         self.app_name, self.app_title = label('sub', chars=20), label('main', chars=20)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
@@ -326,8 +399,7 @@ class Bar:
         return self.island(self.focus_button, self.strip, self.more)
 
     def connections(self):
-        def toggle(name):
-            return lambda: run(DRIFTW, 'toggle', name)
+        toggle = self.card
         self.sky_glyph = label('glyph' if self.symbols else 'word')
         self.sky_text = label('main')
         sky = Gtk.Box(spacing=4)
@@ -348,6 +420,8 @@ class Bar:
         self.awake = button(self.awake_ring, '', lambda: self.act(self.flip_awake))
         self.up_ring = Ring(self)
         self.updates = button(self.up_ring, '', toggle('updates'))
+        self.cards.update(weather=self.weather, network=self.speed, wifi=self.wifi, bluetooth=self.bluetooth,
+                          updates=self.updates)
         self.link_parts = (self.weather, self.speed, self.wifi, self.bluetooth, self.awake, self.updates)
         for w in self.link_parts:
             w.set_visible(False)
@@ -381,19 +455,40 @@ class Bar:
         self.volume = button(self.vol_ring, '', self.mute)
         on_scroll(self.volume, lambda up: self.act(lambda: dd.change('louder' if up else 'quieter')))
         self.volume.set_visible(False)
+        self.mic_ring = Ring(self, 'mic', 'MIC')
+        self.mic = button(self.mic_ring, '', self.mute_mic)
+        self.light_ring = Ring(self, 'brightness_6', 'LUX')
+        self.light = button(self.light_ring, '', self.card('quick'))
+        on_scroll(self.light, lambda up: self.act(lambda: dd.change('brighter' if up else 'dimmer')))
         self.bat_ring = Ring(self, 'battery_full', 'BAT')
         self.battery = button(self.bat_ring, '', lambda: run(DRIFTW, 'toggle', 'thermal'))
         self.battery.set_visible(False)
         self.swatch = button(Gtk.Box(css_classes=['swatch'], valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER),
                              '', lambda: run(DRIFT, 'bg', 'cycle'))
+        self.frame_ring, self.left_text = Ring(self), label('timer')
+        timer = Gtk.Box(spacing=5)
+        timer.append(self.frame_ring)
+        timer.append(self.left_text)
+        self.candle = button(timer, '', lambda: self.next_frame(1))
+        on_press(self.candle, 3, lambda *_: self.next_frame(-1))
+        self.mt5_ring = Ring(self, 'candlestick_chart', 'MT5')
+        self.mt5 = button(self.mt5_ring, '', self.card('watch'))
+        on_press(self.mt5, 3, lambda *_: self.go_terminal())
+        for w in (self.mic, self.light, self.candle, self.mt5):
+            w.set_visible(False)
+        self.power = button(label('glyph' if self.symbols else 'word', 'power_settings_new' if self.symbols else 'OFF'),
+                            'Lock, sleep, restart, shut down', self.card('power'))
         self.time, self.date = label('clock'), label('sub')
         clock = Gtk.Box(spacing=7)
         clock.append(self.time)
         clock.append(self.date)
         gear = label('glyph' if self.symbols else 'main', 'tune' if self.symbols else '⚙')
-        return self.island(self.media, self.stats, self.volume, self.battery, self.swatch,
-                           button(clock, 'Calendar', lambda: run(DRIFTW, 'toggle', 'calendar')),
-                           button(gear, 'Settings', lambda: run(DRIFTW, 'toggle', 'settings')), spacing=2)
+        day = button(clock, 'Calendar', self.card('calendar'))
+        gear = button(gear, 'Settings', self.card('settings'))
+        self.cards.update(sysmon=self.stats, quick=self.light, thermal=self.battery, watch=self.mt5, power=self.power,
+                          calendar=day, settings=gear)
+        return self.island(self.media, self.stats, self.volume, self.mic, self.light, self.battery, self.swatch,
+                           self.candle, self.mt5, day, gear, self.power, spacing=2)
 
     # ------------------------------------------------------------ actions
     def go(self, wid):
@@ -416,6 +511,46 @@ class Bar:
     def play(self, action):
         self.act(lambda: dd.playback(self.player, action))
 
+    def go_terminal(self):
+        win = next((w for w in self.windows if (w.get('app_id') or '').lower() == 'terminal64.exe'), None)
+        if win:
+            self.go(win['id'])
+
+    def mute_mic(self):
+        def flip():
+            now = dd.audio(dd.MIC)
+            if now:
+                dd.change('mic', not now[1])
+        self.act(flip)
+
+    # ------------------------------------------------------------ candle timer
+    @staticmethod
+    def chosen_frame():
+        frame = dl.prefs().get('candle')
+        return frame if isinstance(frame, str) and frame in dd.FRAMES else 'M15'
+
+    def next_frame(self, step):
+        names = list(dd.FRAMES)
+        self.frame = names[(names.index(self.frame) + step) % len(names)]
+        self.show_candle()
+        self.fit()
+        self.act(lambda: dl.set_pref('candle', self.frame))
+
+    def show_candle(self):
+        left, done = dd.candle(self.frame, time.time())
+        self.frame_ring.number(self.frame)
+        self.frame_ring.update(done, left <= 15)
+        text = dd.countdown(left)
+        self.left_text.set_width_chars(8 if dd.FRAMES[self.frame] > 14400 else 7 if dd.FRAMES[self.frame] > 3600 else 5)
+        self.left_text.set_text(text)
+        self.candle.set_tooltip_text(f'{self.frame} candle closes in {text} (UTC) · click for the next timeframe')
+
+    def beat(self):
+        if self.candle.get_visible():
+            self.show_candle()
+        GLib.timeout_add(int((1 - time.time() % 1) * 1000) + 15, self.beat)
+        return False
+
     def mute(self):
         def flip():
             now = dd.audio(dd.SINK)
@@ -434,8 +569,7 @@ class Bar:
     def restyle(self):
         self.style.load_from_string(css(self.colors, self.accent))
         if hasattr(self, 'time'):
-            for area in (self.radar, *(r.area for r in (self.zoom_ring, self.media_ring, self.cpu_ring,
-                                                        self.ram_ring, self.vol_ring, self.bat_ring))):
+            for area in (self.radar, *(r.area for r in self.rings)):
                 area.queue_draw()
 
     def icon(self, app_id):
@@ -504,6 +638,9 @@ class Bar:
             self.restyle()
         self.swatch.set_tooltip_text(f'Background · {self.scene} · click for the next one')
 
+        open_now = {w.get('app_id') for w in st.get('windows', [])} | set(st.get('layers', []))
+        for card, b in self.cards.items():
+            lit(b, 'drift-' + card in open_now)
         self.want(radar=True, title=True, stats=True, apps=True, background=True, date=True)
         focused = next((w for w in self.windows if w.get('is_focused')), None)
         name = (focused.get('app_id') or 'Window') if focused else 'Drift'
@@ -536,7 +673,7 @@ class Bar:
         width = dl.viewport(self.st)[0]
         shown = {name for name, on in self.wanted.items() if on and name not in self.hidden}
         key = (width, frozenset(shown), len(self.apps), self.more.get_child().get_text(), self.date.get_text(),
-               self.sky_text.get_text())
+               self.sky_text.get_text(), self.frame)
         if key == self.fitted:
             return
         self.fitted = key
@@ -545,6 +682,7 @@ class Bar:
             for name, w in self.parts.items():
                 w.set_visible(name in shown)
             self.links.set_visible(any(w.get_visible() for w in self.link_parts))
+            self.tools.set_visible(any(w.get_visible() for w in self.kit.values()))
             self.centre.set_visible(any(w.get_visible() for w in (self.focus_button, self.strip, self.more)))
             if self.row.measure(Gtk.Orientation.HORIZONTAL, -1)[1] <= width - 16:
                 break
@@ -576,20 +714,27 @@ class Bar:
 
     def link_poll(self):
         turn, last, wifi, bt, cable = 0, None, None, None, False
+        installed = mt5 = dd.terminal_installed()
         while True:
             if turn % 4 == 0:
                 wifi, bt, cable = dd.wifi(), dd.bluetooth(), dd.wired()
+                mt5 = dd.terminal_running(dl.prefs().get('mt5_prefix')) if installed else None
             now, total = time.monotonic(), dd.traffic()
             speed = tuple(max(0, a-b)/(now-last[0]) for a, b in zip(total, last[1])) if last else (0, 0)
             last = now, total
             known = dl.read_json(dl.drift_state() / 'weather.json', {}) or {}
             waiting = (dl.read_json(dl.drift_state() / 'updates.json', {}) or {}).get('rows') or []
-            GLib.idle_add(self.link_show, wifi, bt, cable, speed, known, waiting, bool(dd.awake_pid()))
+            GLib.idle_add(self.link_show, wifi, bt, cable, speed, known, waiting, bool(dd.awake_pid()),
+                          mt5)
             turn += 1
             self.link_wake.wait(3)
             self.link_wake.clear()
 
-    def link_show(self, wifi, bt, cable, speed, known, waiting, awake):
+    def link_show(self, wifi, bt, cable, speed, known, waiting, awake, mt5):
+        self.want(candle=mt5 is not None, mt5=mt5 is not None)
+        self.mt5_ring.update(1, not mt5)
+        self.mt5.set_tooltip_text(('MT5 is running' if mt5 else 'MT5 is closed, so no EA is running') +
+                                  ' · click for your status commands, right-click to fly there')
         active = next((n for n in (wifi or {}).get('networks', []) if n['active']), None)
         self.want(wifi=wifi is not None or cable, bluetooth=bt is not None, speed=speed, weather=known.get('data'),
                   awake=True, updates=waiting)
@@ -634,16 +779,30 @@ class Bar:
 
     # ------------------------------------------------------------ system
     def poll(self):
-        media, turn = None, 0
+        media, light, turn = None, None, 0
         while True:
             if turn % 2 == 0 or self.wake.is_set():
-                media = dd.track(self.player)
+                media, light = dd.track(self.player), dd.backlight()
             self.wake.clear()
-            GLib.idle_add(self.system, dd.cpu_times(), dd.memory(), dd.battery(), dd.audio(dd.SINK), media)
+            GLib.idle_add(self.system, dd.cpu_times(), dd.memory(), dd.battery(), dd.audio(dd.SINK), media,
+                          dd.audio(dd.MIC), light, dd.recording(), (RUNTIME / ZEN_MARK).exists())
             turn += 1
             self.wake.wait(3)
 
-    def system(self, cpu, ram, battery, audio, media):
+    def system(self, cpu, ram, battery, audio, media, mic, light, filming, zen):
+        self.want(mic=mic, brightness=light is not None)
+        if mic:
+            self.mic_ring.symbol('mic_off' if mic[1] else 'mic', 'OFF' if mic[1] else 'MIC')
+            self.mic_ring.update(1 if mic[1] else mic[0]/100, mic[1])
+            self.mic.set_tooltip_text('Microphone is muted · click to unmute' if mic[1] else
+                                      f'Microphone is on, {mic[0]}% · click to mute')
+        if light is not None:
+            self.light_ring.update(light/100)
+            self.light.set_tooltip_text(f'Brightness {light}% · scroll to change, click for more')
+        lit(self.kit['record'], filming, 'hot')
+        self.kit['record'].set_tooltip_text('Recording · click to stop and save' if filming else
+                                            'Record the canvas · saved in Videos/Drift, no sound')
+        lit(self.kit['zen'], zen)
         if self.cpu and cpu and cpu[1] > self.cpu[1]:
             busy = 1 - (cpu[0]-self.cpu[0]) / (cpu[1]-self.cpu[1])
             self.cpu_ring.update(busy, busy > .9)
@@ -744,6 +903,8 @@ class Bar:
         watch(GLib.PRIORITY_HIGH, signal.SIGTERM, self.loop.quit)
         self.show(dl.state() or {})
         self.tick()
+        self.show_candle()
+        self.beat()
         self.win.present()
         self.prefs_file = Gio.File.new_for_path(str(dl.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.prefs_file.connect('changed', self.prefs_changed)

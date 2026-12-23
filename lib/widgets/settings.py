@@ -374,17 +374,17 @@ class Settings:
         self.section('Status bar')
         self.body.append(self.switch('bar', 'Show the bar', lambda on: run(DRIFT, 'widgets', 'on' if on else 'off', 'bar'),
                                      'Show the status bar · Alt+`'))
-        self.section('What it shows', label('lit = shown', 'dim'))
-        self.even([self.button('part-' + key, text, lambda k=key: self.part(k))
-                   for key, text in dl.BAR_PARTS.items()], 3)
+        for group, parts in dl.BAR_GROUPS.items():
+            self.section(group, *([label('lit = shown', 'dim')] if group == 'Tools' else []))
+            self.even([self.button('part-' + key, text, lambda k=key: self.part(k)) for key, text in parts.items()], 4)
         self.even([self.button('bar-all', 'Everything', lambda: self.do(lambda: dl.set_pref('bar_hide', [])),
                                tip='Show every part'),
                    self.button('bar-few', 'Essentials', lambda: self.do(lambda: dl.set_pref(
                        'bar_hide', sorted(set(dl.BAR_PARTS) - dl.BAR_FEW))),
-                       tip='App icons, volume, battery, Wi-Fi and date')], 2)
-        self.body.append(label('Parts without anything to show hide themselves: the battery on a desktop PC, '
-                               'media when nothing plays, weather until you pick a city.', 'dim', wrap=True,
-                               max_width_chars=48))
+                       tip='Only the parts you need every day')], 2)
+        self.body.append(label('Parts with nothing to show hide themselves, like media when nothing plays or weather '
+                               'before you pick a city. If the bar gets too wide, the least important go first.', 'dim',
+                               wrap=True, max_width_chars=48))
 
     @staticmethod
     def card_title(name):
