@@ -245,7 +245,10 @@ class TradingClock(unittest.TestCase):
 
 class KeySheet(unittest.TestCase):
     def test_columns_are_even_and_lose_nothing(self):
-        import keysheet
+        try:
+            import keysheet
+        except (ImportError, ValueError):
+            self.skipTest('needs GTK 4')
         sections = [('Apps', [(f'a{n}', '') for n in range(8)]), ('Canvas', [(f'c{n}', '') for n in range(41)]),
                     ('Empty', []), ('Windows', [(f'w{n}', '') for n in range(30)]), ('Mouse', [('m', '')])]
         for count in (1, 2, 3):
