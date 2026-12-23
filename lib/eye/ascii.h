@@ -751,6 +751,7 @@ static void knot(bool first) {
         }
 }
 
+#include "wild.h"
 static void cells_render(struct slot *s) {
     bool first = !cells || PW != s->w || PH != s->h;
     if (first) {
@@ -784,6 +785,24 @@ static void cells_render(struct slot *s) {
         break;
     case PEAKS:
         peaks(first);
+        break;
+    case BLACKHOLE:
+        blackhole(first);
+        break;
+    case WHALE:
+        whale(first);
+        break;
+    case WHEAT:
+        wheat(first);
+        break;
+    case FOREST:
+        forest(first);
+        break;
+    case SWARM:
+        swarm(first);
+        break;
+    case CITY:
+        city(first);
         break;
     default:
         knot(first);
