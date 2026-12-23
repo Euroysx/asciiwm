@@ -755,6 +755,7 @@ static void knot(bool first) {
 #include "play.h"
 #include "tales.h"
 #include "toys.h"
+#include "arcade.h"
 static void cells_render(struct slot *s) {
     bool first = !cells || PW != s->w || PH != s->h;
     if (first) {
@@ -878,6 +879,18 @@ static void cells_render(struct slot *s) {
         break;
     case KOI:
         koi(first);
+        break;
+    case PLASMA:
+        plasma(first);
+        break;
+    case FROST:
+        frost(first);
+        break;
+    case FOX:
+        fox(first);
+        break;
+    case PINBALL:
+        pinball(first);
         break;
     default:
         knot(first);
