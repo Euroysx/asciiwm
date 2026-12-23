@@ -242,7 +242,9 @@ class Settings:
         else:
             win.set_child(chars.framed(scroll) if self.fancy else scroll)
         self.build()
+        self.syncing = True  # showing the values must not write them
         self.read_config()
+        self.syncing = False
         self.dress()
 
     # ------------------------------------------------------------ characters
@@ -452,6 +454,12 @@ class Settings:
             self.pictures[path] = pic
             thumbs.append(b)
         self.even(thumbs, 6)
+        self.section('App windows')
+        self.switches([
+            self.switch('glass', 'See-through', self.set_glass, 'Show the background through every app'),
+            self.switch('blur', 'Blur background', lambda on: dl.tune({('decorations', 'blur'): on}),
+                        'Soften what is behind see-through apps, so text stays readable')])
+        self.slider('see-through', 'Amount', 0, 70, 1, dl.see_through, 'How much of the background shows through apps')
         self.group('Window frames', 'frame')
         self.switches([
             self.switch('cards-ascii', 'ASCII cards', lambda on: dl.set_pref('cards_ascii', on),
@@ -636,6 +644,10 @@ class Settings:
         self.mark(name)
         self.do(lambda: run(AWM, 'bg', 'set', name))
 
+    def set_glass(self, on):
+        kept = dl.prefs().get('see_through')
+        dl.see_through(0 if not on else kept if isinstance(kept, int) and 0 < kept <= 70 else dl.SEE_THROUGH)
+
     def set_pointer(self, theme=None, size=None):
         """The compositor swaps the pointer as soon as the change is written."""
         change = {('cursor', 'theme'): theme} if theme else {('cursor', 'size'): size}
@@ -778,6 +790,14 @@ class Settings:
             if name not in self.waiting and isinstance(value, (int, float)):
                 self.controls[name].set_value(value)
                 self.caption(name)
+        frame = data.get('decorations', {})
+        through = round(100 - 100*float(frame.get('opacity', 1)))
+        dl.show_switch(self.controls['glass'], through > 0)
+        dl.show_switch(self.controls['blur'], bool(frame.get('blur', False)))
+        self.controls['blur'].set_sensitive(through > 0)
+        if 'see-through' not in self.waiting:
+            self.controls['see-through'].set_value(through)
+            self.caption('see-through')
         dl.show_switch(self.controls['hover'], bool(data.get('focus_follows_mouse', False)))
         edge = data.get('navigation', {}).get('edge_pan', {})
         dl.show_switch(self.controls['edge'], bool(edge.get('cursor_pan', False)))

@@ -1259,6 +1259,8 @@ def cmd_zen(argv):
     if not wins:
         print('no windows to dim')
         return 0
+    import awmlib as dl
+    solid = dl.solid()
     mark = _zen_mark()
     if mark.is_file() or (len(argv) > 2 and argv[2] == 'off'):
         saved = {}
@@ -1268,16 +1270,16 @@ def cmd_zen(argv):
             except Exception:
                 saved = {}
         for w in wins:
-            msg('opacity', '--id', w['id'], saved.get(str(w['id']), 1.0))
+            msg('opacity', '--id', w['id'], saved.get(str(w['id']), solid))
         mark.unlink(missing_ok=True)
-        print('zen off — %d windows back to full opacity' % len(wins))
+        print('zen off — %d windows back to normal' % len(wins))
         return 0
     focused = [w for w in wins if w.get('is_focused')]
     dim = {}
     for w in wins:
         op = 1.0 if w in focused else 0.32
         if op != 1.0:
-            dim[str(w['id'])] = 1.0
+            dim[str(w['id'])] = solid
         msg('opacity', '--id', w['id'], op)
     mark.write_text(json.dumps(dim))
     print('zen on — %d windows dimmed, %s kept bright' % (len(dim),
