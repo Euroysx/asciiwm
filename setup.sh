@@ -152,7 +152,7 @@ prepare_source(){
   local src=$1
   local ver=${TAG#v}
   local stamp
-  stamp="$COMMIT:$VENDOR_SHA:$(cd "$here/build" && cat "${PATCHES[@]}" | sha256sum | cut -d' ' -f1)"
+  stamp="$COMMIT:$VENDOR_SHA:$(cd "$here/build" && cat "${PATCHES[@]}" host-link.patch pointer-enter.patch | sha256sum | cut -d' ' -f1)"
   if [[ -f $src/Cargo.toml && -f $src/vendor/smithay/Cargo.toml && -s $src/.nested-patched && $(<"$src/.nested-patched") == "$stamp" ]]; then
     say "source already prepared"
     return 0
@@ -200,14 +200,17 @@ build_driftwm(){
   toolchain_env
   # Use Cargo's path override on a private copy. Leave the checksum-verified
   # vendor source, vendor metadata and upstream lockfile intact.
-  local shim
+  local shim link
   shim=$(mktemp -d "$src/.drift-smithay.XXXXXX")
+  link=$(mktemp -d "$src/.drift-winit.XXXXXX")
   cp -a "$src/vendor/smithay/." "$shim/"
   ( cd "$shim" && patch --batch --forward -p1 < "$here/build/pointer-enter.patch" ) || die "pointer patch failed"
+  cp -a "$src/vendor/winit-wayland/." "$link/"
+  ( cd "$link" && patch --batch --forward -p1 < "$here/build/host-link.patch" ) || die "host link patch failed"
   say "building the compositor (release, offline)"
-  ( cd "$src" && cargo --config "paths=['${shim##*/}']" build --release --offline --locked \
+  ( cd "$src" && cargo --config "paths=['${shim##*/}','${link##*/}']" build --release --offline --locked \
        -j "${DRIFT_BUILD_JOBS:-4}" 2>&1 | tee "$cache/build.log" | tail -12 ) || die "see $cache/build.log"
-  rm -rf -- "$shim"
+  rm -rf -- "$shim" "$link"
   mkdir -p "$(dirname "$out")"
   install -m755 "$src/target/release/driftwm" "$out"
   "$out" --version

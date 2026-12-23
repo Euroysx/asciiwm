@@ -64,6 +64,7 @@ class Stage:
         if mhz:
             self.env['DRIFT_HOST_MHZ'] = str(mhz)
         with child(['sway', '-c', conf], self.env, self.log) as sway:
+            self.sway = sway
             outer = self.rt/'wayland-1'
             until(outer.is_socket, 'headless Sway')
             with socket.socket(socket.AF_UNIX) as sock:
