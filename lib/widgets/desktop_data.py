@@ -65,6 +65,19 @@ def level(key, percent):
     return False
 
 
+def power_profiles():
+    """(active, [names]) from power-profiles-daemon, or None."""
+    text = cmd('powerprofilesctl', 'list') or ''
+    found = re.findall(r'(?m)^([* ]) ([a-z-]+):$', text)
+    active = next((name for mark, name in found if mark == '*'), None)
+    order = ('power-saver', 'balanced', 'performance')
+    return (active, [n for n in order if n in {f[1] for f in found}]) if active else None
+
+
+def set_power(name):
+    return name in ('power-saver', 'balanced', 'performance') and cmd('powerprofilesctl', 'set', name) is not None
+
+
 def players():
     # The desktop and the nested compositor may use separate activation buses.
     rt = Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))

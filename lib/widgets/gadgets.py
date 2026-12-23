@@ -154,3 +154,169 @@ def services(mode):
         return sorted(rows, key=lambda r: (not r[2], r[1] != 'running', r[0].casefold()))
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
+
+
+# ------------------------------------------------------------------ processes
+KEEP = ('driftwm', 'hyprland', 'systemd', 'dbus-', 'quickshell', 'qs', 'xwayland', 'pipewire', 'wireplumber',
+        'wine', '(sd-pam)', 'sddm', 'gdm', 'gnome-shell', 'kwin', 'sway')
+
+
+def kept(comm, argv):
+    """Never offer to end the desktop, its sound, or a Windows program such as a trading terminal."""
+    low = comm.lower()
+    return low.startswith(KEEP) or any(a.lower().endswith('.exe') for a in argv[:2]) or '.ex' in low
+
+
+def processes(proc=Path('/proc'), uid=None):
+    """{(pid, start): (name, cpu ticks, resident bytes, kept)} for this user."""
+    uid, page, found = os.getuid() if uid is None else uid, os.sysconf('SC_PAGE_SIZE'), {}
+    for d in proc.glob('[0-9]*'):
+        try:
+            if d.stat().st_uid != uid:
+                continue
+            comm, _, rest = (d/'stat').read_text().partition('(')[2].rpartition(')')
+            f = rest.split()
+            argv = (d/'cmdline').read_bytes().decode(errors='replace').split('\0')
+        except (OSError, IndexError):
+            continue
+        if f[0] == 'Z' or not argv[0]:
+            continue
+        exe = next((a for a in argv[:2] if a.lower().endswith('.exe')), '')
+        name = re.split(r'[\\/]', exe)[-1] if exe else comm
+        if re.match(r'(python|bash|sh|node|perl)[\d.]*$', comm):
+            script = next((a for a in argv[1:] if a and not a.startswith('-')), '') if '-c' not in argv[1:3] else ''
+            name = f'{Path(script).name[:24]} · {comm}' if script and len(script) < 300 else comm
+        found[int(d.name), int(f[19])] = (name, int(f[11]) + int(f[12]), int(f[21])*page, kept(comm, argv))
+    return found
+
+
+def busiest(before, now, seconds, by='cpu'):
+    """Rows of (key, name, percent of one core, bytes, kept), busiest first."""
+    tick = os.sysconf('SC_CLK_TCK')
+    rows = []
+    for key, (name, ticks, size, safe) in now.items():
+        spent = ticks - before[key][1] if key in before else 0
+        rows.append((key, name, max(0, spent)*100/tick/seconds if seconds > 0 else 0, size, safe))
+    return sorted(rows, key=lambda r: (-r[2], -r[3]) if by == 'cpu' else (-r[3],))
+
+
+def end_process(key):
+    """Ask one process to quit. The pidfd plus start time rules out a reused pid."""
+    import signal
+    pid, start = key
+    try:
+        fd = os.pidfd_open(pid)
+    except OSError:
+        return False
+    try:
+        row = next((v for k, v in processes().items() if k == (pid, start)), None)
+        if row is None or row[3] or pid == os.getpid():
+            return False
+        signal.pidfd_send_signal(fd, signal.SIGTERM)
+        return True
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+# ------------------------------------------------------------------ updates
+RESTART = re.compile(r'(linux(-(cachyos|lts|zen|hardened|rt)\S*)?|linux-firmware\S*|\S*nvidia\S*|(lib32-)?mesa|(lib32-)?glibc|'
+                     r'systemd\S*|wine\S*|hyprland|wayland|xorg-xwayland|pipewire\S*|\S+-dkms)$')
+
+
+def parse_updates(text, source):
+    rows = []
+    for line in text.splitlines():
+        m = re.match(r'(\S+) (\S+) -> (\S+)', re.sub(r'\x1b\[[\d;]*m', '', line).strip())
+        if m:
+            rows.append([m[1], m[2], m[3], source])
+    return rows
+
+
+def updates():
+    """Pending packages, or None if this is not an Arch system or the check failed."""
+    def ask(*args):
+        try:
+            return sp.run(args, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.DEVNULL, text=True,
+                          errors='replace', timeout=120, env=dict(os.environ, LC_ALL='C.UTF-8'))
+        except (OSError, sp.TimeoutExpired):
+            return None
+    repo = ask('checkupdates')
+    if repo is None or repo.returncode not in (0, 2):  # 2 means nothing to update
+        return None
+    rows = parse_updates(repo.stdout, 'repo')
+    aur = next((r for r in (ask('yay', '-Qua'), ask('paru', '-Qua')) if r), None)
+    if aur:
+        rows += parse_updates(aur.stdout, 'AUR')
+    return sorted(rows, key=lambda r: (not RESTART.match(r[0]), r[0]))
+
+
+# ------------------------------------------------------------------ colours
+def palette(png, count=5):
+    """The main colours of an image, most common first, without near duplicates."""
+    import cairo
+    import io
+    src = cairo.ImageSurface.create_from_png(io.BytesIO(png))
+    img = cairo.ImageSurface(cairo.FORMAT_RGB24, src.get_width(), src.get_height())
+    ctx = cairo.Context(img)
+    ctx.set_source_surface(src)
+    ctx.paint()
+    img.flush()
+    data, stride, w, h = bytes(img.get_data()), img.get_stride(), img.get_width(), img.get_height()
+    step = max(1, int((w*h/40000)**.5))
+    bins = {}
+    for y in range(0, h, step):
+        for x in range(0, w, step):
+            b, g, r = data[y*stride+x*4:y*stride+x*4+3]
+            total = bins.setdefault((r >> 4, g >> 4, b >> 4), [0, 0, 0, 0])
+            for i, v in enumerate((1, r, g, b)):
+                total[i] += v
+    chosen = []
+    for n, r, g, b in sorted(bins.values(), reverse=True):
+        rgb = tuple(round(v/n) for v in (r, g, b))
+        if all(sum((p-q)**2 for p, q in zip(rgb, c)) > 900 for c in chosen):
+            chosen.append(rgb)
+        if len(chosen) == count:
+            break
+    return ['#%02X%02X%02X' % c for c in chosen]
+
+
+FORMATS = {'HEX': lambda r, g, b: f'#{r:02X}{g:02X}{b:02X}', 'RGB': lambda r, g, b: f'rgb({r}, {g}, {b})',
+           'MQL5': lambda r, g, b: f"C'{r},{g},{b}'"}
+
+
+def colour_text(value, style):
+    return FORMATS[style](*(int(value[i:i+2], 16) for i in (1, 3, 5)))
+
+
+# ------------------------------------------------------------------ watched commands
+def watch_file():
+    return Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')/'drift'/'watch.json'
+
+
+WATCH_SAMPLE = [{'name': 'Disks', 'command': ['df', '-h', '-x', 'tmpfs', '-x', 'devtmpfs', '-x', 'efivarfs'], 'every': 60},
+                {'name': 'Memory', 'command': ['free', '-h'], 'every': 10}]
+
+
+def watches(text):
+    """[(name, argv, seconds)] from watch.json. Commands are argument lists, never a shell line."""
+    found = []
+    for item in json.loads(text):
+        name, argv, every = item['name'], item['command'], item.get('every', 30)
+        if (not isinstance(name, str) or not name.strip() or not isinstance(argv, list) or not argv
+                or not all(isinstance(a, str) for a in argv) or type(every) not in (int, float)):
+            raise ValueError('each entry needs a name and a command list')
+        found.append((name.strip()[:18], [os.path.expanduser(argv[0]), *argv[1:]], max(5, every)))
+    return found
+
+
+def run_watch(argv):
+    try:
+        p = sp.run(argv, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.STDOUT, text=True, errors='replace',
+                   timeout=25, cwd=Path.home(), env=dict(os.environ, NO_COLOR='1', TERM='dumb'))
+    except sp.TimeoutExpired:
+        return False, 'No answer after 25 seconds'
+    except OSError as exc:
+        return False, f'{argv[0]}: {exc.strerror}'
+    return p.returncode == 0, re.sub(r'\x1b\[[\d;?]*[A-Za-z]', '', p.stdout).strip()[:20000] or '(no output)'

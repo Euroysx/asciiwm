@@ -221,6 +221,11 @@ def close_widget(name: str) -> int:
 
 
 WIDGET_TITLES = {
+    'procs': 'Processes · what is using CPU and memory',
+    'layouts': 'Places and layouts · save a view or your windows',
+    'watch': 'Watch · your own status commands',
+    'colors': 'Colours · pick from the screen',
+    'updates': 'Updates · pending packages',
     'clipboard': 'Clipboard · history and favorites',
     'ocr': 'OCR · copy text from screen',
     'pin': 'Pin screenshot · floating reference',

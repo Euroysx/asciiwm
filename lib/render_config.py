@@ -11,7 +11,8 @@ from driftlib import set_config_value  # noqa: E402
 BACKGROUND = re.compile(r'(?ms)^\[background\][ \t]*\n.*?(?=^\[|\Z)')
 # The settings panel tunes these live; an install must not quietly undo it.
 EFFECTS = re.compile(r'(?ms)^\[effects\][ \t]*\n.*?(?=^\[|\Z)')
-KEPT = (('zoom', 'step'), ('', 'focus_follows_mouse'), ('navigation.edge_pan', 'cursor_pan'))
+KEPT = (('zoom', 'step'), ('', 'focus_follows_mouse'), ('navigation.edge_pan', 'cursor_pan'),
+        ('decorations', 'title_bar_height'), ('decorations', 'corner_radius'))
 CAMERA_SPEED = re.compile(r'(?m)^[ \t]*camera_speed[ \t]*=[^\n]*$')
 
 
