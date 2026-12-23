@@ -94,7 +94,7 @@ def draw(data, done):
         power.set_sensitive(False)
         actions[0].set_sensitive(False)
         return
-    power.set_active(now['on'])
+    dl.show_switch(power, now['on'])
     actions[0].set_sensitive(now['on'])
     n = sum(d['connected'] for d in now['devices'])
     state.set_text(f'{n} connected · {len(now["devices"])} paired' if now['on'] else 'Bluetooth is off')

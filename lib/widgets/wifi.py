@@ -145,7 +145,7 @@ def draw(data, done):
         state.set_text('No Wi-Fi adapter, or NetworkManager is not running')
         power.set_sensitive(False)
         return
-    power.set_active(net['on'])
+    dl.show_switch(power, net['on'])
     active = next((n for n in net['networks'] if n['active']), None)
     actions[1].set_sensitive(bool(active))
     state.set_text(f'{active["ssid"]} · {active["signal"]}%' if active else 'Not connected' if net['on'] else 'Wi-Fi is off')
