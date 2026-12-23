@@ -66,6 +66,14 @@ class Themes(unittest.TestCase):
                     self.assertTrue(any(pixels), path)
                     self.assertLessEqual(max(w, h), size * 2.2, path)
 
+    def test_every_style_is_described_and_looks_different(self):
+        self.assertEqual(set(pointers.ARROWS), set(pointers.STYLES))
+        for style, tints in pointers.TINTS.items():
+            self.assertLessEqual(set(tints), set(''.join(pointers.ARROWS[style][0])), style)
+        looks = {pointers.read(self.root / 'icons' / (pointers.PREFIX + s) / 'cursors/default', 32)[0][5]
+                 for s in pointers.STYLES}
+        self.assertEqual(len(looks), len(pointers.STYLES))
+
     def test_only_busy_shapes_move(self):
         # A moving pointer keeps the compositor drawing, so the everyday ones must lie still.
         for path in (self.root / 'icons').glob('*/cursors/*'):

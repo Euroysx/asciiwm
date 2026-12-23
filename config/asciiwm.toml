@@ -30,8 +30,9 @@ font = "monospace"
 title_bar_style = "ascii"
 
 [cursor]
-# A mouse pointer drawn with characters: asciiwm-arrow, -outline, -matrix, -fade, -cross
-# or -block. Any installed pointer theme works too; "none" is the system's own.
+# A mouse pointer drawn with characters: asciiwm-arrow, -outline, -matrix, -fade, -cross,
+# -block, -sword, -wand, -bolt, -pencil, -plane, -candle, -target, -rocket, -fish, -ghost,
+# -skull or -heart. Any installed pointer theme works too; "none" is the system's own.
 theme = "asciiwm-arrow"
 size = 32
 
