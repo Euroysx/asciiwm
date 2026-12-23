@@ -33,6 +33,7 @@
                ufo|sakura|owl|astronaut|tornado|fireworks|silk|train
                kaiju|bamboo|puppet|snowglobe|pyramids|dandelion|carousel|koi
                plasma|frost|fox|pinball
+               vinyl|jelly|kaleido|highway|bloom
   drift bg cycle  next preset (Alt + Shift + B)
   drift bg image ~/Pictures/x.png [--fixed|--mirror]
   drift bg shader ~/my.glsl     |   drift bg off (layer-shell wallpaper)
@@ -411,7 +412,9 @@ TRACKING = {'eye': 'drift-vermilion', 'skull': 'drift-skull', 'ink': 'drift-ink'
             'snowglobe': 'drift-snowglobe', 'pyramids': 'drift-pyramids',
             'dandelion': 'drift-dandelion', 'carousel': 'drift-carousel', 'koi': 'drift-koi',
             'plasma': 'drift-plasma', 'frost': 'drift-frost', 'fox': 'drift-fox',
-            'pinball': 'drift-pinball'}
+            'pinball': 'drift-pinball',
+            'vinyl': 'drift-vinyl', 'jelly': 'drift-jelly', 'kaleido': 'drift-kaleido',
+            'highway': 'drift-highway', 'bloom': 'drift-bloom'}
 WALLPAPERS = tuple(TRACKING)
 PRESETS = SHADERS + WALLPAPERS
 

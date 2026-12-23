@@ -756,6 +756,7 @@ static void knot(bool first) {
 #include "tales.h"
 #include "toys.h"
 #include "arcade.h"
+#include "mixtape.h"
 static void cells_render(struct slot *s) {
     bool first = !cells || PW != s->w || PH != s->h;
     if (first) {
@@ -891,6 +892,21 @@ static void cells_render(struct slot *s) {
         break;
     case PINBALL:
         pinball(first);
+        break;
+    case VINYL:
+        vinyl(first);
+        break;
+    case JELLY:
+        jelly(first);
+        break;
+    case KALEIDO:
+        kaleido(first);
+        break;
+    case HIGHWAY:
+        highway(first);
+        break;
+    case BLOOM:
+        bloom(first);
         break;
     default:
         knot(first);
