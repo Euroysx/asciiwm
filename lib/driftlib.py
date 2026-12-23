@@ -460,6 +460,10 @@ BACKDROPS = {
     'blackhole': ('drift-blackhole', '#ffa060'), 'whale': ('drift-whale', '#7fc4ff'),
     'wheat': ('drift-wheat', '#f2b84b'), 'forest': ('drift-forest', '#ffbe5c'),
     'swarm': ('drift-swarm', '#ff9468'), 'city': ('drift-city', '#b9a1ff'),
+    'dragon': ('drift-dragon', '#4fe0a8'), 'kraken': ('drift-kraken', '#ff6f8c'),
+    'spider': ('drift-spider', '#ff9f4a'), 'dungeon': ('drift-dungeon', '#e39a62'),
+    'lighthouse': ('drift-lighthouse', '#ffe0a0'), 'gears': ('drift-gears', '#e2b04a'),
+    'harp': ('drift-harp', '#c98bff'), 'letters': ('drift-letters', '#5fd8d0'),
 }
 STILL_ACCENT = '#86e0d1'
 
