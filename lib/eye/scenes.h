@@ -1,16 +1,20 @@
 // Scene names and the pointer trail shared by the character-cell scenes.
 enum scene { EYE, SKULL, INK, MATRIX, TORII, PEAKS, KNOT,
              BLACKHOLE, WHALE, WHEAT, FOREST, SWARM, CITY,
-             DRAGON, KRAKEN, SPIDER, DUNGEON, LIGHTHOUSE, GEARS, HARP, LETTERS, SCENES };
+             DRAGON, KRAKEN, SPIDER, DUNGEON, LIGHTHOUSE, GEARS, HARP, LETTERS,
+             UFO, SAKURA, OWL, ASTRONAUT, TORNADO, FIREWORKS, SILK, TRAIN, SCENES };
 static enum scene mode = EYE;
 static const char *names[] = {"eye", "skull", "ink", "matrix", "torii", "peaks", "knot",
                               "blackhole", "whale", "wheat", "forest", "swarm", "city",
-                              "dragon", "kraken", "spider", "dungeon", "lighthouse", "gears", "harp", "letters"};
+                              "dragon", "kraken", "spider", "dungeon", "lighthouse", "gears", "harp", "letters",
+                              "ufo", "sakura", "owl", "astronaut", "tornado", "fireworks", "silk", "train"};
 static const char *layers[] = {"drift-vermilion", "drift-skull", "drift-ink",  "drift-matrix",
                                "drift-torii",     "drift-peaks", "drift-knot",
                                "drift-blackhole", "drift-whale", "drift-wheat", "drift-forest", "drift-swarm", "drift-city",
                                "drift-dragon", "drift-kraken", "drift-spider", "drift-dungeon", "drift-lighthouse",
-                               "drift-gears", "drift-harp", "drift-letters"};
+                               "drift-gears", "drift-harp", "drift-letters",
+                               "drift-ufo", "drift-sakura", "drift-owl", "drift-astronaut", "drift-tornado",
+                               "drift-fireworks", "drift-silk", "drift-train"};
 static bool choose(const char *path) {
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;

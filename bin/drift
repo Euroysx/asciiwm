@@ -27,6 +27,7 @@
   drift bg list    built-in presets and where they live
   drift bg set eye|skull|ink|matrix|torii|peaks|knot|blackhole|whale|wheat|forest|swarm|city
                dragon|kraken|spider|dungeon|lighthouse|gears|harp|letters
+               ufo|sakura|owl|astronaut|tornado|fireworks|silk|train
   drift bg cycle  next preset (Alt + Shift + B)
   drift bg image ~/Pictures/x.png [--fixed|--mirror]
   drift bg shader ~/my.glsl     |   drift bg off (layer-shell wallpaper)
@@ -397,7 +398,10 @@ TRACKING = {'eye': 'drift-vermilion', 'skull': 'drift-skull', 'ink': 'drift-ink'
             'forest': 'drift-forest', 'swarm': 'drift-swarm', 'city': 'drift-city',
             'dragon': 'drift-dragon', 'kraken': 'drift-kraken', 'spider': 'drift-spider',
             'dungeon': 'drift-dungeon', 'lighthouse': 'drift-lighthouse', 'gears': 'drift-gears',
-            'harp': 'drift-harp', 'letters': 'drift-letters'}
+            'harp': 'drift-harp', 'letters': 'drift-letters',
+            'ufo': 'drift-ufo', 'sakura': 'drift-sakura', 'owl': 'drift-owl',
+            'astronaut': 'drift-astronaut', 'tornado': 'drift-tornado',
+            'fireworks': 'drift-fireworks', 'silk': 'drift-silk', 'train': 'drift-train'}
 WALLPAPERS = tuple(TRACKING)
 PRESETS = SHADERS + WALLPAPERS
 
