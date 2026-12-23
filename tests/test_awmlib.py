@@ -257,5 +257,29 @@ class ToolParsing(unittest.TestCase):
                 self.assertIn(cmd, text)
 
 
+class Switches(unittest.TestCase):
+    def test_a_refresh_leaves_a_switch_alone_unless_its_value_changed(self):
+        class Switch:
+            on, sets = True, 0
+
+            def get_active(self):
+                return self.on
+
+            def set_active(self, on):
+                self.on, self.sets = on, self.sets + 1
+        s = Switch()
+        dl.show_switch(s, True)  # setting it again would cancel a click that is still sliding
+        self.assertEqual(s.sets, 0)
+        dl.show_switch(s, False)
+        self.assertEqual((s.on, s.sets), (False, 1))
+
+    def test_every_refresh_goes_through_it(self):
+        import re
+        for p in (pathlib.Path(dl.__file__).parent / 'widgets').glob('*.py'):
+            for line in p.read_text().splitlines():
+                if re.search(r'\.set_active\(', line):
+                    self.assertIn('idle_add', line, p.name)  # Wi-Fi puts its own switch back
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
