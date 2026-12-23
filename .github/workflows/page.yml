@@ -31,6 +31,7 @@ jobs:
 
   publish:
     needs: build
+    if: github.ref == 'refs/heads/main'   # a branch only builds it, as a test
     runs-on: ubuntu-latest
     environment:
       name: github-pages

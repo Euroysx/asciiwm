@@ -26,6 +26,10 @@ function step() {
 async function open(n, size) {
   const mine = ++turn;
   const built = await WebAssembly.instantiate(await code, {
+    page: {
+      now: () => performance.now() * 1000,
+      day: () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000; },
+    },
     wasi_snapshot_preview1: { proc_exit(c) { throw new Error(`the scene stopped (${c})`); } },
   });
   if (mine !== turn) return;              // another scene was picked meanwhile

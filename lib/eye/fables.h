@@ -518,11 +518,7 @@ static void hourglass(bool first) {
     }
     for (int n = 0; n < 12; n++)
         hg_numeral(n, px0 + sinf(n * tau / 12) * .80f, py0 - cosf(n * tau / 12) * .80f, .062f, (Ink){1.0f, .76f, .38f, .8f, 0});
-    struct timespec ts;
-    struct tm tm;
-    clock_gettime(CLOCK_REALTIME, &ts);
-    localtime_r(&ts.tv_sec, &tm);
-    float sec = tm.tm_sec + ts.tv_nsec * 1e-9f, min = tm.tm_min + sec / 60, hour = tm.tm_hour % 12 + min / 60;
+    float day = day_seconds(), sec = fmodf(day, 60), min = fmodf(day / 60, 60), hour = fmodf(day / 3600, 12);
     float hands[3][3] = {{hour / 12, .50f, .020f}, {min / 60, .68f, .012f}, {sec / 60, .90f, 0}};
     for (int n = 0; n < 3; n++) {
         float a = hands[n][0] * tau, c0 = sinf(a), s0 = -cosf(a);
