@@ -1,8 +1,9 @@
 #!/usr/bin/python3
-"""Drift status bar: three floating islands over the canvas.
+"""Drift status bar: four floating islands over the canvas.
 
   left    zoom ring and a live radar of the whole canvas (click to fly there)
   middle  the focused window, then every open window as its own icon
+  links   weather, network speed, Wi-Fi, Bluetooth, keep awake, updates
   right   media, CPU, memory, volume, battery, background, clock, settings
 
 State is pushed by `driftwm msg subscribe`, so the radar moves with the camera
@@ -56,6 +57,7 @@ from gi.repository import Gtk, Gdk, Gio, GLib, Pango  # noqa: E402
 
 import driftlib as dl  # noqa: E402
 import desktop_data as dd  # noqa: E402
+import gadgets  # noqa: E402
 from kit import cairo_rgba, rounded_rect  # noqa: E402
 
 NAME = 'dcanvas.bar'
@@ -67,6 +69,9 @@ STILL = ('still', dl.STILL_ACCENT)
 WARN = '#ff838b'
 SHELL_COLORS = dl.shell_colors()
 MAX_ICONS = 9
+# On a narrow screen the first of these go first; app icons, volume, battery, Wi-Fi and the clock always stay.
+DROP_ORDER = ('speed', 'title', 'weather', 'stats', 'media', 'updates', 'background', 'date', 'radar', 'awake',
+              'bluetooth')
 
 
 def css(p, accent):
@@ -261,7 +266,7 @@ class Bar:
         self.icons, self.player, self.cpu = {}, None, None
         self.accent, self.scene = STILL[1], STILL[0]
         self.colors, self.palette_mtime = dl.shell_palette(), self.mtime()
-        self.wake = threading.Event()
+        self.wake, self.link_wake = threading.Event(), threading.Event()
         self.stream = None
         self.hidden = dl.bar_hidden()
 
@@ -281,11 +286,17 @@ class Bar:
         Gtk.StyleContext.add_provider_for_display(win.get_display(), self.style,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.restyle()
-        row = Gtk.Box(spacing=8)
+        self.wanted, self.fitted = {}, None
+        row = self.row = Gtk.Box(spacing=8)
         win.set_child(row)
         self.centre = self.middle()
-        for island in (self.left(), self.centre, self.right()):
+        self.links = self.connections()
+        for island in (self.left(), self.centre, self.links, self.right()):
             row.append(island)
+        self.parts = {'radar': self.radar, 'title': self.focus_button, 'apps': self.strip, 'media': self.media,
+                      'stats': self.stats, 'speed': self.speed, 'volume': self.volume, 'battery': self.battery,
+                      'weather': self.weather, 'wifi': self.wifi, 'bluetooth': self.bluetooth, 'awake': self.awake,
+                      'updates': self.updates, 'background': self.swatch, 'date': self.date}
 
     # ------------------------------------------------------------ layout
     @staticmethod
@@ -313,6 +324,42 @@ class Bar:
         self.more = button(label('main'), 'Every window · Mission Control',
                            lambda: run(DRIFTW, 'toggle', 'mission'))
         return self.island(self.focus_button, self.strip, self.more)
+
+    def connections(self):
+        def toggle(name):
+            return lambda: run(DRIFTW, 'toggle', name)
+        self.sky_glyph = label('glyph' if self.symbols else 'word')
+        self.sky_text = label('main')
+        sky = Gtk.Box(spacing=4)
+        sky.append(self.sky_glyph)
+        sky.append(self.sky_text)
+        self.weather = button(sky, '', toggle('weather'))
+        self.down, self.up = label('num'), label('num')
+        speed = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        for lab in (self.down, self.up):
+            lab.set_width_chars(6)
+            speed.append(lab)
+        self.speed = button(speed, '', toggle('network'))
+        self.wifi_ring = Ring(self, 'wifi', 'WIFI')
+        self.wifi = button(self.wifi_ring, '', toggle('wifi'))
+        self.bt_ring = Ring(self, 'bluetooth', 'BT')
+        self.bluetooth = button(self.bt_ring, '', toggle('bluetooth'))
+        self.awake_ring = Ring(self, 'coffee', 'WAKE')
+        self.awake = button(self.awake_ring, '', lambda: self.act(self.flip_awake))
+        self.up_ring = Ring(self)
+        self.updates = button(self.up_ring, '', toggle('updates'))
+        self.link_parts = (self.weather, self.speed, self.wifi, self.bluetooth, self.awake, self.updates)
+        for w in self.link_parts:
+            w.set_visible(False)
+        return self.island(*self.link_parts, spacing=2)
+
+    @staticmethod
+    def flip_awake():
+        try:
+            owner = dl._peer_pid(Path(SOCK))
+        except OSError:
+            owner = None
+        dd.keep_awake(not dd.awake_pid(), owner)
 
     def right(self):
         self.media_ring = Ring(self, 'music_note', 'PLAY')
@@ -363,6 +410,7 @@ class Bar:
         def work():
             change()
             self.wake.set()
+            self.link_wake.set()
         threading.Thread(target=work, daemon=True).start()
 
     def play(self, action):
@@ -456,13 +504,7 @@ class Bar:
             self.restyle()
         self.swatch.set_tooltip_text(f'Background · {self.scene} · click for the next one')
 
-        width = dl.viewport(st)[0]
-        self.radar.set_visible('radar' not in self.hidden)
-        self.focus_button.set_visible(width >= 1300 and 'title' not in self.hidden)
-        self.stats.set_visible(width >= 1000 and 'stats' not in self.hidden)
-        self.strip.set_visible('apps' not in self.hidden)
-        self.swatch.set_visible('background' not in self.hidden)
-        self.date.set_visible('date' not in self.hidden)
+        self.want(radar=True, title=True, stats=True, apps=True, background=True, date=True)
         focused = next((w for w in self.windows if w.get('is_focused')), None)
         name = (focused.get('app_id') or 'Window') if focused else 'Drift'
         self.app_name.set_text(name.removesuffix('.exe').rsplit('.', 1)[-1])
@@ -482,8 +524,113 @@ class Bar:
             self.apps[w['id']].update(w)
         extra = len(self.windows) - len(shown)
         self.more.set_visible(extra > 0 and 'apps' not in self.hidden)
-        self.centre.set_visible(any(w.get_visible() for w in (self.focus_button, self.strip, self.more)))
         self.more.get_child().set_text(f'+{extra}')
+        self.fit()
+
+    # ------------------------------------------------------------ what fits
+    def want(self, **parts):
+        self.wanted.update((name, bool(on)) for name, on in parts.items())
+
+    def fit(self):
+        """Show what is wanted, then drop the least important parts until the bar fits the screen."""
+        width = dl.viewport(self.st)[0]
+        shown = {name for name, on in self.wanted.items() if on and name not in self.hidden}
+        key = (width, frozenset(shown), len(self.apps), self.more.get_child().get_text(), self.date.get_text(),
+               self.sky_text.get_text())
+        if key == self.fitted:
+            return
+        self.fitted = key
+        for drop in (None, *DROP_ORDER):
+            shown.discard(drop)
+            for name, w in self.parts.items():
+                w.set_visible(name in shown)
+            self.links.set_visible(any(w.get_visible() for w in self.link_parts))
+            self.centre.set_visible(any(w.get_visible() for w in (self.focus_button, self.strip, self.more)))
+            if self.row.measure(Gtk.Orientation.HORIZONTAL, -1)[1] <= width - 16:
+                break
+
+    # ------------------------------------------------------------ connections
+    def refresh_stores(self):
+        """Keep weather and the update count current, but only once their card has been used."""
+        folder, now = dl.drift_state(), time.time()
+        known = dl.read_json(folder / 'weather.json', {}) or {}
+        if known.get('place') and 'weather' not in self.hidden and now - known.get('time', 0) > 1800:
+            data = dd.forecast(known['place'])
+            fresh = dl.read_json(folder / 'weather.json', {}) or {}
+            if data and fresh.get('place') == known['place']:
+                dl.write_json(folder / 'weather.json', {**fresh, 'data': data, 'time': int(now)})
+        known = dl.read_json(folder / 'updates.json', {}) or {}
+        if known.get('time') and 'updates' not in self.hidden and now - known['time'] > 6*3600:
+            rows = gadgets.updates()
+            if rows is not None:
+                dl.write_json(folder / 'updates.json', {'time': int(now), 'rows': rows})
+
+    def outside(self):
+        """Slow, sometimes offline lookups, away from the three second poll."""
+        while True:
+            try:
+                self.refresh_stores()
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                pass
+            time.sleep(300)
+
+    def link_poll(self):
+        turn, last, wifi, bt, cable = 0, None, None, None, False
+        while True:
+            if turn % 4 == 0:
+                wifi, bt, cable = dd.wifi(), dd.bluetooth(), dd.wired()
+            now, total = time.monotonic(), dd.traffic()
+            speed = tuple(max(0, a-b)/(now-last[0]) for a, b in zip(total, last[1])) if last else (0, 0)
+            last = now, total
+            known = dl.read_json(dl.drift_state() / 'weather.json', {}) or {}
+            waiting = (dl.read_json(dl.drift_state() / 'updates.json', {}) or {}).get('rows') or []
+            GLib.idle_add(self.link_show, wifi, bt, cable, speed, known, waiting, bool(dd.awake_pid()))
+            turn += 1
+            self.link_wake.wait(3)
+            self.link_wake.clear()
+
+    def link_show(self, wifi, bt, cable, speed, known, waiting, awake):
+        active = next((n for n in (wifi or {}).get('networks', []) if n['active']), None)
+        self.want(wifi=wifi is not None or cable, bluetooth=bt is not None, speed=speed, weather=known.get('data'),
+                  awake=True, updates=waiting)
+        if active and not cable:
+            self.wifi_ring.symbol('wifi', 'WIFI')
+            self.wifi_ring.update(active['signal']/100, active['signal'] < 25)
+            self.wifi.set_tooltip_text(f'{active["ssid"]} · signal {active["signal"]}%')
+        else:
+            on = bool(wifi and wifi['on'])
+            self.wifi_ring.symbol('lan' if cable else 'wifi_find' if on else 'wifi_off', 'LAN' if cable else 'OFF')
+            self.wifi_ring.update(1 if cable else 0)
+            self.wifi.set_tooltip_text('Wired network' if cable else 'Wi-Fi · not connected' if on else 'Wi-Fi is off')
+        if bt is not None:
+            live = [d for d in bt['devices'] if d['connected']]
+            level = next((d['battery'] for d in live if d['battery'] is not None), None)
+            self.bt_ring.symbol('bluetooth_connected' if live else 'bluetooth' if bt['on'] else 'bluetooth_disabled',
+                                'BT' if bt['on'] else 'OFF')
+            self.bt_ring.update(0 if not live else 1 if level is None else level/100, level is not None and level <= 20)
+            self.bluetooth.set_tooltip_text(' · '.join(
+                d['name'] + (f' {d["battery"]}%' if d['battery'] is not None else '') for d in live) or
+                ('Bluetooth · nothing connected' if bt['on'] else 'Bluetooth is off'))
+        if speed:
+            self.down.set_text('↓ ' + dd.rate(speed[0]))
+            self.up.set_text('↑ ' + dd.rate(speed[1]))
+            self.speed.set_tooltip_text('Download and upload per second · click for the stability test')
+        data = known.get('data')
+        if data:
+            now = data['now']
+            text, glyph = dd.sky(now['code'], now['day'])
+            self.sky_glyph.set_visible(self.symbols)
+            self.sky_glyph.set_text(glyph)
+            self.sky_text.set_text(dd.degrees(now['temp'], known.get('unit', 'C')))
+            self.weather.set_tooltip_text(f'{text} · {known["place"]["name"]}')
+        self.awake_ring.update(1 if awake else 0)
+        self.awake.set_tooltip_text('Staying awake · click to allow sleep again' if awake else
+                                    'Keep awake · click to hold off lock, screen-off and sleep')
+        if waiting:
+            self.up_ring.number(str(len(waiting)) if len(waiting) < 1000 else '1k')
+            self.updates.set_tooltip_text(f'{len(waiting)} updates waiting')
+        self.fit()
+        return False
 
     # ------------------------------------------------------------ system
     def poll(self):
@@ -503,22 +650,22 @@ class Bar:
             self.stats.set_tooltip_text(f'CPU {busy*100:.0f}% · memory {(ram or 0)*100:.0f}%')
         self.cpu = cpu
         self.ram_ring.update(ram or 0, (ram or 0) > .9)
-        self.volume.set_visible(bool(audio) and 'volume' not in self.hidden)
+        self.want(volume=audio)
         if audio:
             level, muted = audio
             self.vol_ring.symbol('volume_off' if muted else 'volume_down' if level < 40 else 'volume_up',
                                  'MUTE' if muted else 'VOL')
             self.vol_ring.update(0 if muted else level/100)
             self.volume.set_tooltip_text(f'Volume {level}%' + (' · muted' if muted else '') + ' · scroll, click to mute')
-        self.battery.set_visible(bool(battery) and 'battery' not in self.hidden)
+        self.want(battery=battery)
         if battery:
             pct, plugged = battery
             self.bat_ring.symbol('bolt' if plugged else 'battery_full', 'BAT')
             self.bat_ring.update(pct/100, pct <= 20 and not plugged)
             self.battery.set_tooltip_text(f'Battery {pct}%' + (' · plugged in' if plugged else ''))
         _, self.player, fields = media
-        self.media.set_visible(bool(fields and fields[4] and dl.viewport(self.st)[0] >= 1300 and
-                                    'media' not in self.hidden))
+        self.want(media=fields and fields[4])
+        self.fit()
         if fields:
             playing, length = fields[0] == 'Playing', dd.duration(fields[2])
             self.media_ring.symbol('pause' if playing else 'play_arrow', 'STOP' if playing else 'PLAY')
@@ -538,6 +685,7 @@ class Bar:
             self.hidden = hidden
             self.show(self.st)
             self.wake.set()
+            self.link_wake.set()
 
     def remember(self):
         """After Drift restarts, bring widgets and the Alt+1-4 places back; then keep both on record."""
@@ -599,7 +747,7 @@ class Bar:
         self.win.present()
         self.prefs_file = Gio.File.new_for_path(str(dl.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.prefs_file.connect('changed', self.prefs_changed)
-        for work in (self.follow, self.poll, self.remember):
+        for work in (self.follow, self.poll, self.remember, self.link_poll, self.outside):
             threading.Thread(target=work, daemon=True).start()
         self.loop.run()
         if self.stream and self.stream.poll() is None:

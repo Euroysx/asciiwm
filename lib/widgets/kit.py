@@ -57,6 +57,18 @@ button.primary:hover { background: #b4f4e8; }
 button.primary label { color: #0c3136; }
 button.ghost { background: transparent; color: #93a2bd; min-width: 26px; padding: 1px 6px; }
 button.ghost:hover { background: #263449; color: #ffffff; }
+switch { background: #35435a; border: 0; border-radius: 12px; min-height: 20px; min-width: 36px; }
+switch:checked { background: #86e0d1; }
+switch slider { background: #edf2ff; border: 0; box-shadow: none; border-radius: 10px;
+                min-width: 14px; min-height: 14px; margin: 3px; }
+switch:checked slider { background: #0c3136; }
+levelbar block { border: 0; min-height: 5px; border-radius: 3px; }
+levelbar block.empty { background: #35435a; }
+levelbar block.filled { background: #86e0d1; }
+button.primary levelbar block.filled { background: #0c3136; }
+button.primary levelbar block.empty { background: #6cb9ad; }
+label.warn { color: #ffc27a; }
+passwordentry { background: #0f1624; color: #e9eeff; border: 1px solid #2c384d; border-radius: 10px; padding: 5px 9px; }
 button.swatch { padding: 0; background: transparent; }
 button.swatch:hover { background: #ffffff; }
 entry { background: #0f1624; color: #e9eeff; border: 1px solid #2c384d;

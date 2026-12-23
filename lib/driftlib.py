@@ -21,10 +21,10 @@ from pathlib import Path
 HOME = Path.home()
 UNIT = 'dcanvas-driftwm.service'
 SCENE_VERSION = 1
-WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates')
+WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk')
 # Avoid shadowing the standard library calendar module in the script directory.
 WIDGET_SCRIPTS = {n: ('month.py' if n == 'calendar' else 'jump.py' if n == 'mission' else f'{n}.py') for n in WIDGET_NAMES}
-INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates')
+INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk')
 # Cards placed beside each other near the middle of the view.
 CARDS = tuple(n for n in INTERACTIVE if n not in ('focus', 'notes', 'todo'))
 
@@ -52,6 +52,7 @@ WIDGET_SIZES = {
     'radar': (370, 392), 'thermal': (358, 374),
     'procs': (392, 440), 'layouts': (360, 420), 'watch': (600, 400),
     'colors': (340, 372), 'updates': (408, 440),
+    'wifi': (372, 440), 'bluetooth': (352, 372), 'weather': (352, 356), 'risk': (352, 440),
 }
 
 
@@ -616,8 +617,11 @@ def set_pref(key: str, value) -> None:
 
 
 BAR_PARTS = {'radar': 'Radar', 'title': 'Window title', 'apps': 'App icons', 'media': 'Media',
-             'stats': 'CPU and memory', 'volume': 'Volume', 'battery': 'Battery',
-             'background': 'Background', 'date': 'Date'}
+             'stats': 'CPU, memory', 'speed': 'Net speed', 'volume': 'Volume', 'battery': 'Battery',
+             'weather': 'Weather', 'wifi': 'Wi-Fi', 'bluetooth': 'Bluetooth', 'awake': 'Keep awake',
+             'updates': 'Updates', 'background': 'Background', 'date': 'Date'}
+
+BAR_FEW = {'apps', 'volume', 'battery', 'wifi', 'date'}
 
 
 def bar_hidden() -> set:

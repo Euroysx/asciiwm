@@ -128,3 +128,16 @@ class Watch:
 
     def snapshot(self):
         return dict(boot=self.boot, base=self.base, start=self.start, laps=self.laps)
+
+
+def lot_size(balance, risk, stop, value, minimum, step):
+    """(lots, money at risk, too_small). Rounds down to the lot step, so the risk is never exceeded.
+
+    `value` is what one point is worth for one lot."""
+    if min(balance, risk, stop, value, minimum, step) <= 0 or risk > 100:
+        raise ValueError('Every number has to be above zero')
+    money = balance*risk/100
+    lots = (money/(stop*value)/step).to_integral_value(rounding='ROUND_FLOOR')*step
+    small = lots < minimum
+    lots = minimum if small else lots
+    return lots, lots*stop*value, small

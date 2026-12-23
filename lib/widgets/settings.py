@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Drift settings in four pages: look, control, widgets and system.
+"""Drift settings in five pages: look, control, widgets, bar and system.
 
 Everything applies at once and shows its real state. Values are written to the
 live config.toml after the compositor has checked them, and render_config keeps
@@ -57,10 +57,9 @@ import widget_tools as wt  # noqa: E402
 DRIFT, DRIFTW, DRIFTWM = (str(ROOT / n) for n in ('drift', 'driftw', 'driftwm'))
 CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'driftwm' / f'ipc-{WL}.sock')
-TOP, WIDTH, THUMB = 58, 396, (80, 48)  # TOP clears the status bar, so its gear can close this again
+TOP, WIDTH, THUMB = 58, 396, (66, 40)  # TOP clears the status bar, so its gear can close this again
 
-PAGES = {'look': ('Look', 'palette'), 'control': ('Control', 'tune'), 'widgets': ('Widgets', 'widgets'),
-         'system': ('System', 'health_and_safety')}
+PAGES = {'look': 'Look', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
 
 # control -> (group, table, key, shipped value, lowest, highest, step, caption, hint)
 TUNES = {
@@ -275,8 +274,8 @@ class Settings:
                         tip='Mission Control'),
             self.button('keys', 'Keys', lambda: self.start(DRIFT, 'sheet'), 'keyboard', tip='Keyboard shortcuts'),
         ], 4)
-        self.even([self.button('tab-' + key, text, lambda k=key: self.turn(k), glyph, 'tab')
-                   for key, (text, glyph) in PAGES.items()], 4)
+        self.even([self.button('tab-' + key, text, lambda k=key: self.turn(k), cls='tab')
+                   for key, text in PAGES.items()], 5)
         self.pages = Gtk.Stack(vhomogeneous=False, hhomogeneous=True)
         for key in PAGES:
             self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
@@ -315,7 +314,7 @@ class Settings:
             self.controls['bg-' + name] = b
             self.pictures[path] = pic
             thumbs.append(b)
-        self.even(thumbs, 4)
+        self.even(thumbs, 5)
         self.group('Window frames', 'frame')
 
     def page_control(self):
@@ -338,6 +337,12 @@ class Settings:
         self.power_row = self.body.get_last_child()
         for row in (self.sound_head, self.volume_row, self.light_row, self.power_head, self.power_row):
             row.set_visible(False)
+        self.section('Connections')
+        self.even([self.button('net-wifi', 'Wi-Fi', lambda: self.start(DRIFTW, 'toggle', 'wifi'), 'wifi', tip='Networks nearby'),
+                   self.button('net-bluetooth', 'Bluetooth', lambda: self.start(DRIFTW, 'toggle', 'bluetooth'), 'bluetooth',
+                               tip='Headphones and other devices'),
+                   self.button('awake', 'Keep awake', self.awake, 'coffee',
+                               tip='Hold off lock, screen-off and sleep until you switch it off or Drift stops')], 3)
         self.section('Pointer')
         self.switches([
             self.switch('hover', 'Hover focus', lambda on: dl.tune({('', 'focus_follows_mouse'): on}),
@@ -348,8 +353,7 @@ class Settings:
     def page_widgets(self):
         part = lambda n: lambda on: run(DRIFT, 'widgets', 'on' if on else 'off', n)  # noqa: E731
         self.section('On screen')
-        self.switches([self.switch('bar', 'Status bar', part('bar'), 'Show the status bar · Alt+`'),
-                       self.switch('dock', 'Dock', part('dock'), 'Show the app dock'),
+        self.switches([self.switch('dock', 'Dock', part('dock'), 'Show the app dock'),
                        self.switch('hud', 'Small clock', part('hud'), 'Show the pinned clock')])
         self.section('Widgets', label('lit = open', 'dim'))
         self.cards = sorted((n for n in dl.WIDGET_NAMES if n not in ('settings', 'jump', 'mission')),
@@ -365,9 +369,22 @@ class Settings:
         icons = {'terminal': 'terminal', 'calc': 'calculate', 'files': 'folder', 'notes': 'edit_note'}
         self.even([self.button('pad-' + n, n.capitalize(), lambda n=n: self.start(DRIFT, 'scratchpad', n),
                                icons.get(n, '')) for n in dl.SCRATCHPADS], 4)
-        self.section('On the status bar', label('click to show or hide', 'dim'))
+
+    def page_bar(self):
+        self.section('Status bar')
+        self.body.append(self.switch('bar', 'Show the bar', lambda on: run(DRIFT, 'widgets', 'on' if on else 'off', 'bar'),
+                                     'Show the status bar · Alt+`'))
+        self.section('What it shows', label('lit = shown', 'dim'))
         self.even([self.button('part-' + key, text, lambda k=key: self.part(k))
                    for key, text in dl.BAR_PARTS.items()], 3)
+        self.even([self.button('bar-all', 'Everything', lambda: self.do(lambda: dl.set_pref('bar_hide', [])),
+                               tip='Show every part'),
+                   self.button('bar-few', 'Essentials', lambda: self.do(lambda: dl.set_pref(
+                       'bar_hide', sorted(set(dl.BAR_PARTS) - dl.BAR_FEW))),
+                       tip='App icons, volume, battery, Wi-Fi and date')], 2)
+        self.body.append(label('Parts without anything to show hide themselves: the battery on a desktop PC, '
+                               'media when nothing plays, weather until you pick a city.', 'dim', wrap=True,
+                               max_width_chars=48))
 
     @staticmethod
     def card_title(name):
@@ -441,6 +458,15 @@ class Settings:
             if name in self.waiting:
                 GLib.source_remove(self.waiting.pop(name)[0])
         self.do(lambda: dl.tune({spec[1:3]: spec[3] for spec in mine.values()}))
+
+    def awake(self):
+        def change():
+            try:
+                owner = dl._peer_pid(Path(SOCK))
+            except OSError:
+                owner = None
+            dd.keep_awake(not dd.awake_pid(), owner)
+        self.do(change)
 
     def set_power(self, name):
         def change():
@@ -569,6 +595,8 @@ class Settings:
             for name in self.cards:
                 b = self.controls['card-' + name]
                 (b.add_css_class if wt.is_open(name, st) else b.remove_css_class)('lit')
+            b = self.controls['awake']
+            (b.add_css_class if dd.awake_pid() else b.remove_css_class)('lit')
             hidden = dl.bar_hidden()
             for key in dl.BAR_PARTS:
                 b = self.controls['part-' + key]
