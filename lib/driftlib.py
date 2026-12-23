@@ -451,6 +451,60 @@ def tuck_spot(w: dict, st: dict, home=None) -> tuple[float, float]:
     return x0 + w['size'][0] / 2, y0 - 80 - w['size'][1] / 2
 
 
+
+# Moving backgrounds: name -> (layer namespace, accent). The eye renders as drift-vermilion.
+BACKDROPS = {
+    'eye': ('drift-vermilion', '#ff8a7a'), 'skull': ('drift-skull', '#ffa45c'), 'ink': ('drift-ink', '#ff7d8f'),
+    'matrix': ('drift-matrix', '#6fe88a'), 'torii': ('drift-torii', '#ff7a55'),
+    'peaks': ('drift-peaks', '#9fc0ff'), 'knot': ('drift-knot', '#d59bff'),
+}
+STILL_ACCENT = '#86e0d1'
+
+
+def shell_colors() -> Path:
+    return state_home() / 'quickshell/user/generated/colors.json'
+
+
+def shell_palette() -> dict:
+    """The illogical-impulse shell's colours when it is installed, else our own."""
+    got = read_json(shell_colors(), {}) or {}
+
+    def pick(key, default):
+        value = got.get(key)
+        return value if isinstance(value, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', value) else default
+    return {'bg': pick('surface_container_low', '#0f1522'), 'raised': pick('surface_container_high', '#212c40'),
+            'text': pick('on_surface', '#edf2ff'), 'dim': pick('on_surface_variant', '#9aa8c1'),
+            'line': pick('outline_variant', '#33415a')}
+
+
+def tune(changes: dict) -> bool:
+    """Write {(table, key): value} to the live config and reload it.
+
+    The compositor checks the result first; an invalid or concurrently edited
+    config is left alone. Table '' means the top of the file."""
+    path = root() / 'config.toml'
+    try:
+        original = path.read_text()
+        text = original
+        for (table, key), value in changes.items():
+            text = set_config_value(text, table, key, value)
+        if text == original:
+            return True
+        with tempfile.TemporaryDirectory(dir=root()) as tmp:
+            candidate = Path(tmp) / 'config.toml'
+            candidate.write_text(text)
+            candidate.chmod(path.stat().st_mode & 0o777)
+            check = sp.run([str(root() / 'driftwm'), '--config', str(candidate), '--check-config'],
+                                   capture_output=True, timeout=8)
+            if check.returncode or path.read_text() != original:
+                return False
+            candidate.replace(path)
+    except (OSError, sp.SubprocessError):
+        return False
+    canvas_msg('action', 'reload-config')
+    return True
+
+
 # ------------------------------------------------------------------ files
 def read_json(path: Path, default):
     try:
@@ -494,7 +548,8 @@ def set_config_value(text: str, table: str, key: str, value) -> str:
         scalar = '"%s"' % str(value).replace('\\', '\\\\').replace('"', '\\"')
     lines = text.splitlines()
     header = '[%s]' % table
-    start = next((i for i, line in enumerate(lines) if line.strip() == header), None)
+    # Table '' is the top of the file, before the first header.
+    start = -1 if not table else next((i for i, line in enumerate(lines) if line.strip() == header), None)
     if start is None:
         body = text if not text or text.endswith('\n') else text + '\n'
         return body + '%s\n%s = %s\n' % (header, key, scalar)

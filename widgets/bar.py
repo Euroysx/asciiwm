@@ -62,30 +62,11 @@ NAME = 'dcanvas.bar'
 SOCK = str(RUNTIME / 'driftwm' / f'ipc-{WL}.sock')
 DRIFTWM, DRIFT, DRIFTW = (str(ROOT / n) for n in ('driftwm', 'drift', 'driftw'))
 
-# layer namespace -> (name, accent). The eye renders as drift-vermilion.
-SCENES = {'drift-vermilion': ('eye', '#ff8a7a'), 'drift-skull': ('skull', '#ffa45c'),
-          'drift-ink': ('ink', '#ff7d8f'), 'drift-matrix': ('matrix', '#6fe88a'),
-          'drift-torii': ('torii', '#ff7a55'), 'drift-peaks': ('peaks', '#9fc0ff'),
-          'drift-knot': ('knot', '#d59bff')}
-STILL = ('still', '#86e0d1')
+SCENES = {layer: (name, accent) for name, (layer, accent) in dl.BACKDROPS.items()}
+STILL = ('still', dl.STILL_ACCENT)
 WARN = '#ff838b'
-SHELL_COLORS = dl.state_home() / 'quickshell/user/generated/colors.json'
+SHELL_COLORS = dl.shell_colors()
 MAX_ICONS = 9
-
-
-def palette():
-    got = dl.read_json(SHELL_COLORS, {}) or {}
-
-    def pick(key, default):
-        value = got.get(key)
-        ok = isinstance(value, str) and len(value) == 7 and value[0] == '#'
-        try:
-            return value if ok and int(value[1:], 16) >= 0 else default
-        except ValueError:
-            return default
-    return {'bg': pick('surface_container_low', '#0f1522'), 'raised': pick('surface_container_high', '#212c40'),
-            'text': pick('on_surface', '#edf2ff'), 'dim': pick('on_surface_variant', '#9aa8c1'),
-            'line': pick('outline_variant', '#33415a')}
 
 
 def css(p, accent):
@@ -279,7 +260,7 @@ class Bar:
         self.queued, self.lock = None, threading.Lock()
         self.icons, self.player, self.cpu = {}, None, None
         self.accent, self.scene = STILL[1], STILL[0]
-        self.colors, self.palette_mtime = palette(), self.mtime()
+        self.colors, self.palette_mtime = dl.shell_palette(), self.mtime()
         self.wake = threading.Event()
         self.stream = None
 
@@ -538,7 +519,7 @@ class Bar:
             self.media.set_tooltip_text(' · '.join(filter(None, [fields[4], fields[3]]))[:90] +
                                         '\nclick to play or pause, right-click for the next one')
         if self.mtime() != self.palette_mtime:
-            self.colors, self.palette_mtime = palette(), self.mtime()
+            self.colors, self.palette_mtime = dl.shell_palette(), self.mtime()
             self.restyle()
         return False
 
