@@ -263,6 +263,7 @@ class Bar:
         self.colors, self.palette_mtime = dl.shell_palette(), self.mtime()
         self.wake = threading.Event()
         self.stream = None
+        self.hidden = dl.bar_hidden()
 
         win = self.win = Gtk.Window(title='Drift Bar', decorated=False, resizable=False)
         families = {f.get_name() for f in win.get_pango_context().list_families()}
@@ -282,7 +283,8 @@ class Bar:
         self.restyle()
         row = Gtk.Box(spacing=8)
         win.set_child(row)
-        for island in (self.left(), self.middle(), self.right()):
+        self.centre = self.middle()
+        for island in (self.left(), self.centre, self.right()):
             row.append(island)
 
     # ------------------------------------------------------------ layout
@@ -455,8 +457,12 @@ class Bar:
         self.swatch.set_tooltip_text(f'Background · {self.scene} · click for the next one')
 
         width = dl.viewport(st)[0]
-        self.focus_button.set_visible(width >= 1300)
-        self.stats.set_visible(width >= 1000)
+        self.radar.set_visible('radar' not in self.hidden)
+        self.focus_button.set_visible(width >= 1300 and 'title' not in self.hidden)
+        self.stats.set_visible(width >= 1000 and 'stats' not in self.hidden)
+        self.strip.set_visible('apps' not in self.hidden)
+        self.swatch.set_visible('background' not in self.hidden)
+        self.date.set_visible('date' not in self.hidden)
         focused = next((w for w in self.windows if w.get('is_focused')), None)
         name = (focused.get('app_id') or 'Window') if focused else 'Drift'
         self.app_name.set_text(name.removesuffix('.exe').rsplit('.', 1)[-1])
@@ -475,7 +481,8 @@ class Bar:
         for w in shown:
             self.apps[w['id']].update(w)
         extra = len(self.windows) - len(shown)
-        self.more.set_visible(extra > 0)
+        self.more.set_visible(extra > 0 and 'apps' not in self.hidden)
+        self.centre.set_visible(any(w.get_visible() for w in (self.focus_button, self.strip, self.more)))
         self.more.get_child().set_text(f'+{extra}')
 
     # ------------------------------------------------------------ system
@@ -496,21 +503,22 @@ class Bar:
             self.stats.set_tooltip_text(f'CPU {busy*100:.0f}% · memory {(ram or 0)*100:.0f}%')
         self.cpu = cpu
         self.ram_ring.update(ram or 0, (ram or 0) > .9)
-        self.volume.set_visible(bool(audio))
+        self.volume.set_visible(bool(audio) and 'volume' not in self.hidden)
         if audio:
             level, muted = audio
             self.vol_ring.symbol('volume_off' if muted else 'volume_down' if level < 40 else 'volume_up',
                                  'MUTE' if muted else 'VOL')
             self.vol_ring.update(0 if muted else level/100)
             self.volume.set_tooltip_text(f'Volume {level}%' + (' · muted' if muted else '') + ' · scroll, click to mute')
-        self.battery.set_visible(bool(battery))
+        self.battery.set_visible(bool(battery) and 'battery' not in self.hidden)
         if battery:
             pct, plugged = battery
             self.bat_ring.symbol('bolt' if plugged else 'battery_full', 'BAT')
             self.bat_ring.update(pct/100, pct <= 20 and not plugged)
             self.battery.set_tooltip_text(f'Battery {pct}%' + (' · plugged in' if plugged else ''))
         _, self.player, fields = media
-        self.media.set_visible(bool(fields and fields[4] and dl.viewport(self.st)[0] >= 1300))
+        self.media.set_visible(bool(fields and fields[4] and dl.viewport(self.st)[0] >= 1300 and
+                                    'media' not in self.hidden))
         if fields:
             playing, length = fields[0] == 'Playing', dd.duration(fields[2])
             self.media_ring.symbol('pause' if playing else 'play_arrow', 'STOP' if playing else 'PLAY')
@@ -522,6 +530,56 @@ class Bar:
             self.colors, self.palette_mtime = dl.shell_palette(), self.mtime()
             self.restyle()
         return False
+
+    # ------------------------------------------------------------ remembered session
+    def prefs_changed(self, *_):
+        hidden = dl.bar_hidden()
+        if hidden != self.hidden:
+            self.hidden = hidden
+            self.show(self.st)
+            self.wake.set()
+
+    def remember(self):
+        """After Drift restarts, bring widgets and the Alt+1-4 places back; then keep both on record."""
+        try:
+            marker = RUNTIME / 'drift' / f'session-{dl._peer_pid(Path(SOCK))}'
+        except OSError:
+            return
+        saved = dl.read_json(dl.session_path(), {})
+        saved = saved if isinstance(saved, dict) else {}
+        if not marker.exists():
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.touch()
+            if dl.prefs().get('reopen', True):
+                self.reopen(saved)
+        last = None
+        while Path(SOCK).is_socket():
+            marks = ((dl.canvas_json('bookmark') or {}).get('Ok') or {}).get('Bookmarks')
+            if marks is not None:
+                now = {'widgets': dl.session_widgets(self.st), 'places': marks}
+                # Written only once it has settled, so a shutdown closing cards one by one is not recorded.
+                if now == last and now != saved:
+                    dl.write_json(dl.session_path(), now)
+                    saved = now
+                last = now
+            time.sleep(4)
+
+    def reopen(self, saved):
+        env = dict(CHILD_ENV, DRIFTWM_SOCKET=SOCK)
+        for name, at in (saved.get('places') or {}).items():
+            if isinstance(at, list) and len(at) == 2:
+                dl.canvas_msg('bookmark', str(name), str(at[0]), str(at[1]))
+        for name, at in (saved.get('widgets') or {}).items():
+            if name != 'hud' and name not in dl.WIDGET_NAMES:
+                continue
+            try:
+                subprocess.run([DRIFTW, 'open', name], env=env, timeout=15, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.SubprocessError):
+                continue
+            win = dl.widget_running(name)
+            if win and at:
+                dl.canvas_msg('move', '--id', str(win['id']), str(at[0]), str(at[1]))
 
     def tick(self):
         self.time.set_text(time.strftime('%H:%M'))
@@ -539,7 +597,9 @@ class Bar:
         self.show(dl.state() or {})
         self.tick()
         self.win.present()
-        for work in (self.follow, self.poll):
+        self.prefs_file = Gio.File.new_for_path(str(dl.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        self.prefs_file.connect('changed', self.prefs_changed)
+        for work in (self.follow, self.poll, self.remember):
             threading.Thread(target=work, daemon=True).start()
         self.loop.run()
         if self.stream and self.stream.poll() is None:

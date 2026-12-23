@@ -22,8 +22,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 
 
-def until(test, description):
-    deadline = time.monotonic() + 6
+def until(test, description, seconds=6):
+    deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if test():
             return
@@ -67,12 +67,19 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
         fake.mkdir()
         (tmp/'volume').write_text('0.50')
         (tmp/'light').write_text('70')
+        (tmp/'power').write_text('performance')
         for name, body in {
             'wpctl': """case $1 in
 get-volume) echo "Volume: $(cat %VOL%)$(test -e %MUTE% && echo ' [MUTED]')";;
 set-mute) if [ "$3" = 1 ]; then : >%MUTE%; else rm -f %MUTE%; fi; echo "$*" >>%LOG%;;
 set-volume) echo "$*" >>%LOG%; case $5 in 0.*|1.00) echo "$5" >%VOL%;; esac;;
 esac""",
+            'powerprofilesctl': """case $1 in
+list) for p in performance balanced power-saver; do [ $p = "$(cat %POWER%)" ] && m='*' || m=' '; echo "$m $p:"; done;;
+set) echo $2 >%POWER%;;
+esac""",
+            'checkupdates': "echo 'linux-lts 6.18.1-1 -> 6.18.2-1'; echo 'nano 8.6-1 -> 8.7-1'",
+            'yay': "echo stub",
             'brightnessctl': """case "$*" in
 *' set '*) echo "light $*" >>%LOG%; echo "$4" | tr -d % >%LIGHT%;;
 *) echo "fake,backlight,1,$(cat %LIGHT%)%,100";;
@@ -82,7 +89,7 @@ esac""",
 *metadata*) printf 'Playing\\t30000000\\t120000000\\tArtist\\tDemo song\\n';;
 *) echo "$*" >>%LOG%;;
 esac"""}.items():
-            for key, path in (('VOL', 'volume'), ('LIGHT', 'light'), ('MUTE', 'muted'), ('LOG', 'media.log')):
+            for key, path in (('VOL', 'volume'), ('LIGHT', 'light'), ('POWER', 'power'), ('MUTE', 'muted'), ('LOG', 'media.log')):
                 body = body.replace(f'%{key}%', str(tmp/path))
             (fake/name).write_text('#!/bin/sh\n' + body + '\n')
             (fake/name).chmod(0o755)
@@ -152,7 +159,7 @@ esac"""}.items():
                 time.sleep(.8)
                 drag('enter')
                 for i in range(3):
-                    msg('action', 'exec', f'foot -a demo -T Demo-{i} -w 620x380 sleep 180')
+                    msg('action', 'exec', f'foot -a demo -T Demo-{i} -w 620x380 sleep 600')
                     until(lambda: len(state()['windows']) == i+1, 'duplicate test apps')
                 ids = sorted(w['id'] for w in state()['windows'])
                 for i, wid in enumerate(ids):
@@ -325,7 +332,7 @@ esac"""}.items():
                 until(lambda: heard('set-mute @DEFAULT_AUDIO_SINK@ 0'), 'second click unmutes')
                 for i in range(11-len(order)):
                     count = len(state()['windows'])
-                    msg('action', 'exec', f'foot -a demo -T More-{i} -w 620x380 sleep 180')
+                    msg('action', 'exec', f'foot -a demo -T More-{i} -w 620x380 sleep 600')
                     until(lambda: len(state()['windows']) == count+1, 'more windows')
                 clear_view()
                 assert islands()[0][0] > 0 and islands()[2][1] < 1439, 'bar outgrew the screen'
@@ -346,7 +353,7 @@ esac"""}.items():
 
                 spots = tmp/'spots.json'
                 probe = tmp/'probe.py'
-                probe.write_text(f"""import sys, json, os
+                probe.write_text(f"""import json, os, sys
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 m = SourceFileLoader('panel', {str(root/'widgets/settings.py')!r}).load_module()
@@ -357,31 +364,56 @@ def dump():
         ok, r = w.compute_bounds(s.win)
         out[name] = [r.get_x(), r.get_y(), r.get_width(), r.get_height(), w.get_mapped()]
     out['size'] = [s.win.get_width(), s.win.get_height()]
-    Path({str(spots)!r}).write_text(json.dumps(out))
-m.GLib.timeout_add(1500, dump)
+    out['health'] = s.health.get_text()
+    Path({str(spots)!r} + '.new').write_text(json.dumps(out))
+    os.replace({str(spots)!r} + '.new', {str(spots)!r})
+    return True
+m.GLib.timeout_add(200, dump)
 s.run()
 """)
                 lib = '/usr/lib/libgtk4-layer-shell.so'
                 panel_env = dict(env, WAYLAND_DISPLAY='wayland-2', XDG_CURRENT_DESKTOP='driftwm',
                                  LD_PRELOAD=lib if Path(lib).is_file() else 'libgtk4-layer-shell.so.0')
+                store = home/'.local/state/drift'
+
+                def layer(name):
+                    return any(n.endswith(name) for n in state()['layers'])
+
+                def open_card(name):
+                    return any(w['app_id'] == 'drift-'+name for w in state()['windows'])
+
                 with child(['/usr/bin/python3', '-B', probe], panel_env, log) as panel:
                     until(spots.exists, 'settings layout')
-                    time.sleep(.3)
-                    at = json.loads(spots.read_text())
-                    wide, high = at['size']
-                    assert wide < 460 and high <= 900-58-14, ('panel does not fit', wide, high)
+
+                    def where():
+                        return json.loads(spots.read_text())
 
                     def press(name, across=.5):
+                        time.sleep(.45)  # let the layout and the last change settle
+                        at = where()
                         x, y, w, h, shown = at[name]
+                        wide, high = at['size']
                         assert shown, name + ' is not visible'
+                        assert wide < 460 and high <= 900-58-14, ('panel does not fit', wide, high)
+                        assert 0 <= y and y+h <= high, (name + ' is cut off', y, h, high)
                         drag(f'click:{round(1440-12-wide + x + w*across)},{round(top+58+y+h/2)}')
 
-                    def layer(name):
-                        return any(n.endswith(name) for n in state()['layers'])
+                    def page(name, sample):
+                        press('tab-' + name)
+                        until(lambda: where()[sample][4], name + ' page')
 
-                    press('bg-torii')
-                    until(lambda: str(tuned('background', 'path')).endswith('/torii.jpg'), 'thumbnail sets background')
-                    until(lambda: layer('drift-torii'), 'chosen background is moving')
+                    page('look', 'bg-torii')
+                    press('title-bar', .9)
+                    until(lambda: tuned('decorations', 'title_bar_height') > 38, 'title bar slider')
+                    press('corners', .1)
+                    until(lambda: tuned('decorations', 'corner_radius') < 6, 'corner slider')
+                    assert type(tuned('decorations', 'corner_radius')) is int
+                    press('reset-frame')
+                    until(lambda: (tuned('decorations', 'title_bar_height'), tuned('decorations', 'corner_radius')) ==
+                          (30, 16), 'frame reset')
+
+                    page('control', 'flight')
+                    until(lambda: json.loads((store/'panel.json').read_text())['page'] == 'control', 'page remembered')
                     press('flight', .2)
                     until(lambda: .15 < tuned('navigation', 'camera_speed') < .4, 'flight slider')
                     press('effects', .3)
@@ -394,23 +426,9 @@ s.run()
                     until(lambda: abs(state()['zoom']-1) < .001, 'zoom reset')
                     msg('action', 'zoom-out')
                     until(lambda: abs(state()['zoom']-1/step) < .01, 'compositor uses the new zoom step')
-                    press('reset')
+                    press('reset-motion')
                     until(lambda: (tuned('navigation', 'camera_speed'), tuned('effects', 'animation_speed'),
                                    tuned('zoom', 'step')) == (.42, .6, 1.3), 'reset')
-                    for name, table, key in (('hover', '', 'focus_follows_mouse'),
-                                             ('edge', 'navigation.edge_pan', 'cursor_pan')):
-                        was = tuned(table, key)
-                        for want in (not was, was):
-                            press(name)
-                            until(lambda: tuned(table, key) is want, f'{name} switch')
-                            time.sleep(1.8)  # edge pan bounces its value to clear a live toggle
-                            assert tuned(table, key) is want, name + ' did not stay put'
-                    for name in ('dock', 'bar'):
-                        was = layer('-' + name)
-                        for want in (not was, was):
-                            press(name)
-                            until(lambda: layer('-' + name) is want, f'{name} switch')
-                            time.sleep(1.8)
                     press('volume', .25)
                     until(lambda: re.search(r'set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 0[.][12]', (tmp/'media.log').read_text()),
                           'volume slider')
@@ -419,17 +437,233 @@ s.run()
                     until(lambda: (tmp/'media.log').read_text().count('set-mute') == mutes+1, 'mute')
                     press('brightness', .5)
                     until(lambda: heard('light -c backlight set'), 'brightness slider')
+                    for name in ('power-saver', 'balanced'):
+                        press('power-' + name)
+                        until(lambda: (tmp/'power').read_text().strip() == name, 'power ' + name)
+                    for name, table, key in (('hover', '', 'focus_follows_mouse'),
+                                             ('edge', 'navigation.edge_pan', 'cursor_pan')):
+                        was = tuned(table, key)
+                        for want in (not was, was):
+                            press(name)
+                            until(lambda: tuned(table, key) is want, f'{name} switch')
+                            time.sleep(1.8)  # edge pan bounces its value to clear a live toggle
+                            assert tuned(table, key) is want, name + ' did not stay put'
+
+                    page('widgets', 'bar')
+                    for name in ('dock', 'bar'):
+                        was = layer('-' + name)
+                        for want in (not was, was):
+                            press(name)
+                            until(lambda: layer('-' + name) is want, f'{name} switch')
+                            time.sleep(1.8)
+                    for want in (True, False):
+                        press('card-notes')
+                        until(lambda: open_card('notes') is want, 'widget button')
+                        time.sleep(1)
+                    clear_view()
+                    before = islands()[2]
+                    press('part-date')
+                    until(lambda: (lambda r: r[1]-r[0])(islands()[2]) < before[1]-before[0]-30, 'date leaves the bar')
+                    press('part-date')
+                    until(lambda: abs((lambda r: r[1]-r[0])(islands()[2]) - (before[1]-before[0])) < 4, 'date returns')
                     shown = pad_is(True)
                     press('pad-terminal')
                     until(lambda: pad_is(True) is not shown, 'scratchpad button')
+
+                    page('system', 'backup')
+                    until(lambda: re.search('checks passed|settings are valid', where()['health']), 'health result', 12)
+                    press('backup')
+                    until(lambda: list((store/'backups').glob('*.toml')), 'backup')
                     good = config.read_text()
+                    time.sleep(1.1)
+                    config.write_text(good.replace('step = 1.3', 'step = 1.7'))
+                    press('restore')
+                    until(lambda: config.read_text() == good, 'restore')
+                    assert len(list((store/'backups').glob('*.toml'))) == 2, 'replaced settings were not kept'
+                    press('reopen')
+                    until(lambda: json.loads((store/'panel.json').read_text()).get('reopen') is False, 'reopen switch')
+                    press('reopen')
+                    until(lambda: json.loads((store/'panel.json').read_text()).get('reopen') is True, 'reopen back on')
                     bad = "import driftlib as d; raise SystemExit(d.tune({('zoom', 'step'): 'fast'}))"
                     assert sp.run(['/usr/bin/python3', '-c', bad], env=dict(panel_env, PYTHONPATH=str(root)),
                                   stderr=log).returncode == 0 and config.read_text() == good, 'invalid value was written'
+                    page('look', 'bg-torii')
+                    press('bg-torii')
+                    until(lambda: str(tuned('background', 'path')).endswith('/torii.jpg'), 'thumbnail sets background')
+                    until(lambda: layer('drift-torii'), 'chosen background is moving')
                     press('close')
                     until(lambda: not layer('drift-settings'), 'close button')
                     assert panel.wait(5) == 0
-                print('Settings: backgrounds, sliders, switches, sound, scratchpad, reset and close OK')
+                print('Settings: four pages, sliders, switches, power, widgets, bar parts, backup and restore OK')
+
+                # New cards: run each one with a map of its buttons, then click those.
+                mapper = tmp/'mapper.py'
+                mapper.write_text("""import json, os, runpy, sys
+script, out = sys.argv[1:3]
+sys.path.insert(0, os.path.dirname(script))
+import gi
+gi.require_version('Gtk', '4.0')
+from gi.repository import Gtk, GLib
+def walk(w):
+    yield w
+    c = w.get_first_child()
+    while c:
+        yield from walk(c)
+        c = c.get_next_sibling()
+def dump():
+    found = []
+    for win in Gtk.Window.get_toplevels():
+        for w in walk(win):
+            if isinstance(w, Gtk.Button) and w.get_mapped():
+                ok, r = w.compute_bounds(win)
+                first = w.get_parent().get_first_child()
+                found.append([w.get_label() or w.get_tooltip_text() or '',
+                              first.get_text() if isinstance(first, Gtk.Label) else '',
+                              r.get_x()+r.get_width()/2, r.get_y()+r.get_height()/2])
+    open(out + '.new', 'w').write(json.dumps(found))
+    os.replace(out + '.new', out)
+    return True
+GLib.timeout_add(150, dump)
+sys.argv = [script]
+runpy.run_path(script, run_name='__main__')
+""")
+
+                @contextmanager
+                def card(name):
+                    out = tmp/f'{name}.buttons'
+                    with child(['/usr/bin/python3', '-B', mapper, root/'widgets'/f'{name}.py', out], panel_env, log):
+                        until(lambda: open_card(name) and out.exists(), name + ' card')
+
+                        def push(text, line=None):
+                            def spot():
+                                return next((b for b in json.loads(out.read_text()) if b[0].startswith(text) and
+                                             line in (None, b[1])), None)
+                            def target():
+                                until(spot, f'{name}: {text} button')
+                                time.sleep(.3)
+                                st, b = state(), spot()
+                                w = next(w for w in st['windows'] if w['app_id'] == 'drift-'+name)
+                                x = 720 + (w['position'][0]-st['camera'][0])*st['zoom'] - w['size'][0]/2 + b[2]
+                                y = 450 - (w['position'][1]-st['camera'][1])*st['zoom'] - w['size'][1]/2 + b[3]
+                                return round(x), round(top+y)
+                            if line:  # a person sees the list stop before clicking a row
+                                drag('move:%d,%d' % target())
+                                time.sleep(.3)
+                            drag('click:%d,%d' % target())
+
+                        def here():
+                            w = next(w for w in state()['windows'] if w['app_id'] == 'drift-'+name)
+                            msg('move', '--id', str(w['id']), '0', '-20000')
+                            clear_view()
+                        here()
+                        yield push, here
+
+                victim = tmp/'victimloop'
+                shutil.copy2('/bin/sh', victim)
+                with sp.Popen([victim, '-c', 'while :; do :; done']) as loop:
+                    try:
+                        with card('procs') as (push, _):
+                            push('End', 'victimloop')
+                            time.sleep(.5)
+                            assert loop.poll() is None, 'one click ended a process'
+                            push('Sure?', 'victimloop')
+                            until(lambda: loop.poll() is not None, 'process ends on the second click')
+                    finally:
+                        loop.kill()
+
+                with card('layouts') as (push, here):
+                    push('Save this view')
+                    until(lambda: 'View 1' in json.loads((store/'places.json').read_text()), 'view saved')
+                    msg('camera', '700', '-20100')
+                    until(lambda: abs(state()['camera'][0]-700) < 1, 'camera moved')
+                    time.sleep(.5)
+                    push('Go')
+                    until(lambda: abs(state()['camera'][0]) < 1 and abs(state()['camera'][1]+20000) < 1, 'place reached')
+                    have = {w['id'] for w in state()['windows']}
+                    msg('action', 'exec', 'foot -a terminal64.exe -T Trading -w 500x300 sleep 600')
+                    until(lambda: any(w['app_id'] == 'terminal64.exe' for w in state()['windows']), 'stand-in terminal')
+                    trade = next(w['id'] for w in state()['windows'] if w['id'] not in have)
+
+                    def spot_of(wid):
+                        return [round(v) for v in next(w for w in state()['windows'] if w['id'] == wid)['position']]
+                    here()
+                    twins = [w['id'] for w in state()['windows'] if w['app_id'] == 'demo'][:2]
+                    homes = [spot_of(w) for w in twins]
+                    push('Save my windows')
+                    until(lambda: (root/'layouts/Layout-1.json').exists(), 'layout saved')
+                    for i, wid in enumerate([*twins, trade]):
+                        msg('move', '--id', str(wid), str(-9000-900*i), '9000')
+                    time.sleep(.5)
+                    moved, count = spot_of(trade), len(state()['windows'])
+                    here()
+                    push('Restore')
+                    until(lambda: sorted(spot_of(w) for w in twins) == sorted(homes), 'same-app windows both return')
+                    time.sleep(1.5)
+                    assert spot_of(trade) == moved, 'a layout moved the trading terminal'
+                    assert len(state()['windows']) == count, 'a layout started another copy'
+
+                conf = home/'.config/drift'
+                conf.mkdir(parents=True, exist_ok=True)
+                (conf/'watch.json').write_text(json.dumps([
+                    {'name': 'One', 'command': ['touch', str(tmp/'one')]},
+                    {'name': 'Two', 'command': ['touch', str(tmp/'two')]}]))
+                with card('watch') as (push, _):
+                    until((tmp/'one').exists, 'first command runs')
+                    assert not (tmp/'two').exists()
+                    push('Two')
+                    until((tmp/'two').exists, 'second tab runs its command')
+
+                def pasted():
+                    return sp.run(['wl-paste', '-n'], env=dict(env, WAYLAND_DISPLAY='wayland-2'), timeout=4,
+                                  capture_output=True, text=True).stdout
+
+                (store/'colors.json').write_text(json.dumps({'style': 'HEX', 'recent': ['#86E0D1']}))
+                with card('colors') as (push, _):
+                    push('#86E0D1')
+                    until(lambda: pasted() == '#86E0D1', 'hex copied')
+                    push('MQL5')
+                    push("C'134,224,209'")
+                    until(lambda: pasted() == "C'134,224,209'", 'MQL5 colour copied')
+                    push('Pick from the screen')
+                    until(lambda: layer('drift-snip'), 'area picker')
+                    time.sleep(.3)
+                    drag('forward')
+                    until(lambda: not layer('drift-snip') and sum(b[0].startswith("C'") for b in
+                          json.loads((tmp/'colors.buttons').read_text())) >= 2, 'colours found in the area')
+
+                with card('updates') as (push, _):
+                    push('Check now')
+                    until(lambda: (store/'updates.json').exists() and
+                          len(json.loads((store/'updates.json').read_text())['rows']) == 2, 'updates listed')
+                    push('Install in terminal')
+                    until(lambda: any(w['title'] == 'Updates' and w['app_id'] == 'foot' for w in state()['windows']),
+                          'install terminal')
+                print('Cards: processes, places, layouts, watch, colours and updates OK')
+
+                # A new compositor has no marker file. Widgets and Alt+1-4 places must come back.
+                msg('bookmark', '2', '1234', '567')
+                msg('action', 'exec', str(root/'driftw'), 'open', 'todo')
+                until(lambda: open_card('todo'), 'todo')
+                time.sleep(.8)
+                todo = next(w['id'] for w in state()['windows'] if w['app_id'] == 'drift-todo')
+                msg('move', '--id', str(todo), '3210', '-1500')
+                session = store/'session.json'
+                until(lambda: session.exists() and json.loads(session.read_text())['widgets'].get('todo') == [3210, -1500]
+                      and json.loads(session.read_text())['places'].get('2') == [1234, 567], 'session recorded', 20)
+                pidfile = next(rt.glob('drift-bar-*.pid'))
+                os.kill(int(pidfile.read_text()), 15)
+                until(lambda: not layer('-bar'), 'bar gone')
+                msg('close', '--id', str(todo))
+                msg('bookmark', '2', '--delete')
+                until(lambda: not open_card('todo'), 'todo gone')
+                for marker in (rt/'drift').glob('session-*'):
+                    marker.unlink()
+                msg('action', 'exec', str(root/'launch'), '--bar')
+                until(lambda: open_card('todo') and
+                      spot_of(next(w['id'] for w in state()['windows'] if w['app_id'] == 'drift-todo')) == [3210, -1500],
+                      'widget returns to its place', 15)
+                assert json.loads(msg('--json', 'bookmark'))['Ok']['Bookmarks'].get('2') == [1234, 567], 'place lost'
+                print('Session: widgets and places return after a restart OK')
                 return
 
             def picking():
@@ -460,7 +694,8 @@ s.run()
                 until(lambda: b'drift-keysheet' in msg('--json', 'state'), 'keyboard sheet')
                 if sp.run([root/'start'], env=env, timeout=3, stderr=log).returncode == 0:
                     raise RuntimeError('duplicate startup accepted')
-                for name in ('clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world'):
+                for name in ('clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs',
+                             'layouts', 'watch', 'colors', 'updates'):
                     app = ('drift-' + name).encode()
                     run(root/'driftw', 'open', name)
                     until(lambda: app in msg('--json', 'state'), name)

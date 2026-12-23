@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Drift settings: backgrounds, motion, sound, what is on screen, scratchpads.
+"""Drift settings in four pages: look, control, widgets and system.
 
 Everything applies at once and shows its real state. Values are written to the
 live config.toml after the compositor has checked them, and render_config keeps
@@ -9,10 +9,12 @@ from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
 import threading
+import time
 import tomllib
 
 LIB = '/usr/lib/libgtk4-layer-shell.so'
@@ -46,22 +48,29 @@ gi.require_version('Gtk4LayerShell', '1.0')
 from gi.repository import Gtk4LayerShell as LS  # noqa: E402
 gi.require_version('Gtk', '4.0')
 gi.require_version('GdkPixbuf', '2.0')
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib  # noqa: E402
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango  # noqa: E402
 
 import driftlib as dl  # noqa: E402
 import desktop_data as dd  # noqa: E402
+import widget_tools as wt  # noqa: E402
 
 DRIFT, DRIFTW, DRIFTWM = (str(ROOT / n) for n in ('drift', 'driftw', 'driftwm'))
 CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'driftwm' / f'ipc-{WL}.sock')
 TOP, WIDTH, THUMB = 58, 396, (80, 48)  # TOP clears the status bar, so its gear can close this again
 
-# control -> (table, key, shipped value, lowest, highest, step, caption, hint)
-MOTION = {
-    'flight': ('navigation', 'camera_speed', 0.42, 0.10, 0.90, 0.01, 'Flight', 'How fast the view flies to a window'),
-    'effects': ('effects', 'animation_speed', 0.60, 0.10, 1.00, 0.01, 'Effects', 'How fast windows open, close and fade'),
-    'zoom': ('zoom', 'step', 1.3, 1.05, 2.00, 0.05, 'Zoom step', 'How far one zoom step goes'),
+PAGES = {'look': ('Look', 'palette'), 'control': ('Control', 'tune'), 'widgets': ('Widgets', 'widgets'),
+         'system': ('System', 'health_and_safety')}
+
+# control -> (group, table, key, shipped value, lowest, highest, step, caption, hint)
+TUNES = {
+    'flight': ('motion', 'navigation', 'camera_speed', 0.42, 0.10, 0.90, 0.01, 'Flight', 'How fast the view flies to a window'),
+    'effects': ('motion', 'effects', 'animation_speed', 0.60, 0.10, 1.00, 0.01, 'Effects', 'How fast windows open, close and fade'),
+    'zoom': ('motion', 'zoom', 'step', 1.3, 1.05, 2.00, 0.05, 'Zoom step', 'How far one zoom step goes'),
+    'title-bar': ('frame', 'decorations', 'title_bar_height', 30, 20, 44, 1, 'Title bar', 'Height of window title bars'),
+    'corners': ('frame', 'decorations', 'corner_radius', 16, 0, 28, 1, 'Corners', 'How round window corners are'),
 }
+POWER = {'power-saver': 'Saver', 'balanced': 'Balanced', 'performance': 'Fast'}
 
 
 def css(p, accent):
@@ -86,6 +95,10 @@ window {{ background: transparent; }}
 .panel button.mute label {{ color: {p['dim']}; }}
 .panel button.quiet:hover {{ background: alpha({p['text']}, .10); }}
 .panel button.lit {{ background: alpha({accent}, .24); }}
+.panel button.tab {{ background: transparent; }}
+.panel button.tab.lit {{ background: alpha({accent}, .24); }}
+.panel button.tab.lit label {{ color: {accent}; }}
+.panel button:disabled {{ opacity: .45; }}
 .panel button.thumb {{ padding: 2px; border-radius: 12px; background: transparent; min-height: 0;
                       box-shadow: inset 0 0 0 2px transparent; }}
 .panel button.thumb:hover {{ box-shadow: inset 0 0 0 2px alpha({p['text']}, .35); }}
@@ -151,12 +164,15 @@ class Settings:
         keys.connect('key-pressed', lambda _c, val, *_: val == Gdk.KEY_Escape and self.quit())
         win.add_controller(keys)
 
-        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, css_classes=['body'])
+        self.body = self.outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, css_classes=['body'])
+        self.polls = 0
+        self.power = None
         height = dl.viewport(dl.state() or {})[1]
         scroll = Gtk.ScrolledWindow(child=self.body, hscrollbar_policy=Gtk.PolicyType.NEVER,
                                     propagate_natural_height=True, min_content_width=WIDTH,
                                     max_content_height=max(240, int(height - TOP - 14)), css_classes=['panel'])
         scroll.set_overflow(Gtk.Overflow.HIDDEN)
+        self.scroll = scroll
         win.set_child(scroll)
         self.build()
         self.read_config()
@@ -226,6 +242,26 @@ class Settings:
         self.controls[name] = s
         return box
 
+    def switches(self, items):
+        grid = Gtk.Grid(column_spacing=22, row_spacing=2, column_homogeneous=True)
+        for i, w in enumerate(items):
+            w.set_hexpand(True)
+            grid.attach(w, i % 2, i // 2, 1, 1)
+        self.body.append(grid)
+
+    def tunes(self, group):
+        for name, (owner, table, key, shipped, low, high, step, caption, tip) in TUNES.items():
+            if owner == group:
+                kind = type(shipped)
+                self.slider(name, caption, low, high, step,
+                            lambda v, t=table, k=key, kind=kind: dl.tune({(t, k): kind(round(v, 2))}), tip)
+
+    def group(self, text, group):
+        self.section(text, Gtk.Box(hexpand=True),
+                     self.button('reset-' + group, 'Reset', lambda: self.reset(group), cls='quiet',
+                                 tip='Back to the shipped values'))
+        self.tunes(group)
+
     def build(self):
         head = Gtk.Box(spacing=8)
         head.append(label('Settings', 'title', hexpand=True))
@@ -239,7 +275,30 @@ class Settings:
                         tip='Mission Control'),
             self.button('keys', 'Keys', lambda: self.start(DRIFT, 'sheet'), 'keyboard', tip='Keyboard shortcuts'),
         ], 4)
+        self.even([self.button('tab-' + key, text, lambda k=key: self.turn(k), glyph, 'tab')
+                   for key, (text, glyph) in PAGES.items()], 4)
+        self.pages = Gtk.Stack(vhomogeneous=False, hhomogeneous=True)
+        for key in PAGES:
+            self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+            getattr(self, 'page_' + key)()
+            self.pages.add_named(self.body, key)
+        self.outer.append(self.pages)
+        page = dl.prefs().get('page')
+        self.turn(page if page in PAGES else 'look', False)
 
+    def turn(self, key, keep=True):
+        self.page = key
+        self.pages.set_visible_child_name(key)
+        for name in PAGES:
+            b = self.controls['tab-' + name]
+            (b.add_css_class if name == key else b.remove_css_class)('lit')
+        self.scroll.get_vadjustment().set_value(0)
+        if keep:
+            self.do(lambda: dl.set_pref('page', key))
+        if key == 'system' and not self.health.get_text():
+            self.check()
+
+    def page_look(self):
         self.scene = label('', 'dim')
         self.section('Background', self.scene)
         thumbs = []
@@ -257,13 +316,10 @@ class Settings:
             self.pictures[path] = pic
             thumbs.append(b)
         self.even(thumbs, 4)
+        self.group('Window frames', 'frame')
 
-        self.section('Motion', Gtk.Box(hexpand=True),
-                     self.button('reset', 'Reset', self.reset, cls='quiet', tip='Back to the shipped speeds'))
-        for name, (table, key, _, low, high, step, caption, tip) in MOTION.items():
-            self.slider(name, caption, low, high, step,
-                        lambda v, t=table, k=key: dl.tune({(t, k): round(v, 2)}), tip)
-
+    def page_control(self):
+        self.group('Motion', 'motion')
         mute = self.button('mute', '', self.mute, cls='quiet mute', tip='Mute or unmute')
         mute.get_child().set_width_chars(5)
         mute.get_child().set_xalign(1)
@@ -273,32 +329,77 @@ class Settings:
                                       'Speaker volume', side=mute)
         self.light_row = self.slider('brightness', 'Brightness', 5, 100, 1, lambda v: dd.level('brightness', v),
                                      'Screen brightness')
-        for row in (self.sound_head, self.volume_row, self.light_row):
+        self.section('Power')
+        self.power_head = self.body.get_last_child()
+        tips = {'power-saver': 'Longest battery life', 'balanced': 'The everyday setting',
+                'performance': 'Full speed, more heat and noise'}
+        self.even([self.button('power-' + key, text, lambda k=key: self.set_power(k), tip=tips[key])
+                   for key, text in POWER.items()], 3)
+        self.power_row = self.body.get_last_child()
+        for row in (self.sound_head, self.volume_row, self.light_row, self.power_head, self.power_row):
             row.set_visible(False)
-
-        self.section('Desktop')
-        part = lambda n: lambda on: run(DRIFT, 'widgets', 'on' if on else 'off', n)  # noqa: E731
-        switches = [
-            self.switch('bar', 'Status bar', part('bar'), 'Show the status bar · Alt+`'),
-            self.switch('dock', 'Dock', part('dock'), 'Show the app dock'),
-            self.switch('hud', 'Small clock', part('hud'), 'Show the pinned clock'),
+        self.section('Pointer')
+        self.switches([
             self.switch('hover', 'Hover focus', lambda on: dl.tune({('', 'focus_follows_mouse'): on}),
                         'Focus the window under the pointer without clicking'),
             self.switch('edge', 'Edge pan', lambda on: run(DRIFT, 'pan', 'on' if on else 'off'),
-                        'Move the view when the pointer reaches a screen edge'),
-            self.button('widgets', 'More widgets', lambda: self.start(DRIFTW, 'pick'), 'widgets',
-                        tip='Open or close any widget'),
-        ]
-        grid = Gtk.Grid(column_spacing=22, row_spacing=2, column_homogeneous=True)
-        for i, w in enumerate(switches):
-            w.set_hexpand(True)
-            grid.attach(w, i % 2, i // 2, 1, 1)
-        self.body.append(grid)
+                        'Move the view when the pointer reaches a screen edge')])
 
+    def page_widgets(self):
+        part = lambda n: lambda on: run(DRIFT, 'widgets', 'on' if on else 'off', n)  # noqa: E731
+        self.section('On screen')
+        self.switches([self.switch('bar', 'Status bar', part('bar'), 'Show the status bar · Alt+`'),
+                       self.switch('dock', 'Dock', part('dock'), 'Show the app dock'),
+                       self.switch('hud', 'Small clock', part('hud'), 'Show the pinned clock')])
+        self.section('Widgets', label('lit = open', 'dim'))
+        self.cards = sorted((n for n in dl.WIDGET_NAMES if n not in ('settings', 'jump', 'mission')),
+                            key=self.card_title)
+        buttons = []
+        for name in self.cards:
+            b = self.button('card-' + name, self.card_title(name), lambda n=name: self.start(DRIFTW, 'toggle', n),
+                            tip=wt.WIDGET_TITLES[name].partition(' · ')[2].capitalize() or None)
+            b.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+            buttons.append(b)
+        self.even(buttons, 3)
         self.section('Scratchpads', label('lit = in view', 'dim'))
         icons = {'terminal': 'terminal', 'calc': 'calculate', 'files': 'folder', 'notes': 'edit_note'}
         self.even([self.button('pad-' + n, n.capitalize(), lambda n=n: self.start(DRIFT, 'scratchpad', n),
                                icons.get(n, '')) for n in dl.SCRATCHPADS], 4)
+        self.section('On the status bar', label('click to show or hide', 'dim'))
+        self.even([self.button('part-' + key, text, lambda k=key: self.part(k))
+                   for key, text in dl.BAR_PARTS.items()], 3)
+
+    @staticmethod
+    def card_title(name):
+        short = {'quick': 'Quick controls', 'ocr': 'Read text', 'pin': 'Pin screenshot', 'radar': 'Window radar',
+                 'layouts': 'Places', 'clock': 'Big clock', 'sysmon': 'System'}
+        return short.get(name) or wt.WIDGET_TITLES[name].partition(' · ')[0]
+
+    def page_system(self):
+        self.section('Health', Gtk.Box(hexpand=True),
+                     self.button('check', 'Check now', self.check, cls='quiet', tip='Run every check again'))
+        self.health = label('', wrap=True, max_width_chars=48)
+        self.body.append(self.health)
+        self.about = label('', 'dim', wrap=True, max_width_chars=48)
+        self.body.append(self.about)
+        self.section('Start-up')
+        box = self.switch('reopen', 'Bring my widgets back after a restart', lambda on: dl.set_pref('reopen', on),
+                          'Open widgets and the Alt+1 to Alt+4 places return with Drift')
+        self.body.append(box)
+        self.section('Settings backup')
+        self.saved = label('', 'dim')
+        self.body.append(self.saved)
+        self.even([self.button('backup', 'Back up now', self.backup, 'save', tip='Keeps the last ten'),
+                   self.button('restore', 'Restore last', self.restore, 'history',
+                               tip='Puts the last backup back. Your current settings are kept as a new backup.')], 2)
+        self.section('Tools')
+        self.even([self.button('updates', 'Updates', lambda: self.start(DRIFTW, 'open', 'updates'), 'update'),
+                   self.button('procs', 'Processes', lambda: self.start(DRIFTW, 'open', 'procs'), 'memory'),
+                   self.button('layouts', 'Places', lambda: self.start(DRIFTW, 'open', 'layouts'), 'bookmark')], 3)
+        self.even([self.button('reload', 'Reload config', lambda: self.start(DRIFTWM, 'msg', 'action', 'reload-config'),
+                               'refresh', tip='Read config.toml again'),
+                   self.button('captures', 'Screenshots', lambda: self.start(DRIFT, 'captures'), 'image',
+                               tip='Your recent captures')], 2)
 
     # ------------------------------------------------------------ changes
     def do(self, action):
@@ -330,15 +431,74 @@ class Settings:
         self.mark(name)
         self.do(lambda: run(DRIFT, 'bg', 'set', name))
 
-    def reset(self):
+    def reset(self, group):
+        mine = {name: spec for name, spec in TUNES.items() if spec[0] == group}
         self.syncing = True
-        for name, spec in MOTION.items():
-            self.controls[name].set_value(spec[2])
+        for name, spec in mine.items():
+            self.controls[name].set_value(spec[3])
         self.syncing = False
-        for name in MOTION:
+        for name in mine:
             if name in self.waiting:
                 GLib.source_remove(self.waiting.pop(name)[0])
-        self.do(lambda: dl.tune({spec[:2]: spec[2] for spec in MOTION.values()}))
+        self.do(lambda: dl.tune({spec[1:3]: spec[3] for spec in mine.values()}))
+
+    def set_power(self, name):
+        def change():
+            dd.set_power(name)
+            self.power = dd.power_profiles()
+        self.do(change)
+
+    def part(self, key):
+        def change():
+            hidden = dl.bar_hidden() ^ {key}
+            dl.set_pref('bar_hide', sorted(hidden))
+        self.do(change)
+
+    def check(self):
+        self.controls['check'].set_sensitive(False)
+        self.health.set_text('Checking…')
+
+        def work():
+            try:
+                p = subprocess.run([DRIFT, 'doctor'], env=dict(CHILD_ENV, DRIFTWM_SOCKET=SOCK), timeout=40, text=True,
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                out, ok = p.stdout, p.returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                out, ok = '', False
+            GLib.idle_add(self.checked, re.sub(r'\x1b\[[\d;]*m', '', out), ok)
+        threading.Thread(target=work, daemon=True).start()
+
+    def checked(self, out, ok):
+        self.controls['check'].set_sensitive(True)
+        bad = [' '.join(m[1].split()) for m in re.finditer(r'(?m)^\[ *(?:fail|FAIL|bad|BAD|x|✗)[^\]]*\] *(.+)$', out)]
+        total = re.search(r'(\d+)/(\d+) checks passed', out)
+        if not total:
+            # The standalone edition has no numbered report, only a result.
+            text = ('Drift is running and its settings are valid' if ok else
+                    'Needs a look: ' + (out.strip()[-160:] or 'the check did not run'))
+        elif total[1] == total[2]:
+            text = f'All {total[2]} checks passed'
+        else:
+            text = f'{total[1]} of {total[2]} checks passed\n' + '\n'.join('Needs a look: ' + b[:70] for b in bad)
+        self.health.set_text(text)
+        return False
+
+    def backup(self):
+        self.do(dl.backup_config)
+
+    def restore(self):
+        def work():
+            last = dl.backups()
+            if last:
+                text = last[0].read_text()
+                dl.backup_config()
+                keep = dl.drift_state() / 'restore.toml'
+                keep.write_text(text)
+                try:
+                    dl.restore_config(keep)
+                finally:
+                    keep.unlink(missing_ok=True)
+        self.do(work)
 
     def mute(self):
         def flip():
@@ -353,7 +513,7 @@ class Settings:
     # ------------------------------------------------------------ showing state
     def caption(self, name):
         value = self.controls[name].get_value()
-        self.controls[name].value_label.set_text(f'{value:.2f}' if name in MOTION else f'{value:.0f}%')
+        self.controls[name].value_label.set_text(f'{value:.0f}%' if name not in TUNES else f'{value:.0f} px' if isinstance(TUNES[name][3], int) else f'{value:.2f}')
 
     def restyle(self):
         self.style.load_from_string(css(self.colors, self.accent))
@@ -376,7 +536,7 @@ class Settings:
         except (OSError, ValueError):
             self.stamp = 0
             return
-        for name, (table, key, shipped, *_) in MOTION.items():
+        for name, (_, table, key, shipped, *_) in TUNES.items():
             value = data.get(table, {}).get(key, shipped)
             if name not in self.waiting and isinstance(value, (int, float)):
                 self.controls[name].set_value(value)
@@ -406,6 +566,26 @@ class Settings:
                 (b.add_css_class if status == 'open' else b.remove_css_class)('lit')
                 b.set_tooltip_text({'open': 'In view · click to hide', 'hidden': 'Running, hidden · click to show',
                                     'closed': 'Click to open'}[status])
+            for name in self.cards:
+                b = self.controls['card-' + name]
+                (b.add_css_class if wt.is_open(name, st) else b.remove_css_class)('lit')
+            hidden = dl.bar_hidden()
+            for key in dl.BAR_PARTS:
+                b = self.controls['part-' + key]
+                (b.remove_css_class if key in hidden else b.add_css_class)('lit')
+            self.controls['reopen'].set_active(dl.prefs().get('reopen', True) is not False)
+            last = dl.backups()
+            self.controls['restore'].set_sensitive(bool(last))
+            self.saved.set_text('Last backup ' + time.strftime('%d %b %H:%M', time.localtime(last[0].stat().st_mtime))
+                                if last else 'No backup yet')
+            apps = [w for w in st.get('windows', []) if dl.is_app(w)]
+            self.about.set_text(f'{len(apps)} app windows · zoom {dl.zoom(st)*100:.0f}% · running {self.uptime()}')
+            self.power_head.set_visible(bool(self.power))
+            self.power_row.set_visible(bool(self.power))
+            for key in POWER:
+                b = self.controls['power-' + key]
+                b.set_sensitive(bool(self.power) and key in self.power[1])
+                (b.add_css_class if self.power and self.power[0] == key else b.remove_css_class)('lit')
             self.volume_row.set_visible(bool(audio))
             self.light_row.set_visible(light is not None)
             self.sound_head.set_visible(bool(audio) or light is not None)
@@ -421,9 +601,20 @@ class Settings:
             self.syncing = False
         return False
 
+    def uptime(self):
+        try:
+            start = Path(f'/proc/{dl._peer_pid(Path(SOCK))}').stat().st_mtime
+        except OSError:
+            return 'for an unknown time'
+        minutes = int(time.time() - start) // 60
+        return f'{minutes // 1440} d {minutes // 60 % 24} h' if minutes >= 1440 else f'{minutes // 60} h {minutes % 60} min'
+
     def poll(self):
         while True:
             self.wake.clear()
+            if self.polls % 6 == 0:  # another tool may change it, but asking is not free
+                self.power = dd.power_profiles()
+            self.polls += 1
             GLib.idle_add(self.show, dl.state() or {}, dd.audio(dd.SINK), dd.backlight())
             self.wake.wait(1.5)
 

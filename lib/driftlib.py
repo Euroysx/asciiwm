@@ -21,10 +21,12 @@ from pathlib import Path
 HOME = Path.home()
 UNIT = 'dcanvas-driftwm.service'
 SCENE_VERSION = 1
-WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world')
+WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates')
 # Avoid shadowing the standard library calendar module in the script directory.
 WIDGET_SCRIPTS = {n: ('month.py' if n == 'calendar' else 'jump.py' if n == 'mission' else f'{n}.py') for n in WIDGET_NAMES}
-INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world')
+INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates')
+# Cards placed beside each other near the middle of the view.
+CARDS = tuple(n for n in INTERACTIVE if n not in ('focus', 'notes', 'todo'))
 
 # Fixed card sizes, also used for placement. Keep in sync with the widget
 # scripts' set_default_size calls.
@@ -48,6 +50,8 @@ WIDGET_SIZES = {
     'mixer': (386, 376), 'services': (390, 410),
     'quick': (344, 320), 'media': (356, 268),
     'radar': (370, 392), 'thermal': (358, 374),
+    'procs': (392, 440), 'layouts': (360, 420), 'watch': (600, 400),
+    'colors': (340, 372), 'updates': (408, 440),
 }
 
 
@@ -585,6 +589,130 @@ def set_config_value(text: str, table: str, key: str, value) -> str:
     return '\n'.join(lines) + ('\n' if text.endswith('\n') else '')
 
 
+# ------------------------------------------------------------------ preferences and session
+def prefs_path() -> Path:
+    return drift_state() / 'panel.json'
+
+
+def prefs() -> dict:
+    got = read_json(prefs_path(), {})
+    return got if isinstance(got, dict) else {}
+
+
+def set_pref(key: str, value) -> None:
+    write_json(prefs_path(), {**prefs(), key: value})
+
+
+BAR_PARTS = {'radar': 'Radar', 'title': 'Window title', 'apps': 'App icons', 'media': 'Media',
+             'stats': 'CPU and memory', 'volume': 'Volume', 'battery': 'Battery',
+             'background': 'Background', 'date': 'Date'}
+
+
+def bar_hidden() -> set:
+    got = prefs().get('bar_hide', [])
+    return {n for n in got if n in BAR_PARTS} if isinstance(got, list) else set()
+
+
+def session_path() -> Path:
+    return drift_state() / 'session.json'
+
+
+def session_widgets(st: dict) -> dict:
+    """Open widget cards as {name: [x, y]}. Overlays you call up briefly are left out."""
+    found = {}
+    for w in st.get('windows', []) + st.get('pinned', []):
+        app = w.get('app_id') or ''
+        name = app.removeprefix('drift-') if app.startswith('drift-') else ''
+        if name in WIDGET_NAMES and w.get('position'):
+            found[name] = [round(v) for v in w['position'][:2]]
+        elif app.endswith('.hud'):
+            found['hud'] = None
+    return found
+
+
+# ------------------------------------------------------------------ places and layouts
+def places() -> dict:
+    """Saved views: {name: {'camera': [x, y], 'zoom': z}}."""
+    got = read_json(drift_state() / 'places.json', {})
+    return {n: p for n, p in got.items() if isinstance(p, dict) and len(p.get('camera', [])) == 2
+            and p.get('zoom', 0) > 0} if isinstance(got, dict) else {}
+
+
+def save_places(items: dict) -> None:
+    write_json(drift_state() / 'places.json', items)
+
+
+def hands_off(w: dict) -> bool:
+    """Windows no tool may move, resize or start: Windows programs and DRIFT_PROTECT."""
+    app = (w.get('app_id') or '').lower()
+    listed = {a.strip().lower() for a in os.environ.get('DRIFT_PROTECT', '').split(',') if a.strip()}
+    return app.endswith('.exe') or app in listed
+
+
+def is_app(w: dict) -> bool:
+    app = w.get('app_id') or ''
+    return bool(app) and not w.get('is_widget') and not app.startswith('drift-')
+
+
+def match_layout(wanted: list, live: list) -> list:
+    """The open window for each saved one, or None. Two windows of the same app
+    never share a match, and a matching title wins."""
+    free = [w for w in live if is_app(w) and not hands_off(w)]
+    out = [None] * len(wanted)
+    for by_title in (True, False):
+        for i, want in enumerate(wanted):
+            if out[i] is not None:
+                continue
+            hit = next((w for w in free if w.get('app_id') == want.get('app_id') and
+                        (not by_title or w.get('title') == want.get('title'))), None)
+            if hit:
+                out[i] = hit
+                free.remove(hit)
+    return out
+
+
+# ------------------------------------------------------------------ settings backups
+def backups() -> list:
+    """Newest first."""
+    return sorted((drift_state() / 'backups').glob('*.toml'), reverse=True)
+
+
+def backup_config(keep: int = 10) -> Path | None:
+    try:
+        text = (root() / 'config.toml').read_text()
+        folder = drift_state() / 'backups'
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        old = backups()
+        if old and old[0].read_text() == text:
+            return old[0]
+        path = folder / (time.strftime('%Y%m%d-%H%M%S') + '.toml')
+        path.write_text(text)
+        for extra in backups()[keep:]:
+            extra.unlink()
+        return path
+    except OSError:
+        return None
+
+
+def restore_config(path: Path) -> bool:
+    """Put a backup back if the compositor accepts it. Keys and paths come with it."""
+    live = root() / 'config.toml'
+    try:
+        text = Path(path).read_text()
+        with tempfile.TemporaryDirectory(dir=root()) as tmp:
+            candidate = Path(tmp) / 'config.toml'
+            candidate.write_text(text)
+            candidate.chmod(live.stat().st_mode & 0o777)
+            if sp.run([str(root() / 'driftwm'), '--config', str(candidate), '--check-config'],
+                      capture_output=True, timeout=8).returncode:
+                return False
+            candidate.replace(live)
+    except (OSError, sp.SubprocessError):
+        return False
+    canvas_msg('action', 'reload-config')
+    return True
+
+
 # ------------------------------------------------------------------ scenes
 def scenes_dir() -> Path:
     p = drift_state() / 'scenes'
@@ -838,7 +966,7 @@ def widget_target(name: str, st: dict | None = None) -> tuple[float, float]:
     # Leave room for four small cards without moving previously placed windows.
     # At 100% the cells fit even on a 1440x900 canvas. On smaller outputs
     # clamp to the visible rectangle and prefer unobstructed positions.
-    if name in ('clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world'):
+    if name in CARDS:
         def rank(point):
             x, y = point
             area = 0

@@ -302,7 +302,7 @@ def cmd_doctor(fix=False):
     check('canvas unit', lambda: (unit('ActiveState') == 'active', unit('SubState')))
     check('ipc socket', lambda: (bool(socket()), socket() or 'no socket'))
     check('nested display', lambda: (bool(nested_display()), nested_display() or '-'))
-    check('hyprland bar', lambda: (bar_ok(), BAR))
+    check('hyprland bar', lambda: (True, BAR) if bar_ok() else (False, BAR + ' is not on screen; it may be hidden'))
     pid = unit('MainPID')
     errors = 0
     if pid.isdigit() and pid != '0':
@@ -876,6 +876,8 @@ def _layout_path(name):
 
 
 def cmd_layout(argv):
+    socket()  # puts driftlib on sys.path
+    import driftlib as dl
     args = argv[2:]
     action = args[0] if args else 'list'
     LAYOUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -902,7 +904,7 @@ def cmd_layout(argv):
         doc = {'saved': time.strftime('%Y-%m-%d %H:%M:%S'), 'camera': st['camera'],
                'zoom': st['zoom'],
                'windows': [{k: w.get(k) for k in ('app_id', 'title', 'position', 'size')}
-                           for w in st.get('windows', [])]}
+                           for w in st.get('windows', []) if dl.is_app(w)]}
         p = _layout_path(args[1])
         p.write_text(json.dumps(doc, indent=2) + '\n')
         print('saved %s (%d windows, zoom %.2f) -> %s'
@@ -933,15 +935,19 @@ def cmd_layout(argv):
         if not st:
             print('canvas is not running; start Drift first')
             return 1
-        have = {(w.get('app_id') or ''): w for w in st.get('windows', [])}
-        launched = []
+        wanted = [w for w in doc['windows'] if dl.is_app(w)]
+        pairs = dl.match_layout(wanted, st.get('windows', []))
+        placed = []
         # tell launch (inside the canvas) not to cascade what we are about to place
         marker = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'drift-no-cascade'
         marker.write_text('layout load\n')
-        for want in doc['windows']:
+        for want, w in zip(wanted, pairs):
             app = (want.get('app_id') or '')
-            w = have.pop(app, None)
+            if dl.hands_off(want):
+                print('  left alone %-20s (never moved or started by a layout)' % app)
+                continue
             if not w:
+                before = {x['id'] for x in (canvas_state() or st).get('windows', [])}
                 token = LAUNCH_CMD.get(app.lower(), app)
                 # only the compositor can spawn into the canvas: use its exec action
                 msg('action', 'exec', str(ROOT / 'launch'), token)
@@ -951,7 +957,7 @@ def cmd_layout(argv):
                     now = canvas_state() or {'windows': []}
                     fresh = [x for x in now.get('windows', [])
                              if (x.get('app_id') or '') == app
-                             and x['id'] not in {y['id'] for y in launched}]
+                             and x['id'] not in before]
                     if fresh:
                         w = fresh[0]
                         break
@@ -961,14 +967,14 @@ def cmd_layout(argv):
             if want.get('size'):
                 msg('resize', '--id', w['id'], int(want['size'][0]), int(want['size'][1]))
             msg('move', '--id', w['id'], int(want['position'][0]), int(want['position'][1]))
-            launched.append(w)
+            placed.append(w)
         if doc.get('camera'):
             msg('camera', int(doc['camera'][0]), int(doc['camera'][1]))
         if doc.get('zoom'):
             msg('zoom', doc['zoom'])
         time.sleep(.8)
         marker.unlink(missing_ok=True)
-        print('loaded %s: %d windows placed' % (args[1], len(launched)))
+        print('loaded %s: %d windows placed' % (args[1], len(placed)))
         return 0
     print('drift layout list | save NAME | load NAME | show NAME | delete NAME')
     return 2
@@ -976,13 +982,15 @@ def cmd_layout(argv):
 
 # ---------------------------------------------------------------- arrange
 def cmd_arrange(argv):
+    socket()
+    import driftlib as dl
     st = canvas_state()
     if not st:
         print('canvas is not running')
         return 1
     # Widgets (drift-clock, drift-todo, ...) belong to the UI, not the layout.
     wins = [w for w in st.get('windows', [])
-            if not (w.get('app_id') or '').startswith('drift-')]
+            if not (w.get('app_id') or '').startswith('drift-') and not dl.hands_off(w)]
     if not wins:
         print('no windows to arrange')
         return 0

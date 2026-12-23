@@ -62,6 +62,9 @@ int main(int argc, char **argv) {
         step(x, y);
         step(-button, 1);
         step(-button, 0);
+    } else if (sscanf(argv[2], "move:%d,%d", &x, &y) == 2) {
+        step(x - 1, y);
+        step(x, y);
     } else if (sscanf(argv[2], "wheel:%d,%d,%d", &x, &y, &n) == 3) {
         step(x - 1, y);
         step(x, y);
