@@ -4,8 +4,8 @@
 
 use smithay::utils::Point;
 
-use driftwm::canvas::{self, ScreenPos};
-use driftwm::stage::PinnedSite;
+use infinitecastlevm::canvas::{self, ScreenPos};
+use infinitecastlevm::stage::PinnedSite;
 
 use super::{Fixture, TICK, config, map_window, park_view, window_by_app_id};
 use crate::ipc::protocol::ScreenshotTarget;
@@ -143,7 +143,7 @@ fn region_at(
     zoom: f64,
     camera: (f64, f64),
     sel: (i64, i64, i32, i32),
-) -> driftwm::canvas::CanvasRect {
+) -> infinitecastlevm::canvas::CanvasRect {
     let mut f = Fixture::with_config(config("[zoom]\nmax = 8\n"));
     f.add_output(1, (1920, 1080));
     park_view(&mut f, camera.into(), zoom);

@@ -1,31 +1,31 @@
 
--- BEGIN dcanvas-driftwm (nested canvas)
-hl.workspace_rule({ workspace = "special:dcanvas-drift", gaps_out = 0, gaps_in = 0 })
+-- BEGIN infinitecastlevm (nested canvas)
+hl.workspace_rule({ workspace = "special:castlevm-canvas", gaps_out = 0, gaps_in = 0 })
 -- float: a tiled canvas would split the screen with any window that lands on
 -- this workspace.
-hl.window_rule({ match = { class = "^local[.]canvas[.]DriftCanvas$" },
-    workspace = "special:dcanvas-drift silent", float = true,
+hl.window_rule({ match = { class = "^io[.]github[.]euroysx[.]InfiniteCastleVM$" },
+    workspace = "special:castlevm-canvas silent", float = true,
     size = { "(monitor_w)", "(monitor_h-44)" }, move = { "0", "44" },
     border_size = 0, rounding = 0 })
-hl.bind("CTRL + SUPER + D", hl.dsp.exec_cmd("$HOME/.local/bin/driftwm-toggle"),
-    {description = "Drift: Toggle infinite canvas"})
--- Only route shortcuts while the dedicated Drift window is active.
+hl.bind("CTRL + SUPER + D", hl.dsp.exec_cmd("$HOME/.local/bin/castle-toggle"),
+    {description = "Castle: Toggle infinite canvas"})
+-- Only route shortcuts while the dedicated Castle window is active.
 do
     local function onCanvas()
         local w = hl.get_active_window()
-        return w and w.class == 'local.canvas.DriftCanvas'
+        return w and w.class == 'io.github.euroysx.InfiniteCastleVM'
     end
     local function route(key, action, original, label, release)
-        local inside = hl.dsp.exec_cmd('$HOME/.local/share/driftwm-hypr/launch --host ' .. action)
+        local inside = hl.dsp.exec_cmd('$HOME/.local/share/infinitecastlevm-hypr/launch --host ' .. action)
         hl.unbind(key)
         hl.bind(key, function()
             if onCanvas() then hl.dispatch(inside) else hl.dispatch(original) end
         end, { description = label, release = release or false })
     end
-    -- Keep both Quickshell's normal action and its fallback outside Drift.
+    -- Keep both Quickshell's normal action and its fallback outside Castle.
     -- The host picker cannot see the nested clipboard or its output geometry.
     local snipKey = 'SUPER + SHIFT + S'
-    local snip = hl.dsp.exec_cmd('$HOME/.local/share/driftwm-hypr/drift snip')
+    local snip = hl.dsp.exec_cmd('$HOME/.local/share/infinitecastlevm-hypr/castle snip')
     local region = hl.dsp.global('quickshell:regionScreenshot')
     local fallback = hl.dsp.exec_cmd('qs -c $qsConfig ipc call TEST_ALIVE || pidof slurp || hyprshot --freeze --clipboard-only --mode region --silent')
     hl.unbind(snipKey)
@@ -44,8 +44,8 @@ do
     route('SUPER + X', 'editor', hl.dsp.exec_cmd(textEditor), 'App: Text editor')
     route('SUPER + Q', 'close', hl.dsp.window.close(), 'Window: Close')
     local search = hl.dsp.exec_cmd('qs -c $qsConfig ipc call search toggle || fuzzel')
-    route('SUPER + Slash', 'keys', hl.dsp.global('quickshell:cheatsheetToggle'), 'Drift: Keyboard sheet')
+    route('SUPER + Slash', 'keys', hl.dsp.global('quickshell:cheatsheetToggle'), 'Castle: Keyboard sheet')
     route('SUPER + SUPER_L', 'apps', search, 'Shell: Toggle search', true)
     route('SUPER + SUPER_R', 'apps', search, 'Shell: Toggle search', true)
 end
--- END dcanvas-driftwm
+-- END infinitecastlevm

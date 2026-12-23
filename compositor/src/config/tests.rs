@@ -2315,7 +2315,7 @@ impl TempDir {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "driftwm-config-check-test-{}-{n}",
+            "infinitecastlevm-config-check-test-{}-{n}",
             std::process::id()
         ));
         std::fs::create_dir_all(&path).unwrap();
@@ -2421,11 +2421,11 @@ fn the_default_volume_brightness_and_media_keys_run_while_locked() {
 
 #[test]
 fn config_path_uses_xdg_config_home_only_when_it_is_absolute() {
-    let from_home = std::path::PathBuf::from("/home/u/.config/driftwm/config.toml");
+    let from_home = std::path::PathBuf::from("/home/u/.config/infinitecastlevm/config.toml");
     assert_eq!(config_path_in(Some(""), Some("/home/u")), from_home);
     assert_eq!(config_path_in(Some("rel/dir"), Some("/home/u")), from_home);
     assert_eq!(
         config_path_in(Some("/x"), Some("/home/u")),
-        std::path::PathBuf::from("/x/driftwm/config.toml")
+        std::path::PathBuf::from("/x/infinitecastlevm/config.toml")
     );
 }

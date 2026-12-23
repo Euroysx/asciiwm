@@ -8,11 +8,11 @@ use smithay::{
 };
 
 use super::fence::frame_of;
-use super::{DriftWm, PendingView, StageWindow, ZoomAnimationAnchor, output_state};
-use driftwm::canvas::CanvasLoc;
-use driftwm::config;
-use driftwm::stage::{ElementId, FitPush, FitSaved};
-use driftwm::window_ext::WindowExt;
+use super::{InfiniteCastle, PendingView, StageWindow, ZoomAnimationAnchor, output_state};
+use infinitecastlevm::canvas::CanvasLoc;
+use infinitecastlevm::config;
+use infinitecastlevm::stage::{ElementId, FitPush, FitSaved};
+use infinitecastlevm::window_ext::WindowExt;
 
 /// Build a `SnapRect` from a hypothetical canvas position, size, SSD
 /// bar, and border width — used by `fit_window_snapped` /
@@ -30,9 +30,9 @@ pub(super) fn snap_rect_at(
     size: Size<i32, Logical>,
     bar: i32,
     border_width: i32,
-) -> driftwm::layout::snap::SnapRect {
+) -> infinitecastlevm::layout::snap::SnapRect {
     let bw = border_width as f64;
-    driftwm::layout::snap::SnapRect {
+    infinitecastlevm::layout::snap::SnapRect {
         x_low: loc.x() - bw,
         x_high: loc.x() + size.w as f64 + bw,
         y_low: loc.y() - bar as f64 - bw,
@@ -43,8 +43,8 @@ pub(super) fn snap_rect_at(
 /// How far each edge moves from `from` to `to` — left, top, right, bottom — or
 /// `None` when none does.
 fn edge_deltas(
-    from: driftwm::layout::snap::SnapRect,
-    to: driftwm::layout::snap::SnapRect,
+    from: infinitecastlevm::layout::snap::SnapRect,
+    to: infinitecastlevm::layout::snap::SnapRect,
 ) -> Option<(i32, i32, i32, i32)> {
     let deltas = (
         (to.x_low - from.x_low) as i32,
@@ -74,7 +74,7 @@ struct FitGeometry {
     shift: Point<f64, Logical>,
 }
 
-impl DriftWm {
+impl InfiniteCastle {
     /// The size `window` has on the canvas, for a fit to measure from: what it
     /// committed, where that became its restore size (a hand resize the client
     /// rounded: the size last configured is what the hand asked for, not what is
@@ -325,8 +325,8 @@ impl DriftWm {
     fn snap_rects_with_primary(
         &self,
         primary: &StageWindow,
-        rect: driftwm::layout::snap::SnapRect,
-    ) -> Vec<(StageWindow, driftwm::layout::snap::SnapRect)> {
+        rect: infinitecastlevm::layout::snap::SnapRect,
+    ) -> Vec<(StageWindow, infinitecastlevm::layout::snap::SnapRect)> {
         let mut rects = self.all_windows_with_snap_rects();
         // A primary with no rect of its own (widget, pinned, unmapped) stays
         // absent, which is what degrades its cluster to `{self}`.
@@ -348,8 +348,8 @@ impl DriftWm {
     fn shift_cluster_around_primary(
         &mut self,
         primary: &Window,
-        old_rect: driftwm::layout::snap::SnapRect,
-        new_rect: driftwm::layout::snap::SnapRect,
+        old_rect: infinitecastlevm::layout::snap::SnapRect,
+        new_rect: infinitecastlevm::layout::snap::SnapRect,
     ) {
         use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 
@@ -425,9 +425,9 @@ impl DriftWm {
     pub(super) fn cluster_shift_plan(
         &self,
         window: &Window,
-        from: driftwm::layout::snap::SnapRect,
-        to: driftwm::layout::snap::SnapRect,
-        layout: &mut Vec<(StageWindow, driftwm::layout::snap::SnapRect)>,
+        from: infinitecastlevm::layout::snap::SnapRect,
+        to: infinitecastlevm::layout::snap::SnapRect,
+        layout: &mut Vec<(StageWindow, infinitecastlevm::layout::snap::SnapRect)>,
     ) -> HashMap<StageWindow, Point<i32, Logical>> {
         use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge;
 
@@ -571,8 +571,8 @@ impl DriftWm {
     pub(crate) fn shift_fit_cluster(
         &mut self,
         window: &Window,
-        from: driftwm::layout::snap::SnapRect,
-        to: driftwm::layout::snap::SnapRect,
+        from: infinitecastlevm::layout::snap::SnapRect,
+        to: infinitecastlevm::layout::snap::SnapRect,
         waits_for: Option<ElementId>,
     ) -> bool {
         let primary = StageWindow::Client(window.clone());
@@ -582,7 +582,7 @@ impl DriftWm {
         #[allow(clippy::mutable_key_type)]
         let cluster_members: Vec<StageWindow> = {
             let rects = self.snap_rects_with_primary(&primary, from);
-            driftwm::layout::cluster::cluster_of(&primary, &rects, self.config.snap_gap)
+            infinitecastlevm::layout::cluster::cluster_of(&primary, &rects, self.config.snap_gap)
                 .into_iter()
                 .filter(|w| w != window)
                 .collect()

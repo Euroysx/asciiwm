@@ -1,10 +1,10 @@
 # Writing shaders
 
-<!-- description: Write a GLSL shader for the background of driftwm: inputs, output, examples and pitfalls. -->
+<!-- description: Write a GLSL shader for the background of infinitecastlevm: inputs, output, examples and pitfalls. -->
 
 A shader is a small program that runs on the GPU and returns a color for every pixel of the
 screen. This page is about writing one for the background.
-[Background](background.md#a-shader) has the ones that come with driftwm, and the
+[Background](background.md#a-shader) has the ones that come with infinitecastlevm, and the
 [gallery](https://github.com/malbiruk/driftwm/discussions/143) has more.
 
 ## The smallest shader
@@ -29,12 +29,12 @@ type = "shader"
 path = "~/shaders/my_bg.glsl"
 ```
 
-The language is GLSL ES 1.0. driftwm adds the `#version` line itself, so leave it out. Start
+The language is GLSL ES 1.0. infinitecastlevm adds the `#version` line itself, so leave it out. Start
 with `precision mediump float;`, or `highp` for noise.
 
 ## Reloading after an edit
 
-driftwm reads the shader again each time it reloads the config. Saving the config does that,
+infinitecastlevm reads the shader again each time it reloads the config. Saving the config does that,
 and so does a key:
 
 ```toml
@@ -45,7 +45,7 @@ and so does a key:
 Or, after an edit of the `.glsl` file only:
 
 ```bash
-touch ~/.config/driftwm/config.toml
+touch ~/.config/infinitecastlevm/config.toml
 ```
 
 If the shader has a mistake or its image can't be loaded, the dot grid shows instead, and the
@@ -62,7 +62,7 @@ Declare only the ones that the shader uses.
 | `size` | `uniform vec2` | size of the view in canvas pixels: the screen divided by the zoom |
 | `u_camera` | `uniform vec2` | top left corner of the view, in canvas pixels with y down |
 | `u_zoom` | `uniform float` | zoom. 1.0 is 100% |
-| `u_time` | `uniform float` | seconds since driftwm started |
+| `u_time` | `uniform float` | seconds since infinitecastlevm started |
 | `u_camera_velocity` | `uniform vec2` | how fast `u_camera` moves, in canvas pixels per second |
 | `u_zoom_velocity` | `uniform float` | how fast `u_zoom` changes, per second |
 | `u_canvas_rect` | `uniform vec4` | the [canvas with a size](canvas.md#a-canvas-with-a-border): left, top, width, height |
@@ -222,7 +222,7 @@ void main() {
 
 ### Drawing only once
 
-With `cache_shader = true` driftwm draws the shader once into a picture and then only moves the
+With `cache_shader = true` infinitecastlevm draws the shader once into a picture and then only moves the
 picture. A heavy shader costs about as much as an image then. This is right only for a shader
 that moves exactly with the canvas and uses `u_camera` once, without a factor:
 
@@ -232,7 +232,7 @@ vec2 canvas = v_coords * size + u_camera;
 
 A parallax, `u_camera * 0.5`, comes out wrong. Shaders that declare `u_time`, `u_zoom`, a
 velocity or `u_canvas_rect`, that don't declare `u_camera`, or that read an image are always
-drawn live. driftwm looks only at the declarations, also those in comments.
+drawn live. infinitecastlevm looks only at the declarations, also those in comments.
 
 ## Pitfalls
 
@@ -242,11 +242,11 @@ drawn live. driftwm looks only at the declarations, also those in comments.
 - **Very far out:** `u_camera` is a 32-bit float, exact up to 16,777,216 pixels from the middle.
   Beyond that it goes in larger and larger steps, and the pattern jumps against the windows. The
   built-in dot grid, copies of it with other values for `BG_COLOR` and `DOT_COLOR`, and `tile`
-  images stay right at any distance, because driftwm knows how often they repeat.
+  images stay right at any distance, because infinitecastlevm knows how often they repeat.
 - **Velocities with `mediump`:** some GPUs use 16 bits for it, and the square inside `length()`
   or `dot()` is too large from about 250. Divide first: `length(u_camera_velocity / 3000.0)`,
   not `length(u_camera_velocity) / 3000.0`.
-- **Screenshots:** `driftwm msg screenshot` draws the background for the region it takes, with
+- **Screenshots:** `infinitecastlevm msg screenshot` draws the background for the region it takes, with
   `u_zoom` 1.0 and velocities 0. Over 4096 pixels it does so in tiles. A shader that depends only
   on the place on the canvas has no seams, but one that depends on the view, such as a parallax,
   has.

@@ -1,43 +1,43 @@
 # CLI reference
 
-<!-- description: Every command and option of driftwm and driftwm msg, with examples and JSON replies. -->
+<!-- description: Every command and option of infinitecastlevm and infinitecastlevm msg, with examples and JSON replies. -->
 
 <!-- Generated from the clap command tree, do not edit by hand.
      Regenerate with: UPDATE_CLI_DOCS=1 cargo test docs_cli_md_is_up_to_date -->
 
-`driftwm` starts the compositor, and `driftwm msg` controls a running one.
+`infinitecastlevm` starts the compositor, and `infinitecastlevm msg` controls a running one.
 [IPC](ipc.md) explains how to use it in scripts, and
 [IPC protocol](ipc-protocol.md) the JSON behind it.
 
-## `driftwm`
+## `infinitecastlevm`
 
 ```
-driftwm [OPTIONS] [COMMAND]
+infinitecastlevm [OPTIONS] [COMMAND]
 ```
 
 A trackpad-first infinite canvas Wayland compositor.
 
-Without a subcommand it starts the compositor, with the udev backend on a TTY and the winit one in a window on another desktop. `msg` controls a running driftwm over its IPC socket.
+Without a subcommand it starts the compositor, with the udev backend on a TTY and the winit one in a window on another desktop. `msg` controls a running infinitecastlevm over its IPC socket.
 
 - `--backend <udev|winit>`: Backend to use (default: udev on a TTY, winit in a window on another desktop)
 - `--config <PATH>`: Use this config file instead of the default one
 - `--check-config`: Check the config and exit
-- `--session-file <PATH>`: Use this session file instead of the default one. With it, driftwm in a window on another desktop saves and restores the session too, which it skips otherwise
+- `--session-file <PATH>`: Use this session file instead of the default one. With it, infinitecastlevm in a window on another desktop saves and restores the session too, which it skips otherwise
 - `-V, --version`: Print version
 
 ```bash
-driftwm --backend winit --config ~/dev.toml
+infinitecastlevm --backend winit --config ~/dev.toml
 ```
 
-### `driftwm msg`
+### `infinitecastlevm msg`
 
 ```
-driftwm msg [OPTIONS] <COMMAND>
+infinitecastlevm msg [OPTIONS] <COMMAND>
 ```
 
-Send a command to the running driftwm over its IPC socket.
+Send a command to the running infinitecastlevm over its IPC socket.
 
-Reaches the driftwm of the session it runs in (`WAYLAND_DISPLAY`). `DRIFTWM_SOCKET` names another socket and wins.
+Reaches the infinitecastlevm of the session it runs in (`WAYLAND_DISPLAY`). `INFINITECASTLEVM_SOCKET` names another socket and wins.
 
 Most window commands find their window by part of its `app_id` (upper and lower case are the same) or by `--id <n>`, the number `state` prints. `move`, `resize`, `opacity` and `pin` take `--id` only. With neither, a command acts on the focused window, except `relaunch-command`. An `app_id` never finds a widget: use `--id`.
 
@@ -46,37 +46,37 @@ Most window commands find their window by part of its `app_id` (upper and lower 
 - `--json`: Print the JSON reply
 
 ```bash
-driftwm msg state
-driftwm msg --json focus --id 5
+infinitecastlevm msg state
+infinitecastlevm msg --json focus --id 5
 ```
 
 | Command | Description |
 | --- | --- |
-| [`state`](#driftwm-msg-state) | Print the camera, the zoom, the canvas and all windows |
-| [`bindings`](#driftwm-msg-bindings) | List the bindings in effect: the defaults merged with the config |
-| [`subscribe`](#driftwm-msg-subscribe) | Print the state each time it changes (with --json one JSON line per change) |
-| [`focus`](#driftwm-msg-focus) | Print the focused window, or focus one by part of its `app_id` or by `--id` |
-| [`move`](#driftwm-msg-move) | Get a window's position, or move it to `<x> <y>` (center of the visible frame, Y-up) |
-| [`resize`](#driftwm-msg-resize) | Get a window's size, or resize it to `<width> <height>` |
-| [`close`](#driftwm-msg-close) | Close the focused window, or one by part of its `app_id` or by `--id` |
-| [`opacity`](#driftwm-msg-opacity) | Get a window's opacity, or set it to `<value>`, from `0` (invisible) to `1` (solid) |
-| [`pin`](#driftwm-msg-pin) | Print whether a window is pinned to the screen, or set it with `on` or `off` |
-| [`suspend`](#driftwm-msg-suspend) | Suspend the focused window, or one by part of its `app_id` or by `--id` |
-| [`relaunch`](#driftwm-msg-relaunch) | Start the app of a stand-in: the focused one, or one by part of its `app_id` or by `--id` |
-| [`relaunch-command`](#driftwm-msg-relaunch-command) | Get, set or clear the command a window starts with after it was suspended |
-| [`camera`](#driftwm-msg-camera) | Get the position of the view, or move its center to `<x> <y>` (canvas point, Y-up) |
-| [`zoom`](#driftwm-msg-zoom) | Get the zoom, or set it to `<level>` |
-| [`bookmark`](#driftwm-msg-bookmark) | List the bookmarks, get or set one by `<name>`, or delete it with `--delete` |
-| [`layout`](#driftwm-msg-layout) | Print the keyboard layout in use (full XKB name, e.g. `English (US)`) |
-| [`cursor`](#driftwm-msg-cursor) | Print the position of the pointer on the screens (logical pixels, Y-down, the numbers slurp prints) and the output it is on |
-| [`action`](#driftwm-msg-action) | Run an action, e.g. `action close-window`, `action switch-layout next` |
-| [`screenshot`](#driftwm-msg-screenshot) | Save a picture of the canvas as PNG. Without a subcommand: what the active output shows of the canvas |
-| [`debug-counters`](#driftwm-msg-debug-counters) | Print the sizes of internal lists, to look for leaks (names change) |
+| [`state`](#infinitecastlevm-msg-state) | Print the camera, the zoom, the canvas and all windows |
+| [`bindings`](#infinitecastlevm-msg-bindings) | List the bindings in effect: the defaults merged with the config |
+| [`subscribe`](#infinitecastlevm-msg-subscribe) | Print the state each time it changes (with --json one JSON line per change) |
+| [`focus`](#infinitecastlevm-msg-focus) | Print the focused window, or focus one by part of its `app_id` or by `--id` |
+| [`move`](#infinitecastlevm-msg-move) | Get a window's position, or move it to `<x> <y>` (center of the visible frame, Y-up) |
+| [`resize`](#infinitecastlevm-msg-resize) | Get a window's size, or resize it to `<width> <height>` |
+| [`close`](#infinitecastlevm-msg-close) | Close the focused window, or one by part of its `app_id` or by `--id` |
+| [`opacity`](#infinitecastlevm-msg-opacity) | Get a window's opacity, or set it to `<value>`, from `0` (invisible) to `1` (solid) |
+| [`pin`](#infinitecastlevm-msg-pin) | Print whether a window is pinned to the screen, or set it with `on` or `off` |
+| [`suspend`](#infinitecastlevm-msg-suspend) | Suspend the focused window, or one by part of its `app_id` or by `--id` |
+| [`relaunch`](#infinitecastlevm-msg-relaunch) | Start the app of a stand-in: the focused one, or one by part of its `app_id` or by `--id` |
+| [`relaunch-command`](#infinitecastlevm-msg-relaunch-command) | Get, set or clear the command a window starts with after it was suspended |
+| [`camera`](#infinitecastlevm-msg-camera) | Get the position of the view, or move its center to `<x> <y>` (canvas point, Y-up) |
+| [`zoom`](#infinitecastlevm-msg-zoom) | Get the zoom, or set it to `<level>` |
+| [`bookmark`](#infinitecastlevm-msg-bookmark) | List the bookmarks, get or set one by `<name>`, or delete it with `--delete` |
+| [`layout`](#infinitecastlevm-msg-layout) | Print the keyboard layout in use (full XKB name, e.g. `English (US)`) |
+| [`cursor`](#infinitecastlevm-msg-cursor) | Print the position of the pointer on the screens (logical pixels, Y-down, the numbers slurp prints) and the output it is on |
+| [`action`](#infinitecastlevm-msg-action) | Run an action, e.g. `action close-window`, `action switch-layout next` |
+| [`screenshot`](#infinitecastlevm-msg-screenshot) | Save a picture of the canvas as PNG. Without a subcommand: what the active output shows of the canvas |
+| [`debug-counters`](#infinitecastlevm-msg-debug-counters) | Print the sizes of internal lists, to look for leaks (names change) |
 
-#### `driftwm msg state`
+#### `infinitecastlevm msg state`
 
 ```
-driftwm msg state
+infinitecastlevm msg state
 ```
 
 Print the camera, the zoom, the canvas and all windows.
@@ -86,13 +86,13 @@ The canvas line gives the `[canvas] size` mode and, when the canvas has a border
 `--json` reply: `{"Ok":{"State":{"camera":[-960.0,-600.0],"zoom":1.0,"canvas":{"mode":"Fixed","position":[0,0],"size":[4000,3000]},"windows":[..],"outputs":[..]}}}`.
 
 ```bash
-driftwm msg --json state | jq '.Ok.State.windows'
+infinitecastlevm msg --json state | jq '.Ok.State.windows'
 ```
 
-#### `driftwm msg bindings`
+#### `infinitecastlevm msg bindings`
 
 ```
-driftwm msg bindings
+infinitecastlevm msg bindings
 ```
 
 List the bindings in effect: the defaults merged with the config.
@@ -102,29 +102,29 @@ Prints the key, tap, mouse, gesture and touch bindings as they are written in th
 `--json` reply: `{"Ok":{"Bindings":{"mod_key":"super","keys":[{"trigger":"super+Return","action":"exec-terminal"}],"taps":[..],"mouse":[..],"gestures":[..],"touch":[..]}}}`.
 
 ```bash
-driftwm msg --json bindings | jq -r '.Ok.Bindings.keys[] | "\(.trigger)\t\(.action)"'
+infinitecastlevm msg --json bindings | jq -r '.Ok.Bindings.keys[] | "\(.trigger)\t\(.action)"'
 ```
 
-#### `driftwm msg subscribe`
+#### `infinitecastlevm msg subscribe`
 
 ```
-driftwm msg subscribe
+infinitecastlevm msg subscribe
 ```
 
 Print the state each time it changes (with --json one JSON line per change).
 
 It starts with the current state. While something moves, the state comes once per drawn frame, so a pan or a drag comes at the frame rate of the screen. Runs until it is interrupted.
 
-With `--json` each line is `{"State":{..}}`: the whole state, like the `state` reply, but not inside `Ok`. A reader that is too slow misses some states and then gets the newest one. driftwm never waits for it.
+With `--json` each line is `{"State":{..}}`: the whole state, like the `state` reply, but not inside `Ok`. A reader that is too slow misses some states and then gets the newest one. infinitecastlevm never waits for it.
 
 ```bash
-driftwm msg --json subscribe | jq --unbuffered -r '.State.zoom'
+infinitecastlevm msg --json subscribe | jq --unbuffered -r '.State.zoom'
 ```
 
-#### `driftwm msg focus`
+#### `infinitecastlevm msg focus`
 
 ```
-driftwm msg focus [OPTIONS] [APP_ID]
+infinitecastlevm msg focus [OPTIONS] [APP_ID]
 ```
 
 Print the focused window, or focus one by part of its `app_id` or by `--id`.
@@ -136,52 +136,52 @@ The view moves to the window unless all of it is visible already. With `[zoom] r
 - `--id <ID>`: The window with this id
 
 ```bash
-driftwm msg focus firefox
-driftwm msg focus --id 5
+infinitecastlevm msg focus firefox
+infinitecastlevm msg focus --id 5
 ```
 
-#### `driftwm msg move`
+#### `infinitecastlevm msg move`
 
 ```
-driftwm msg move [OPTIONS] [X] [Y]
+infinitecastlevm msg move [OPTIONS] [X] [Y]
 ```
 
 Get a window's position, or move it to `<x> <y>` (center of the visible frame, Y-up).
 
-Pinned and fullscreen windows can't be moved: they have a place on the screen, not on the canvas. A widget can be moved, and a `widget = true` one only with this command, because it ignores drags and `nudge-window`. Its new place lasts until it closes or driftwm exits. On a canvas with a fixed size the frame stops at the border (a `widget = true` one goes exactly where asked). The reply is the position the window got.
+Pinned and fullscreen windows can't be moved: they have a place on the screen, not on the canvas. A widget can be moved, and a `widget = true` one only with this command, because it ignores drags and `nudge-window`. Its new place lasts until it closes or infinitecastlevm exits. On a canvas with a fixed size the frame stops at the border (a `widget = true` one goes exactly where asked). The reply is the position the window got.
 
 `--json` reply: `{"Ok":{"Position":{"x":100,"y":200}}}`.
 
 - `--id <ID>`: The window with this id
 
 ```bash
-driftwm msg move
-driftwm msg move -400 200 --id 5
+infinitecastlevm msg move
+infinitecastlevm msg move -400 200 --id 5
 ```
 
-#### `driftwm msg resize`
+#### `infinitecastlevm msg resize`
 
 ```
-driftwm msg resize [OPTIONS] [WIDTH] [HEIGHT]
+infinitecastlevm msg resize [OPTIONS] [WIDTH] [HEIGHT]
 ```
 
 Get a window's size, or resize it to `<width> <height>`.
 
-The size is that of the visible frame, with the title bar and the border if driftwm draws them. It stays inside the limits the app sets for its content. The reply is the size driftwm asked for, and the app may still pick another one. On a canvas with a fixed size each edge stops at the border. Pinned, fullscreen and `widget = true` windows can't be resized (`widget = "movable"` ones can). A window can't be resized either while it is moved or resized by hand.
+The size is that of the visible frame, with the title bar and the border if infinitecastlevm draws them. It stays inside the limits the app sets for its content. The reply is the size infinitecastlevm asked for, and the app may still pick another one. On a canvas with a fixed size each edge stops at the border. Pinned, fullscreen and `widget = true` windows can't be resized (`widget = "movable"` ones can). A window can't be resized either while it is moved or resized by hand.
 
 `--json` reply: `{"Ok":{"Size":{"width":800,"height":600}}}`.
 
 - `--id <ID>`: The window with this id
 
 ```bash
-driftwm msg resize
-driftwm msg resize 800 600 --id 5
+infinitecastlevm msg resize
+infinitecastlevm msg resize 800 600 --id 5
 ```
 
-#### `driftwm msg close`
+#### `infinitecastlevm msg close`
 
 ```
-driftwm msg close [OPTIONS] [APP_ID]
+infinitecastlevm msg close [OPTIONS] [APP_ID]
 ```
 
 Close the focused window, or one by part of its `app_id` or by `--id`.
@@ -193,31 +193,31 @@ Fails when nothing matches.
 - `--id <ID>`: The window with this id
 
 ```bash
-driftwm msg close firefox
+infinitecastlevm msg close firefox
 ```
 
-#### `driftwm msg opacity`
+#### `infinitecastlevm msg opacity`
 
 ```
-driftwm msg opacity [OPTIONS] [VALUE]
+infinitecastlevm msg opacity [OPTIONS] [VALUE]
 ```
 
 Get a window's opacity, or set it to `<value>`, from `0` (invisible) to `1` (solid).
 
-Without a value it prints the opacity the window is drawn with: the one of a window rule or of an earlier `msg opacity`, else the one in `[decorations]`, which depends on the focus. A value set here counts with and without focus, until the window closes or driftwm exits. A value outside 0 to 1 is refused.
+Without a value it prints the opacity the window is drawn with: the one of a window rule or of an earlier `msg opacity`, else the one in `[decorations]`, which depends on the focus. A value set here counts with and without focus, until the window closes or infinitecastlevm exits. A value outside 0 to 1 is refused.
 
 `--json` reply: `{"Ok":{"Opacity":0.85}}`.
 
 - `--id <ID>`: The window with this id
 
 ```bash
-driftwm msg opacity 0.85 --id 5
+infinitecastlevm msg opacity 0.85 --id 5
 ```
 
-#### `driftwm msg pin`
+#### `infinitecastlevm msg pin`
 
 ```
-driftwm msg pin [OPTIONS] [on|off]
+infinitecastlevm msg pin [OPTIONS] [on|off]
 ```
 
 Print whether a window is pinned to the screen, or set it with `on` or `off`.
@@ -229,32 +229,32 @@ The same pin as `toggle-pin-to-screen`. The window stays where it is on the scre
 - `--id <ID>`: The window with this id
 
 ```bash
-driftwm msg pin
-driftwm msg pin on --id 5
+infinitecastlevm msg pin
+infinitecastlevm msg pin on --id 5
 ```
 
-#### `driftwm msg suspend`
+#### `infinitecastlevm msg suspend`
 
 ```
-driftwm msg suspend [OPTIONS] [APP_ID]
+infinitecastlevm msg suspend [OPTIONS] [APP_ID]
 ```
 
 Suspend the focused window, or one by part of its `app_id` or by `--id`.
 
-The same as the `suspend-window` action: the app closes and a stand-in holds its place. `relaunch`, `Enter` or a click starts the app again. A window that driftwm can't start again is closed instead.
+The same as the `suspend-window` action: the app closes and a stand-in holds its place. `relaunch`, `Enter` or a click starts the app again. A window that infinitecastlevm can't start again is closed instead.
 
 `--json` reply: `{"Ok":"Ok"}`.
 
 - `--id <ID>`: The window with this id
 
 ```bash
-driftwm msg suspend firefox
+infinitecastlevm msg suspend firefox
 ```
 
-#### `driftwm msg relaunch`
+#### `infinitecastlevm msg relaunch`
 
 ```
-driftwm msg relaunch [OPTIONS] [APP_ID]
+infinitecastlevm msg relaunch [OPTIONS] [APP_ID]
 ```
 
 Start the app of a stand-in: the focused one, or one by part of its `app_id` or by `--id`.
@@ -266,13 +266,13 @@ Runs the relaunch command, else the `.desktop` entry, and the new window takes t
 - `--id <ID>`: The window with this id
 
 ```bash
-driftwm msg relaunch firefox
+infinitecastlevm msg relaunch firefox
 ```
 
-#### `driftwm msg relaunch-command`
+#### `infinitecastlevm msg relaunch-command`
 
 ```
-driftwm msg relaunch-command [OPTIONS] [APP_ID] [COMMAND]...
+infinitecastlevm msg relaunch-command [OPTIONS] [APP_ID] [COMMAND]...
 ```
 
 Get, set or clear the command a window starts with after it was suspended.
@@ -289,15 +289,15 @@ With neither `--id` nor `APP_ID` the target is the window whose app started this
 - `[COMMAND]...`: The relaunch command and its arguments
 
 ```bash
-driftwm msg relaunch-command -- kitty --directory ~/src claude --resume abc123
-driftwm msg relaunch-command --label notes -- kitty nvim notes.md
-driftwm msg relaunch-command --clear
+infinitecastlevm msg relaunch-command -- kitty --directory ~/src claude --resume abc123
+infinitecastlevm msg relaunch-command --label notes -- kitty nvim notes.md
+infinitecastlevm msg relaunch-command --clear
 ```
 
-#### `driftwm msg camera`
+#### `infinitecastlevm msg camera`
 
 ```
-driftwm msg camera [X] [Y]
+infinitecastlevm msg camera [X] [Y]
 ```
 
 Get the position of the view, or move its center to `<x> <y>` (canvas point, Y-up).
@@ -309,14 +309,14 @@ Setting a position ends fullscreen, so a script that does it in a loop also ends
 `--json` reply: `{"Ok":{"Camera":{"x":500.0,"y":300.0}}}`.
 
 ```bash
-driftwm msg camera
-driftwm msg camera 500 300
+infinitecastlevm msg camera
+infinitecastlevm msg camera 500 300
 ```
 
-#### `driftwm msg zoom`
+#### `infinitecastlevm msg zoom`
 
 ```
-driftwm msg zoom [LEVEL]
+infinitecastlevm msg zoom [LEVEL]
 ```
 
 Get the zoom, or set it to `<level>`.
@@ -326,13 +326,13 @@ The change is animated and stays inside the limits in `[zoom]`. Like `camera`, s
 `--json` reply: `{"Ok":{"Zoom":0.5}}`.
 
 ```bash
-driftwm msg zoom 0.5
+infinitecastlevm msg zoom 0.5
 ```
 
-#### `driftwm msg bookmark`
+#### `infinitecastlevm msg bookmark`
 
 ```
-driftwm msg bookmark [OPTIONS] [NAME] [X] [Y]
+infinitecastlevm msg bookmark [OPTIONS] [NAME] [X] [Y]
 ```
 
 List the bookmarks, get or set one by `<name>`, or delete it with `--delete`.
@@ -347,15 +347,15 @@ A bookmark is a point on the canvas (Y-up, like `camera`), and `go-to-bookmark` 
 - `--delete`: Delete the bookmark with this name
 
 ```bash
-driftwm msg bookmark
-driftwm msg bookmark inbox 500 300
-driftwm msg bookmark inbox --delete
+infinitecastlevm msg bookmark
+infinitecastlevm msg bookmark inbox 500 300
+infinitecastlevm msg bookmark inbox --delete
 ```
 
-#### `driftwm msg layout`
+#### `infinitecastlevm msg layout`
 
 ```
-driftwm msg layout [OPTIONS]
+infinitecastlevm msg layout [OPTIONS]
 ```
 
 Print the keyboard layout in use (full XKB name, e.g. `English (US)`).
@@ -365,13 +365,13 @@ Print the keyboard layout in use (full XKB name, e.g. `English (US)`).
 - `--short`: Print the code of the layout in use instead, as it is in the config (e.g. `us`, `ru`)
 
 ```bash
-driftwm msg layout --short
+infinitecastlevm msg layout --short
 ```
 
-#### `driftwm msg cursor`
+#### `infinitecastlevm msg cursor`
 
 ```
-driftwm msg cursor
+infinitecastlevm msg cursor
 ```
 
 Print the position of the pointer on the screens (logical pixels, Y-down, the numbers slurp prints) and the output it is on.
@@ -381,13 +381,13 @@ Print the position of the pointer on the screens (logical pixels, Y-down, the nu
 `--json` reply: `{"Ok":{"Cursor":{"x":2600.5,"y":12.0,"output":"DP-1","canvas":{"x":-40.5,"y":310.0}}}}`.
 
 ```bash
-driftwm msg --json cursor
+infinitecastlevm msg --json cursor
 ```
 
-#### `driftwm msg action`
+#### `infinitecastlevm msg action`
 
 ```
-driftwm msg action <SPEC>...
+infinitecastlevm msg action <SPEC>...
 ```
 
 Run an action, e.g. `action close-window`, `action switch-layout next`.
@@ -403,14 +403,14 @@ With `exec`, `spawn`, `quit` and `reload-config` the socket gives full control. 
 - `<SPEC>...`: The action and its arguments, as in the config (e.g. `nudge-window up`)
 
 ```bash
-driftwm msg action switch-layout next
-driftwm msg action toggle-fullscreen
+infinitecastlevm msg action switch-layout next
+infinitecastlevm msg action toggle-fullscreen
 ```
 
-#### `driftwm msg screenshot`
+#### `infinitecastlevm msg screenshot`
 
 ```
-driftwm msg screenshot [OPTIONS] [COMMAND]
+infinitecastlevm msg screenshot [OPTIONS] [COMMAND]
 ```
 
 Save a picture of the canvas as PNG. Without a subcommand: what the active output shows of the canvas.
@@ -422,16 +422,16 @@ A transparent window has a sharp background here, never a blurred one. `window` 
 `--json` reply: `{"Ok":{"Screenshot":{"path":"/abs/shot.png","width":1920,"height":1080}}}`.
 
 - `--scale <SCALE>`: Pixels per canvas unit, whatever the zoom is. More shows more detail (default: `1`)
-- `-o, --output <OUTPUT>`: Path of the PNG, or `-` for stdout (default: `./driftwm-screenshot-<time>.png`)
+- `-o, --output <OUTPUT>`: Path of the PNG, or `-` for stdout (default: `./infinitecastlevm-screenshot-<time>.png`)
 
 ```bash
-driftwm msg screenshot --scale 2 -o ~/canvas.png
+infinitecastlevm msg screenshot --scale 2 -o ~/canvas.png
 ```
 
-##### `driftwm msg screenshot window`
+##### `infinitecastlevm msg screenshot window`
 
 ```
-driftwm msg screenshot window [OPTIONS] [APP_ID]
+infinitecastlevm msg screenshot window [OPTIONS] [APP_ID]
 ```
 
 The focused window, or one by part of its `app_id` or by `--id`.
@@ -441,13 +441,13 @@ The window alone, on transparent pixels, without the windows that overlap it. Wo
 - `--id <ID>`: The window with this id
 
 ```bash
-driftwm msg screenshot window -o - | wl-copy
+infinitecastlevm msg screenshot window -o - | wl-copy
 ```
 
-##### `driftwm msg screenshot all`
+##### `infinitecastlevm msg screenshot all`
 
 ```
-driftwm msg screenshot all
+infinitecastlevm msg screenshot all
 ```
 
 The whole area with windows and stand-ins (widgets, pinned and fullscreen windows don't count).
@@ -455,13 +455,13 @@ The whole area with windows and stand-ins (widgets, pinned and fullscreen window
 With the background and the title bars, borders and shadows, and a margin of `[zoom] fit_padding` around. The `--json` reply is that of `screenshot`.
 
 ```bash
-driftwm msg screenshot all --scale 0.5
+infinitecastlevm msg screenshot all --scale 0.5
 ```
 
-##### `driftwm msg screenshot region`
+##### `infinitecastlevm msg screenshot region`
 
 ```
-driftwm msg screenshot region [OPTIONS] <COORDS>...
+infinitecastlevm msg screenshot region [OPTIONS] <COORDS>...
 ```
 
 A rectangle of the canvas: `X Y W H`, where X and Y are its center, Y-up. With `--from-screen` the numbers are pixels of the screens instead, from the top left corner with Y down, as slurp prints them: `region --from-screen "$(slurp)"`.
@@ -472,14 +472,14 @@ With the background and the windows. The `--json` reply is that of `screenshot`.
 - `--from-screen`: Take the rectangle as pixels of the screens (top left corner, Y-down, as slurp prints them). The view of the output under that corner decides what it shows
 
 ```bash
-driftwm msg screenshot region -1000 -500 2000 1000
-driftwm msg screenshot region "$(slurp)" --from-screen
+infinitecastlevm msg screenshot region -1000 -500 2000 1000
+infinitecastlevm msg screenshot region "$(slurp)" --from-screen
 ```
 
-#### `driftwm msg debug-counters`
+#### `infinitecastlevm msg debug-counters`
 
 ```
-driftwm msg debug-counters
+infinitecastlevm msg debug-counters
 ```
 
 Print the sizes of internal lists, to look for leaks (names change).
@@ -489,5 +489,5 @@ The names are internal and change between releases, so scripts shouldn't rely on
 `--json` reply: `{"Ok":{"DebugCounters":{"decorations":2,"stage_entries":2}}}`.
 
 ```bash
-driftwm msg debug-counters
+infinitecastlevm msg debug-counters
 ```

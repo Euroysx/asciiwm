@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Drift settings in five pages: look, control, widgets, bar and system.
+"""Castle settings in five pages: look, control, widgets, bar and system.
 
 Everything applies at once and shows its real state. Values are written to the
 live config.toml after the compositor has checked them, and render_config keeps
@@ -27,7 +27,7 @@ if _rest:
     os.environ['LD_PRELOAD'] = _rest
 
 WL = Path(os.environ['WAYLAND_DISPLAY']).name
-lock = (Path(os.environ['XDG_RUNTIME_DIR']) / f'drift-settings-{WL}.pid').open('a+')
+lock = (Path(os.environ['XDG_RUNTIME_DIR']) / f'castle-settings-{WL}.pid').open('a+')
 try:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except BlockingIOError:
@@ -50,13 +50,13 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango  # noqa: E402
 
-import driftlib as dl  # noqa: E402
+import castlelib as dl  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import widget_tools as wt  # noqa: E402
 
-DRIFT, DRIFTW, DRIFTWM = (str(ROOT / n) for n in ('drift', 'driftw', 'driftwm'))
+CASTLE, CASTLEW, INFINITECASTLEVM = (str(ROOT / n) for n in ('castle', 'castlew', 'infinitecastlevm'))
 CONFIG = ROOT / 'config.toml'
-SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'driftwm' / f'ipc-{WL}.sock')
+SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'infinitecastlevm' / f'ipc-{WL}.sock')
 TOP, WIDTH, THUMB = 58, 396, (66, 40)  # TOP clears the status bar, so its gear can close this again
 
 PAGES = {'look': 'Look', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
@@ -118,7 +118,7 @@ window {{ background: transparent; }}
 
 def run(*cmd):
     try:
-        return subprocess.run([str(c) for c in cmd], env=dict(CHILD_ENV, DRIFTWM_SOCKET=SOCK), timeout=30,
+        return subprocess.run([str(c) for c in cmd], env=dict(CHILD_ENV, INFINITECASTLEVM_SOCKET=SOCK), timeout=30,
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL).returncode == 0
     except (OSError, subprocess.SubprocessError):
@@ -131,10 +131,10 @@ def label(text='', cls='', **kw):
 
 class Settings:
     def __init__(self):
-        GLib.set_prgname('drift-settings')
+        GLib.set_prgname('castle-settings')
         Gtk.init()
         if not LS.is_supported():
-            sys.exit('Drift settings needs gtk4-layer-shell')
+            sys.exit('Castle settings needs gtk4-layer-shell')
         self.loop = GLib.MainLoop()
         self.jobs = ThreadPoolExecutor(1)  # config writers take turns, never overlap
         self.busy = 0                      # while a change is on its way, do not redraw the old value
@@ -144,11 +144,11 @@ class Settings:
         self.wake = threading.Event()
         self.accent, self.colors = dl.STILL_ACCENT, dl.shell_palette()
 
-        win = self.win = Gtk.Window(title='Drift Settings', decorated=False, resizable=False)
+        win = self.win = Gtk.Window(title='Castle Settings', decorated=False, resizable=False)
         self.symbols = 'Material Symbols Rounded' in {
             f.get_name() for f in win.get_pango_context().list_families()}
         LS.init_for_window(win)
-        LS.set_namespace(win, 'drift-settings')
+        LS.set_namespace(win, 'castle-settings')
         LS.set_layer(win, LS.Layer.OVERLAY)
         LS.set_exclusive_zone(win, -1)
         for edge, margin in ((LS.Edge.TOP, TOP), (LS.Edge.RIGHT, 12)):
@@ -267,12 +267,12 @@ class Settings:
         head.append(self.button('close', '✕', self.quit, cls='quiet', tip='Close · Esc'))
         self.body.append(head)
         self.even([
-            self.button('home', 'Home', lambda: self.start(DRIFTWM, 'msg', 'action', 'home-toggle'), 'home',
+            self.button('home', 'Home', lambda: self.start(INFINITECASTLEVM, 'msg', 'action', 'home-toggle'), 'home',
                         tip='Back to the middle, and back again'),
-            self.button('fit', 'Fit', lambda: self.start(DRIFT, 'fit'), 'fit_screen', tip='Fit the focused window'),
-            self.button('mission', 'Windows', lambda: self.start(DRIFTW, 'toggle', 'mission'), 'grid_view',
+            self.button('fit', 'Fit', lambda: self.start(CASTLE, 'fit'), 'fit_screen', tip='Fit the focused window'),
+            self.button('mission', 'Windows', lambda: self.start(CASTLEW, 'toggle', 'mission'), 'grid_view',
                         tip='Mission Control'),
-            self.button('keys', 'Keys', lambda: self.start(DRIFT, 'sheet'), 'keyboard', tip='Keyboard shortcuts'),
+            self.button('keys', 'Keys', lambda: self.start(CASTLE, 'sheet'), 'keyboard', tip='Keyboard shortcuts'),
         ], 4)
         self.even([self.button('tab-' + key, text, lambda k=key: self.turn(k), cls='tab')
                    for key, text in PAGES.items()], 5)
@@ -338,20 +338,20 @@ class Settings:
         for row in (self.sound_head, self.volume_row, self.light_row, self.power_head, self.power_row):
             row.set_visible(False)
         self.section('Connections')
-        self.even([self.button('net-wifi', 'Wi-Fi', lambda: self.start(DRIFTW, 'toggle', 'wifi'), 'wifi', tip='Networks nearby'),
-                   self.button('net-bluetooth', 'Bluetooth', lambda: self.start(DRIFTW, 'toggle', 'bluetooth'), 'bluetooth',
+        self.even([self.button('net-wifi', 'Wi-Fi', lambda: self.start(CASTLEW, 'toggle', 'wifi'), 'wifi', tip='Networks nearby'),
+                   self.button('net-bluetooth', 'Bluetooth', lambda: self.start(CASTLEW, 'toggle', 'bluetooth'), 'bluetooth',
                                tip='Headphones and other devices'),
                    self.button('awake', 'Keep awake', self.awake, 'coffee',
-                               tip='Hold off lock, screen-off and sleep until you switch it off or Drift stops')], 3)
+                               tip='Hold off lock, screen-off and sleep until you switch it off or Castle stops')], 3)
         self.section('Pointer')
         self.switches([
             self.switch('hover', 'Hover focus', lambda on: dl.tune({('', 'focus_follows_mouse'): on}),
                         'Focus the window under the pointer without clicking'),
-            self.switch('edge', 'Edge pan', lambda on: run(DRIFT, 'pan', 'on' if on else 'off'),
+            self.switch('edge', 'Edge pan', lambda on: run(CASTLE, 'pan', 'on' if on else 'off'),
                         'Move the view when the pointer reaches a screen edge')])
 
     def page_widgets(self):
-        part = lambda n: lambda on: run(DRIFT, 'widgets', 'on' if on else 'off', n)  # noqa: E731
+        part = lambda n: lambda on: run(CASTLE, 'widgets', 'on' if on else 'off', n)  # noqa: E731
         self.section('On screen')
         self.switches([self.switch('dock', 'Dock', part('dock'), 'Show the app dock'),
                        self.switch('hud', 'Small clock', part('hud'), 'Show the pinned clock')])
@@ -360,19 +360,19 @@ class Settings:
                             key=self.card_title)
         buttons = []
         for name in self.cards:
-            b = self.button('card-' + name, self.card_title(name), lambda n=name: self.start(DRIFTW, 'toggle', n),
+            b = self.button('card-' + name, self.card_title(name), lambda n=name: self.start(CASTLEW, 'toggle', n),
                             tip=wt.WIDGET_TITLES[name].partition(' · ')[2].capitalize() or None)
             b.get_child().set_ellipsize(Pango.EllipsizeMode.END)
             buttons.append(b)
         self.even(buttons, 3)
         self.section('Scratchpads', label('lit = in view', 'dim'))
         icons = {'terminal': 'terminal', 'calc': 'calculate', 'files': 'folder', 'notes': 'edit_note'}
-        self.even([self.button('pad-' + n, n.capitalize(), lambda n=n: self.start(DRIFT, 'scratchpad', n),
+        self.even([self.button('pad-' + n, n.capitalize(), lambda n=n: self.start(CASTLE, 'scratchpad', n),
                                icons.get(n, '')) for n in dl.SCRATCHPADS], 4)
 
     def page_bar(self):
         self.section('Status bar')
-        self.body.append(self.switch('bar', 'Show the bar', lambda on: run(DRIFT, 'widgets', 'on' if on else 'off', 'bar'),
+        self.body.append(self.switch('bar', 'Show the bar', lambda on: run(CASTLE, 'widgets', 'on' if on else 'off', 'bar'),
                                      'Show the status bar · Alt+`'))
         for group, parts in dl.BAR_GROUPS.items():
             self.section(group, *([label('lit = shown', 'dim')] if group == 'Tools' else []))
@@ -401,7 +401,7 @@ class Settings:
         self.body.append(self.about)
         self.section('Start-up')
         box = self.switch('reopen', 'Bring my widgets back after a restart', lambda on: dl.set_pref('reopen', on),
-                          'Open widgets and the Alt+1 to Alt+4 places return with Drift')
+                          'Open widgets and the Alt+1 to Alt+4 places return with Castle')
         self.body.append(box)
         self.section('Settings backup')
         self.saved = label('', 'dim')
@@ -410,12 +410,12 @@ class Settings:
                    self.button('restore', 'Restore last', self.restore, 'history',
                                tip='Puts the last backup back. Your current settings are kept as a new backup.')], 2)
         self.section('Tools')
-        self.even([self.button('updates', 'Updates', lambda: self.start(DRIFTW, 'open', 'updates'), 'update'),
-                   self.button('procs', 'Processes', lambda: self.start(DRIFTW, 'open', 'procs'), 'memory'),
-                   self.button('layouts', 'Places', lambda: self.start(DRIFTW, 'open', 'layouts'), 'bookmark')], 3)
-        self.even([self.button('reload', 'Reload config', lambda: self.start(DRIFTWM, 'msg', 'action', 'reload-config'),
+        self.even([self.button('updates', 'Updates', lambda: self.start(CASTLEW, 'open', 'updates'), 'update'),
+                   self.button('procs', 'Processes', lambda: self.start(CASTLEW, 'open', 'procs'), 'memory'),
+                   self.button('layouts', 'Places', lambda: self.start(CASTLEW, 'open', 'layouts'), 'bookmark')], 3)
+        self.even([self.button('reload', 'Reload config', lambda: self.start(INFINITECASTLEVM, 'msg', 'action', 'reload-config'),
                                'refresh', tip='Read config.toml again'),
-                   self.button('captures', 'Screenshots', lambda: self.start(DRIFT, 'captures'), 'image',
+                   self.button('captures', 'Screenshots', lambda: self.start(CASTLE, 'captures'), 'image',
                                tip='Your recent captures')], 2)
 
     # ------------------------------------------------------------ changes
@@ -446,7 +446,7 @@ class Settings:
 
     def background(self, name):
         self.mark(name)
-        self.do(lambda: run(DRIFT, 'bg', 'set', name))
+        self.do(lambda: run(CASTLE, 'bg', 'set', name))
 
     def reset(self, group):
         mine = {name: spec for name, spec in TUNES.items() if spec[0] == group}
@@ -486,7 +486,7 @@ class Settings:
 
         def work():
             try:
-                p = subprocess.run([DRIFT, 'doctor'], env=dict(CHILD_ENV, DRIFTWM_SOCKET=SOCK), timeout=40, text=True,
+                p = subprocess.run([CASTLE, 'doctor'], env=dict(CHILD_ENV, INFINITECASTLEVM_SOCKET=SOCK), timeout=40, text=True,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 out, ok = p.stdout, p.returncode == 0
             except (OSError, subprocess.SubprocessError):
@@ -500,7 +500,7 @@ class Settings:
         total = re.search(r'(\d+)/(\d+) checks passed', out)
         if not total:
             # The standalone edition has no numbered report, only a result.
-            text = ('Drift is running and its settings are valid' if ok else
+            text = ('Castle is running and its settings are valid' if ok else
                     'Needs a look: ' + (out.strip()[-160:] or 'the check did not run'))
         elif total[1] == total[2]:
             text = f'All {total[2]} checks passed'
@@ -518,7 +518,7 @@ class Settings:
             if last:
                 text = last[0].read_text()
                 dl.backup_config()
-                keep = dl.drift_state() / 'restore.toml'
+                keep = dl.castle_state() / 'restore.toml'
                 keep.write_text(text)
                 try:
                     dl.restore_config(keep)

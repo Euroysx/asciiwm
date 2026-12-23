@@ -8,15 +8,15 @@ use smithay::{
 
 use crate::grabs::PanGrabState;
 use crate::input::gestures::adaptive_step;
-use crate::state::{DriftWm, output_state};
-use driftwm::config::AdaptivePanAction;
+use crate::state::{InfiniteCastle, output_state};
+use infinitecastlevm::config::AdaptivePanAction;
 
 /// Pointer grab that pans the viewport and can navigate to the nearest window
 /// depending on gesture duration. If the gesture is short (< threshold_ms),
 /// it navigates to the nearest window in the drag direction. If the gesture
 /// is long, it behaves like a normal pan with momentum.
 pub struct AdaptivePanGrab {
-    pub start_data: GrabStartData<DriftWm>,
+    pub start_data: GrabStartData<InfiniteCastle>,
     pub(crate) pan: PanGrabState,
     pub start_time: std::time::Instant,
     /// Cumulative delta during the gesture (for direction calculation).
@@ -25,12 +25,12 @@ pub struct AdaptivePanGrab {
     pub action: AdaptivePanAction,
 }
 
-impl PointerGrab<DriftWm> for AdaptivePanGrab {
+impl PointerGrab<InfiniteCastle> for AdaptivePanGrab {
     fn motion(
         &mut self,
-        data: &mut DriftWm,
-        handle: &mut PointerInnerHandle<'_, DriftWm>,
-        _focus: Option<(<DriftWm as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
+        data: &mut InfiniteCastle,
+        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
+        _focus: Option<(<InfiniteCastle as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         self.cumulative += self.pan.update_motion(data, handle, event);
@@ -38,8 +38,8 @@ impl PointerGrab<DriftWm> for AdaptivePanGrab {
 
     fn button(
         &mut self,
-        data: &mut DriftWm,
-        handle: &mut PointerInnerHandle<'_, DriftWm>,
+        data: &mut InfiniteCastle,
+        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
         event: &ButtonEvent,
     ) {
         handle.button(data, event);
@@ -73,7 +73,7 @@ impl PointerGrab<DriftWm> for AdaptivePanGrab {
         }
     }
 
-    fn unset(&mut self, _data: &mut DriftWm) {
+    fn unset(&mut self, _data: &mut InfiniteCastle) {
         self.pan.stop_if_held();
     }
 

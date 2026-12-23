@@ -29,7 +29,7 @@ jobs:
       - name: every script parses
         run: |
           python -m compileall -q bin lib widgets tests tools
-          python -m py_compile bin/drift bin/driftw lib/launch lib/toggle lib/rollback lib/eye/eye-start
+          python -m py_compile bin/castle bin/castlew lib/launch lib/toggle lib/rollback lib/eye/eye-start
           for f in *.sh tests/*.sh tools/*.sh lib/start lib/eye/build.sh web/build.sh; do bash -n "$f"; done
       - name: unit tests
         run: |

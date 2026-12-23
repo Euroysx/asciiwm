@@ -18,15 +18,15 @@ use smithay::{
     wayland::seat::WaylandFocus,
 };
 
-use driftwm::canvas::{self, CanvasPos, canvas_to_screen};
-use driftwm::config::{
+use infinitecastlevm::canvas::{self, CanvasPos, canvas_to_screen};
+use infinitecastlevm::config::{
     Action, BindingContext, ContinuousAction, GestureConfigEntry, GestureTrigger, ThresholdAction,
 };
-use driftwm::window_ext::WindowExt;
+use infinitecastlevm::window_ext::WindowExt;
 
 use crate::grabs::ResizeGrab;
 use crate::input::pointer::{edges_from_position, resize_cursor};
-use crate::state::{ClusterMember, DriftWm, StageWindow};
+use crate::state::{ClusterMember, InfiniteCastle, StageWindow};
 
 use super::{GestureState, adaptive_step, direction_from_vector};
 
@@ -37,7 +37,7 @@ enum GestureTarget {
     Canvas(StageWindow),
 }
 
-impl DriftWm {
+impl InfiniteCastle {
     pub fn on_gesture_swipe_begin<I: InputBackend>(&mut self, event: I::GestureSwipeBeginEvent) {
         let fingers = event.fingers();
         let time = Event::time(&event);

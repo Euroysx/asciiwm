@@ -10,13 +10,13 @@
 
 use std::time::{Duration, Instant};
 
-use driftwm::config::{Action, BTN_LEFT, Config};
-use driftwm::desktop_entry::DesktopEntryCache;
+use infinitecastlevm::config::{Action, BTN_LEFT, Config};
+use infinitecastlevm::desktop_entry::DesktopEntryCache;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::utils::{Point, Size};
 use wayland_client::protocol::wl_surface::WlSurface as ClientSurface;
 
-use driftwm::window_ext::WindowExt;
+use infinitecastlevm::window_ext::WindowExt;
 
 use crate::ipc::protocol::{RelaunchCommandInfo, Reply, Request, Response, WindowSelector};
 use crate::state::{ClusterResizeSnapshot, NavZoom, RelaunchCommand, StageWindow, SuspendedId};
@@ -375,7 +375,7 @@ fn adopt_seeds_the_stable_rect_when_the_client_settles() {
     );
     let nb_elem = StageWindow::Client(neighbor.clone());
     let rects = f.state().all_windows_with_snap_rects();
-    let before = driftwm::layout::cluster::cluster_of(&nb_elem, &rects, f.state().config.snap_gap);
+    let before = infinitecastlevm::layout::cluster::cluster_of(&nb_elem, &rects, f.state().config.snap_gap);
     assert!(
         before.contains(&susp),
         "neighbor clustered with the stand-in"
@@ -423,7 +423,7 @@ fn adopt_seeds_the_stable_rect_when_the_client_settles() {
     );
 
     let rects = f.state().all_windows_with_snap_rects();
-    let after = driftwm::layout::cluster::cluster_of(&nb_elem, &rects, f.state().config.snap_gap);
+    let after = infinitecastlevm::layout::cluster::cluster_of(&nb_elem, &rects, f.state().config.snap_gap);
     assert!(
         after.contains(&StageWindow::Client(adopted)),
         "the adopted live window stayed in the cluster"
@@ -2389,10 +2389,10 @@ fn a_relaunch_carries_the_session_environment() {
     let spawns = f.state().take_relaunch_spawns_for_test();
     let env = &spawns[0].1;
     assert_eq!(env["WAYLAND_DISPLAY"], "wayland-7");
-    assert_eq!(env["XDG_CURRENT_DESKTOP"], "driftwm");
+    assert_eq!(env["XDG_CURRENT_DESKTOP"], "infinitecastlevm");
     assert_eq!(env["XDG_SESSION_TYPE"], "wayland");
     assert_eq!(env["XDG_SESSION_CLASS"], "user");
-    assert_eq!(env["XDG_SESSION_DESKTOP"], "driftwm");
+    assert_eq!(env["XDG_SESSION_DESKTOP"], "infinitecastlevm");
 
     f.state().dismiss_suspended(sid);
 }
@@ -2552,7 +2552,7 @@ fn hide_under_a_stand_in_drag(f: &mut Fixture, cid: ClientId, sid: SuspendedId) 
 fn seat_at(
     f: &mut Fixture,
     window: &smithay::desktop::Window,
-    pos: impl Into<driftwm::canvas::CanvasLoc>,
+    pos: impl Into<infinitecastlevm::canvas::CanvasLoc>,
 ) {
     f.state()
         .map_window(StageWindow::Client(window.clone()), pos, false);
@@ -2608,7 +2608,7 @@ fn a_hidden_adopt_is_no_cluster_citizen_until_it_is_revealed() {
 
     let clustered = |f: &mut Fixture, w: &StageWindow| {
         let rects = f.state().all_windows_with_snap_rects();
-        driftwm::layout::cluster::cluster_of(&nb_elem, &rects, f.state().config.snap_gap)
+        infinitecastlevm::layout::cluster::cluster_of(&nb_elem, &rects, f.state().config.snap_gap)
             .contains(w)
     };
     assert!(
@@ -3119,7 +3119,7 @@ fn a_hidden_adopt_cannot_fullscreen_before_it_is_revealed() {
     assert_eq!(
         restores,
         Some((
-            driftwm::canvas::CanvasLoc::from((800, 500)),
+            infinitecastlevm::canvas::CanvasLoc::from((800, 500)),
             Size::from((400, 300))
         )),
         "and the rect its exit restores is the stand-in's — a fullscreen \
@@ -4515,7 +4515,7 @@ fn relaunch_command_set_over_ipc_survives_suspend_session_relaunch_and_adoption(
     );
 
     f.state().session_store_write_now();
-    let envelope = driftwm::session::read(&session_path);
+    let envelope = infinitecastlevm::session::read(&session_path);
     let entry = envelope
         .entries
         .iter()

@@ -20,9 +20,9 @@ use std::time::{Duration, Instant};
 
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use driftwm::config::{Action, BTN_LEFT, Direction};
-use driftwm::desktop_entry::DesktopEntryCache;
-use driftwm::stage::ElementId;
+use infinitecastlevm::config::{Action, BTN_LEFT, Direction};
+use infinitecastlevm::desktop_entry::DesktopEntryCache;
+use infinitecastlevm::stage::ElementId;
 
 use smithay::desktop::Window;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
@@ -270,7 +270,7 @@ fn a_second_action_mid_flight_keeps_the_visual_path_continuous() {
     // First move: (400,300) → (900,300).
     f.state().map_window(window.clone(), (900, 300), false);
     f.state()
-        .animate_window_move_from(&window, driftwm::canvas::CanvasLoc::from((400, 300)), None);
+        .animate_window_move_from(&window, infinitecastlevm::canvas::CanvasLoc::from((400, 300)), None);
 
     let continuous_tick = |f: &mut Fixture| {
         let target = f.state().stage.position_of_i32(&window).unwrap().to_f64();
@@ -303,7 +303,7 @@ fn a_second_action_mid_flight_keeps_the_visual_path_continuous() {
     // Interruption: retarget to a far, different point mid-flight.
     f.state().map_window(window.clone(), (200, 700), false);
     f.state()
-        .animate_window_move_from(&window, driftwm::canvas::CanvasLoc::from((900, 300)), None);
+        .animate_window_move_from(&window, infinitecastlevm::canvas::CanvasLoc::from((900, 300)), None);
 
     for _ in 0..MAX_TICKS {
         if !f.state().window_animations.is_active() {
@@ -330,7 +330,7 @@ fn mid_flight_map_window_retargets_without_snapping() {
 
     f.state().map_window(window.clone(), (900, 300), false);
     f.state()
-        .animate_window_move_from(&window, driftwm::canvas::CanvasLoc::from((400, 300)), None);
+        .animate_window_move_from(&window, infinitecastlevm::canvas::CanvasLoc::from((400, 300)), None);
     for _ in 0..3 {
         f.state().tick_window_animations(TICK);
     }
@@ -393,7 +393,7 @@ fn geometry_settles_in_the_same_time_regardless_of_distance() {
         tick_until_settled(&mut f);
         f.state().map_window(window.clone(), to, false);
         f.state()
-            .animate_window_move_from(&window, driftwm::canvas::CanvasLoc::from(from), None);
+            .animate_window_move_from(&window, infinitecastlevm::canvas::CanvasLoc::from(from), None);
         assert!(
             f.state().window_animations.is_active(),
             "the move started a chase"
@@ -4067,7 +4067,7 @@ fn a_stand_in_drag_ends_the_entry_it_fights() {
     f.state().map_window(element.clone(), (900, 200), false);
     f.state().animate_element_move_from(
         &element,
-        driftwm::canvas::CanvasLoc::from((200, 200)),
+        infinitecastlevm::canvas::CanvasLoc::from((200, 200)),
         None,
     );
     assert_eq!(
@@ -4380,7 +4380,7 @@ fn a_move_motion_that_does_not_move_the_window_leaves_the_entry_alone() {
     f.state().map_window(element.clone(), (900, 200), false);
     f.state().animate_element_move_from(
         &element,
-        driftwm::canvas::CanvasLoc::from((200, 200)),
+        infinitecastlevm::canvas::CanvasLoc::from((200, 200)),
         None,
     );
 
@@ -4477,7 +4477,7 @@ fn a_cluster_drag_ends_the_entry_a_member_fights() {
     // Something displaced the member; its slide is still running.
     f.state().animate_element_move_from(
         &member,
-        driftwm::canvas::CanvasLoc::from((800 + gap, 700)),
+        infinitecastlevm::canvas::CanvasLoc::from((800 + gap, 700)),
         None,
     );
     assert_eq!(
@@ -4532,7 +4532,7 @@ fn a_cluster_resize_ends_the_entry_a_shifted_member_fights() {
 
     f.state().animate_element_move_from(
         &member,
-        driftwm::canvas::CanvasLoc::from((800 + gap, 700)),
+        infinitecastlevm::canvas::CanvasLoc::from((800 + gap, 700)),
         None,
     );
     assert_eq!(
@@ -5337,7 +5337,7 @@ fn a_dismissed_stand_in_departs_from_its_mid_slide_picture_not_its_destination()
     f.state().map_window(element.clone(), (60000, 60000), false);
     f.state().animate_element_move_from(
         &element,
-        driftwm::canvas::CanvasLoc::from((1500, 200)),
+        infinitecastlevm::canvas::CanvasLoc::from((1500, 200)),
         None,
     );
     let destination = Rectangle::new(Point::from((60000, 60000)), Size::from((300, 200))).to_f64();
@@ -5379,7 +5379,7 @@ fn dismissing_a_stand_in_mid_slide_drops_its_entry() {
     f.state().map_window(element.clone(), (900, 200), false);
     f.state().animate_element_move_from(
         &element,
-        driftwm::canvas::CanvasLoc::from((200, 200)),
+        infinitecastlevm::canvas::CanvasLoc::from((200, 200)),
         None,
     );
     assert_eq!(
@@ -5418,7 +5418,7 @@ fn no_entry_starts_on_a_stand_in_under_an_interactive_grab() {
     f.state().map_window(element.clone(), (900, 200), false);
     f.state().animate_element_move_from(
         &element,
-        driftwm::canvas::CanvasLoc::from((200, 200)),
+        infinitecastlevm::canvas::CanvasLoc::from((200, 200)),
         None,
     );
     assert_eq!(

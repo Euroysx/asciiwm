@@ -10,7 +10,7 @@
 //
 //     [background]
 //     type = "shader"
-//     path = "~/.config/driftwm/wallpapers/textured/parallax.glsl"
+//     path = "~/.config/infinitecastlevm/wallpapers/textured/parallax.glsl"
 //     texture = "~/Pictures/your_image.png"
 //
 // `size = "windows"` works too, but that canvas is the box round your windows

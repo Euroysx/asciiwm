@@ -1,9 +1,9 @@
 #!/usr/bin/python3
-"""Shared GTK4 card for the Drift canvas widgets.
+"""Shared GTK4 card for the Castle canvas widgets.
 
 One visual language: dark navy card, teal brand line, rounded 18px corners,
 Google Sans Flex where available. Every widget is an undecorated toplevel so
-driftwm can treat it as a canvas object.
+infinitecastlevm can treat it as a canvas object.
 """
 import os
 import sys
@@ -17,7 +17,7 @@ import gi  # noqa: E402
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, GLib, Pango  # noqa: E402
 
-import driftlib as dl  # noqa: E402
+import castlelib as dl  # noqa: E402
 
 BG = '#141b2a'
 BORDER = '#35435a'
@@ -100,19 +100,19 @@ def _init_css():
 
 def guard(name: str):
     """A widget is only meaningful inside the nested compositor."""
-    if os.environ.get('XDG_CURRENT_DESKTOP') != 'driftwm' and not os.environ.get('DRIFT_WIDGET_ALLOW_HOST'):
-        sys.exit(f'drift-{name}: start this inside Drift (driftw open {name})')
+    if os.environ.get('XDG_CURRENT_DESKTOP') != 'infinitecastlevm' and not os.environ.get('CASTLE_WIDGET_ALLOW_HOST'):
+        sys.exit(f'castle-{name}: start this inside Castle (castlew open {name})')
 
 
 class Card:
     def __init__(self, name: str, brand: str, title: str, size=(320, 320),
                  resizable=False, close_escape=False):
         guard(name)
-        GLib.set_prgname(f'drift-{name}')
+        GLib.set_prgname(f'castle-{name}')
         Gtk.init()
         _init_css()
         self.name = name
-        self.win = Gtk.Window(title=f'Drift · {title}', decorated=False)
+        self.win = Gtk.Window(title=f'Castle · {title}', decorated=False)
         self.win.set_resizable(resizable)
         self.win.set_default_size(*size)
         self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=['card'])
@@ -283,9 +283,9 @@ def region_image(card, finish):
             return None
         data = b''
         try:
-            with tempfile.TemporaryDirectory(dir=dl.runtime(), prefix='drift-region-') as tmp:
+            with tempfile.TemporaryDirectory(dir=dl.runtime(), prefix='castle-region-') as tmp:
                 path = Path(tmp)/'selection.png'
-                sp.run([ROOT/'drift', 'snip', '--no-copy', '--quiet', path],
+                sp.run([ROOT/'castle', 'snip', '--no-copy', '--quiet', path],
                        check=True, timeout=110, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
                 data = snip.read_png(path) if path.exists() else b''
                 return data

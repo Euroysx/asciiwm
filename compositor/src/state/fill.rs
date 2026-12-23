@@ -6,12 +6,12 @@ use smithay::{
     wayland::seat::WaylandFocus,
 };
 
-use super::{DriftWm, StageWindow, output_state};
+use super::{InfiniteCastle, StageWindow, output_state};
 use crate::grabs::SizeConstraints;
-use driftwm::canvas::{CanvasLoc, NATIVE_ZOOM, NATIVE_ZOOM_NOISE, ScreenPos, screen_to_canvas};
-use driftwm::config;
-use driftwm::layout::snap::SnapRect;
-use driftwm::stage::FillSaved;
+use infinitecastlevm::canvas::{CanvasLoc, NATIVE_ZOOM, NATIVE_ZOOM_NOISE, ScreenPos, screen_to_canvas};
+use infinitecastlevm::config;
+use infinitecastlevm::layout::snap::SnapRect;
+use infinitecastlevm::stage::FillSaved;
 
 /// The window's target content size + map location after filling the free space
 /// around it, or `None` when filling is a no-op (a fit window or one its own
@@ -31,7 +31,7 @@ struct FillGeometry {
     viewport_output: String,
 }
 
-impl DriftWm {
+impl InfiniteCastle {
     /// `output`'s usable area as a canvas rect, through its own camera and zoom.
     pub(super) fn usable_canvas_bounds(&self, output: &Output) -> SnapRect {
         let usable = self.usable_area_on(output);
@@ -136,7 +136,7 @@ impl DriftWm {
             _ => bounds,
         };
         let place = |max_size| {
-            let filled = driftwm::layout::fill::fill_rect(
+            let filled = infinitecastlevm::layout::fill::fill_rect(
                 current,
                 &obstacles,
                 room,

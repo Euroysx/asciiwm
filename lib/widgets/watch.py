@@ -6,7 +6,7 @@ import time
 from kit import Card, GLib, Gtk, buttons, clipped, dl, empty, task
 from gadgets import WATCH_SAMPLE, run_watch, watch_file, watches
 
-card = Card('watch', 'DRIFT   /   YOUR COMMANDS', 'Watch', dl.WIDGET_SIZES['watch'], resizable=True, close_escape=True)
+card = Card('watch', 'CASTLE   /   YOUR COMMANDS', 'Watch', dl.WIDGET_SIZES['watch'], resizable=True, close_escape=True)
 entries, current, stamp, due, busy = [], 0, None, 0, False
 tabs = Gtk.Box()
 card.body.append(tabs)

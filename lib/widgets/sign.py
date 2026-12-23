@@ -2,7 +2,7 @@
 """Signs: big names on the canvas floor, readable from far out like towns on a map.
 
 One process shows every sign in signs.json and follows the file, so
-`drift sign` only edits it. Drag a sign with Alt + left button; click it to fly
+`castle sign` only edits it. Drag a sign with Alt + left button; click it to fly
 to the windows around it.
 """
 import fcntl
@@ -15,7 +15,7 @@ import sys
 from kit import Gdk, GLib, Gtk, ROOT, dl, guard
 
 guard('sign')
-lock = (dl.runtime() / 'drift' / 'sign.lock')
+lock = (dl.runtime() / 'castle' / 'sign.lock')
 lock.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
 held = lock.open('a+')
 try:
@@ -23,7 +23,7 @@ try:
 except OSError:
     sys.exit(0)  # the running one follows the file
 
-GLib.set_prgname('drift-sign')
+GLib.set_prgname('castle-sign')
 Gtk.init()
 css = Gtk.CssProvider()
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
@@ -44,14 +44,14 @@ def style(signs):
 
 
 def make(s):
-    win = Gtk.Window(title='Drift sign · ' + s['text'], decorated=False, resizable=False)
+    win = Gtk.Window(title='Castle sign · ' + s['text'], decorated=False, resizable=False)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
     text = Gtk.Label(label=s['text'], css_classes=['sign', f"s{s['id']}"])
     bar = Gtk.Box(css_classes=['bar', f"b{s['id']}"], margin_start=s['size'] // 5, margin_end=s['size'] // 5)
     box.append(text)
     box.append(bar)
     click = Gtk.GestureClick()
-    click.connect('released', lambda *_: sp.Popen([str(ROOT / 'drift'), 'sign', 'go', str(s['id'])],
+    click.connect('released', lambda *_: sp.Popen([str(ROOT / 'castle'), 'sign', 'go', str(s['id'])],
                                                   stdin=sp.DEVNULL, stdout=sp.DEVNULL, start_new_session=True))
     box.add_controller(click)
     win.set_child(box)
@@ -62,7 +62,7 @@ def make(s):
 
 def on_canvas():
     """Our windows by sign id. Two signs may share a text, so pair them in the order they opened."""
-    mine = sorted((w for w in dl.windows() if w.get('app_id') == 'drift-sign' and w.get('pid') == os.getpid()),
+    mine = sorted((w for w in dl.windows() if w.get('app_id') == 'castle-sign' and w.get('pid') == os.getpid()),
                   key=lambda w: w['id'])
     out = {}
     for sid, win in shown.items():
@@ -82,7 +82,7 @@ def follow():
     if now != stamp:
         stamp = now
         style(signs.values())
-        for sid in [i for i in shown if i not in signs or shown[i].get_title() != 'Drift sign · ' + signs[i]['text']]:
+        for sid in [i for i in shown if i not in signs or shown[i].get_title() != 'Castle sign · ' + signs[i]['text']]:
             shown.pop(sid).destroy()
             placed.discard(sid)
         for sid, s in signs.items():

@@ -5,15 +5,15 @@ import time
 
 from kit import Card, GLib, Gtk, ROOT, buttons, clipped, dl, empty, label, row, scrolling, task
 
-card = Card('layouts', 'DRIFT   /   CANVAS', 'Places and layouts', dl.WIDGET_SIZES['layouts'], close_escape=True)
+card = Card('layouts', 'CASTLE   /   CANVAS', 'Places and layouts', dl.WIDGET_SIZES['layouts'], close_escape=True)
 FOLDER = ROOT / 'layouts'
 armed = None
 name = Gtk.Entry(placeholder_text='Name, or leave empty', max_length=32)
 card.body.append(name)
 
 
-def drift(*args):
-    return subprocess.run([str(ROOT / 'drift'), 'layout', *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+def castle(*args):
+    return subprocess.run([str(ROOT / 'castle'), 'layout', *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, timeout=120)
 
 
@@ -26,7 +26,7 @@ def chosen(kind, taken):
 def save_view():
     st, items = dl.state(), dl.places()
     if not st:
-        status.set_text('Drift did not answer')
+        status.set_text('Castle did not answer')
         return
     title = chosen('View', items)
     items[title] = {'camera': [round(v) for v in dl.camera(st)], 'zoom': round(dl.zoom(st), 4)}
@@ -42,7 +42,7 @@ def save_windows():
         ok = result and not result.returncode
         status.set_text(f'Saved your windows as {title}' if ok else 'Could not save the layout')
         render()
-    task(lambda: drift('save', title), done)
+    task(lambda: castle('save', title), done)
 
 
 def go(place):
@@ -60,7 +60,7 @@ def load(path):
         kept = text.count('left alone')
         status.set_text((end[0].split(': ')[-1].capitalize() if end else 'Could not load the layout') +
                         (f' · {kept} left alone' if kept else ''))
-    task(lambda: drift('load', path.stem), done)
+    task(lambda: castle('load', path.stem), done)
 
 
 def remove(key, action):

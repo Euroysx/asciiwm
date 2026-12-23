@@ -407,7 +407,7 @@ fn a_wlr_frame_reports_damage_only_when_copied_with_damage() {
 }
 
 /// A recorder lines its audio up against the frame's stamp, so both protocols
-/// stamp on `CLOCK_MONOTONIC`, the clock driftwm advertises.
+/// stamp on `CLOCK_MONOTONIC`, the clock infinitecastlevm advertises.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_captured_frame_is_stamped_on_the_monotonic_clock() {
@@ -938,7 +938,7 @@ fn capped_config() -> String {
 /// rather than at some later point of the scenario.
 fn settle_fonts() {
     let (fonts_loaded, loaded) = std::sync::mpsc::channel();
-    driftwm::text::warm_fonts(move || {
+    infinitecastlevm::text::warm_fonts(move || {
         let _ = fonts_loaded.send(());
     });
     loaded
@@ -1022,7 +1022,7 @@ fn a_window_capture_held_back_by_the_rate_cap_is_delivered_when_it_comes_due() {
     teardown(f, &output);
 }
 
-/// The default config with driftwm's own chrome on every window: its title
+/// The default config with infinitecastlevm's own chrome on every window: its title
 /// bar, which only a rule gives, and a border marking the focused window. The
 /// background, shadow and corners stay the defaults.
 const DEFAULT_SCENE: &str = "[decorations]\n\

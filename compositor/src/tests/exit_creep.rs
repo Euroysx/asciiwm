@@ -5,7 +5,7 @@
 //!
 //! A lone window on a 1920x1080 output with a 12 px outer gap and snap gap.
 
-use driftwm::config::{Action, BTN_LEFT};
+use infinitecastlevm::config::{Action, BTN_LEFT};
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 
@@ -89,7 +89,7 @@ fn scene(
 fn rounding_scene(f: &mut Fixture, id: ClientId) -> (Window, Surface) {
     let (a, surface) = scene(f, id, &[], START, (800, 600));
     f.state()
-        .execute_action(&Action::GrowWindow(driftwm::config::Direction::Right));
+        .execute_action(&Action::GrowWindow(infinitecastlevm::config::Direction::Right));
     let asked = last_configured(f, id, &surface);
     assert_eq!(
         asked,
@@ -511,7 +511,7 @@ fn a_fit_right_after_an_unanswered_grow_unfits_to_the_start_corner() {
     let (mut f, id) = fixture();
     let (a, surface) = scene(&mut f, id, &[], START, (800, 600));
     f.state()
-        .execute_action(&Action::GrowWindow(driftwm::config::Direction::Right));
+        .execute_action(&Action::GrowWindow(infinitecastlevm::config::Direction::Right));
     assert_eq!(
         last_configured(&mut f, id, &surface),
         (820, 600),

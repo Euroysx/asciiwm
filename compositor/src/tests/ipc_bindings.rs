@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Debug;
 use std::hash::Hash;
 
-use driftwm::config::{ACTION_NAMES, Config, ContextBindings, MOUSE_BUTTONS};
+use infinitecastlevm::config::{ACTION_NAMES, Config, ContextBindings, MOUSE_BUTTONS};
 
 use super::{Fixture, config};
 use crate::ipc::dispatch;

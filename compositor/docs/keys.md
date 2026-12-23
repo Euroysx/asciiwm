@@ -1,12 +1,12 @@
 # Default keys
 
-<!-- description: Every default key, trackpad gesture, mouse button and touchscreen gesture of driftwm. -->
+<!-- description: Every default key, trackpad gesture, mouse button and touchscreen gesture of infinitecastlevm. -->
 
-Every key, gesture and mouse button that driftwm sets by default. `driftwm msg bindings`
+Every key, gesture and mouse button that infinitecastlevm sets by default. `infinitecastlevm msg bindings`
 prints the ones in effect, and [Keys and gestures](bindings.md) says how to change them. A
 cluster is a [group of snapped windows](snapping.md).
 
-`Mod` is the Super key, or `Alt` when driftwm runs in a window on another desktop. With `Alt` as
+`Mod` is the Super key, or `Alt` when infinitecastlevm runs in a window on another desktop. With `Alt` as
 `Mod`, some of the bindings here would be the same, and the ones over a window win: `Alt` + left
 button there moves the window, and `Alt` + 3-finger swipe resizes it. No key is set for
 `send-to-output` then, and no button for `fill-window`.
@@ -26,8 +26,8 @@ Programs and session:
 | `Mod+L` | Lock the screen | `spawn swaylock -f -c 000000 -kl` |
 | `Print` | Copy the screen to the clipboard | `spawn grim - \| wl-copy` |
 | `Shift+Print` | Copy a region to the clipboard | `spawn grim -g \"$(slurp -d)\" - \| wl-copy` |
-| `Ctrl+Print` | Copy the focused window with its shadow, without what is behind it | `spawn driftwm msg screenshot window -o - \| wl-copy` |
-| `Mod+Ctrl+Shift+Q` | Quit driftwm | `quit` |
+| `Ctrl+Print` | Copy the focused window with its shadow, without what is behind it | `spawn infinitecastlevm msg screenshot window -o - \| wl-copy` |
+| `Mod+Ctrl+Shift+Q` | Quit infinitecastlevm | `quit` |
 
 Windows:
 

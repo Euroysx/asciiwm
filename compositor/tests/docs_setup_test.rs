@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use driftwm::config::{
+use infinitecastlevm::config::{
     Action, Config, GestureConfigEntry, MouseAction, TOOLKIT_DEFAULTS, ThresholdAction,
 };
 use regex::Regex;
@@ -203,7 +203,7 @@ fn the_debian_line_is_the_ci_packages_without_the_runtime_ones_and_with_the_tool
 }
 
 /// Options of nixpkgs, NixOS and Home Manager that `docs/nixos.md` names. Not
-/// driftwm's, so `nix/` does not declare them.
+/// infinitecastlevm's, so `nix/` does not declare them.
 const OPTIONS_OF_OTHERS: &[&str] = &[
     "programs.xwayland.enable",
     "hardware.graphics.package",
@@ -211,7 +211,7 @@ const OPTIONS_OF_OTHERS: &[&str] = &[
     "environment.systemPackages",
 ];
 
-/// Options of driftwm's modules that take free-form keys below them: `settings`
+/// Options of infinitecastlevm's modules that take free-form keys below them: `settings`
 /// is the config file.
 const FREE_FORM_OPTIONS: &[&str] = &["settings"];
 
@@ -305,23 +305,23 @@ fn options_and_modules_of_the_nixos_page_exist() {
     let page_text = page("docs/nixos.md");
     let nixos = declared_options(
         &read(&repo().join("nix/nixos-module.nix")),
-        "programs.driftwm",
+        "programs.infinitecastlevm",
     );
     let home = declared_options(
         &read(&repo().join("nix/home-module.nix")),
-        "wayland.windowManager.driftwm",
+        "wayland.windowManager.infinitecastlevm",
     );
     assert!(
         nixos.len() >= 2 && home.len() >= 7,
         "found {nixos:?} and {home:?}: was the Nix parser of this test broken?"
     );
     let roots = [
-        ("programs.driftwm", &nixos),
-        ("wayland.windowManager.driftwm", &home),
+        ("programs.infinitecastlevm", &nixos),
+        ("wayland.windowManager.infinitecastlevm", &home),
     ];
 
-    let driftwm_option = Regex::new(
-        r"\b(?:programs\.driftwm|wayland\.windowManager\.driftwm)(?:\.[A-Za-z][A-Za-z0-9]*)*",
+    let infinitecastlevm_option = Regex::new(
+        r"\b(?:programs\.infinitecastlevm|wayland\.windowManager\.infinitecastlevm)(?:\.[A-Za-z][A-Za-z0-9]*)*",
     )
     .unwrap();
     let other_option = Regex::new(
@@ -330,7 +330,7 @@ fn options_and_modules_of_the_nixos_page_exist() {
     .unwrap();
     let mut seen = 0;
     let mut problems = Vec::new();
-    for caught in driftwm_option.find_iter(&page_text) {
+    for caught in infinitecastlevm_option.find_iter(&page_text) {
         seen += 1;
         let line = line_of(&page_text, caught.start());
         let token = caught.as_str();
@@ -390,19 +390,19 @@ fn options_and_modules_of_the_nixos_page_exist() {
     }
     for caught in other_option.find_iter(&page_text) {
         let (line, token) = (line_of(&page_text, caught.start()), caught.as_str());
-        if token.contains(".driftwm") || driftwm_option.is_match(token) {
+        if token.contains(".infinitecastlevm") || infinitecastlevm_option.is_match(token) {
             continue;
         }
         if !OPTIONS_OF_OTHERS.contains(&token) {
             problems.push(format!(
-                "docs/nixos.md:{line}: `{token}` is no option of driftwm and not in \
+                "docs/nixos.md:{line}: `{token}` is no option of infinitecastlevm and not in \
                  OPTIONS_OF_OTHERS of this test: add it there if it is one of nixpkgs or Home Manager"
             ));
         }
     }
     assert!(
         seen >= 8,
-        "found {seen} driftwm options on docs/nixos.md, expected 8 or more"
+        "found {seen} infinitecastlevm options on docs/nixos.md, expected 8 or more"
     );
 
     let flake = read(&repo().join("flake.nix"));
@@ -430,9 +430,9 @@ fn options_and_modules_of_the_nixos_page_exist() {
 
 #[test]
 fn units_and_scripts_the_pages_name_are_in_resources() {
-    // Only driftwm's own names: another program's unit or desktop file is not in resources/.
+    // Only infinitecastlevm's own names: another program's unit or desktop file is not in resources/.
     let name =
-        Regex::new(r"(?:^|[^\w-])(driftwm[\w@-]*\.(?:service|target|desktop)|driftwm-session)\b")
+        Regex::new(r"(?:^|[^\w-])(infinitecastlevm[\w@-]*\.(?:service|target|desktop)|infinitecastlevm-session)\b")
             .unwrap();
     let mut found = 0;
     let mut missing = Vec::new();
@@ -460,7 +460,7 @@ fn units_and_scripts_the_pages_name_are_in_resources() {
 fn folders_and_files_of_the_repo_the_pages_name_exist() {
     // A path starts after anything but a word character, `/`, `.` or `-`, so
     // `/dev/null` and `noctalia-dev/noctalia` are not repo paths; `./` and `}/`
-    // (`"${driftwm}/nix/package.nix"`) may come before it.
+    // (`"${infinitecastlevm}/nix/package.nix"`) may come before it.
     let path = Regex::new(
         r#"(?:^|[^\w/.-]|\}/|\./)((?:\.\./)*(?:extras|resources|dev|docs|nix)/[^\s`'"<>*{}()\[\],;:#]*)"#,
     )
@@ -598,7 +598,7 @@ fn installed_paths_on_the_pages_are_put_there_by_make_install() {
             let written = caught[1].trim_end_matches('/');
             // Other programs' places (`/etc/xdg/autostart`, `/usr/lib/rust-1.91`) are not ours.
             if !written.split('/').any(|part| {
-                part == "driftwm" || part.starts_with("driftwm-") || part.starts_with("driftwm.")
+                part == "infinitecastlevm" || part.starts_with("infinitecastlevm-") || part.starts_with("infinitecastlevm.")
             }) {
                 continue;
             }
@@ -647,13 +647,13 @@ fn installed_paths_on_the_pages_are_put_there_by_make_install() {
 }
 
 /// Names in backticks that look like environment variables and are none of
-/// driftwm's or of a program driftwm starts, each with what it is instead.
-const NOT_DRIFTWM_VARIABLES: &[(&str, &str)] = &[
+/// infinitecastlevm's or of a program infinitecastlevm starts, each with what it is instead.
+const NOT_INFINITECASTLEVM_VARIABLES: &[(&str, &str)] = &[
     ("WM_CLASS", "a property of X11 windows"),
     ("F12", "a key"),
     (
         "APP_ID",
-        "the name of the argument of `driftwm msg`, from the clap help",
+        "the name of the argument of `infinitecastlevm msg`, from the clap help",
     ),
     ("BG_COLOR", "a constant of the wallpaper shaders"),
     ("DOT_COLOR", "a constant of the wallpaper shaders"),
@@ -725,7 +725,7 @@ fn without_comments(source: &str) -> String {
 }
 
 /// The code without `#[cfg(test)] mod name { ... }` blocks: a test that sets a
-/// variable does not read it for driftwm.
+/// variable does not read it for infinitecastlevm.
 fn without_test_modules(code: &str) -> String {
     let marker =
         Regex::new(r"#\[cfg\(test\)\]\s*(?:pub(?:\([a-z]+\))?\s+)?mod\s+\w+\s*\{").unwrap();
@@ -780,7 +780,7 @@ fn sources(dir: &Path, found: &mut Vec<String>) {
 }
 
 #[test]
-fn environment_variables_on_the_pages_are_read_or_set_by_driftwm() {
+fn environment_variables_on_the_pages_are_read_or_set_by_infinitecastlevm() {
     let mut code = Vec::new();
     sources(&repo().join("src"), &mut code);
     let code: String = code
@@ -792,7 +792,7 @@ fn environment_variables_on_the_pages_are_read_or_set_by_driftwm() {
         let path = entry.expect("resources/ entry").path();
         let ours = path
             .file_name()
-            .is_some_and(|name| name == "driftwm-session")
+            .is_some_and(|name| name == "infinitecastlevm-session")
             || path
                 .extension()
                 .is_some_and(|ext| ["service", "target", "desktop"].iter().any(|e| ext == *e));
@@ -817,24 +817,24 @@ fn environment_variables_on_the_pages_are_read_or_set_by_driftwm() {
             };
             let name = &caught[1];
             found += 1;
-            let read_by_driftwm = code.contains(&format!("\"{name}\""))
+            let read_by_infinitecastlevm = code.contains(&format!("\"{name}\""))
                 || Regex::new(&format!(r"\b{name}\b"))
                     .unwrap()
                     .is_match(&resources);
-            let listed = NOT_DRIFTWM_VARIABLES
+            let listed = NOT_INFINITECASTLEVM_VARIABLES
                 .iter()
                 .any(|(other, _)| *other == name);
-            if !read_by_driftwm && !listed {
+            if !read_by_infinitecastlevm && !listed {
                 problems.push(format!(
-                    "{page}:{}: `{name}` is no variable driftwm reads or sets (no string \"{name}\" \
+                    "{page}:{}: `{name}` is no variable infinitecastlevm reads or sets (no string \"{name}\" \
                      in src/, none in resources/): correct the page, or add it to \
-                     NOT_DRIFTWM_VARIABLES of this test if it is not a variable",
+                     NOT_INFINITECASTLEVM_VARIABLES of this test if it is not a variable",
                     span.line
                 ));
             }
         }
     }
-    for (name, _) in NOT_DRIFTWM_VARIABLES {
+    for (name, _) in NOT_INFINITECASTLEVM_VARIABLES {
         let on_a_page = pages().iter().any(|(_, text)| {
             inline_spans(text)
                 .iter()
@@ -842,11 +842,11 @@ fn environment_variables_on_the_pages_are_read_or_set_by_driftwm() {
         });
         assert!(
             !code.contains(&format!("\"{name}\"")),
-            "NOT_DRIFTWM_VARIABLES has {name}, but src/ has the string \"{name}\" now: remove the entry"
+            "NOT_INFINITECASTLEVM_VARIABLES has {name}, but src/ has the string \"{name}\" now: remove the entry"
         );
         assert!(
             on_a_page,
-            "NOT_DRIFTWM_VARIABLES has {name}, which is on no page: remove the entry"
+            "NOT_INFINITECASTLEVM_VARIABLES has {name}, which is on no page: remove the entry"
         );
     }
     assert!(
@@ -891,7 +891,7 @@ const PACKAGE_OF: &[(&str, &str)] = &[("wl-copy", "wl-clipboard")];
 
 /// Programs of the default keys that the programs table does not have, with the
 /// reason.
-const NOT_IN_TABLE: &[(&str, &str)] = &[("driftwm", "driftwm itself")];
+const NOT_IN_TABLE: &[(&str, &str)] = &[("infinitecastlevm", "infinitecastlevm itself")];
 
 /// The first word of each command of a shell line: of each pipeline segment, and
 /// of each `$(...)` inside.

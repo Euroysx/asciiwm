@@ -1,5 +1,5 @@
-use driftwm::canvas::{CAMERA_LIMIT, CanvasBounds, POSITION_LIMIT};
-use driftwm::config::{
+use infinitecastlevm::canvas::{CAMERA_LIMIT, CanvasBounds, POSITION_LIMIT};
+use infinitecastlevm::config::{
     Action, BTN_RIGHT, BackgroundKind, BindingContext, CanvasSize, Config, ContinuousAction,
     GestureConfigEntry, GestureTrigger, Modifiers, MouseAction, OutputOutlineSettings,
     RestoreWindows, ThresholdAction, ZoomMin,
@@ -1603,7 +1603,7 @@ fn toml_decoration_opacity_above_one_clamps_with_a_warning() {
 
 #[test]
 fn backend_gpu_selection_defaults_to_auto_and_all() {
-    use driftwm::config::{GpuScope, RenderGpu};
+    use infinitecastlevm::config::{GpuScope, RenderGpu};
     let config = Config::from_toml("").unwrap();
     assert_eq!(config.backend.render_gpu, RenderGpu::Auto);
     assert_eq!(config.backend.gpus, GpuScope::All);
@@ -1611,7 +1611,7 @@ fn backend_gpu_selection_defaults_to_auto_and_all() {
 
 #[test]
 fn backend_gpu_selection_parses_every_form() {
-    use driftwm::config::{GpuScope, RenderGpu};
+    use infinitecastlevm::config::{GpuScope, RenderGpu};
     let cases = [
         ("integrated", RenderGpu::Integrated),
         ("discrete", RenderGpu::Discrete),
@@ -1632,7 +1632,7 @@ fn backend_gpu_selection_parses_every_form() {
 
 #[test]
 fn backend_gpu_selection_rejects_unknown_values_with_a_warning() {
-    use driftwm::config::{GpuScope, RenderGpu};
+    use infinitecastlevm::config::{GpuScope, RenderGpu};
     let (config, warnings) =
         Config::from_toml_collect("[backend]\nrender_gpu = \"nvidia\"\ngpus = \"both\"\n").unwrap();
     assert_eq!(config.backend.render_gpu, RenderGpu::Auto);
@@ -1746,7 +1746,7 @@ fn not_nested_a_binding_naming_mod_and_alt_binds_super_and_alt() {
 
 #[test]
 fn nested_a_combo_naming_mod_and_alt_changes_no_table() {
-    use driftwm::config::{BTN_MIDDLE, PassList};
+    use infinitecastlevm::config::{BTN_MIDDLE, PassList};
     let toml = r#"
         [keybindings]
         "mod+alt+q" = "none"
@@ -1793,7 +1793,7 @@ fn nested_a_combo_naming_mod_and_alt_changes_no_table() {
 /// The order a table's entries come out of the TOML differs from load to load.
 #[test]
 fn two_spellings_of_one_combo_resolve_the_same_way_on_every_load() {
-    use driftwm::config::BTN_MIDDLE;
+    use infinitecastlevm::config::BTN_MIDDLE;
     let nested = r#"
         [keybindings]
         "mod+q" = "zoom-in"

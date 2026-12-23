@@ -385,7 +385,7 @@ mod tests {
     fn tmp_path(name: &str) -> PathBuf {
         let mut p = std::env::temp_dir();
         p.push(format!(
-            "driftwm-tiff-test-{}-{name}.tif",
+            "infinitecastlevm-tiff-test-{}-{name}.tif",
             std::process::id()
         ));
         p
@@ -404,7 +404,7 @@ mod tests {
 
     #[test]
     fn rejects_missing_file() {
-        let err = TiffSource::open("/nonexistent/driftwm-tiff-missing.tif")
+        let err = TiffSource::open("/nonexistent/infinitecastlevm-tiff-missing.tif")
             .err()
             .expect("missing file must be rejected");
         assert!(err.contains("open"), "got: {err}");

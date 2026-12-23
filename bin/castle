@@ -1,42 +1,42 @@
 #!/usr/bin/python3
-"""drift — one entry point for the nested Drift canvas.
+"""castle — one entry point for the nested Castle canvas.
 
-  drift status     what is running, where, and under which bar
-  drift pointer    check focus, zoom and pointer alignment without clicking
-  drift doctor     every check that has to pass, with real output
-  drift keys       the effective binding table (markdown)
-  drift sheet      open the keyboard sheet on the canvas
-  drift guide      open the quick-start card
-  drift apps       the app compatibility matrix
-  drift restart    stop the canvas cleanly and start it again
-  drift logs       follow the compositor journal
-  drift path       print the live install directory
-  drift layout     save / load named window layouts
-  drift arrange    tidy every window into a grid (or columns / row)
-  drift find [q]   focus a window by app or title, no mouse
-  drift shot [f]   capture the viewport [--window] [--copy]
-  drift snip [f]   drag to save and copy a region [--no-copy]
-  drift captures   recent snips panel | list | copy NUMBER
-  drift widgets    on|off|toggle the clock HUD and dock
-  drift bench      idle CPU, driven-IPC cost, RSS
-  drift zen        dim everything except the focused window (again to undo)
-  drift fit [q | --id N]   fit a window (no toggle: safe to repeat)
-  drift tour       fly through your places, signs or windows (again to stop)
-  drift record [f.mp4|f.gif]   film the canvas (again to stop) [--tour]
-  drift sign TEXT  put a big name on the canvas | list | go N | rm N|all
-  drift scratchpad [name]   summon or hide a scratchpad (terminal|calc|files|notes)
-  drift pan        edge pan: off | on   (moving the mouse never pans)
-  drift bg         show the canvas background
-  drift bg list    built-in presets and where they live
-  drift bg set eye|skull|ink|matrix|torii|peaks|knot|blackhole|whale|wheat|forest|swarm|city
+  castle status     what is running, where, and under which bar
+  castle pointer    check focus, zoom and pointer alignment without clicking
+  castle doctor     every check that has to pass, with real output
+  castle keys       the effective binding table (markdown)
+  castle sheet      open the keyboard sheet on the canvas
+  castle guide      open the quick-start card
+  castle apps       the app compatibility matrix
+  castle restart    stop the canvas cleanly and start it again
+  castle logs       follow the compositor journal
+  castle path       print the live install directory
+  castle layout     save / load named window layouts
+  castle arrange    tidy every window into a grid (or columns / row)
+  castle find [q]   focus a window by app or title, no mouse
+  castle shot [f]   capture the viewport [--window] [--copy]
+  castle snip [f]   drag to save and copy a region [--no-copy]
+  castle captures   recent snips panel | list | copy NUMBER
+  castle widgets    on|off|toggle the clock HUD and dock
+  castle bench      idle CPU, driven-IPC cost, RSS
+  castle zen        dim everything except the focused window (again to undo)
+  castle fit [q | --id N]   fit a window (no toggle: safe to repeat)
+  castle tour       fly through your places, signs or windows (again to stop)
+  castle record [f.mp4|f.gif]   film the canvas (again to stop) [--tour]
+  castle sign TEXT  put a big name on the canvas | list | go N | rm N|all
+  castle scratchpad [name]   summon or hide a scratchpad (terminal|calc|files|notes)
+  castle pan        edge pan: off | on   (moving the mouse never pans)
+  castle bg         show the canvas background
+  castle bg list    built-in presets and where they live
+  castle bg set eye|skull|ink|matrix|torii|peaks|knot|blackhole|whale|wheat|forest|swarm|city
                dragon|kraken|spider|dungeon|lighthouse|gears|harp|letters
                ufo|sakura|owl|astronaut|tornado|fireworks|silk|train
                kaiju|bamboo|puppet|snowglobe|pyramids|dandelion|carousel|koi
                plasma|frost|fox|pinball
                vinyl|jelly|kaleido|highway|bloom
-  drift bg cycle  next preset (Alt + Shift + B)
-  drift bg image ~/Pictures/x.png [--fixed|--mirror]
-  drift bg shader ~/my.glsl     |   drift bg off (layer-shell wallpaper)
+  castle bg cycle  next preset (Alt + Shift + B)
+  castle bg image ~/Pictures/x.png [--fixed|--mirror]
+  castle bg shader ~/my.glsl     |   castle bg off (layer-shell wallpaper)
 """
 import json
 import os
@@ -76,10 +76,10 @@ def _discover_env():
 _discover_env()
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE if (HERE / '.standalone').is_file() else Path(os.environ.get('DRIFT_ROOT', HOME / '.local/share/driftwm-hypr'))
+ROOT = HERE if (HERE / '.standalone').is_file() else Path(os.environ.get('CASTLE_ROOT', HOME / '.local/share/infinitecastlevm-hypr'))
 if (ROOT / '.standalone').is_file():
-    os.environ['DRIFT_ROOT'] = str(ROOT)
-UNIT = 'dcanvas-driftwm.service'
+    os.environ['CASTLE_ROOT'] = str(ROOT)
+UNIT = 'infinitecastlevm.service'
 BAR = 'quickshell:bar'
 OK, BAD, WARN = '\033[32m ok \033[0m', '\033[31mfail\033[0m', '\033[33mwarn\033[0m'
 
@@ -122,17 +122,17 @@ def unit(prop):
 
 def socket():
     # Match the compositor peer, not a possibly rotated journal entry. A checkout
-    # that was never installed keeps driftlib.py beside bin/, so look there too
+    # that was never installed keeps castlelib.py beside bin/, so look there too
     # instead of dying with ImportError.
     here = Path(__file__).resolve().parent
     for _p in (ROOT, here, here.parent / 'lib'):
         _p = Path(_p)
-        if (_p / 'driftlib.py').is_file() and str(_p) not in sys.path:
+        if (_p / 'castlelib.py').is_file() and str(_p) not in sys.path:
             sys.path.insert(0, str(_p))
-    import driftlib as dl
+    import castlelib as dl
     sock = dl.ipc_socket()
     try:
-        if sock and Path('/proc/%d/exe' % dl._peer_pid(Path(sock))).resolve() == ROOT / 'driftwm':
+        if sock and Path('/proc/%d/exe' % dl._peer_pid(Path(sock))).resolve() == ROOT / 'infinitecastlevm':
             return sock
     except OSError:
         pass
@@ -148,8 +148,8 @@ def msg(*args, check=False):
     s = socket()
     if not s:
         return None
-    r = sp.run([str(ROOT / 'driftwm'), 'msg', *map(str, args)], capture_output=True,
-               text=True, timeout=5, env=dict(env(), DRIFTWM_SOCKET=s), check=False)
+    r = sp.run([str(ROOT / 'infinitecastlevm'), 'msg', *map(str, args)], capture_output=True,
+               text=True, timeout=5, env=dict(env(), INFINITECASTLEVM_SOCKET=s), check=False)
     return r.stdout if r.returncode == 0 else None
 
 
@@ -192,7 +192,7 @@ def pointer_delta(host, origin, logical, output, reported):
 def cmd_pointer():
     st = state()
     if not st:
-        print('Drift is not running')
+        print('Castle is not running')
         return 1
     zoom = st.get('zoom', 1)
     print('Zoom %.1f%%' % (zoom * 100))
@@ -205,9 +205,9 @@ def cmd_pointer():
     if isinstance(threshold, (float, int)) and zoom < threshold:
         print('Map mode: clicks navigate. Alt + 0 returns to app interaction.')
     active = hypr('activewindow', default={}) or {}
-    if (active.get('class') != 'local.canvas.DriftCanvas' or
+    if (active.get('class') != 'io.github.euroysx.InfiniteCastleVM' or
             str(active.get('pid')) != unit('MainPID')):
-        print('Not sampled: Drift must be visible and focused. No input sent.')
+        print('Not sampled: Castle must be visible and focused. No input sent.')
         return 0
     out = next((o for o in st['outputs'] if o.get('active')), None)
     if not out:
@@ -223,7 +223,7 @@ def cmd_pointer():
         delta = pointer_delta((pos['x'], pos['y']), active['at'], active['size'],
                               out['size'], tuple(map(float, report[:2])))
         if delta is None:
-            print('Not sampled: pointer outside Drift. Move it below the bar.')
+            print('Not sampled: pointer outside Castle. Move it below the bar.')
             return 0
         print('Output minus expected: %+.2f, %+.2f px' % delta)
         if max(map(abs, delta)) > 2:
@@ -231,7 +231,7 @@ def cmd_pointer():
             return 1
         print('Aligned within 2 px at this point. No input sent.')
         return 0
-    print('No steady sample. Hold the pointer still inside Drift and retry.')
+    print('No steady sample. Hold the pointer still inside Castle and retry.')
     return 1
 
 
@@ -246,7 +246,7 @@ def cmd_status():
     print(f'bind        Ctrl + Super + D {"present" if host_bind() else "MISSING"}')
     if st:
         ws = st.get('windows', [])
-        if (ROOT / 'driftwm.next.sha256').exists():
+        if (ROOT / 'infinitecastlevm.next.sha256').exists():
             print('update      staged for next cold start')
         print(f'windows     {len(ws)}  zoom {st.get("zoom", 0):.2f}'
               f'  widgets {len(_widget_state(st))}')
@@ -300,17 +300,17 @@ def cmd_doctor(fix=False):
         checks.append(good)
         print(f'[{OK if good else BAD}] {name:<28} {note or detail}')
 
-    check('compositor binary', lambda: (os.access(ROOT / 'driftwm', os.X_OK), str(ROOT / 'driftwm')))
+    check('compositor binary', lambda: (os.access(ROOT / 'infinitecastlevm', os.X_OK), str(ROOT / 'infinitecastlevm')))
     check('xwayland satellite', lambda: (os.access(ROOT / 'xwayland-satellite', os.X_OK), 'x11 apps'))
-    check('config valid', lambda: (run(ROOT / 'driftwm', '--config', ROOT / 'config.toml',
-                                      '--check-config', check=False).returncode == 0, 'driftwm --check-config'))
-    check('hyprland block', lambda: ('BEGIN dcanvas-driftwm' in
+    check('config valid', lambda: (run(ROOT / 'infinitecastlevm', '--config', ROOT / 'config.toml',
+                                      '--check-config', check=False).returncode == 0, 'infinitecastlevm --check-config'))
+    check('hyprland block', lambda: ('BEGIN infinitecastlevm' in
                                      (HOME / '.config/hypr/custom/keybinds.lua').read_text(), 'keybinds.lua'))
     errors = run('hyprctl', 'configerrors', check=False)
     check('hyprland config clean', lambda: (errors.returncode != 127 and not errors.stdout.strip(), 'no errors'))
     check('host bind', lambda: (host_bind(), 'Ctrl + Super + D'))
-    check('launcher symlink', lambda: ((HOME / '.local/bin/driftwm-toggle').is_symlink(),
-                                       str((HOME / '.local/bin/driftwm-toggle').resolve())))
+    check('launcher symlink', lambda: ((HOME / '.local/bin/castle-toggle').is_symlink(),
+                                       str((HOME / '.local/bin/castle-toggle').resolve())))
     check('canvas unit', lambda: (unit('ActiveState') == 'active', unit('SubState')))
     check('ipc socket', lambda: (bool(socket()), socket() or 'no socket'))
     check('nested display', lambda: (bool(nested_display()), nested_display() or '-'))
@@ -332,7 +332,7 @@ def cmd_doctor(fix=False):
 def cmd_keys():
     sys.path.insert(0, str(ROOT))
     import importlib.util
-    spec = importlib.util.spec_from_file_location('drift_keysheet', ROOT / 'keysheet.py')
+    spec = importlib.util.spec_from_file_location('castle_keysheet', ROOT / 'keysheet.py')
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     data = mod.build(mod.read_bindings())
@@ -353,10 +353,10 @@ def cmd_keys():
 def open_window(token):
     s = socket()
     if not s:
-        print('canvas is not running; start Drift first')
+        print('canvas is not running; start Castle first')
         return 1
-    r = sp.run([str(ROOT / 'driftwm'), 'msg', 'action', 'exec', str(ROOT / 'launch'), token],
-               capture_output=True, text=True, timeout=6, env=dict(env(), DRIFTWM_SOCKET=s))
+    r = sp.run([str(ROOT / 'infinitecastlevm'), 'msg', 'action', 'exec', str(ROOT / 'launch'), token],
+               capture_output=True, text=True, timeout=6, env=dict(env(), INFINITECASTLEVM_SOCKET=s))
     return 0 if r.returncode == 0 else 1
 
 
@@ -376,13 +376,13 @@ def restart_safe():
         return True
     st = state() if status == 'active' else None
     if not st or not isinstance(st.get('windows'), list):
-        print('Cannot check open clients. Refusing to restart Drift.')
+        print('Cannot check open clients. Refusing to restart Castle.')
         return False
-    protect = {a.strip().lower() for a in os.environ.get('DRIFT_PROTECT', '').split(',') if a.strip()}
+    protect = {a.strip().lower() for a in os.environ.get('CASTLE_PROTECT', '').split(',') if a.strip()}
     for win in (st.get('windows') or []) + (st.get('pinned') or []):
         app = (win.get('app_id') or '').lower()
         if app in protect:
-            print('Close %s yourself first. Drift was not restarted.' % (win.get('app_id') or app))
+            print('Close %s yourself first. Castle was not restarted.' % (win.get('app_id') or app))
             return False
     return True
 
@@ -404,23 +404,23 @@ def cmd_logs():
 
 
 SHADERS = ()
-TRACKING = {'eye': 'drift-vermilion', 'skull': 'drift-skull', 'ink': 'drift-ink', 'matrix': 'drift-matrix',
-            'torii': 'drift-torii', 'peaks': 'drift-peaks', 'knot': 'drift-knot',
-            'blackhole': 'drift-blackhole', 'whale': 'drift-whale', 'wheat': 'drift-wheat',
-            'forest': 'drift-forest', 'swarm': 'drift-swarm', 'city': 'drift-city',
-            'dragon': 'drift-dragon', 'kraken': 'drift-kraken', 'spider': 'drift-spider',
-            'dungeon': 'drift-dungeon', 'lighthouse': 'drift-lighthouse', 'gears': 'drift-gears',
-            'harp': 'drift-harp', 'letters': 'drift-letters',
-            'ufo': 'drift-ufo', 'sakura': 'drift-sakura', 'owl': 'drift-owl',
-            'astronaut': 'drift-astronaut', 'tornado': 'drift-tornado',
-            'fireworks': 'drift-fireworks', 'silk': 'drift-silk', 'train': 'drift-train',
-            'kaiju': 'drift-kaiju', 'bamboo': 'drift-bamboo', 'puppet': 'drift-puppet',
-            'snowglobe': 'drift-snowglobe', 'pyramids': 'drift-pyramids',
-            'dandelion': 'drift-dandelion', 'carousel': 'drift-carousel', 'koi': 'drift-koi',
-            'plasma': 'drift-plasma', 'frost': 'drift-frost', 'fox': 'drift-fox',
-            'pinball': 'drift-pinball',
-            'vinyl': 'drift-vinyl', 'jelly': 'drift-jelly', 'kaleido': 'drift-kaleido',
-            'highway': 'drift-highway', 'bloom': 'drift-bloom'}
+TRACKING = {'eye': 'castle-vermilion', 'skull': 'castle-skull', 'ink': 'castle-ink', 'matrix': 'castle-matrix',
+            'torii': 'castle-torii', 'peaks': 'castle-peaks', 'knot': 'castle-knot',
+            'blackhole': 'castle-blackhole', 'whale': 'castle-whale', 'wheat': 'castle-wheat',
+            'forest': 'castle-forest', 'swarm': 'castle-swarm', 'city': 'castle-city',
+            'dragon': 'castle-dragon', 'kraken': 'castle-kraken', 'spider': 'castle-spider',
+            'dungeon': 'castle-dungeon', 'lighthouse': 'castle-lighthouse', 'gears': 'castle-gears',
+            'harp': 'castle-harp', 'letters': 'castle-letters',
+            'ufo': 'castle-ufo', 'sakura': 'castle-sakura', 'owl': 'castle-owl',
+            'astronaut': 'castle-astronaut', 'tornado': 'castle-tornado',
+            'fireworks': 'castle-fireworks', 'silk': 'castle-silk', 'train': 'castle-train',
+            'kaiju': 'castle-kaiju', 'bamboo': 'castle-bamboo', 'puppet': 'castle-puppet',
+            'snowglobe': 'castle-snowglobe', 'pyramids': 'castle-pyramids',
+            'dandelion': 'castle-dandelion', 'carousel': 'castle-carousel', 'koi': 'castle-koi',
+            'plasma': 'castle-plasma', 'frost': 'castle-frost', 'fox': 'castle-fox',
+            'pinball': 'castle-pinball',
+            'vinyl': 'castle-vinyl', 'jelly': 'castle-jelly', 'kaleido': 'castle-kaleido',
+            'highway': 'castle-highway', 'bloom': 'castle-bloom'}
 WALLPAPERS = tuple(TRACKING)
 PRESETS = SHADERS + WALLPAPERS
 
@@ -452,13 +452,13 @@ def _bg_write(kind, path=None, mirror=False):
         updated = original[:match.start()] + section + original[match.end():]
     else:
         updated = original.rstrip() + '\n\n' + section
-    # Drift watches the config directory for a rename. Never show it a half
+    # Castle watches the config directory for a rename. Never show it a half
     # written or invalid config and never stop a compositor to change wallpaper.
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
         candidate = Path(tmp) / 'config.toml'
         candidate.write_text(updated)
         candidate.chmod(cfgp.stat().st_mode & 0o777)
-        result = sp.run([str(ROOT / 'driftwm'), '--config', str(candidate), '--check-config'],
+        result = sp.run([str(ROOT / 'infinitecastlevm'), '--config', str(candidate), '--check-config'],
                         capture_output=True, text=True, timeout=8)
         if result.returncode == 0:
             if cfgp.read_text() != original:
@@ -592,7 +592,7 @@ def cmd_fit(argv):
     query = ' '.join(argv[2:]).lower().strip()
     if argv[2:3] == ['--id']:
         if len(argv) != 4 or not argv[3].isdecimal():
-            print('usage: drift fit --id N', file=sys.stderr)
+            print('usage: castle fit --id N', file=sys.stderr)
             return 2
         wins = [w for w in wins if str(w['id']) == argv[3] and not w.get('suspended')]
         if not wins:
@@ -627,7 +627,7 @@ def cmd_fit(argv):
 
 
 def _open_scratch(name, spec, before, timeout=8.0):
-    msg('action', 'exec', '/usr/bin/env', 'DRIFT_NO_CASCADE=1', str(ROOT / 'launch'), *spec['cmd'])
+    msg('action', 'exec', '/usr/bin/env', 'CASTLE_NO_CASCADE=1', str(ROOT / 'launch'), *spec['cmd'])
     end = time.time() + timeout
     while time.time() < end:
         for w in (state() or {}).get('windows', []):
@@ -642,8 +642,8 @@ def cmd_scratchpad(argv):
 
     Never `msg suspend`: that closes the app and leaves a stand-in, losing a
     shell or an unsaved note. Hiding only moves the window off screen."""
-    socket()  # puts driftlib on sys.path
-    import driftlib as dl
+    socket()  # puts castlelib on sys.path
+    import castlelib as dl
     st = state()
     if not st:
         print('canvas is not running', file=sys.stderr)
@@ -654,7 +654,7 @@ def cmd_scratchpad(argv):
         return 0
     name = argv[2].lower()
     if name not in dl.SCRATCHPADS:
-        print('usage: drift scratchpad [%s]' % '|'.join(dl.SCRATCHPADS), file=sys.stderr)
+        print('usage: castle scratchpad [%s]' % '|'.join(dl.SCRATCHPADS), file=sys.stderr)
         return 2
     zoom, cam = st['zoom'], st['camera']
     w = dl.scratch_window(name, st)
@@ -707,7 +707,7 @@ def cmd_pan(argv):
         print('Alt + Z toggles edge glide for this session; Alt + Ctrl + drag pans.')
         return 0
     if want not in ('on', 'off', 'toggle'):
-        print('usage: drift pan [on|off|toggle]')
+        print('usage: castle pan [on|off|toggle]')
         return 2
     if want == 'toggle':
         want = 'off' if (current and current.group(1) == 'true') else 'on'
@@ -721,7 +721,7 @@ def cmd_pan(argv):
         tmp = cfgp.with_suffix('.pan.tmp')
         tmp.write_text(t)
         tmp.chmod(cfgp.stat().st_mode & 0o777)
-        check = sp.run([str(ROOT / 'driftwm'), '--config', str(tmp), '--check-config'],
+        check = sp.run([str(ROOT / 'infinitecastlevm'), '--config', str(tmp), '--check-config'],
                        capture_output=True, text=True, timeout=8)
         if check.returncode:
             tmp.unlink(missing_ok=True)
@@ -762,7 +762,7 @@ def change_background(argv):
                 active = TRACKING[scene] in (state() or {}).get('layers', [])
                 print(scene + ': ' + ('tracking' if active else 'still / inactive'))
         print('presets: %s' % ', '.join(PRESETS))
-        print('images : drift bg image <file> [--fixed|--mirror]   (tiles the canvas)')
+        print('images : castle bg image <file> [--fixed|--mirror]   (tiles the canvas)')
         return 0
     if args[0] == 'list':
         print('Background presets:')
@@ -787,8 +787,8 @@ def change_background(argv):
             print('background: %s' % name)
             if os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
                 sp.run(['notify-send', '-t', '1500',
-                        '-h', 'string:x-canonical-private-synchronous:driftbg',
-                        'Drift background', name],
+                        '-h', 'string:x-canonical-private-synchronous:castlebg',
+                        'Castle background', name],
                        check=False, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
         if r.returncode != 0:
             print(r.stderr.strip() or r.stdout.strip())
@@ -801,7 +801,7 @@ def change_background(argv):
         else:
             kind, f = _preset(name)
             if name not in PRESETS or not f.is_file():
-                print('no such preset: %s (try: drift bg list)' % name)
+                print('no such preset: %s (try: castle bg list)' % name)
                 return 2
             r = _bg_write(kind, str(f))
     elif args[0] == 'shader' and len(args) > 1:
@@ -827,7 +827,7 @@ def change_background(argv):
     if r.returncode != 0:
         print(r.stderr.strip() or r.stdout.strip())
         return 1
-    print('background saved — Drift reloads it without closing apps')
+    print('background saved — Castle reloads it without closing apps')
     return 0
 
 
@@ -844,7 +844,7 @@ def canvas_pid():
         sock = socket()
         if not sock:
             return 0
-        import driftlib as dl
+        import castlelib as dl
         return dl._peer_pid(Path(sock))
     try:
         return int(sp.check_output(['systemctl', '--user', 'show', UNIT, '-p', 'MainPID',
@@ -895,15 +895,15 @@ def _layout_path(name):
 
 
 def cmd_layout(argv):
-    socket()  # puts driftlib on sys.path
-    import driftlib as dl
+    socket()  # puts castlelib on sys.path
+    import castlelib as dl
     args = argv[2:]
     action = args[0] if args else 'list'
     LAYOUT_DIR.mkdir(parents=True, exist_ok=True)
     if action in ('list', 'ls'):
         files = sorted(LAYOUT_DIR.glob('*.json'))
         if not files:
-            print('no layouts yet — drift layout save NAME')
+            print('no layouts yet — castle layout save NAME')
             return 0
         for f in files:
             try:
@@ -952,13 +952,13 @@ def cmd_layout(argv):
         doc = json.loads(p.read_text())
         st = canvas_state()
         if not st:
-            print('canvas is not running; start Drift first')
+            print('canvas is not running; start Castle first')
             return 1
         wanted = [w for w in doc['windows'] if dl.is_app(w)]
         pairs = dl.match_layout(wanted, st.get('windows', []))
         placed = []
         # tell launch (inside the canvas) not to cascade what we are about to place
-        marker = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'drift-no-cascade'
+        marker = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'castle-no-cascade'
         marker.write_text('layout load\n')
         for want, w in zip(wanted, pairs):
             app = (want.get('app_id') or '')
@@ -995,21 +995,21 @@ def cmd_layout(argv):
         marker.unlink(missing_ok=True)
         print('loaded %s: %d windows placed' % (args[1], len(placed)))
         return 0
-    print('drift layout list | save NAME | load NAME | show NAME | delete NAME')
+    print('castle layout list | save NAME | load NAME | show NAME | delete NAME')
     return 2
 
 
 # ---------------------------------------------------------------- arrange
 def cmd_arrange(argv):
     socket()
-    import driftlib as dl
+    import castlelib as dl
     st = canvas_state()
     if not st:
         print('canvas is not running')
         return 1
-    # Widgets (drift-clock, drift-todo, ...) belong to the UI, not the layout.
+    # Widgets (castle-clock, castle-todo, ...) belong to the UI, not the layout.
     wins = [w for w in st.get('windows', [])
-            if not (w.get('app_id') or '').startswith('drift-') and not dl.hands_off(w)]
+            if not (w.get('app_id') or '').startswith('castle-') and not dl.hands_off(w)]
     if not wins:
         print('no windows to arrange')
         return 0
@@ -1074,9 +1074,9 @@ def _tool(name):
 
 
 def cmd_sign(argv):
-    """Big names on the canvas floor: `drift sign TRADING`."""
-    socket()  # puts driftlib on sys.path
-    import driftlib as dl
+    """Big names on the canvas floor: `castle sign TRADING`."""
+    socket()  # puts castlelib on sys.path
+    import castlelib as dl
     import tour
     args, items = argv[2:], dl.signs()
     st = canvas_state()
@@ -1084,7 +1084,7 @@ def cmd_sign(argv):
         for s in items:
             print('%-3d %-24s %6d %6d  %dpx' % (s['id'], s['text'], s['x'], s['y'], s['size']))
         if not items:
-            print('no signs yet: drift sign TEXT')
+            print('no signs yet: castle sign TEXT')
         return 0
     if args[0] == 'rm' and len(args) == 2:
         keep = [] if args[1] == 'all' else [s for s in items if args[1] not in (str(s['id']), s['text'])]
@@ -1136,15 +1136,15 @@ def cmd_sign(argv):
 
 
 # ---------------------------------------------------------------- widgets
-WIDGETS = {'dcanvas.hud': '--hud', 'dcanvas.dock': '--dock', 'dcanvas.bar': '--bar'}
+WIDGETS = {'castlevm.hud': '--hud', 'castlevm.dock': '--dock', 'castlevm.bar': '--bar'}
 
 
 def _widget_state(st):
     have = {p.get('app_id'): p for p in (st.get('pinned') or []) if p.get('app_id') in WIDGETS}
-    if 'dcanvas-dock' in (st.get('layers') or []):
-        have['dcanvas.dock'] = {'layer': True}
-    if 'dcanvas-bar' in (st.get('layers') or []):
-        have['dcanvas.bar'] = {'layer': True}
+    if 'castlevm-dock' in (st.get('layers') or []):
+        have['castlevm.dock'] = {'layer': True}
+    if 'castlevm-bar' in (st.get('layers') or []):
+        have['castlevm.bar'] = {'layer': True}
     return have
 
 
@@ -1159,7 +1159,7 @@ def _stop_widget(app, item):
     if not wl:
         return False
     try:
-        path = Path(os.environ['XDG_RUNTIME_DIR']) / f'drift-{app.split(".")[-1]}-{wl}.pid'
+        path = Path(os.environ['XDG_RUNTIME_DIR']) / f'castle-{app.split(".")[-1]}-{wl}.pid'
         pid = int(path.read_text()) if item.get('layer') else int(item['pid'])
         fd = os.pidfd_open(pid)
         try:
@@ -1198,7 +1198,7 @@ def cmd_widgets(argv):
             print('no widgets on the canvas')
         for app, p in have.items():
             if p.get('layer'):
-                print('  %-10s Drift Dock (bottom layer surface)' % app)
+                print('  %-10s Castle Dock (bottom layer surface)' % app)
                 continue
             print('  %-10s %-22s %sx%s at %s' % (app, p.get('title', ''), p['size'][0],
                                                  p['size'][1], p['position']))
@@ -1234,13 +1234,13 @@ def cmd_widgets(argv):
             time.sleep(.1)
         print('still open:', ', '.join(visible()))
         return 1
-    print('drift widgets [on|off|toggle] [hud|dock]')
+    print('castle widgets [on|off|toggle] [hud|dock]')
     return 2
 
 
 
 # ---------------------------------------------------------------- zen
-ZEN_MARK = 'drift-zen.json'
+ZEN_MARK = 'castle-zen.json'
 
 
 def _zen_mark():
@@ -1339,7 +1339,7 @@ def cmd_bench(argv):
 
 def cmd_install_bind():
     p = HOME / '.config/hypr/custom/keybinds.lua'
-    if 'BEGIN dcanvas-driftwm' in p.read_text():
+    if 'BEGIN infinitecastlevm' in p.read_text():
         return 0
     return sp.run([str(ROOT / 'rollback'), '--install']).returncode
 
@@ -1352,11 +1352,11 @@ def main(argv):
             return 1
         if cmd in ('status', 'doctor'):
             st = state()
-            print('Standalone Drift:', 'running on ' + str(nested_display()) if st else 'stopped')
+            print('Standalone Castle:', 'running on ' + str(nested_display()) if st else 'stopped')
             if st:
                 print('windows:', len(st['windows']), 'zoom:', st['zoom'], 'widgets:', len(_widget_state(st)))
             if cmd == 'doctor':
-                return sp.run([ROOT/'driftwm', '--config', ROOT/'config.toml', '--check-config']).returncode
+                return sp.run([ROOT/'infinitecastlevm', '--config', ROOT/'config.toml', '--check-config']).returncode
             return 0
     if cmd == 'doctor' and '--fix' in argv[2:]:
         done = _fixes()

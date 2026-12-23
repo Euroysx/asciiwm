@@ -30,12 +30,12 @@ use wayland_protocols::xdg::shell::client::xdg_positioner::{
     Anchor, ConstraintAdjustment, Gravity,
 };
 
-use driftwm::canvas::{CAMERA_LIMIT, CanvasLoc, REL_I32_BOUND};
-use driftwm::config::{Action, BTN_LEFT, BTN_RIGHT, Config, Direction};
-use driftwm::desktop_entry::DesktopEntryCache;
-use driftwm::layout::snap::SnapRect;
-use driftwm::session::{self, SessionEnvelope};
-use driftwm::window_ext::WindowExt;
+use infinitecastlevm::canvas::{CAMERA_LIMIT, CanvasLoc, REL_I32_BOUND};
+use infinitecastlevm::config::{Action, BTN_LEFT, BTN_RIGHT, Config, Direction};
+use infinitecastlevm::desktop_entry::DesktopEntryCache;
+use infinitecastlevm::layout::snap::SnapRect;
+use infinitecastlevm::session::{self, SessionEnvelope};
+use infinitecastlevm::window_ext::WindowExt;
 
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Reply, Request, Response, WindowSelector};

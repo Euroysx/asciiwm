@@ -4,10 +4,10 @@
 
 use std::time::{Duration, Instant};
 
-use driftwm::config::{Action, Config, RestoreWindows};
-use driftwm::session::{self, Origin, SessionEntry, SessionEnvelope};
-use driftwm::stage::ElementId;
-use driftwm::window_ext::WindowExt;
+use infinitecastlevm::config::{Action, Config, RestoreWindows};
+use infinitecastlevm::session::{self, Origin, SessionEntry, SessionEnvelope};
+use infinitecastlevm::stage::ElementId;
+use infinitecastlevm::window_ext::WindowExt;
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 

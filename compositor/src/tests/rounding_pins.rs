@@ -10,14 +10,14 @@ use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::Res
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
 use wayland_client::protocol::wl_surface::WlSurface;
 
-use driftwm::canvas::CanvasLoc;
-use driftwm::config::{Action, BTN_LEFT, Direction};
+use infinitecastlevm::canvas::CanvasLoc;
+use infinitecastlevm::config::{Action, BTN_LEFT, Direction};
 
 use crate::grabs::{MoveGrab, ResizeGrab, SizeConstraints};
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, ScreenshotTarget, WindowSelector};
 use crate::state::{
-    ClusterResizeSnapshot, DriftWm, frame_loc_for_center, output_state, visual_frame_center,
+    ClusterResizeSnapshot, InfiniteCastle, frame_loc_for_center, output_state, visual_frame_center,
 };
 
 use super::client::ClientId;
@@ -65,13 +65,13 @@ fn pin(f: &mut Fixture, app_id: &str, on: bool) {
     assert!(reply.is_ok(), "pin {on}: {reply:?}");
 }
 
-fn install<G: PointerGrab<DriftWm> + 'static>(f: &mut Fixture, grab: G) {
+fn install<G: PointerGrab<InfiniteCastle> + 'static>(f: &mut Fixture, grab: G) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let serial = SERIAL_COUNTER.next_serial();
     pointer.set_grab(f.state(), grab, serial, Focus::Clear);
 }
 
-fn grab_start(location: Point<f64, Logical>) -> GrabStartData<DriftWm> {
+fn grab_start(location: Point<f64, Logical>) -> GrabStartData<InfiniteCastle> {
     GrabStartData {
         focus: None,
         button: BTN_LEFT,
@@ -198,7 +198,7 @@ fn a_session_save_rounds_a_pinned_windows_canvas_rect() {
             pinned_then_panned(&mut f, camera);
             f.state().session_store_write_now();
         }
-        driftwm::session::read(&path).entries[0].position
+        infinitecastlevm::session::read(&path).entries[0].position
     };
     assert_eq!(PIN_CAMERAS.map(saved_under), [[-341, 311], [661, -291]]);
 }

@@ -383,7 +383,7 @@ pub struct Config {
     pub canvas_void: bool,
     pub canvas_outline: OutputOutlineSettings,
     /// The bookmark registry seed: named canvas points (Y-up, window-center
-    /// convention) that populate `DriftWm::bookmarks` at startup. This is a
+    /// convention) that populate `InfiniteCastle::bookmarks` at startup. This is a
     /// seed only — the live registry is the source of truth once running.
     pub navigation_bookmarks: BTreeMap<String, [f64; 2]>,
     pub backend: BackendConfig,
@@ -583,7 +583,7 @@ impl Config {
         Ok(Self::from_raw_collect(raw, nested))
     }
 
-    /// Load config from `$XDG_CONFIG_HOME/driftwm/config.toml` (or `~/.config/driftwm/config.toml`).
+    /// Load config from `$XDG_CONFIG_HOME/infinitecastlevm/config.toml` (or `~/.config/infinitecastlevm/config.toml`).
     /// Missing file → all defaults. Parse failure → error log + all defaults.
     pub fn load() -> Self {
         Self::load_from(&config_path())

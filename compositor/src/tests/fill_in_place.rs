@@ -7,12 +7,12 @@
 //! gap and a 12 px snap gap, so a lone window fills the content rect
 //! (12, 12) 1896x1056 at zoom 1.
 
-use driftwm::desktop_entry::DesktopEntryCache;
+use infinitecastlevm::desktop_entry::DesktopEntryCache;
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
 
-use driftwm::config::{Action, Direction};
+use infinitecastlevm::config::{Action, Direction};
 
 use super::client::ClientId;
 use super::real::TempDir;

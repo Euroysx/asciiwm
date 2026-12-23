@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the driftwm example setup. README.md says what it does.
+# Installs the infinitecastlevm example setup. README.md says what it does.
 set -eu
 
 # The two EXTRAS_FLOTSAM_* variables override these, for a local clone in a test.
@@ -8,7 +8,7 @@ ref=${EXTRAS_FLOTSAM_REF:-v0.1.3}
 
 usage() {
     echo "Usage: $0 [--island | --no-island]"
-    echo "Installs the driftwm example setup into ~/.config."
+    echo "Installs the infinitecastlevm example setup into ~/.config."
     echo "  --island     also build and install flotsam, the island with a control center"
     echo "  --no-island  leave flotsam out, and don't ask about it"
 }
@@ -32,8 +32,8 @@ case ${XDG_CONFIG_HOME:-} in
     /*) config=$XDG_CONFIG_HOME ;;
     *) config=$HOME/.config ;;
 esac
-state=${XDG_STATE_HOME:-$HOME/.local/state}/driftwm-extras
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/driftwm-extras
+state=${XDG_STATE_HOME:-$HOME/.local/state}/infinitecastlevm-extras
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/infinitecastlevm-extras
 stamp=$(date +%Y%m%d-%H%M%S)
 failed=0
 
@@ -169,16 +169,16 @@ need() {
     packages="$packages $(package "$1")"
 }
 
-echo "Installing the driftwm example setup into $config"
+echo "Installing the infinitecastlevm example setup into $config"
 cd "$src"
 for file in shortcuts.svg swaylock.conf scripts/* wallpapers/* wallpapers/*/*; do
     if [ -f "$file" ]; then
-        place "$file" "driftwm/$file"
+        place "$file" "infinitecastlevm/$file"
     fi
 done
 place fuzzel/fuzzel.ini fuzzel/fuzzel.ini
-# Last, because a running driftwm loads it at once, and its wallpaper with it.
-place config.toml driftwm/config.toml
+# Last, because a running infinitecastlevm loads it at once, and its wallpaper with it.
+place config.toml infinitecastlevm/config.toml
 config_bak=$bak
 
 case $family in
@@ -244,26 +244,26 @@ if [ -n "$packages" ]; then
     fi
 fi
 
-if have driftwm; then
-    output=$(driftwm --check-config --config "$config/driftwm/config.toml" 2>&1) || :
+if have infinitecastlevm; then
+    output=$(infinitecastlevm --check-config --config "$config/infinitecastlevm/config.toml" 2>&1) || :
     if [ "$output" != "Config OK" ]; then
-        printf '\ndriftwm reports a problem in config.toml:\n%s\n' "$output"
-        echo "If it isn't from a line of yours, this setup may need a newer driftwm: take both"
+        printf '\ninfinitecastlevm reports a problem in config.toml:\n%s\n' "$output"
+        echo "If it isn't from a line of yours, this setup may need a newer infinitecastlevm: take both"
         echo "from the same version."
     fi
 fi
 
-if [ -n "$config_bak" ] && [ -e "$config/driftwm/quickshell/shell.qml" ]; then
+if [ -n "$config_bak" ] && [ -e "$config/infinitecastlevm/quickshell/shell.qml" ]; then
     echo
     echo "The new config.toml doesn't start the dashboard of the earlier extras. Its"
-    echo "files are still in $config/driftwm/quickshell. To go back to it:"
-    echo "  mv \"$config_bak\" \"$config/driftwm/config.toml\""
+    echo "files are still in $config/infinitecastlevm/quickshell. To go back to it:"
+    echo "  mv \"$config_bak\" \"$config/infinitecastlevm/config.toml\""
 fi
 
 echo
-echo "Log out and back in to driftwm. Super+A goes home, where the sheet of shortcuts is."
+echo "Log out and back in to infinitecastlevm. Super+A goes home, where the sheet of shortcuts is."
 if [ "$config" != "$HOME/.config" ]; then
-    echo "config.toml and the scripts look for their files in ~/.config/driftwm, not"
-    echo "in $config/driftwm: change those paths."
+    echo "config.toml and the scripts look for their files in ~/.config/infinitecastlevm, not"
+    echo "in $config/infinitecastlevm: change those paths."
 fi
 exit "$failed"

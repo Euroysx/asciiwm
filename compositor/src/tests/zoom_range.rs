@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use smithay::backend::input::AxisSource;
 use smithay::utils::{Point, SERIAL_COUNTER};
 
-use driftwm::canvas::{MIN_ZOOM_FLOOR, viewport_center};
-use driftwm::config::Action;
+use infinitecastlevm::canvas::{MIN_ZOOM_FLOOR, viewport_center};
+use infinitecastlevm::config::Action;
 
 use super::input_backend::{FakeDevice, axis_at, pointer_to};
 use super::{
@@ -270,7 +270,7 @@ fn a_wheel_run_in_ends_at_the_top_of_the_range() {
 
     assert_eq!(
         f.state().zoom_target(),
-        Some(driftwm::canvas::ZOOM_MAX_LIMIT)
+        Some(infinitecastlevm::canvas::ZOOM_MAX_LIMIT)
     );
 }
 
@@ -282,7 +282,7 @@ fn msg_zoom_replies_with_the_top_of_the_range() {
 
     let reply = dispatch(Request::Zoom(Some(1000.0)), f.state());
 
-    assert_eq!(reply, Ok(Response::Zoom(driftwm::canvas::ZOOM_MAX_LIMIT)));
+    assert_eq!(reply, Ok(Response::Zoom(infinitecastlevm::canvas::ZOOM_MAX_LIMIT)));
 }
 
 #[test]

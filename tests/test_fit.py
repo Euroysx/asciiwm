@@ -14,16 +14,16 @@ import unittest
 from importlib.machinery import SourceFileLoader
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DRIFT = ROOT / 'bin' / 'drift'
+CASTLE = ROOT / 'bin' / 'castle'
 
 # Keep any state write inside a throwaway XDG_STATE_HOME, as the other suites do.
-os.environ['XDG_STATE_HOME'] = tempfile.mkdtemp(prefix='drift-fit-')
+os.environ['XDG_STATE_HOME'] = tempfile.mkdtemp(prefix='castle-fit-')
 
 
-def load_drift():
-    """Import bin/drift as a module (it only calls main() under __main__)."""
-    loader = SourceFileLoader('drift_cli_fit', str(DRIFT))
-    spec = importlib.util.spec_from_loader('drift_cli_fit', loader)
+def load_castle():
+    """Import bin/castle as a module (it only calls main() under __main__)."""
+    loader = SourceFileLoader('castle_cli_fit', str(CASTLE))
+    spec = importlib.util.spec_from_loader('castle_cli_fit', loader)
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
     return mod
@@ -43,19 +43,19 @@ class FitFlight(unittest.TestCase):
              'outputs': [{'active': True, 'size': [1920, 1036], 'camera': [0.0, 0.0]}]}
 
     def setUp(self):
-        self.drift = load_drift()
+        self.castle = load_castle()
         self.sent = []
-        self.drift.msg = lambda *a: self.sent.append(a) or ''
+        self.castle.msg = lambda *a: self.sent.append(a) or ''
 
     def test_the_flight_is_focus_then_camera_then_zoom(self):
-        self.drift.fit_flight('21', (756.0, 174.0), 0.8842)
+        self.castle.fit_flight('21', (756.0, 174.0), 0.8842)
         self.assertEqual(self.sent, [('focus', '--id', '21'),
                                      ('camera', '756.00', '174.00'),
                                      ('zoom', '0.8842')])
 
     def test_a_landed_view_is_left_alone(self):
-        self.drift.canvas_state = lambda: dict(self.WORLD)
-        self.drift.fit_settle('7', 0.5, wait=0)
+        self.castle.canvas_state = lambda: dict(self.WORLD)
+        self.castle.fit_settle('7', 0.5, wait=0)
         self.assertEqual(self.sent, [])
 
     def test_settle_reaims_without_focusing_again(self):
@@ -74,19 +74,19 @@ class FitFlight(unittest.TestCase):
                 world['zoom'] = float(a[1])
             return ''
 
-        self.drift.msg = fake_msg
-        self.drift.canvas_state = lambda: world
-        self.drift.fit_settle('7', 0.5, wait=0)
+        self.castle.msg = fake_msg
+        self.castle.canvas_state = lambda: world
+        self.castle.fit_settle('7', 0.5, wait=0)
         self.assertNotIn('focus', [c[0] for c in self.sent])
         self.assertEqual(self.sent, [('camera', '500.00', '500.00'), ('zoom', '0.5000')])
 
     def test_cmd_fit_sends_one_flight(self):
-        self.drift.canvas_state = lambda: {
+        self.castle.canvas_state = lambda: {
             'zoom': 1.0, 'camera': [300.0, 200.0],
             'windows': [win(7, 300.0, 200.0, 600, 400, focused=True)],
             'outputs': [{'active': True, 'size': [1920, 1036], 'camera': [300.0, 200.0]}]}
-        self.drift.fit_settle = lambda *a, **k: None
-        self.assertEqual(self.drift.cmd_fit(['drift', 'fit', '--id', '7']), 0)
+        self.castle.fit_settle = lambda *a, **k: None
+        self.assertEqual(self.castle.cmd_fit(['castle', 'fit', '--id', '7']), 0)
         self.assertEqual(self.sent, [('focus', '--id', '7'),
                                      ('camera', '300.00', '200.00'),
                                      ('zoom', '1.0000')])
@@ -97,24 +97,24 @@ class FitTarget(unittest.TestCase):
     the keyboard focus (canvas shown, or a click on empty canvas)."""
 
     def setUp(self):
-        self.drift = load_drift()
+        self.castle = load_castle()
 
     def test_focused_window_wins(self):
         wins = [win(1, 0, 0), win(2, 900, 900, focused=True)]
-        self.assertEqual(self.drift.fit_target(wins, {'camera': [0, 0]})['id'], 2)
+        self.assertEqual(self.castle.fit_target(wins, {'camera': [0, 0]})['id'], 2)
 
     def test_unfocused_prefers_the_window_under_the_pointer(self):
         wins = [win(1, 0, 0), win(2, 900, 900)]
-        self.drift._pointer_world = lambda st=None: (950.0, 950.0)
-        self.assertEqual(self.drift.fit_target(wins, {'camera': [0, 0]})['id'], 2)
+        self.castle._pointer_world = lambda st=None: (950.0, 950.0)
+        self.assertEqual(self.castle.fit_target(wins, {'camera': [0, 0]})['id'], 2)
 
     def test_unfocused_without_pointer_takes_the_nearest_to_the_camera(self):
         wins = [win(1, 0, 0), win(2, 5000, 5000)]
-        self.drift._pointer_world = lambda st=None: None
-        self.assertEqual(self.drift.fit_target(wins, {'camera': [4800, 4800]})['id'], 2)
+        self.castle._pointer_world = lambda st=None: None
+        self.assertEqual(self.castle.fit_target(wins, {'camera': [4800, 4800]})['id'], 2)
 
     def test_nothing_to_fit(self):
-        self.assertIsNone(self.drift.fit_target([], {'camera': [0, 0]}))
+        self.assertIsNone(self.castle.fit_target([], {'camera': [0, 0]}))
 
 
 if __name__ == '__main__':

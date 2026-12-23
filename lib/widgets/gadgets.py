@@ -1,4 +1,4 @@
-"""On-demand desktop data for Drift cards. No persistent history or control daemon."""
+"""On-demand desktop data for Castle cards. No persistent history or control daemon."""
 import ipaddress
 import json
 import os
@@ -157,7 +157,7 @@ def services(mode):
 
 
 # ------------------------------------------------------------------ processes
-KEEP = ('driftwm', 'hyprland', 'systemd', 'dbus-', 'quickshell', 'qs', 'xwayland', 'pipewire', 'wireplumber',
+KEEP = ('infinitecastlevm', 'hyprland', 'systemd', 'dbus-', 'quickshell', 'qs', 'xwayland', 'pipewire', 'wireplumber',
         'wine', '(sd-pam)', 'sddm', 'gdm', 'gnome-shell', 'kwin', 'sway')
 
 
@@ -292,7 +292,7 @@ def colour_text(value, style):
 
 # ------------------------------------------------------------------ watched commands
 def watch_file():
-    return Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')/'drift'/'watch.json'
+    return Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')/'castle'/'watch.json'
 
 
 WATCH_SAMPLE = [{'name': 'Disks', 'command': ['df', '-h', '-x', 'tmpfs', '-x', 'devtmpfs', '-x', 'efivarfs'], 'every': 60},

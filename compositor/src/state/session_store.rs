@@ -1,15 +1,15 @@
 //! Compositor-side glue for the durable session store (session restore): build
-//! an envelope from live state, write it through the [`driftwm::session`] IO,
+//! an envelope from live state, write it through the [`infinitecastlevm::session`] IO,
 //! and materialize it back into suspended windows at startup.
 //!
 //! Cadence: every durable change — a create, dismiss, adopt, settled
 //! move/resize, viewport motion, focus change — arms a debounce timer, and that
 //! timer's flush is the steady writer. At shutdown only the Quit action writes,
-//! running a pending flush once, guarded (see [`DriftWm::quit_saving_session`]).
+//! running a pending flush once, guarded (see [`InfiniteCastle::quit_saving_session`]).
 //! A signal writes nothing, deliberately: a logout SIGTERMs the compositor and
 //! its clients together, so client teardown dispatches in the same event-loop
 //! batch that stops the loop and any rebuild from there serializes a stage that
-//! is already draining (see [`DriftWm::session_store_mark_dirty`]). The costs
+//! is already draining (see [`InfiniteCastle::session_store_mark_dirty`]). The costs
 //! are a tail of up to [`WRITE_DEBOUNCE`] ([`CAMERA_WRITE_DEBOUNCE`] when only
 //! the viewport moved) on any exit but a Quit that could write, and no fsync —
 //! a power cut can lose the last write, while a crash or SIGKILL cannot, since
@@ -32,18 +32,18 @@ use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
 use smithay::wayland::seat::WaylandFocus;
 
-use driftwm::canvas::{
+use infinitecastlevm::canvas::{
     CanvasLoc, CanvasRect, Chrome, ScreenPos, content_to_rule, rule_to_internal, screen_to_canvas,
 };
-use driftwm::config::RestoreWindows;
-use driftwm::desktop_entry::AppIdentity;
-use driftwm::session::{self, Origin, SessionEntry, SessionEnvelope, SessionOutput};
-use driftwm::stage::ElementId;
-use driftwm::window_ext::WindowExt;
+use infinitecastlevm::config::RestoreWindows;
+use infinitecastlevm::desktop_entry::AppIdentity;
+use infinitecastlevm::session::{self, Origin, SessionEntry, SessionEnvelope, SessionOutput};
+use infinitecastlevm::stage::ElementId;
+use infinitecastlevm::window_ext::WindowExt;
 
 use super::persistence::viewport_moved;
 use super::{
-    AUTO_PLACE_CLUSTER_THRESHOLD, DriftWm, RelaunchCommand, StageWindow, SuspendedId,
+    AUTO_PLACE_CLUSTER_THRESHOLD, InfiniteCastle, RelaunchCommand, StageWindow, SuspendedId,
     SuspendedWindow, output_state,
 };
 
@@ -67,7 +67,7 @@ pub enum CameraSeed {
     Camera(Point<f64, Logical>),
     /// The runtime state file's published viewport centre, Y-up. Resolving it
     /// needs the output's logical size and zoom, so it stays unresolved until
-    /// [`DriftWm::output_connected`].
+    /// [`InfiniteCastle::output_connected`].
     Center { x: f64, y: f64 },
 }
 
@@ -77,7 +77,7 @@ impl CameraSeed {
     pub fn resolve(self, zoom: f64, logical: Size<i32, Logical>) -> Point<f64, Logical> {
         match self {
             CameraSeed::Camera(camera) => camera,
-            CameraSeed::Center { x, y } => driftwm::canvas::camera_for_center(x, y, zoom, logical),
+            CameraSeed::Center { x, y } => infinitecastlevm::canvas::camera_for_center(x, y, zoom, logical),
         }
     }
 
@@ -113,7 +113,7 @@ pub struct SessionStore {
     pub(crate) carried_forward: Vec<SessionEntry>,
     /// Per-output cameras read at startup, to seed outputs the runtime state
     /// file hasn't recorded yet (fresh boot), each updated whenever
-    /// `DriftWm::unplugged_cameras` takes its output's view.
+    /// `InfiniteCastle::unplugged_cameras` takes its output's view.
     pub(crate) durable_cameras: HashMap<String, (Point<f64, Logical>, f64)>,
     /// The bookmark registry read from the file at startup, stashed
     /// unconditionally (mirrors `durable_cameras`).
@@ -128,11 +128,11 @@ pub struct SessionStore {
     /// order. Only `load_session` fills it, so a reload or a stand-in made
     /// later never relaunches by itself.
     pub(crate) startup_relaunches: Vec<SuspendedId>,
-    /// Set by [`DriftWm::start_restored_relaunches`]. Until then nothing
+    /// Set by [`InfiniteCastle::start_restored_relaunches`]. Until then nothing
     /// launches: `load_session` runs before the display is in `child_env`.
     pub(crate) startup_relaunches_begun: bool,
     /// Per-output camera/zoom as of the last viewport motion that armed the
-    /// debounce — the baseline [`DriftWm::session_store_watch_cameras`] diffs
+    /// debounce — the baseline [`InfiniteCastle::session_store_watch_cameras`] diffs
     /// against. Keyed by output name, and dropped there on the first iteration
     /// that finds the output gone. Bounded by the connected outputs, so unlike
     /// its sibling `state_file.cameras` it is deliberately absent from
@@ -158,7 +158,7 @@ pub struct SessionStore {
 /// adopted and turned into another stand-in under the same stage id.
 type SavedWindows = BTreeMap<ElementId, Option<SuspendedId>>;
 
-impl DriftWm {
+impl InfiniteCastle {
     /// Read the durable session at startup: stash per-output cameras for
     /// fresh-boot seeding, materialize the eligible entries as suspended
     /// windows (bottom→top), and hold the rest to carry forward.
@@ -336,7 +336,7 @@ impl DriftWm {
     /// that shows its activation token only after its first sized commit is
     /// adopted by `app_id` into the oldest stand-in, then moved by its token
     /// into its own, leaving a slot empty. It also bounds the whole-launch
-    /// fallback, see [`DriftWm::relaunch_at_startup`].
+    /// fallback, see [`InfiniteCastle::relaunch_at_startup`].
     pub(crate) fn advance_startup_relaunches(&mut self) {
         if !self.session_store.startup_relaunches_begun {
             return;
@@ -396,9 +396,9 @@ impl DriftWm {
     }
 
     /// Cancel a pending debounce and flush now. Test-only on purpose: a
-    /// synchronous rebuild is exactly what [`DriftWm::session_store_mark_dirty`]
+    /// synchronous rebuild is exactly what [`InfiniteCastle::session_store_mark_dirty`]
     /// exists to avoid, so production has only the guarded one that stops the
-    /// loop, [`DriftWm::quit_saving_session`]. The fixture needs one because the
+    /// loop, [`InfiniteCastle::quit_saving_session`]. The fixture needs one because the
     /// debounce is a real calloop timer with no injectable clock.
     #[cfg(test)]
     pub fn session_store_write_now(&mut self) {
@@ -473,7 +473,7 @@ impl DriftWm {
         let timer = Timer::from_duration(delay);
         self.session_store.timer = self
             .loop_handle
-            .insert_source(timer, |_, _, data: &mut DriftWm| {
+            .insert_source(timer, |_, _, data: &mut InfiniteCastle| {
                 data.session_store.timer = None;
                 data.session_store.deadline = None;
                 if data.session_store.dirty {
@@ -509,7 +509,7 @@ impl DriftWm {
     /// the user panned and zoomed but touched no window never persists its
     /// viewport.
     ///
-    /// The runtime state file's [`DriftWm::write_state_file_if_dirty`] carries a
+    /// The runtime state file's [`InfiniteCastle::write_state_file_if_dirty`] carries a
     /// second camera-delta detector over the same [`viewport_moved`]. They stay
     /// separate because their seed semantics differ: that one arms on an output
     /// it has never cached, since it wants an initial state-file write for it,
@@ -900,7 +900,7 @@ impl DriftWm {
 
     /// The [`saved_view`] of every mapped output, plus the durable entry of
     /// every output not mapped now: the view held for its reconnect (see
-    /// `DriftWm::unplugged_cameras`), or the one the file held at startup for
+    /// `InfiniteCastle::unplugged_cameras`), or the one the file held at startup for
     /// an output not seen since. The runtime state file drops an unmapped
     /// output; this one keeps it for the next login.
     fn per_output_cameras(&self) -> BTreeMap<String, SessionOutput> {
@@ -1047,7 +1047,7 @@ fn clean_relaunch_command(mut entry: SessionEntry) -> SessionEntry {
 }
 
 // In the lib, where the config checks its own coordinates against them too.
-pub(crate) use driftwm::canvas::{CAMERA_LIMIT, POSITION_LIMIT};
+pub(crate) use infinitecastlevm::canvas::{CAMERA_LIMIT, POSITION_LIMIT};
 
 /// Whether a durable/runtime camera seed is safe to apply: finite components
 /// within a sane canvas range and a zoom inside the real zoom bounds. An
@@ -1056,7 +1056,7 @@ pub(crate) use driftwm::canvas::{CAMERA_LIMIT, POSITION_LIMIT};
 pub(crate) fn valid_camera_seed(camera: Point<f64, Logical>, zoom: f64) -> bool {
     within_window_range(camera.x, camera.y)
         && zoom.is_finite()
-        && (driftwm::canvas::MIN_ZOOM_FLOOR..=driftwm::canvas::ZOOM_MAX_LIMIT).contains(&zoom)
+        && (infinitecastlevm::canvas::MIN_ZOOM_FLOOR..=infinitecastlevm::canvas::ZOOM_MAX_LIMIT).contains(&zoom)
 }
 
 pub(crate) fn valid_canvas_point(x: f64, y: f64) -> bool {
@@ -1096,7 +1096,7 @@ fn bookmark_problem(name: &str, [x, y]: [f64; 2]) -> Option<String> {
     None
 }
 
-/// A saved registry cut to what [`DriftWm::set_bookmark`] would have
+/// A saved registry cut to what [`InfiniteCastle::set_bookmark`] would have
 /// accepted, so a corrupt or hand-edited session can't restore past it.
 fn bounded_bookmarks(saved: BTreeMap<String, [f64; 2]>) -> BTreeMap<String, [f64; 2]> {
     let total = saved.len();
@@ -1114,7 +1114,7 @@ fn bounded_bookmarks(saved: BTreeMap<String, [f64; 2]>) -> BTreeMap<String, [f64
     kept
 }
 
-impl DriftWm {
+impl InfiniteCastle {
     /// Set bookmark `name` to `point`, refusing a new name once the registry
     /// holds [`MAX_BOOKMARKS`], and an overlong name or out-of-range point.
     pub(crate) fn set_bookmark(&mut self, name: String, point: [f64; 2]) -> Result<(), String> {

@@ -13,7 +13,7 @@ use super::{
     window_by_app_id, window_position,
 };
 use crate::state::{StageWindow, output_state};
-use driftwm::config::{Action, Direction};
+use infinitecastlevm::config::{Action, Direction};
 
 /// Park the viewport at the origin at `zoom` with nothing in flight, so the
 /// landing zoom is `zoom` rather than the `Some(1.0)` a map leaves behind. A

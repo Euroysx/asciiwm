@@ -14,7 +14,7 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'lib')]
-import driftlib as dl  # noqa: E402
+import castlelib as dl  # noqa: E402
 import widget_tools  # noqa: E402
 from widgets import desktop_data as dd  # noqa: E402
 from widgets import gadgets  # noqa: E402
@@ -32,16 +32,16 @@ class Layouts(unittest.TestCase):
         self.assertEqual([g and g['id'] for g in got], [2, 1, None])
 
     def test_windows_programs_and_protected_apps_are_left_alone(self):
-        live = [win(1, 'terminal64.exe'), win(2, 'Ledger'), win(3, 'drift-notes')]
+        live = [win(1, 'terminal64.exe'), win(2, 'Ledger'), win(3, 'castle-notes')]
         self.assertEqual(dl.match_layout([win(0, w['app_id']) for w in live], live[:1] + live[2:]), [None]*3)
-        with mock.patch.dict(os.environ, DRIFT_PROTECT='ledger'):
+        with mock.patch.dict(os.environ, CASTLE_PROTECT='ledger'):
             self.assertTrue(dl.hands_off(live[1]))
         self.assertTrue(dl.hands_off(live[0]))
         self.assertFalse(dl.hands_off(win(4, 'firefox')))
 
     def test_session_records_cards_but_not_overlays_or_apps(self):
-        st = {'windows': [win(1, 'drift-todo', at=(3.4, -2)), win(2, 'firefox'), win(3, 'drift-keysheet')],
-              'pinned': [win(4, 'dcanvas.hud')], 'layers': ['drift-settings']}
+        st = {'windows': [win(1, 'castle-todo', at=(3.4, -2)), win(2, 'firefox'), win(3, 'castle-keysheet')],
+              'pinned': [win(4, 'castlevm.hud')], 'layers': ['castle-settings']}
         self.assertEqual(dl.session_widgets(st), {'todo': [3, -2], 'hud': None})
 
 
@@ -50,7 +50,7 @@ class Stored(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = pathlib.Path(self.tmp.name)
-        patch = mock.patch.dict(os.environ, XDG_STATE_HOME=str(self.root/'state'), DRIFT_ROOT=str(self.root))
+        patch = mock.patch.dict(os.environ, XDG_STATE_HOME=str(self.root/'state'), CASTLE_ROOT=str(self.root))
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -60,7 +60,7 @@ class Stored(unittest.TestCase):
             self.assertEqual(dl.bar_hidden(), set())
         dl.set_pref('bar_hide', ['date', 'unknown'])
         self.assertEqual(dl.bar_hidden(), {'date'})
-        (dl.drift_state()/'places.json').write_text('{"a": {"camera": [1]}, "b": {"camera": [1, 2], "zoom": 0.5}}')
+        (dl.castle_state()/'places.json').write_text('{"a": {"camera": [1]}, "b": {"camera": [1, 2], "zoom": 0.5}}')
         self.assertEqual(list(dl.places()), ['b'])
 
     def test_backups_skip_duplicates_and_keep_the_newest(self):
@@ -77,7 +77,7 @@ class Stored(unittest.TestCase):
 class Tools(unittest.TestCase):
     def test_desktop_and_windows_programs_cannot_be_ended(self):
         for comm, argv in (('main', ['C:\\Program Files\\MT5\\terminal64.exe']), ('metaeditor64.ex', ['x']),
-                           ('driftwm', ['driftwm']), ('Hyprland', ['Hyprland']), ('wineserver', ['wineserver'])):
+                           ('infinitecastlevm', ['infinitecastlevm']), ('Hyprland', ['Hyprland']), ('wineserver', ['wineserver'])):
             self.assertTrue(gadgets.kept(comm, argv), comm)
         self.assertFalse(gadgets.kept('firefox', ['/usr/bin/firefox']))
 
@@ -230,8 +230,8 @@ class TradingClock(unittest.TestCase):
     def test_a_stale_record_file_is_not_a_recording(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, XDG_RUNTIME_DIR=tmp):
             self.assertFalse(dd.recording())
-            (pathlib.Path(tmp)/'drift').mkdir()
-            (pathlib.Path(tmp)/'drift/record.lock').write_text(str(os.getpid()))
+            (pathlib.Path(tmp)/'castle').mkdir()
+            (pathlib.Path(tmp)/'castle/record.lock').write_text(str(os.getpid()))
             self.assertFalse(dd.recording())
 
     def test_bar_parts_are_consistent(self):
@@ -239,7 +239,7 @@ class TradingClock(unittest.TestCase):
         order = set(re.findall(r"'(\w+)'", re.search(r'DROP_ORDER = \((.*?)\)', source, re.S)[1]))
         self.assertLessEqual(order | dl.BAR_FEW, set(dl.BAR_PARTS))
         self.assertFalse(order & (dl.BAR_FEW - {'date'}))
-        cli = (ROOT/'bin/drift').read_text()
+        cli = (ROOT/'bin/castle').read_text()
         self.assertEqual(*(re.search(r"^ZEN_MARK = (.+)$", t, re.M)[1] for t in (source, cli)))
 
 

@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest! driftwm is experimental and primarily an AI-assisted learning project, but PRs and issues are welcome.
+Thanks for your interest! infinitecastlevm is experimental and primarily an AI-assisted learning project, but PRs and issues are welcome.
 
 ## Before you start
 
@@ -20,7 +20,7 @@ When changes bundle multiple concerns, merging becomes all-or-nothing — if I l
 
 **Update the docs in the same PR.** If a change alters what a user sees or does, find the pages in [`docs/`](docs/) that describe it and update them. Tests catch a stale key, setting or command. They can't catch a sentence that describes behaviour.
 
-**Only state belongs in `src/state/mod.rs`** — the `DriftWm` fields, the types they're made of, and the routines that must enumerate every field. A new `impl DriftWm` method goes in the module for the subsystem it serves: a sibling under `src/state/`, or the `input/` or `handlers/` file that owns that subsystem.
+**Only state belongs in `src/state/mod.rs`** — the `InfiniteCastle` fields, the types they're made of, and the routines that must enumerate every field. A new `impl InfiniteCastle` method goes in the module for the subsystem it serves: a sibling under `src/state/`, or the `input/` or `handlers/` file that owns that subsystem.
 
 ## Blaming through reformats
 
@@ -36,7 +36,7 @@ Include:
 
 - What you expected vs what happened
 - Steps to reproduce
-- Distro, GPU, nested vs TTY, driftwm version
+- Distro, GPU, nested vs TTY, infinitecastlevm version
 - `RUST_LOG=debug` logs if relevant
 
 ## Contributing without GitHub

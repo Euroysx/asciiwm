@@ -1,10 +1,10 @@
 # NixOS and Home Manager
 
-<!-- description: Set up driftwm on NixOS with the flake, the NixOS module or the Home Manager module. -->
+<!-- description: Set up infinitecastlevm on NixOS with the flake, the NixOS module or the Home Manager module. -->
 
-driftwm's `flake.nix` has a NixOS module, a Home Manager module and a package, for
-`x86_64-linux` and `aarch64-linux`. On NixOS, use one of the modules: they build driftwm
-against the nixpkgs of the system, not the one driftwm pins, so it can load the system's Mesa
+infinitecastlevm's `flake.nix` has a NixOS module, a Home Manager module and a package, for
+`x86_64-linux` and `aarch64-linux`. On NixOS, use one of the modules: they build infinitecastlevm
+against the nixpkgs of the system, not the one infinitecastlevm pins, so it can load the system's Mesa
 driver.
 
 ## NixOS module
@@ -16,17 +16,17 @@ With flakes:
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    driftwm = {
+    infinitecastlevm = {
       url = "github:malbiruk/driftwm";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs = { nixpkgs, driftwm, ... }: {
+  outputs = { nixpkgs, infinitecastlevm, ... }: {
     nixosConfigurations.myHost = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
       modules = [
-        driftwm.nixosModules.default
+        infinitecastlevm.nixosModules.default
         ./configuration.nix
       ];
     };
@@ -39,7 +39,7 @@ Then enable it:
 ```nix
 # configuration.nix
 {
-  programs.driftwm.enable = true;
+  programs.infinitecastlevm.enable = true;
 }
 ```
 
@@ -48,18 +48,18 @@ experimental feature):
 
 ```nix
 let
-  driftwm-flake = builtins.getFlake "github:malbiruk/driftwm";
+  infinitecastlevm-flake = builtins.getFlake "github:malbiruk/driftwm";
 in
 {
-  imports = [ driftwm-flake.nixosModules.default ];
-  programs.driftwm.enable = true;
+  imports = [ infinitecastlevm-flake.nixosModules.default ];
+  programs.infinitecastlevm.enable = true;
 }
 ```
 
 Both forms follow `main`. For a release, put its tag at the end of the address:
 `github:malbiruk/driftwm/<tag>`. More in [Updating and rolling back](#updating-and-rolling-back).
 
-The module adds driftwm to the session menu of the login screen. It also turns on XWayland
+The module adds infinitecastlevm to the session menu of the login screen. It also turns on XWayland
 through `xwayland-satellite`, the portals for screen sharing and file dialogs, gnome-keyring,
 polkit, and the PAM entry that `swaylock` needs. A terminal, a launcher and `swaylock` itself
 aren't included:
@@ -75,17 +75,17 @@ aren't included:
 
 Set `programs.xwayland.enable = false;` to leave XWayland out.
 
-`programs.driftwm.package` selects the package. By default it is built from source
+`programs.infinitecastlevm.package` selects the package. By default it is built from source
 against the nixpkgs of the system (NixOS 26.05 or newer), so it shares glibc with the
 Mesa driver and is built again when that nixpkgs changes. If `hardware.graphics.package`
-comes from another nixpkgs, build driftwm from that one too, in a module where both
-that nixpkgs (`pkgs-unstable` here) and the `driftwm` input are in scope:
+comes from another nixpkgs, build infinitecastlevm from that one too, in a module where both
+that nixpkgs (`pkgs-unstable` here) and the `infinitecastlevm` input are in scope:
 
 ```nix
-programs.driftwm.package = pkgs-unstable.callPackage "${driftwm}/nix/package.nix" { };
+programs.infinitecastlevm.package = pkgs-unstable.callPackage "${infinitecastlevm}/nix/package.nix" { };
 ```
 
-`driftwm.packages.<system>.default` uses driftwm's own `flake.lock`, unless the `driftwm`
+`infinitecastlevm.packages.<system>.default` uses infinitecastlevm's own `flake.lock`, unless the `infinitecastlevm`
 input follows `nixpkgs` as above.
 
 ## Home Manager module
@@ -101,17 +101,17 @@ With flakes:
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    driftwm = {
+    infinitecastlevm = {
       url = "github:malbiruk/driftwm";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs = { nixpkgs, home-manager, driftwm, ... }: {
+  outputs = { nixpkgs, home-manager, infinitecastlevm, ... }: {
     homeConfigurations.myUser = home-manager.lib.homeManagerConfiguration {
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
       modules = [
-        driftwm.homeModules.default
+        infinitecastlevm.homeModules.default
         ./home.nix
       ];
     };
@@ -120,12 +120,12 @@ With flakes:
 ```
 
 Then enable it in the Home Manager configuration. `settings` becomes
-`~/.config/driftwm/config.toml`:
+`~/.config/infinitecastlevm/config.toml`:
 
 ```nix
 # home.nix
 {
-  wayland.windowManager.driftwm = {
+  wayland.windowManager.infinitecastlevm = {
     enable = true;
     settings = {
       input.keyboard.layout = "us";
@@ -139,27 +139,27 @@ Without flakes, import the flake's output directly:
 
 ```nix
 let
-  driftwm-flake = builtins.getFlake "github:malbiruk/driftwm";
+  infinitecastlevm-flake = builtins.getFlake "github:malbiruk/driftwm";
 in
 {
-  imports = [ driftwm-flake.homeModules.default ];
-  wayland.windowManager.driftwm.enable = true;
+  imports = [ infinitecastlevm-flake.homeModules.default ];
+  wayland.windowManager.infinitecastlevm.enable = true;
 }
 ```
 
-The module can't add driftwm to the session menu of the login screen. Start it with
-`driftwm-session` from a text console, or on NixOS enable the NixOS module too.
+The module can't add infinitecastlevm to the session menu of the login screen. Start it with
+`infinitecastlevm-session` from a text console, or on NixOS enable the NixOS module too.
 
-`wayland.windowManager.driftwm.package` selects the package. By default it is built
+`wayland.windowManager.infinitecastlevm.package` selects the package. By default it is built
 from source against the nixpkgs of Home Manager (26.05 or newer). With standalone Home
 Manager on NixOS, keep that nixpkgs at or ahead of the system's, whose Mesa driver
-driftwm loads. On other distros, set `targets.genericLinux.enable = true;` and run
+infinitecastlevm loads. On other distros, set `targets.genericLinux.enable = true;` and run
 the `sudo` command Home Manager prints, so the Mesa driver comes from that nixpkgs
 too.
 
 XWayland through `xwayland-satellite` is on by default. Set
-`wayland.windowManager.driftwm.settings.xwayland.enabled = false;` to turn it off,
-and `wayland.windowManager.driftwm.xwaylandSatellitePackage = null;` to skip
+`wayland.windowManager.infinitecastlevm.settings.xwayland.enabled = false;` to turn it off,
+and `wayland.windowManager.infinitecastlevm.xwaylandSatellitePackage = null;` to skip
 installing the package.
 
 ## Updating and rolling back
@@ -175,7 +175,7 @@ url = "github:malbiruk/driftwm/<tag>";
 With flakes, `flake.lock` holds the commit. To update, in the folder of the `flake.nix`:
 
 ```bash
-nix flake update driftwm
+nix flake update infinitecastlevm
 sudo nixos-rebuild switch --flake .#myHost      # or: home-manager switch --flake .#myUser
 ```
 
@@ -190,7 +190,7 @@ nix build      # build the package
 nix develop    # a shell with the native dependencies, cargo, rustc and rustfmt
 ```
 
-`nix build`, `nix run` and `nix develop` use the nixpkgs pinned in driftwm's
+`nix build`, `nix run` and `nix develop` use the nixpkgs pinned in infinitecastlevm's
 `flake.lock`. A build from an older nixpkgs than the one of the system can fail to load
 the system's Mesa driver (`version 'GLIBC_2.xx' not found`). Add
 `--override-input nixpkgs nixpkgs` to these commands to build from the `nixpkgs` in the

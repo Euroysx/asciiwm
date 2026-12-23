@@ -1,11 +1,11 @@
-# Drift — nested infinite-canvas workspace for Wayland.
-# Super stays with Hyprland. Alt is Drift's modifier while the canvas has focus.
-# Validate:  ./driftwm --config config.toml --check-config
-autostart = ["__DRIFT_ROOT__/launch --welcome",
-             "__DRIFT_ROOT__/launch --dock",
-             "__DRIFT_ROOT__/launch --bar",
-             "__DRIFT_ROOT__/drift sign --restore",
-             "__DRIFT_ROOT__/eye-start"]
+# Castle — nested infinite-canvas workspace for Wayland.
+# Super stays with Hyprland. Alt is Castle's modifier while the canvas has focus.
+# Validate:  ./infinitecastlevm --config config.toml --check-config
+autostart = ["__CASTLE_ROOT__/launch --welcome",
+             "__CASTLE_ROOT__/launch --dock",
+             "__CASTLE_ROOT__/launch --bar",
+             "__CASTLE_ROOT__/castle sign --restore",
+             "__CASTLE_ROOT__/eye-start"]
 
 # Placement: "auto" (dock beside the focused window) drops windows outside the
 # viewport once the canvas is scrolled, and "cursor" inherits wherever the
@@ -19,7 +19,7 @@ focus_follows_mouse = true
 
 [xwayland]
 enabled = true
-path = "__DRIFT_ROOT__/xwayland-satellite"
+path = "__CASTLE_ROOT__/xwayland-satellite"
 
 [decorations]
 bg_color = "#202638"
@@ -30,7 +30,7 @@ font = "Sans"
 
 
 [navigation]
-# 0.3 is driftwm's default; a touch quicker reads better on a 144 Hz panel.
+# 0.3 is infinitecastlevm's default; a touch quicker reads better on a 144 Hz panel.
 camera_speed = 0.42
 
 [navigation.edge_pan]
@@ -40,10 +40,10 @@ camera_speed = 0.42
 cursor_pan = false
 
 [zoom]
-# Deep map view. driftwm's default floor is "fit": half of the zoom that shows
+# Deep map view. infinitecastlevm's default floor is "fit": half of the zoom that shows
 # every window, which stops around 39% with a couple of windows. A fixed floor
 # lets the canvas read as a whole workspace instead of a single screen.
-# 0.03 = 3%; "min = 0" would be driftwm's absolute limit (0.1%).
+# 0.03 = 3%; "min = 0" would be infinitecastlevm's absolute limit (0.1%).
 min = 0.03
 # 1.3 per keystroke: 6 presses take 100% to 21%, 9 presses to 9%.
 step = 1.3
@@ -59,32 +59,32 @@ animation_scale = 1.0
 
 [background]
 type = "wallpaper"
-path = "__DRIFT_ROOT__/backgrounds/torii.jpg"
+path = "__CASTLE_ROOT__/backgrounds/torii.jpg"
 
 [bindings]
 disable_defaults = ["keys"]
 
 [keybindings]
 # ---- apps -------------------------------------------------------------------
-"alt+d" = "exec __DRIFT_ROOT__/launch alt+d"
-"alt+shift+g" = "exec __DRIFT_ROOT__/drift captures"
-"alt+shift+b" = "exec __DRIFT_ROOT__/drift bg cycle"
-"alt+shift+s" = "exec __DRIFT_ROOT__/drift snip"
-"alt+shift+p" = "exec __DRIFT_ROOT__/drift shot --copy"
-"alt+return" = "exec __DRIFT_ROOT__/launch alt+return"
-"alt+e" = "exec __DRIFT_ROOT__/launch alt+e"
-"alt+b" = "exec __DRIFT_ROOT__/launch alt+b"
-"alt+v" = "exec __DRIFT_ROOT__/launch alt+v"
-"alt+m" = "exec __DRIFT_ROOT__/launch alt+m"
-"alt+h" = "exec __DRIFT_ROOT__/launch --welcome"
-"alt+slash" = "exec __DRIFT_ROOT__/launch alt+slash"
+"alt+d" = "exec __CASTLE_ROOT__/launch alt+d"
+"alt+shift+g" = "exec __CASTLE_ROOT__/castle captures"
+"alt+shift+b" = "exec __CASTLE_ROOT__/castle bg cycle"
+"alt+shift+s" = "exec __CASTLE_ROOT__/castle snip"
+"alt+shift+p" = "exec __CASTLE_ROOT__/castle shot --copy"
+"alt+return" = "exec __CASTLE_ROOT__/launch alt+return"
+"alt+e" = "exec __CASTLE_ROOT__/launch alt+e"
+"alt+b" = "exec __CASTLE_ROOT__/launch alt+b"
+"alt+v" = "exec __CASTLE_ROOT__/launch alt+v"
+"alt+m" = "exec __CASTLE_ROOT__/launch alt+m"
+"alt+h" = "exec __CASTLE_ROOT__/launch --welcome"
+"alt+slash" = "exec __CASTLE_ROOT__/launch alt+slash"
 
 # ---- canvas -----------------------------------------------------------------
 "alt+equal" = "zoom-in"
 "alt+minus" = "zoom-out"
 # pinned widgets: status card and dock
-"alt+i" = "exec __DRIFT_ROOT__/drift widgets toggle"
-"alt+shift+i" = "exec __DRIFT_ROOT__/driftw pick"
+"alt+i" = "exec __CASTLE_ROOT__/castle widgets toggle"
+"alt+shift+i" = "exec __CASTLE_ROOT__/castlew pick"
 "alt+0" = "zoom-reset"
 "alt+w" = "zoom-to-fit"
 "alt+shift+w" = "zoom-to-fit-snapped"
@@ -100,8 +100,8 @@ disable_defaults = ["keys"]
 
 # ---- deep view presets ------------------------------------------------------
 # One key from anywhere: overview at 25%, map at 10%. Alt+0 or Alt+Equal return.
-"alt+9" = "spawn __DRIFT_ROOT__/driftwm msg zoom 0.25"
-"alt+8" = "spawn __DRIFT_ROOT__/driftwm msg zoom 0.10"
+"alt+9" = "spawn __CASTLE_ROOT__/infinitecastlevm msg zoom 0.25"
+"alt+8" = "spawn __CASTLE_ROOT__/infinitecastlevm msg zoom 0.10"
 
 # ---- bookmarks --------------------------------------------------------------
 "alt+1" = "go-to-bookmark 1"
@@ -117,17 +117,17 @@ disable_defaults = ["keys"]
 "alt+q" = "close-window"
 "alt+s" = "suspend-window"
 # fly through places, signs or windows; film the canvas; name a place
-"alt+t" = "exec __DRIFT_ROOT__/drift tour"
-"alt+shift+r" = "exec __DRIFT_ROOT__/drift record"
-"alt+n" = "exec __DRIFT_ROOT__/drift sign --ask"
-"alt+j" = "exec __DRIFT_ROOT__/driftw toggle jump"
-"alt+shift+j" = "exec __DRIFT_ROOT__/driftw toggle mission"
-"alt+shift+t" = "exec __DRIFT_ROOT__/drift scratchpad terminal"
-"alt+shift+c" = "exec __DRIFT_ROOT__/drift scratchpad calc"
-"alt+shift+f" = "exec __DRIFT_ROOT__/drift scratchpad files"
-"alt+shift+n" = "exec __DRIFT_ROOT__/drift scratchpad notes"
-"alt+grave" = "exec __DRIFT_ROOT__/drift widgets toggle bar"
-"alt+x" = "exec __DRIFT_ROOT__/drift fit"
+"alt+t" = "exec __CASTLE_ROOT__/castle tour"
+"alt+shift+r" = "exec __CASTLE_ROOT__/castle record"
+"alt+n" = "exec __CASTLE_ROOT__/castle sign --ask"
+"alt+j" = "exec __CASTLE_ROOT__/castlew toggle jump"
+"alt+shift+j" = "exec __CASTLE_ROOT__/castlew toggle mission"
+"alt+shift+t" = "exec __CASTLE_ROOT__/castle scratchpad terminal"
+"alt+shift+c" = "exec __CASTLE_ROOT__/castle scratchpad calc"
+"alt+shift+f" = "exec __CASTLE_ROOT__/castle scratchpad files"
+"alt+shift+n" = "exec __CASTLE_ROOT__/castle scratchpad notes"
+"alt+grave" = "exec __CASTLE_ROOT__/castle widgets toggle bar"
+"alt+x" = "exec __CASTLE_ROOT__/castle fit"
 "alt+g" = "fill-window"
 "alt+f" = "toggle-fullscreen"
 "alt+c" = "center-window"
@@ -145,7 +145,7 @@ disable_defaults = ["keys"]
 
 # --- signs: names on the canvas floor, moved with Alt + left drag ----------
 [[window_rules]]
-app_id = "drift-sign"
+app_id = "castle-sign"
 widget = "movable"
 decoration = "none"
 focus_on_open = false
@@ -155,7 +155,7 @@ focus_on_open = false
 # pinned_to_screen: position is output-relative, origin at the output centre,
 # Y-up. Sized for a 1920x1036 usable area.
 [[window_rules]]
-app_id = "dcanvas.hud"
+app_id = "castlevm.hud"
 widget = true
 pinned_to_screen = true
 decoration = "none"
@@ -164,7 +164,7 @@ position = [792, -434]
 focus_on_open = false
 
 [[window_rules]]
-app_id = "dcanvas.dock"
+app_id = "castlevm.dock"
 widget = true
 pinned_to_screen = true
 decoration = "none"

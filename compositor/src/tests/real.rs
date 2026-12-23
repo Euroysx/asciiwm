@@ -13,7 +13,7 @@ use smithay::reexports::wayland_server::ListeningSocket;
 
 use super::fixture::Fixture;
 use crate::ipc::protocol::{Reply, Request};
-use crate::state::DriftWm;
+use crate::state::InfiniteCastle;
 
 impl Fixture {
     /// Add a real wayland listening socket to the server loop. Binds inside
@@ -31,8 +31,8 @@ impl Fixture {
     }
 
     /// Start the IPC server on a socket inside `dir` (a private temp dir, so the
-    /// live `$XDG_RUNTIME_DIR/driftwm/` is never written). Stored on the
-    /// `DriftWm` so its `Drop` unlinks the socket. Returns the socket path for
+    /// live `$XDG_RUNTIME_DIR/infinitecastlevm/` is never written). Stored on the
+    /// `InfiniteCastle` so its `Drop` unlinks the socket. Returns the socket path for
     /// the test to connect to.
     pub fn start_ipc(&mut self, dir: &Path) -> PathBuf {
         let path = dir.join("ipc.sock");
@@ -65,7 +65,7 @@ impl Fixture {
     pub fn wait_until(
         &mut self,
         timeout: Duration,
-        mut predicate: impl FnMut(&mut DriftWm) -> bool,
+        mut predicate: impl FnMut(&mut InfiniteCastle) -> bool,
     ) {
         let deadline = Instant::now() + timeout;
         loop {
@@ -133,7 +133,7 @@ impl TempDir {
     pub fn new() -> Self {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("driftwm-test-{}-{n}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("infinitecastlevm-test-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&path).expect("create temp dir");
         Self { path }
     }

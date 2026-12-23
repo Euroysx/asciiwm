@@ -1,6 +1,6 @@
 # All settings
 
-<!-- description: Every setting of driftwm with its default value and a link to its description. -->
+<!-- description: Every setting of infinitecastlevm with its default value and a link to its description. -->
 
 Every setting and its default. The name of a setting leads to its description. A setting
 that isn't in the config file has its default.

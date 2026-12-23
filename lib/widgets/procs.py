@@ -5,7 +5,7 @@ import time
 from kit import Card, GLib, Gtk, Poll, buttons, clipped, dl, empty, label, row, scrolling
 from gadgets import busiest, end_process, processes
 
-card = Card('procs', 'DRIFT   /   SYSTEM', 'Processes', dl.WIDGET_SIZES['procs'], close_escape=True)
+card = Card('procs', 'CASTLE   /   SYSTEM', 'Processes', dl.WIDGET_SIZES['procs'], close_escape=True)
 mode, armed, last, rows = 'cpu', None, (0, {}), []
 
 

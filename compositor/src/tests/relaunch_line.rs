@@ -8,7 +8,7 @@
 
 use std::rc::Rc;
 
-use driftwm::config::Config;
+use infinitecastlevm::config::Config;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
 use super::{Fixture, gl};
@@ -28,13 +28,13 @@ const SIDE_PAD: i32 = 24;
 /// which case the caller returns early: nothing can rasterize.
 pub(super) fn fonts_loaded() -> bool {
     let (tx, rx) = std::sync::mpsc::channel();
-    driftwm::text::warm_fonts(move || {
+    infinitecastlevm::text::warm_fonts(move || {
         let _ = tx.send(());
     });
     rx.recv_timeout(std::time::Duration::from_secs(60))
         .expect("the font scan finishes");
     let config = Config::default().decorations;
-    let drawn = driftwm::text::fit_text("x", &config.font, 13.0, config.font_weight, 1000).0;
+    let drawn = infinitecastlevm::text::fit_text("x", &config.font, 13.0, config.font_weight, 1000).0;
     if drawn.is_empty() {
         eprintln!("skipping: no fonts installed");
     }

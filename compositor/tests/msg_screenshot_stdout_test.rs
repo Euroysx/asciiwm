@@ -51,7 +51,7 @@ fn a_json_error_reply_to_screenshot_to_stdout_leaves_no_capture_file() {
         .unwrap()
         .as_nanos();
     let runtime = TempDir(
-        std::env::temp_dir().join(format!("driftwm-msg-test-{}-{nanos}", std::process::id())),
+        std::env::temp_dir().join(format!("infinitecastlevm-msg-test-{}-{nanos}", std::process::id())),
     );
     std::fs::create_dir(&runtime.0).unwrap();
     let socket = runtime.0.join("fake.sock");
@@ -73,9 +73,9 @@ fn a_json_error_reply_to_screenshot_to_stdout_leaves_no_capture_file() {
     // stderr goes to a file, not a pipe: nothing drains a pipe while the exit
     // is polled, so a full one would stall the client into a false timeout.
     let stderr_path = runtime.0.join("client.stderr");
-    let mut client = Command::new(env!("CARGO_BIN_EXE_driftwm"))
+    let mut client = Command::new(env!("CARGO_BIN_EXE_infinitecastlevm"))
         .args(["msg", "--json", "screenshot", "-o", "-", "window"])
-        .env("DRIFTWM_SOCKET", &socket)
+        .env("INFINITECASTLEVM_SOCKET", &socket)
         .env("XDG_RUNTIME_DIR", &runtime.0)
         .stdout(Stdio::null())
         .stderr(std::fs::File::create(&stderr_path).unwrap())
@@ -102,8 +102,8 @@ fn a_json_error_reply_to_screenshot_to_stdout_leaves_no_capture_file() {
         .unwrap_or_else(|| panic!("not a screenshot request with a path: {request}"));
     assert_eq!(
         capture.parent(),
-        Some(runtime.0.join("driftwm").as_path()),
-        "the capture file is not under the runtime dir's driftwm/: {request}"
+        Some(runtime.0.join("infinitecastlevm").as_path()),
+        "the capture file is not under the runtime dir's infinitecastlevm/: {request}"
     );
     assert!(
         reserved,

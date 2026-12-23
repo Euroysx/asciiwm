@@ -8,11 +8,11 @@ use smithay::desktop::Window;
 use smithay::utils::{Logical, Point};
 use wayland_client::protocol::wl_surface::WlSurface;
 
-use driftwm::canvas::is_point_visible;
-use driftwm::config::{Action, BTN_LEFT, BTN_RIGHT};
-use driftwm::layout::cluster::{Side, adjacent_side};
-use driftwm::layout::snap::SnapRect;
-use driftwm::window_ext::WindowExt;
+use infinitecastlevm::canvas::is_point_visible;
+use infinitecastlevm::config::{Action, BTN_LEFT, BTN_RIGHT};
+use infinitecastlevm::layout::cluster::{Side, adjacent_side};
+use infinitecastlevm::layout::snap::SnapRect;
+use infinitecastlevm::window_ext::WindowExt;
 
 use crate::input::actions::{detect_launcher, detect_terminal};
 use crate::state::{StageWindow, capture_spawns, take_captured_spawns};
@@ -673,7 +673,7 @@ fn section_5_locking_and_quitting() {
     let session = TempDir::new();
     let path = session.path().join("session.json");
     let entries = TempDir::new();
-    let quits = "`Mod+Ctrl+Shift+Q` quits driftwm at once, without asking";
+    let quits = "`Mod+Ctrl+Shift+Q` quits infinitecastlevm at once, without asking";
 
     let (left_at, place) = {
         let mut f = Fixture::new();

@@ -56,8 +56,8 @@ use crate::backend::Backend;
 use crate::backend::cvt;
 use crate::backend::gamma::{GammaProps, set_gamma_for_crtc_legacy};
 use crate::input::{PointerDevices, PointerMotionKind, pointer_motion_kind};
-use crate::state::{CrtcKey, DriftWm};
-use driftwm::config::{GpuScope, OutputMode as ConfigOutputMode, RenderGpu};
+use crate::state::{CrtcKey, InfiniteCastle};
+use infinitecastlevm::config::{GpuScope, OutputMode as ConfigOutputMode, RenderGpu};
 
 const SUPPORTED_COLOR_FORMATS: &[Fourcc] = &[
     Fourcc::Xrgb8888,
@@ -142,7 +142,7 @@ struct GfxProbeResult {
 }
 
 struct DeviceData {
-    /// This device's KMS (primary) node — the key in `DriftWm::udev_devices`,
+    /// This device's KMS (primary) node — the key in `InfiniteCastle::udev_devices`,
     /// and the allocation target advertised in scanout dmabuf-feedback tranches.
     kms_node: DrmNode,
     drm: DrmDevice,
@@ -306,9 +306,9 @@ fn surface_dmabuf_feedback(
 }
 
 /// Opaque handle to udev backend device data, stored in
-/// `DriftWm::udev_devices` keyed by KMS node. Rc-cloneable so the render loop
+/// `InfiniteCastle::udev_devices` keyed by KMS node. Rc-cloneable so the render loop
 /// and gamma-control handler can each grab an independent `RefCell` borrow
-/// without re-routing through DriftWm.
+/// without re-routing through InfiniteCastle.
 #[derive(Clone)]
 pub(crate) struct UdevDevice(Rc<RefCell<DeviceData>>);
 
@@ -483,7 +483,7 @@ impl UdevDevice {
 }
 
 /// How many outputs show a client buffer on their primary plane.
-pub(crate) fn direct_scanout_outputs(data: &DriftWm) -> usize {
+pub(crate) fn direct_scanout_outputs(data: &InfiniteCastle) -> usize {
     data.udev_devices
         .values()
         .map(|device| {
@@ -500,7 +500,7 @@ pub(crate) fn direct_scanout_outputs(data: &DriftWm) -> usize {
 /// (DPMS drain, mode changes, foreign-toplevel + output-management refresh)
 /// runs once and is routed to the owning device; dirty-marking and rendering
 /// iterate every device.
-pub(crate) fn render_if_needed(data: &mut DriftWm) {
+pub(crate) fn render_if_needed(data: &mut InfiniteCastle) {
     // Fast path: nothing needs attention — skip all work when idle
     // A lock frame composes no background, so its chunks never resolve under it.
     let any_chunked_pending = !data.session_lock.renders_lock_frame()
@@ -550,7 +550,7 @@ pub(crate) fn render_if_needed(data: &mut DriftWm) {
                 .max(Duration::from_millis(1));
             if data
                 .loop_handle
-                .insert_source(Timer::from_duration(wait), |_, _, data: &mut DriftWm| {
+                .insert_source(Timer::from_duration(wait), |_, _, data: &mut InfiniteCastle| {
                     data.render.background_tick_armed = false;
                     render_if_needed(data);
                     TimeoutAction::Drop
@@ -678,7 +678,7 @@ pub(crate) fn render_if_needed(data: &mut DriftWm) {
         }
         // Broadcast mode events for client-initiated changes (already sent
         // inline) plus anything else that drifted; idempotent.
-        driftwm::protocols::output_power::OutputPowerState::refresh(data);
+        infinitecastlevm::protocols::output_power::OutputPowerState::refresh(data);
     }
 
     // 3. Mark outputs dirty for per-output animations / pending chunk uploads,
@@ -778,7 +778,7 @@ pub(crate) fn render_if_needed(data: &mut DriftWm) {
     if data.output_config_dirty {
         data.output_config_dirty = false;
         let head_state = collect_all_head_states(data);
-        driftwm::protocols::output_management::notify_changes::<DriftWm>(
+        infinitecastlevm::protocols::output_management::notify_changes::<InfiniteCastle>(
             &mut data.output_management_state,
             head_state,
         );
@@ -936,7 +936,7 @@ impl<S: EventSource<Ret = ()>> EventSource for LibinputBatches<S> {
 /// Keeps `input_devices` and the pointer-device counts in step with libinput.
 /// Lives here rather than in the generic device-added path: the nested backend
 /// posts a virtual pointer there that cannot be told relative from absolute.
-fn track_libinput_device(data: &mut DriftWm, event: &mut InputEvent<LibinputInputBackend>) {
+fn track_libinput_device(data: &mut InfiniteCastle, event: &mut InputEvent<LibinputInputBackend>) {
     match event {
         InputEvent::DeviceAdded { device } => {
             data.configure_libinput_device(device);
@@ -1012,8 +1012,8 @@ fn take_startup_devices(libinput: &mut Libinput) -> Vec<InputEvent<LibinputInput
 }
 
 pub fn init_udev(
-    event_loop: &mut EventLoop<'static, DriftWm>,
-    data: &mut DriftWm,
+    event_loop: &mut EventLoop<'static, InfiniteCastle>,
+    data: &mut InfiniteCastle,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // 1. Create libseat session
     let (mut session, session_notifier) = LibSeatSession::new()
@@ -1201,7 +1201,7 @@ pub fn init_udev(
     data.render_dmabuf_formats = Some(primary_render_formats.iter().copied().collect());
     let dmabuf_global = data
         .dmabuf_state
-        .create_global_with_default_feedback::<DriftWm>(&data.display_handle, &default_feedback);
+        .create_global_with_default_feedback::<InfiniteCastle>(&data.display_handle, &default_feedback);
     data.dmabuf_global = Some(dmabuf_global);
 
     // Compile the chrome and blur shaders on the primary renderer before any
@@ -1247,7 +1247,7 @@ pub fn init_udev(
     // device; libinput is seat-wide, so the one handle moves into the closure.
     event_loop
         .handle()
-        .insert_source(session_notifier, move |event, _, data: &mut DriftWm| {
+        .insert_source(session_notifier, move |event, _, data: &mut InfiniteCastle| {
             match event {
                 SessionEvent::PauseSession => {
                     tracing::info!("Session paused (VT switch away)");
@@ -1302,7 +1302,7 @@ pub fn init_udev(
                     // re-request off after idle if still applicable.
                     data.dpms_off_outputs.clear();
                     data.pending_dpms.clear();
-                    driftwm::protocols::output_power::OutputPowerState::refresh(data);
+                    infinitecastlevm::protocols::output_power::OutputPowerState::refresh(data);
                     for device in &devices {
                         let mut dev = device.0.borrow_mut();
                         let kms_node = dev.kms_node;
@@ -1439,7 +1439,7 @@ pub fn init_udev(
     // single event-loop thread it must never block.
     event_loop
         .handle()
-        .insert_source(gfx_probe_channel, move |event, _, data: &mut DriftWm| {
+        .insert_source(gfx_probe_channel, move |event, _, data: &mut InfiniteCastle| {
             let ChannelEvent::Msg(GfxProbeResult { node, gfx }) = event else {
                 return;
             };
@@ -1475,7 +1475,7 @@ pub fn init_udev(
     // 7. Register udev backend for hotplug (connectors AND whole GPUs)
     let udev_dispatcher = Dispatcher::new(
         udev_backend,
-        move |event: UdevEvent, _, data: &mut DriftWm| match event {
+        move |event: UdevEvent, _, data: &mut InfiniteCastle| match event {
             UdevEvent::Changed { device_id } => {
                 let Ok(node) = DrmNode::from_dev_id(device_id) else {
                     return;
@@ -1750,7 +1750,7 @@ fn register_gfx(
 /// Wire an opened GPU into the compositor: register its VBlank event source,
 /// store it in `udev_devices`, and scan its connectors (creating outputs and
 /// queuing their first frames).
-fn attach_gpu(data: &mut DriftWm, gpu: OpenedGpu) {
+fn attach_gpu(data: &mut InfiniteCastle, gpu: OpenedGpu) {
     let OpenedGpu {
         node,
         drm,
@@ -1777,7 +1777,7 @@ fn attach_gpu(data: &mut DriftWm, gpu: OpenedGpu) {
     let device_for_drm = device.clone();
     let token =
         data.loop_handle
-            .insert_source(drm_notifier, move |event, meta, data: &mut DriftWm| {
+            .insert_source(drm_notifier, move |event, meta, data: &mut InfiniteCastle| {
                 let mut dev = device_for_drm.0.borrow_mut();
                 let kms_node = dev.kms_node;
                 let Some(render_node) = dev.gfx.as_ref().map(|g| g.render_node) else {
@@ -1850,7 +1850,7 @@ fn attach_gpu(data: &mut DriftWm, gpu: OpenedGpu) {
 /// Returns whether the scan reported anything for a connector. A DRM `change`
 /// uevent that reports nothing means the device was touched without a hotplug —
 /// on this seat that is how a system resume arrives.
-fn scan_device_connectors(data: &mut DriftWm, device: &UdevDevice) -> bool {
+fn scan_device_connectors(data: &mut InfiniteCastle, device: &UdevDevice) -> bool {
     let mut saw_connector_event = false;
     {
         let mut dev = device.0.borrow_mut();
@@ -2076,7 +2076,7 @@ fn scan_device_connectors(data: &mut DriftWm, device: &UdevDevice) -> bool {
             let timer = Timer::from_duration(Duration::from_secs(3));
             let _ = data
                 .loop_handle
-                .insert_source(timer, move |_, _, data: &mut DriftWm| {
+                .insert_source(timer, move |_, _, data: &mut InfiniteCastle| {
                     let alive = data
                         .udev_devices
                         .values()
@@ -2091,7 +2091,7 @@ fn scan_device_connectors(data: &mut DriftWm, device: &UdevDevice) -> bool {
     // Notify output management clients after connector changes; heads span
     // every device, so aggregate across all of them.
     let head_state = collect_all_head_states(data);
-    driftwm::protocols::output_management::notify_changes::<DriftWm>(
+    infinitecastlevm::protocols::output_management::notify_changes::<InfiniteCastle>(
         &mut data.output_management_state,
         head_state,
     );
@@ -2103,13 +2103,13 @@ fn scan_device_connectors(data: &mut DriftWm, device: &UdevDevice) -> bool {
 /// frame left on screen, an output that failed to come up dark until it is
 /// re-plugged — so a machine with one GPU never runs the recovery machinery
 /// that exists for the outputs of other GPUs.
-fn is_primary_device(data: &DriftWm, kms_node: DrmNode) -> bool {
+fn is_primary_device(data: &InfiniteCastle, kms_node: DrmNode) -> bool {
     matches!(&data.backend, Some(Backend::Udev(udev)) if udev.primary_kms_node == kms_node)
 }
 
 /// Re-read the CRTC state of every surface on a device, without tearing the
 /// outputs down. The resume path the session notifier would have taken.
-fn reinit_device_surfaces(data: &mut DriftWm, device: &UdevDevice) {
+fn reinit_device_surfaces(data: &mut InfiniteCastle, device: &UdevDevice) {
     let mut dev = device.0.borrow_mut();
     let DeviceData { drm, surfaces, .. } = &mut *dev;
     if !drm.is_active() || surfaces.is_empty() {
@@ -2125,7 +2125,7 @@ fn reinit_device_surfaces(data: &mut DriftWm, device: &UdevDevice) {
 
 /// A whole GPU appeared at runtime (eGPU dock, driver rebind): open it and
 /// light up its outputs (graphics init happens on the first connected output).
-fn gpu_added(data: &mut DriftWm, path: &Path) {
+fn gpu_added(data: &mut InfiniteCastle, path: &Path) {
     if !matches!(data.backend, Some(Backend::Udev(_)))
         || data.config.backend.gpus == GpuScope::RenderOnly
     {
@@ -2142,7 +2142,7 @@ fn gpu_added(data: &mut DriftWm, path: &Path) {
 
 /// A whole GPU disappeared: tear down its outputs, drop its event source and
 /// (unless shared or primary) its renderer.
-fn gpu_removed(data: &mut DriftWm, node: DrmNode) {
+fn gpu_removed(data: &mut InfiniteCastle, node: DrmNode) {
     let Some(device) = data.udev_devices.remove(&node) else {
         tracing::debug!("udev removal for unknown device {node}");
         return;
@@ -2196,13 +2196,13 @@ fn gpu_removed(data: &mut DriftWm, node: DrmNode) {
             );
             if let Some(global) = data.dmabuf_global.take() {
                 data.dmabuf_state
-                    .disable_global::<DriftWm>(&data.display_handle, &global);
+                    .disable_global::<InfiniteCastle>(&data.display_handle, &global);
                 let timer = Timer::from_duration(Duration::from_secs(10));
                 let _ = data
                     .loop_handle
-                    .insert_source(timer, move |_, _, data: &mut DriftWm| {
+                    .insert_source(timer, move |_, _, data: &mut InfiniteCastle| {
                         let dh = data.display_handle.clone();
-                        data.dmabuf_state.destroy_global::<DriftWm>(&dh, global);
+                        data.dmabuf_state.destroy_global::<InfiniteCastle>(&dh, global);
                         TimeoutAction::Drop
                     });
             }
@@ -2222,7 +2222,7 @@ fn gpu_removed(data: &mut DriftWm, node: DrmNode) {
     }
 
     let head_state = collect_all_head_states(data);
-    driftwm::protocols::output_management::notify_changes::<DriftWm>(
+    infinitecastlevm::protocols::output_management::notify_changes::<InfiniteCastle>(
         &mut data.output_management_state,
         head_state,
     );
@@ -2523,7 +2523,7 @@ fn build_compositor(
 /// without a scan-out node or when the primary renderer isn't available to
 /// describe its formats.
 fn surface_dmabuf_feedback_for(
-    state: &mut DriftWm,
+    state: &mut InfiniteCastle,
     compositor: &GbmDrmCompositor,
     scanout_node: Option<DrmNode>,
     kms_node: DrmNode,
@@ -2565,7 +2565,7 @@ fn create_surface(
     connector: &connector::Info,
     crtc: crtc::Handle,
     dh: &smithay::reexports::wayland_server::DisplayHandle,
-    state: &mut DriftWm,
+    state: &mut InfiniteCastle,
 ) -> Option<SurfaceData> {
     let connector_name = format!(
         "{}-{}",
@@ -2647,7 +2647,7 @@ fn create_surface(
         .and_then(|c| c.transform)
         .unwrap_or(Transform::Normal);
     // Mode/scale/transform are set here; the layout position and per-output
-    // viewport state are owned by DriftWm::output_connected, called after this
+    // viewport state are owned by InfiniteCastle::output_connected, called after this
     // returns.
     output.change_current_state(Some(output_mode), Some(transform), Some(scale), None);
     output.set_preferred(output_mode);
@@ -2678,7 +2678,7 @@ fn create_surface(
     // Created only after every fallible step: a late failure returns no
     // `SurfaceData`, so no teardown would ever disable the global, and clients
     // would see a phantom monitor until restart, one more per retry scan.
-    let global = output.create_global::<DriftWm>(dh);
+    let global = output.create_global::<InfiniteCastle>(dh);
     state.output_globals.insert(output.name(), global);
     let mut surface = SurfaceData {
         compositor,
@@ -2727,7 +2727,7 @@ fn reset_gamma(surface: &mut SurfaceData, drm: &DrmDevice, crtc: crtc::Handle) {
 /// Drop everything bound to a disconnected output.
 ///
 /// The backend-independent policy (client leaves, capture/grab/fullscreen
-/// cleanup, placeholder-vs-drop split) lives in [`DriftWm::output_disconnected`].
+/// cleanup, placeholder-vs-drop split) lives in [`InfiniteCastle::output_disconnected`].
 /// Here we own the two udev-side pieces: the `wl_output` global teardown, run
 /// *after* the policy so every client-facing leave is sent while the global is
 /// still valid, and the `active_outputs` removal, symmetric with its insert.
@@ -2735,7 +2735,7 @@ fn reset_gamma(surface: &mut SurfaceData, drm: &DrmDevice, crtc: crtc::Handle) {
 /// A head that was off already ran the policy and retired its global, so it
 /// is only forgotten, with the mode change waiting for it: tearing it down
 /// again would repeat the client leaves and time a second removal.
-fn teardown_output(data: &mut DriftWm, surface: SurfaceData) {
+fn teardown_output(data: &mut InfiniteCastle, surface: SurfaceData) {
     let SurfaceData { output, .. } = surface;
     let name = output.name();
     if data.disabled_outputs.remove(&name).is_some() {
@@ -2800,7 +2800,7 @@ static UNKNOWN_FENCE_SEEN: Once = Once::new();
 /// Only bounds the wait it can see: when the renderer can't export a fence at
 /// all, smithay falls back to `glFinish` inside `render_frame`, which has
 /// already returned by the time this runs.
-fn wait_for_fence(data: &mut DriftWm, key: CrtcKey, sync: &SyncPoint, output: &Output) {
+fn wait_for_fence(data: &mut InfiniteCastle, key: CrtcKey, sync: &SyncPoint, output: &Output) {
     let Some(fence) = sync.get::<EGLFence>() else {
         // A sync point with no fence waits on nothing, but one holding a kind we
         // can't downcast to still has to be awaited: skipping it would tear with
@@ -2891,7 +2891,7 @@ fn reset_surface_state(surface: &mut SurfaceData) {
 /// commit then fails with EINVAL and the output stays frozen until the cable is
 /// re-plugged. Count consecutive failures, re-initialise the surface once they
 /// look systemic, and rebuild it if that doesn't take.
-fn on_frame_failure(data: &mut DriftWm, surface: &mut SurfaceData) {
+fn on_frame_failure(data: &mut InfiniteCastle, surface: &mut SurfaceData) {
     surface.frame_failures = surface.frame_failures.saturating_add(1);
     match frame_recovery(surface.frame_failures) {
         FrameRecovery::KeepTrying => {}
@@ -2943,7 +2943,7 @@ fn frame_recovery(consecutive_failures: u8) -> FrameRecovery {
 /// rebuild fails — a hotplug still recovers those normally.
 #[allow(clippy::too_many_arguments)]
 fn rebuild_surface_compositor(
-    data: &mut DriftWm,
+    data: &mut InfiniteCastle,
     drm: &mut DrmDevice,
     gbm: &GbmDevice<DrmDeviceFd>,
     render_formats: &[Format],
@@ -3013,7 +3013,7 @@ fn rebuild_surface_compositor(
 }
 
 /// Whether this frame composites on one GPU and scans out on another.
-fn cross_gpu_frame(data: &DriftWm, render_node: DrmNode) -> bool {
+fn cross_gpu_frame(data: &InfiniteCastle, render_node: DrmNode) -> bool {
     matches!(
         data.backend.as_ref(),
         Some(Backend::Udev(udev)) if udev.primary_render_node != render_node
@@ -3028,7 +3028,7 @@ fn cross_gpu_frame(data: &DriftWm, render_node: DrmNode) -> bool {
 /// waits for the copy's fence. `own_outputs` is the caller's device's surface
 /// count, passed in because that device is already borrowed.
 fn shares_staging_buffer(
-    data: &DriftWm,
+    data: &InfiniteCastle,
     kms_node: DrmNode,
     render_node: DrmNode,
     own_outputs: usize,
@@ -3056,7 +3056,7 @@ fn shares_staging_buffer(
 /// `shared_staging` (see `shares_staging_buffer`) says the frame's PRIME copy
 /// shares smithay's staging buffer and must be waited for.
 fn render_frame(
-    data: &mut DriftWm,
+    data: &mut InfiniteCastle,
     surface: &mut SurfaceData,
     key: CrtcKey,
     render_node: DrmNode,
@@ -3071,13 +3071,13 @@ fn render_frame(
 /// Mark the frame being drawn as cross-GPU or not, for the compositing code
 /// (`frame_is_cross_gpu`, blur) and for bridged draws (`CROSS_GPU_FRAME`,
 /// their damage quad).
-fn set_frame_cross_gpu(data: &mut DriftWm, cross_gpu: bool) {
+fn set_frame_cross_gpu(data: &mut InfiniteCastle, cross_gpu: bool) {
     data.render.frame_is_cross_gpu = cross_gpu;
     crate::render::CROSS_GPU_FRAME.set(cross_gpu);
 }
 
 fn render_frame_inner(
-    data: &mut DriftWm,
+    data: &mut InfiniteCastle,
     surface: &mut SurfaceData,
     key: CrtcKey,
     render_node: DrmNode,
@@ -3451,8 +3451,8 @@ fn render_frame_inner(
     }
 }
 
-fn run_captures<R: crate::render::DriftRenderer>(
-    data: &mut DriftWm,
+fn run_captures<R: crate::render::CastleRenderer>(
+    data: &mut InfiniteCastle,
     renderer: &mut R,
     output: &Output,
     elements: &[crate::render::OutputRenderElements<R>],
@@ -3467,7 +3467,7 @@ fn run_captures<R: crate::render::DriftRenderer>(
 
 /// Bookkeeping after a frame's GPU work is done and the backend is back on
 /// state.
-fn finish_frame(data: &mut DriftWm, output: &Output) {
+fn finish_frame(data: &mut InfiniteCastle, output: &Output) {
     // Record camera+zoom for next-frame change detection
     {
         let (camera, zoom) = data.world_view(output);
@@ -3537,7 +3537,7 @@ fn deliver_presentation(
 /// composites again (the estimated-VBlank timer only supplies the wake-up; its
 /// callback does nothing but drop its own token). Scoped to the awaiting case;
 /// outside it only a rejected flip is retried, once per CRTC until a flip lands.
-fn retry_dropped_lock_frame(data: &mut DriftWm, output: &Output) {
+fn retry_dropped_lock_frame(data: &mut InfiniteCastle, output: &Output) {
     if data.is_awaiting_lock_frame(output) {
         data.redraws_needed.insert(output.clone());
     }
@@ -3602,14 +3602,14 @@ fn primary_plane_flags(
 
 /// Wake the VBlank-driven loop at ~one refresh period when queue_frame returned
 /// EmptyFrame, so ongoing animations keep ticking. Idempotent per CRTC.
-fn queue_estimated_vblank_timer(data: &mut DriftWm, output: &Output, key: CrtcKey) {
+fn queue_estimated_vblank_timer(data: &mut InfiniteCastle, output: &Output, key: CrtcKey) {
     if data.estimated_vblank_timers.contains_key(&key) {
         return;
     }
     let timer = Timer::from_duration(crate::state::output_refresh_interval(output));
     match data
         .loop_handle
-        .insert_source(timer, move |_, _, data: &mut DriftWm| {
+        .insert_source(timer, move |_, _, data: &mut InfiniteCastle| {
             data.estimated_vblank_timers.remove(&key);
             TimeoutAction::Drop
         }) {
@@ -3620,7 +3620,7 @@ fn queue_estimated_vblank_timer(data: &mut DriftWm, output: &Output, key: CrtcKe
     }
 }
 
-use driftwm::protocols::output_management::{ModeInfo, OutputHeadState};
+use infinitecastlevm::protocols::output_management::{ModeInfo, OutputHeadState};
 
 /// Apply queued mode changes for outputs on this device via
 /// `DrmCompositor::use_mode`; entries for other devices' outputs are returned
@@ -3630,7 +3630,7 @@ use driftwm::protocols::output_management::{ModeInfo, OutputHeadState};
 fn apply_pending_mode_changes(
     drm: &DrmDevice,
     surfaces: &mut HashMap<crtc::Handle, SurfaceData>,
-    data: &mut DriftWm,
+    data: &mut InfiniteCastle,
     pending: HashMap<String, crate::state::ModeIntent>,
 ) -> HashMap<String, crate::state::ModeIntent> {
     use smithay::reexports::drm::control::Device as ControlDevice;
@@ -3695,7 +3695,7 @@ fn apply_pending_mode_changes(
 }
 
 /// Aggregate wlr-output-management head state across every DRM device.
-fn collect_all_head_states(data: &DriftWm) -> HashMap<String, OutputHeadState> {
+fn collect_all_head_states(data: &InfiniteCastle) -> HashMap<String, OutputHeadState> {
     let mut head_state = HashMap::new();
     for device in data.udev_devices.values() {
         let dev = device.0.borrow();
@@ -3709,7 +3709,7 @@ fn collect_all_head_states(data: &DriftWm) -> HashMap<String, OutputHeadState> {
 }
 
 fn collect_output_state_from_surfaces(
-    data: &DriftWm,
+    data: &InfiniteCastle,
     surfaces: &HashMap<crtc::Handle, SurfaceData>,
     drm: &DrmDevice,
 ) -> HashMap<String, OutputHeadState> {

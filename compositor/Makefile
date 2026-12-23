@@ -12,26 +12,26 @@ build:
 	cargo build --release
 
 install:
-	install -Dm755 $(TARGET_DIR)/release/driftwm $(DESTDIR)$(BINDIR)/driftwm
-	install -Dm755 resources/driftwm-session $(DESTDIR)$(BINDIR)/driftwm-session
-	install -Dm644 resources/driftwm.desktop $(DESTDIR)$(DATADIR)/wayland-sessions/driftwm.desktop
-	install -Dm644 resources/driftwm-portals.conf $(DESTDIR)$(DATADIR)/xdg-desktop-portal/driftwm-portals.conf
-	install -Dm644 resources/driftwm.service $(DESTDIR)$(LIBDIR)/systemd/user/driftwm.service
-	install -Dm644 resources/driftwm-shutdown.target $(DESTDIR)$(LIBDIR)/systemd/user/driftwm-shutdown.target
-	rm -f $(DESTDIR)$(SYSCONFDIR)/driftwm/config.toml
-	install -Dm644 config.reference.toml $(DESTDIR)$(SYSCONFDIR)/driftwm/config.reference.toml
+	install -Dm755 $(TARGET_DIR)/release/infinitecastlevm $(DESTDIR)$(BINDIR)/infinitecastlevm
+	install -Dm755 resources/infinitecastlevm-session $(DESTDIR)$(BINDIR)/infinitecastlevm-session
+	install -Dm644 resources/infinitecastlevm.desktop $(DESTDIR)$(DATADIR)/wayland-sessions/infinitecastlevm.desktop
+	install -Dm644 resources/infinitecastlevm-portals.conf $(DESTDIR)$(DATADIR)/xdg-desktop-portal/infinitecastlevm-portals.conf
+	install -Dm644 resources/infinitecastlevm.service $(DESTDIR)$(LIBDIR)/systemd/user/infinitecastlevm.service
+	install -Dm644 resources/infinitecastlevm-shutdown.target $(DESTDIR)$(LIBDIR)/systemd/user/infinitecastlevm-shutdown.target
+	rm -f $(DESTDIR)$(SYSCONFDIR)/infinitecastlevm/config.toml
+	install -Dm644 config.reference.toml $(DESTDIR)$(SYSCONFDIR)/infinitecastlevm/config.reference.toml
 	for f in extras/wallpapers/*.glsl extras/wallpapers/*/*.glsl; do \
 		[ -e "$$f" ] || continue; \
 		rel=$${f#extras/wallpapers/}; \
-		install -Dm644 "$$f" "$(DESTDIR)$(DATADIR)/driftwm/wallpapers/$$rel"; \
+		install -Dm644 "$$f" "$(DESTDIR)$(DATADIR)/infinitecastlevm/wallpapers/$$rel"; \
 	done
 
 uninstall:
-	rm -f $(DESTDIR)$(BINDIR)/driftwm
-	rm -f $(DESTDIR)$(BINDIR)/driftwm-session
-	rm -f $(DESTDIR)$(DATADIR)/wayland-sessions/driftwm.desktop
-	rm -f $(DESTDIR)$(DATADIR)/xdg-desktop-portal/driftwm-portals.conf
-	rm -f $(DESTDIR)$(LIBDIR)/systemd/user/driftwm.service
-	rm -f $(DESTDIR)$(LIBDIR)/systemd/user/driftwm-shutdown.target
-	rm -rf $(DESTDIR)$(DATADIR)/driftwm
-	rm -rf $(DESTDIR)$(SYSCONFDIR)/driftwm
+	rm -f $(DESTDIR)$(BINDIR)/infinitecastlevm
+	rm -f $(DESTDIR)$(BINDIR)/infinitecastlevm-session
+	rm -f $(DESTDIR)$(DATADIR)/wayland-sessions/infinitecastlevm.desktop
+	rm -f $(DESTDIR)$(DATADIR)/xdg-desktop-portal/infinitecastlevm-portals.conf
+	rm -f $(DESTDIR)$(LIBDIR)/systemd/user/infinitecastlevm.service
+	rm -f $(DESTDIR)$(LIBDIR)/systemd/user/infinitecastlevm-shutdown.target
+	rm -rf $(DESTDIR)$(DATADIR)/infinitecastlevm
+	rm -rf $(DESTDIR)$(SYSCONFDIR)/infinitecastlevm

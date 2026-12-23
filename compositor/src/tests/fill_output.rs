@@ -6,7 +6,7 @@ use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use driftwm::config::Action;
+use infinitecastlevm::config::Action;
 
 use crate::state::{StageWindow, output_state};
 

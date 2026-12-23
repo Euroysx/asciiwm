@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use driftwm::protocols::output_management::{OutputManagementHandler, RequestedHeadConfig};
+use infinitecastlevm::protocols::output_management::{OutputManagementHandler, RequestedHeadConfig};
 use image::{Rgba, RgbaImage};
 use smithay::output::Output;
 use smithay::utils::{Physical, Scale, Size, Transform};

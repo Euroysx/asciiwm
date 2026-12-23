@@ -14,17 +14,17 @@ static const char *names[] = {"eye", "skull", "ink", "matrix", "torii", "peaks",
                               "kaiju", "bamboo", "puppet", "snowglobe", "pyramids", "dandelion", "carousel", "koi",
                               "plasma", "frost", "fox", "pinball",
                               "vinyl", "jelly", "kaleido", "highway", "bloom"};
-static const char *layers[] = {"drift-vermilion", "drift-skull", "drift-ink",  "drift-matrix",
-                               "drift-torii",     "drift-peaks", "drift-knot",
-                               "drift-blackhole", "drift-whale", "drift-wheat", "drift-forest", "drift-swarm", "drift-city",
-                               "drift-dragon", "drift-kraken", "drift-spider", "drift-dungeon", "drift-lighthouse",
-                               "drift-gears", "drift-harp", "drift-letters",
-                               "drift-ufo", "drift-sakura", "drift-owl", "drift-astronaut", "drift-tornado",
-                               "drift-fireworks", "drift-silk", "drift-train",
-                               "drift-kaiju", "drift-bamboo", "drift-puppet", "drift-snowglobe", "drift-pyramids",
-                               "drift-dandelion", "drift-carousel", "drift-koi",
-                               "drift-plasma", "drift-frost", "drift-fox", "drift-pinball",
-                               "drift-vinyl", "drift-jelly", "drift-kaleido", "drift-highway", "drift-bloom"};
+static const char *layers[] = {"castle-vermilion", "castle-skull", "castle-ink",  "castle-matrix",
+                               "castle-torii",     "castle-peaks", "castle-knot",
+                               "castle-blackhole", "castle-whale", "castle-wheat", "castle-forest", "castle-swarm", "castle-city",
+                               "castle-dragon", "castle-kraken", "castle-spider", "castle-dungeon", "castle-lighthouse",
+                               "castle-gears", "castle-harp", "castle-letters",
+                               "castle-ufo", "castle-sakura", "castle-owl", "castle-astronaut", "castle-tornado",
+                               "castle-fireworks", "castle-silk", "castle-train",
+                               "castle-kaiju", "castle-bamboo", "castle-puppet", "castle-snowglobe", "castle-pyramids",
+                               "castle-dandelion", "castle-carousel", "castle-koi",
+                               "castle-plasma", "castle-frost", "castle-fox", "castle-pinball",
+                               "castle-vinyl", "castle-jelly", "castle-kaleido", "castle-highway", "castle-bloom"};
 static bool choose(const char *path) {
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;

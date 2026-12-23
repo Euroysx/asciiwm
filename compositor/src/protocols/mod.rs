@@ -23,13 +23,13 @@ mod tests {
 
     #[test]
     fn regular_files_and_memfds_are_readable_on_the_loop() {
-        let path = std::env::temp_dir().join(format!("driftwm-fd-test-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("infinitecastlevm-fd-test-{}", std::process::id()));
         let file = File::create(&path).unwrap();
         std::fs::remove_file(&path).unwrap();
         assert!(is_regular_file(&file));
 
         // SAFETY: a valid NUL-terminated name; the fd is checked before use.
-        let memfd = unsafe { libc::memfd_create(c"driftwm-test".as_ptr(), libc::MFD_CLOEXEC) };
+        let memfd = unsafe { libc::memfd_create(c"infinitecastlevm-test".as_ptr(), libc::MFD_CLOEXEC) };
         assert!(memfd >= 0);
         // SAFETY: memfd_create returned a fresh fd this test owns.
         assert!(is_regular_file(&File::from(unsafe {

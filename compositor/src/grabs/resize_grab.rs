@@ -18,9 +18,9 @@ use smithay::{
 
 use smithay::input::pointer::CursorImageStatus;
 
-use crate::state::{ClusterMember, ClusterResizeSnapshot, DriftWm, StageWindow, output_state};
-use driftwm::canvas::{self, CanvasLoc, CanvasPos, Chrome, canvas_to_screen};
-use driftwm::layout::snap::{SnapState, snap_resize_edges};
+use crate::state::{ClusterMember, ClusterResizeSnapshot, InfiniteCastle, StageWindow, output_state};
+use infinitecastlevm::canvas::{self, CanvasLoc, CanvasPos, Chrome, canvas_to_screen};
+use infinitecastlevm::layout::snap::{SnapState, snap_resize_edges};
 
 /// Smallest a suspended window's *visible frame* may be resized to — keeps the
 /// chrome usable. Folded into the stand-in arm's `SizeConstraints` min so the
@@ -138,7 +138,7 @@ pub fn locked_ratio_for(window: &Window, initial_window_size: Size<i32, Logical>
     let surface = window.wl_surface()?;
     if initial_window_size.w > 0
         && initial_window_size.h > 0
-        && driftwm::config::applied_rule(&surface).is_some_and(|r| r.preserve_aspect_ratio)
+        && infinitecastlevm::config::applied_rule(&surface).is_some_and(|r| r.preserve_aspect_ratio)
     {
         Some(initial_window_size.w as f64 / initial_window_size.h as f64)
     } else {
@@ -175,7 +175,7 @@ pub enum ResizeState {
 }
 
 pub struct ResizeGrab {
-    start_data: GrabStartData<DriftWm>,
+    start_data: GrabStartData<InfiniteCastle>,
     /// The resized element as a `Send`-safe handle (a grab must be `Send`, so it
     /// can't hold a `StageWindow`/`Rc`). Re-resolved to a live `StageWindow`
     /// each motion tick; a failed resolve (client died, or a stand-in dismissed
@@ -215,7 +215,7 @@ pub struct ResizeGrab {
     /// `MoveGrab`; [`Self::new_touch`] seeds `start_data` and the screen anchor
     /// from the touch point, so the pointer and touch paths share one resize
     /// core.
-    touch_start: Option<TouchGrabStartData<DriftWm>>,
+    touch_start: Option<TouchGrabStartData<InfiniteCastle>>,
     /// Fingers down for a touch resize; the grab unsets when this reaches zero,
     /// so a stray finger doesn't leak out of grab routing.
     touch_slots: usize,
@@ -255,12 +255,12 @@ pub fn has_right(edges: xdg_toplevel::ResizeEdge) -> bool {
     edges as u32 & 8 != 0
 }
 
-impl PointerGrab<DriftWm> for ResizeGrab {
+impl PointerGrab<InfiniteCastle> for ResizeGrab {
     fn motion(
         &mut self,
-        data: &mut DriftWm,
-        handle: &mut PointerInnerHandle<'_, DriftWm>,
-        _focus: Option<(<DriftWm as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
+        data: &mut InfiniteCastle,
+        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
+        _focus: Option<(<InfiniteCastle as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         // Resolved before the pinned branch so a dead pinned client stops
@@ -336,8 +336,8 @@ impl PointerGrab<DriftWm> for ResizeGrab {
 
     fn button(
         &mut self,
-        data: &mut DriftWm,
-        handle: &mut PointerInnerHandle<'_, DriftWm>,
+        data: &mut InfiniteCastle,
+        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
         event: &ButtonEvent,
     ) {
         handle.button(data, event);
@@ -346,7 +346,7 @@ impl PointerGrab<DriftWm> for ResizeGrab {
         }
     }
 
-    fn unset(&mut self, data: &mut DriftWm) {
+    fn unset(&mut self, data: &mut InfiniteCastle) {
         match &self.target {
             // A client resize arms the commit-time reposition via
             // `WaitingForLastCommit`; a stand-in has no client to configure, so
@@ -396,7 +396,7 @@ impl ResizeGrab {
     /// the mouse button-release and the gesture-end paths finalize identically
     /// — gestures deliver no button release. No-op for a stand-in (no client
     /// surface to configure).
-    fn finalize(&self, data: &mut DriftWm) {
+    fn finalize(&self, data: &mut InfiniteCastle) {
         let ClusterMember::Client(window) = &self.target else {
             return;
         };
@@ -449,7 +449,7 @@ impl ResizeGrab {
     /// has no client to read them from (see [`MIN_SUSPENDED_SIZE`]).
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        start_data: GrabStartData<DriftWm>,
+        start_data: GrabStartData<InfiniteCastle>,
         target: impl Into<ClusterMember>,
         edges: xdg_toplevel::ResizeEdge,
         initial_window_location: CanvasLoc,
@@ -487,7 +487,7 @@ impl ResizeGrab {
     /// start, chosen by where the fingers landed.
     #[allow(clippy::too_many_arguments)]
     pub fn new_touch(
-        touch_start: TouchGrabStartData<DriftWm>,
+        touch_start: TouchGrabStartData<InfiniteCastle>,
         target: impl Into<ClusterMember>,
         edges: xdg_toplevel::ResizeEdge,
         initial_window_location: CanvasLoc,
@@ -601,7 +601,7 @@ impl ResizeGrab {
     /// grab's start and its last request, never the stage. The derived axis of
     /// a locked ratio moves an edge too, so a cut is bent back onto the ratio by
     /// shrinking the other axis. A minimum size wins over the fence.
-    fn fence_edges(&self, data: &DriftWm, element: &StageWindow, w: i32, h: i32) -> (i32, i32) {
+    fn fence_edges(&self, data: &InfiniteCastle, element: &StageWindow, w: i32, h: i32) -> (i32, i32) {
         let Some(rect) = data.fence_bounds() else {
             return (w, h);
         };
@@ -660,7 +660,7 @@ impl ResizeGrab {
     ///
     /// An axis that still overshoots after the tries keeps the size last given
     /// on that axis alone: the other one follows the pointer.
-    fn fence_cascade(&self, data: &DriftWm, w: i32, h: i32) -> (i32, i32) {
+    fn fence_cascade(&self, data: &InfiniteCastle, w: i32, h: i32) -> (i32, i32) {
         if data.fence_bounds().is_none() || self.cluster_resize.members.is_empty() {
             return (w, h);
         }
@@ -684,7 +684,7 @@ impl ResizeGrab {
 
     /// How far, on each axis, the members the cascade moves for a primary of
     /// `w` x `h` would end past where the fence lets them go.
-    fn cascade_overshoot(&self, data: &DriftWm, w: i32, h: i32) -> Point<f64, Logical> {
+    fn cascade_overshoot(&self, data: &InfiniteCastle, w: i32, h: i32) -> Point<f64, Logical> {
         let mut over = Point::<f64, Logical>::default();
         let Some(rect) = data.fence_bounds() else {
             return over;
@@ -723,7 +723,7 @@ impl ResizeGrab {
     /// passes the element resolved for this tick.
     fn apply_resize(
         &mut self,
-        data: &mut DriftWm,
+        data: &mut InfiniteCastle,
         element: &StageWindow,
         location: Point<f64, Logical>,
     ) {
@@ -880,12 +880,12 @@ impl ResizeGrab {
     }
 }
 
-impl TouchGrab<DriftWm> for ResizeGrab {
+impl TouchGrab<InfiniteCastle> for ResizeGrab {
     fn down(
         &mut self,
-        data: &mut DriftWm,
-        handle: &mut TouchInnerHandle<'_, DriftWm>,
-        _focus: Option<(<DriftWm as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
+        data: &mut InfiniteCastle,
+        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
+        _focus: Option<(<InfiniteCastle as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
         event: &DownEvent,
     ) {
         // Extra fingers during a touch resize are ignored — single-window only.
@@ -895,8 +895,8 @@ impl TouchGrab<DriftWm> for ResizeGrab {
 
     fn up(
         &mut self,
-        data: &mut DriftWm,
-        handle: &mut TouchInnerHandle<'_, DriftWm>,
+        data: &mut InfiniteCastle,
+        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
         event: &UpEvent,
     ) {
         handle.up(data, event);
@@ -910,9 +910,9 @@ impl TouchGrab<DriftWm> for ResizeGrab {
 
     fn motion(
         &mut self,
-        data: &mut DriftWm,
-        handle: &mut TouchInnerHandle<'_, DriftWm>,
-        _focus: Option<(<DriftWm as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
+        data: &mut InfiniteCastle,
+        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
+        _focus: Option<(<InfiniteCastle as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
         event: &TouchMotionEvent,
     ) {
         if event.slot != self.touch_start.as_ref().expect("touch resize grab").slot {
@@ -946,19 +946,19 @@ impl TouchGrab<DriftWm> for ResizeGrab {
         handle.motion(data, None, event);
     }
 
-    fn frame(&mut self, data: &mut DriftWm, handle: &mut TouchInnerHandle<'_, DriftWm>) {
+    fn frame(&mut self, data: &mut InfiniteCastle, handle: &mut TouchInnerHandle<'_, InfiniteCastle>) {
         handle.frame(data);
     }
 
-    fn cancel(&mut self, data: &mut DriftWm, handle: &mut TouchInnerHandle<'_, DriftWm>) {
+    fn cancel(&mut self, data: &mut InfiniteCastle, handle: &mut TouchInnerHandle<'_, InfiniteCastle>) {
         handle.cancel(data);
         handle.unset_grab(self, data);
     }
 
     fn shape(
         &mut self,
-        data: &mut DriftWm,
-        handle: &mut TouchInnerHandle<'_, DriftWm>,
+        data: &mut InfiniteCastle,
+        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
         event: &ShapeEvent,
     ) {
         handle.shape(data, event);
@@ -966,18 +966,18 @@ impl TouchGrab<DriftWm> for ResizeGrab {
 
     fn orientation(
         &mut self,
-        data: &mut DriftWm,
-        handle: &mut TouchInnerHandle<'_, DriftWm>,
+        data: &mut InfiniteCastle,
+        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
         event: &OrientationEvent,
     ) {
         handle.orientation(data, event);
     }
 
-    fn start_data(&self) -> &TouchGrabStartData<DriftWm> {
+    fn start_data(&self) -> &TouchGrabStartData<InfiniteCastle> {
         self.touch_start.as_ref().expect("touch resize grab")
     }
 
-    fn unset(&mut self, data: &mut DriftWm) {
+    fn unset(&mut self, data: &mut InfiniteCastle) {
         // Touch never set the grab cursor (it's hidden during touch), so don't
         // reset `cursor_status` — that field is client-owned and clobbering it
         // would lose the app's shape when the pointer next reappears.

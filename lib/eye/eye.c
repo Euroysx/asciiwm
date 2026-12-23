@@ -1,4 +1,4 @@
-// Vermilion: click-through ASCII eye for a nested Drift canvas.
+// Vermilion: click-through ASCII eye for a nested Castle canvas.
 // Two SHM buffers retain their own copy of the lids. Never rewrite a busy
 // buffer or ask for a redraw at rest. IPC and Wayland share one poll loop.
 #define _GNU_SOURCE
@@ -48,7 +48,7 @@ static bool allocate(struct slot *s) {
         free(s->cells);
     }
     size_t bytes = (size_t)width * height * 4;
-    int fd = memfd_create("drift-eye", MFD_CLOEXEC);
+    int fd = memfd_create("castle-eye", MFD_CLOEXEC);
     if (fd < 0 || ftruncate(fd, bytes))
         return false;
     *s = (struct slot){.w = width, .h = height};
@@ -124,7 +124,7 @@ static void size_changed(void *p, struct zwlr_layer_surface_v1 *l, uint32_t seri
 static void closed(void *p, struct zwlr_layer_surface_v1 *l) { running = false; }
 static const struct zwlr_layer_surface_v1_listener layer_events = {size_changed, closed};
 static int connect_ipc(void) {
-    const char *path = getenv("DRIFTWM_SOCKET");
+    const char *path = getenv("INFINITECASTLEVM_SOCKET");
     struct sockaddr_un sa = {.sun_family = AF_UNIX};
     if (!path || strlen(path) >= sizeof sa.sun_path)
         return -1;
@@ -193,7 +193,7 @@ int main(int argc, char **argv) {
         return rc;
     }
     if (argc != 2 || strlen(argv[1]) > 4096 || !getenv("XDG_CURRENT_DESKTOP") ||
-        strcmp(getenv("XDG_CURRENT_DESKTOP"), "driftwm"))
+        strcmp(getenv("XDG_CURRENT_DESKTOP"), "infinitecastlevm"))
         return 2;
     if (!choose(argv[1]))
         return 2;

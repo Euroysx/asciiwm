@@ -2,7 +2,7 @@
 from kit import Card, GLib, Gtk, Poll, clipped, label, row, dl, scrolling, empty
 from gadgets import adjust, streams
 
-card = Card('mixer', 'DRIFT   /   AUDIO', 'App mixer', dl.WIDGET_SIZES['mixer'], close_escape=True)
+card = Card('mixer', 'CASTLE   /   AUDIO', 'App mixer', dl.WIDGET_SIZES['mixer'], close_escape=True)
 items = scrolling(card)
 status = clipped('Looking for audio streams…', 'small')
 card.body.append(status)

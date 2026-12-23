@@ -26,7 +26,7 @@ use serde::de::{
 use serde_json::{Map, Value};
 use smithay::utils::Point;
 
-use driftwm::config::Action;
+use infinitecastlevm::config::Action;
 
 use super::canvas_layer_membership::{commit, create_layer_for};
 use super::docs_common::{
@@ -647,7 +647,7 @@ const CLI_PAGE: &str = "docs/cli.md";
 /// What to change for a problem on `page`. cli.md is generated: its shell
 /// blocks come from `EXAMPLES`, its other text from the doc comments.
 fn fix(page: &str, in_shell_block: bool) -> String {
-    const REGENERATE: &str = "then regenerate docs/cli.md: UPDATE_CLI_DOCS=1 cargo test --bin driftwm docs_cli_md_is_up_to_date";
+    const REGENERATE: &str = "then regenerate docs/cli.md: UPDATE_CLI_DOCS=1 cargo test --bin infinitecastlevm docs_cli_md_is_up_to_date";
     match (page, in_shell_block) {
         (CLI_PAGE, true) => format!("fix EXAMPLES in src/tests/cli_docs.rs, {REGENERATE}"),
         (CLI_PAGE, false) => {
@@ -838,7 +838,7 @@ fn classify(
 fn kind_by_place(page: &str, md: &str) -> impl Fn(usize, Source) -> Option<Kind> {
     let cli = page == CLI_PAGE;
     let blocks = page == PROTOCOL_PAGE;
-    let subscribe = cli.then(|| section(page, md, "`driftwm msg subscribe`"));
+    let subscribe = cli.then(|| section(page, md, "`infinitecastlevm msg subscribe`"));
     let responses = blocks.then(|| section(page, md, "Responses"));
     let events = blocks.then(|| section(page, md, "Events"));
     let within =
@@ -1321,7 +1321,7 @@ fn every_request_on_the_ipc_pages_is_one_the_code_takes() {
                         continue;
                     }
                     Ok(Some(Request::Action(spec))) => {
-                        if let Err(err) = driftwm::config::parse_action(&spec) {
+                        if let Err(err) = infinitecastlevm::config::parse_action(&spec) {
                             problems.push(format!("{at}\n      `{spec}` is not an action: {err}"));
                         }
                     }
@@ -1759,7 +1759,7 @@ enum Jq<'a> {
     Missing,
 }
 
-/// Each `jq` in shell text that reads what `driftwm msg` prints: the offset of
+/// Each `jq` in shell text that reads what `infinitecastlevm msg` prints: the offset of
 /// its pipe, and what it runs. A `jq` fed by another command is left out.
 fn jq_after_msg(text: &str) -> Vec<(usize, Jq<'_>)> {
     static PIPED_JQ: LazyLock<Regex> =
@@ -1770,7 +1770,7 @@ fn jq_after_msg(text: &str) -> Vec<(usize, Jq<'_>)> {
             let line_start = logical_line_start(text, jq.start());
             let feeder = text[line_start..jq.start()].rsplit('|').next().unwrap();
             feeder
-                .contains("driftwm msg")
+                .contains("infinitecastlevm msg")
                 .then(|| (jq.start(), jq_program(&text[jq.end()..])))
         })
         .collect()
@@ -1906,7 +1906,7 @@ fn jq_names(program: &str) -> Vec<&str> {
 }
 
 #[test]
-fn jq_programs_are_found_after_driftwm_msg_only() {
+fn jq_programs_are_found_after_infinitecastlevm_msg_only() {
     assert_eq!(
         jq_names(
             r#".Ok.State as $s | "a.b \(.trigger) c.d" | $s.windows[] | "x\("y.z" + .action)""#
@@ -1918,13 +1918,13 @@ fn jq_programs_are_found_after_driftwm_msg_only() {
         ["windows", "app_id", "title", "is_focused", "size", "w"]
     );
     assert_eq!(jq_names(r#"{label: "\(.id)", app_id}"#), ["id", "app_id"]);
-    let script = "driftwm msg --json subscribe \\\n  | jq --unbuffered --arg k v -r '.State.zoom'\n\
+    let script = "infinitecastlevm msg --json subscribe \\\n  | jq --unbuffered --arg k v -r '.State.zoom'\n\
                   # needs jq\n\
                   swaymsg -t get_tree | jq '.nodes'\n\
-                  driftwm msg --json state | jq .Ok.State.zoom\n\
-                  driftwm msg --json state | jq -r -f state.jq\n\
-                  driftwm msg --json state | jq -rf panel.jq\n\
-                  driftwm msg --json state | jq -r\n";
+                  infinitecastlevm msg --json state | jq .Ok.State.zoom\n\
+                  infinitecastlevm msg --json state | jq -r -f state.jq\n\
+                  infinitecastlevm msg --json state | jq -rf panel.jq\n\
+                  infinitecastlevm msg --json state | jq -r\n";
     assert_eq!(
         jq_after_msg(script)
             .into_iter()
@@ -1940,7 +1940,7 @@ fn jq_programs_are_found_after_driftwm_msg_only() {
     );
 }
 
-/// Every `.name` in a `jq` program that reads what `driftwm msg` prints, on the
+/// Every `.name` in a `jq` program that reads what `infinitecastlevm msg` prints, on the
 /// README, on the pages of docs/ (those of cli.md come from `EXAMPLES` in
 /// `src/tests/cli_docs.rs`) and in `extras/scripts`, is a field or a variant of
 /// a protocol type. The programs are read, not run.
@@ -1976,7 +1976,7 @@ fn jq_programs_read_only_names_the_protocol_has() {
                 Jq::FromFile => continue,
                 Jq::Missing => {
                     problems.push(format!(
-                        "  {source}:{line}: a jq reads what driftwm msg prints, but no program is \
+                        "  {source}:{line}: a jq reads what infinitecastlevm msg prints, but no program is \
                      found after its options: write one, or teach jq_program in \
                      src/tests/ipc_docs.rs the option before it"
                     ));
@@ -2000,7 +2000,7 @@ fn jq_programs_read_only_names_the_protocol_has() {
 }
 
 /// Keys the scripts look up in things other than protocol JSON: the
-/// environment, and the memo file of driftwm-summon.
+/// environment, and the memo file of infinitecastlevm-summon.
 const OTHER_KEYS: &[&str] = &["XDG_RUNTIME_DIR", "focus", "spot", "started"];
 
 /// Every key a Python script in `extras/scripts` looks up, as `x["key"]` or

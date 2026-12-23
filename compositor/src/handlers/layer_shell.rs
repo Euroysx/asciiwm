@@ -26,7 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// unmappable until the next `get_layer_surface`.
 pub(crate) struct LayerDestroyedMarker(pub AtomicBool);
 
-use crate::state::{CanvasLayer, DriftWm};
+use crate::state::{CanvasLayer, InfiniteCastle};
 
 /// Tell a layer surface the scale of `output`.
 ///
@@ -43,7 +43,7 @@ use crate::state::{CanvasLayer, DriftWm};
 /// asks for the scale object second. A commit always follows, every commit
 /// re-asserts it for a screen-anchored layer, and `set_preferred_scale`
 /// swallows repeats. A change of the output's scale reaches it through
-/// `DriftWm::tell_output_scale`, since it brings no commit of its own.
+/// `InfiniteCastle::tell_output_scale`, since it brings no commit of its own.
 pub(crate) fn send_layer_preferred_scale(
     surface: &desktop::LayerSurface,
     output: &smithay::output::Output,
@@ -56,7 +56,7 @@ pub(crate) fn send_layer_preferred_scale(
     });
 }
 
-impl WlrLayerShellHandler for DriftWm {
+impl WlrLayerShellHandler for InfiniteCastle {
     fn shell_state(&mut self) -> &mut WlrLayerShellState {
         &mut self.layer_shell_state
     }

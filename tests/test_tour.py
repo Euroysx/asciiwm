@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
-import driftlib as dl
+import castlelib as dl
 import record
 import tour
 
@@ -64,22 +64,22 @@ class Stops(unittest.TestCase):
         return {**VIEW, 'windows': list(ws)}
 
     def test_windows_in_reading_order_without_widgets_and_stand_ins(self):
-        st = self.state(win(1, 900, 0), win(2, 0, 40), win(3, 0, -2000), win(4, 0, 900, 'drift-notes'),
+        st = self.state(win(1, 900, 0), win(2, 0, 40), win(3, 0, -2000), win(4, 0, 900, 'castle-notes'),
                         win(5, 0, 900, suspended=True))
         self.assertEqual([n for n, _ in tour.stops(st, places={})], ['foot 2', 'foot 1', 'foot 3'])
 
     def test_places_come_first_then_signs(self):
         sign = dict(size=(900, 260), is_widget=True)
-        st = self.state(win(1, 0, 0), win(2, 9000, 0), win(8, 0, 500, 'drift-sign', **sign),
-                        win(9, 9000, 500, 'drift-sign', **sign))
+        st = self.state(win(1, 0, 0), win(2, 9000, 0), win(8, 0, 500, 'castle-sign', **sign),
+                        win(9, 9000, 500, 'castle-sign', **sign))
         for w, name in ((st['windows'][2], 'WORK'), (st['windows'][3], 'PLAY')):
-            w['title'] = 'Drift sign · ' + name
+            w['title'] = 'Castle sign · ' + name
         self.assertEqual([n for n, _ in tour.stops(st, places={})], ['WORK', 'PLAY'])
         two = {n: {'camera': [1, 2], 'zoom': .5} for n in ('a', 'b')}
         self.assertEqual(tour.stops(st, places=two), [('a', (1.0, 2.0, .5)), ('b', (1.0, 2.0, .5))])
 
     def test_a_place_made_of_cards_is_framed_whole(self):
-        st = self.state(win(8, 0, 500, 'drift-sign', size=(900, 260)), win(1, 0, -200, 'drift-todo', size=(1500, 700)))
+        st = self.state(win(8, 0, 500, 'castle-sign', size=(900, 260)), win(1, 0, -200, 'castle-todo', size=(1500, 700)))
         _, (x, y, z) = tour.stops(st, 'signs')[0]
         self.assertLessEqual(y - 540 / z, -550)
         self.assertLessEqual(1500 * z, 1920)

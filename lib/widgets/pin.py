@@ -2,7 +2,7 @@
 from kit import Card, GLib, Gtk, Gdk, buttons, clipped, dl, task, region_image
 from gadgets import copy
 
-card = Card('pin', 'DRIFT   /   REFERENCE', 'Pin screenshot', dl.WIDGET_SIZES['pin'], resizable=True, close_escape=True)
+card = Card('pin', 'CASTLE   /   REFERENCE', 'Pin screenshot', dl.WIDGET_SIZES['pin'], resizable=True, close_escape=True)
 status = clipped('Select a region to keep it above the canvas.', 'small')
 card.body.append(status)
 image = Gtk.Picture(can_shrink=True, vexpand=True, hexpand=True, content_fit=Gtk.ContentFit.CONTAIN)
@@ -32,7 +32,7 @@ def start():
 
 def copy_png():
     data = png
-    task(lambda: copy(('image/png', data)), lambda ok: status.set_text('Copied to Drift' if ok else 'Copy failed'))
+    task(lambda: copy(('image/png', data)), lambda ok: status.set_text('Copied to Castle' if ok else 'Copy failed'))
 
 
 controls, actions = buttons(('Select region', start), ('Copy image', copy_png))

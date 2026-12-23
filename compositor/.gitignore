@@ -9,5 +9,5 @@ __pycache__
 *.tar.xz
 # nix build output symlink
 result
-/website/video/driftwm.webm
-/website/video/driftwm.mp4
+/website/video/infinitecastlevm.webm
+/website/video/infinitecastlevm.mp4

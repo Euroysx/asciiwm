@@ -9,12 +9,12 @@ from kit import Card, label, row  # noqa: E402
 from gi.repository import GLib, Gtk, Pango  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import driftlib as dl  # noqa: E402
+import castlelib as dl  # noqa: E402
 
 
 class Todo:
     def __init__(self):
-        self.card = Card('todo', 'DRIFT   /   TODO', 'Today', (350, 420), resizable=True)
+        self.card = Card('todo', 'CASTLE   /   TODO', 'Today', (350, 420), resizable=True)
         self.items = dl.load_todo()
         self.mtime = self._mtime()
 

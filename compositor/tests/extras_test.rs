@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use driftwm::config::Config;
+use infinitecastlevm::config::Config;
 
 const EXTRAS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/extras");
 
@@ -67,7 +67,7 @@ fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     found
 }
 
-const PHOTO: &str = "~/.config/driftwm/wallpapers/seaside.jpg";
+const PHOTO: &str = "~/.config/infinitecastlevm/wallpapers/seaside.jpg";
 
 #[test]
 fn config_parses_without_warnings() {
@@ -95,7 +95,7 @@ fn fresh_install_and_a_second_run_that_changes_nothing() {
         "wallpapers/static/dark_sea.glsl",
     ] {
         assert_eq!(
-            read(config.join("driftwm").join(file)),
+            read(config.join("infinitecastlevm").join(file)),
             read(extras.join(file)),
             "{file}"
         );
@@ -104,13 +104,13 @@ fn fresh_install_and_a_second_run_that_changes_nothing() {
         read(config.join("fuzzel/fuzzel.ini")),
         read(extras.join("fuzzel/fuzzel.ini"))
     );
-    let installed = read(config.join("driftwm/config.toml"));
+    let installed = read(config.join("infinitecastlevm/config.toml"));
     assert_eq!(installed.matches(PHOTO).count(), 1, "{installed}");
     let parsed: toml::Table = installed.parse().unwrap();
     let picture = parsed["background"]["path"].as_str().unwrap();
     let picture = home.join(picture.strip_prefix("~/").unwrap());
     assert!(picture.is_file(), "{}", picture.display());
-    let mode = fs::metadata(config.join("driftwm/scripts/lock.sh"))
+    let mode = fs::metadata(config.join("infinitecastlevm/scripts/lock.sh"))
         .unwrap()
         .permissions()
         .mode();
@@ -125,14 +125,14 @@ fn fresh_install_and_a_second_run_that_changes_nothing() {
 #[test]
 fn an_earlier_config_moves_to_a_backup_and_nothing_else_is_touched() {
     let home = scratch("earlier");
-    let driftwm = home.join(".config/driftwm");
-    fs::create_dir_all(driftwm.join("scripts")).unwrap();
-    fs::create_dir_all(driftwm.join("quickshell")).unwrap();
+    let infinitecastlevm = home.join(".config/infinitecastlevm");
+    fs::create_dir_all(infinitecastlevm.join("scripts")).unwrap();
+    fs::create_dir_all(infinitecastlevm.join("quickshell")).unwrap();
     let old = "[background]\ntype = \"shader\"\npath = \"~/my.glsl\"\n";
-    fs::write(driftwm.join("config.toml"), old).unwrap();
-    fs::write(driftwm.join("scripts/mine.sh"), "# mine\n").unwrap();
+    fs::write(infinitecastlevm.join("config.toml"), old).unwrap();
+    fs::write(infinitecastlevm.join("scripts/mine.sh"), "# mine\n").unwrap();
     fs::write(
-        driftwm.join("quickshell/shell.qml"),
+        infinitecastlevm.join("quickshell/shell.qml"),
         "// the old dashboard\n",
     )
     .unwrap();
@@ -140,7 +140,7 @@ fn an_earlier_config_moves_to_a_backup_and_nothing_else_is_touched() {
     let (ok, log) = install(Path::new(EXTRAS), &home, "--no-island");
     assert!(ok, "{log}");
 
-    let backups: Vec<PathBuf> = fs::read_dir(&driftwm)
+    let backups: Vec<PathBuf> = fs::read_dir(&infinitecastlevm)
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter(|path| {
@@ -150,14 +150,14 @@ fn an_earlier_config_moves_to_a_backup_and_nothing_else_is_touched() {
         .collect();
     assert_eq!(backups.len(), 1, "{backups:?}\n{log}");
     assert_eq!(read(&backups[0]), old);
-    let installed = read(driftwm.join("config.toml"));
-    assert!(installed.contains("driftwm-shortcuts"));
+    let installed = read(infinitecastlevm.join("config.toml"));
+    assert!(installed.contains("infinitecastlevm-shortcuts"));
     assert_eq!(installed.matches(PHOTO).count(), 1, "{installed}");
     let parsed: toml::Table = installed.parse().unwrap();
     assert_eq!(parsed["background"]["path"].as_str(), Some(PHOTO));
-    assert_eq!(read(driftwm.join("scripts/mine.sh")), "# mine\n");
+    assert_eq!(read(infinitecastlevm.join("scripts/mine.sh")), "# mine\n");
     assert_eq!(
-        read(driftwm.join("quickshell/shell.qml")),
+        read(infinitecastlevm.join("quickshell/shell.qml")),
         "// the old dashboard\n"
     );
 }
@@ -174,17 +174,17 @@ fn a_new_version_updates_untouched_files_and_leaves_edited_ones() {
         .status()
         .unwrap();
     assert!(copied.success());
-    let driftwm = home.join(".config/driftwm");
+    let infinitecastlevm = home.join(".config/infinitecastlevm");
 
     let (ok, log) = install(&extras, &home, "--no-island");
     assert!(ok, "{log}");
-    let edited = read(driftwm.join("config.toml")) + "# my edit\n";
-    fs::write(driftwm.join("config.toml"), &edited).unwrap();
+    let edited = read(infinitecastlevm.join("config.toml")) + "# my edit\n";
+    fs::write(infinitecastlevm.join("config.toml"), &edited).unwrap();
 
     let (ok, log) = install(&extras, &home, "--no-island");
     assert!(ok, "{log}");
-    assert_eq!(read(driftwm.join("config.toml")), edited, "{log}");
-    assert!(!driftwm.join("config.toml.new").exists(), "{log}");
+    assert_eq!(read(infinitecastlevm.join("config.toml")), edited, "{log}");
+    assert!(!infinitecastlevm.join("config.toml.new").exists(), "{log}");
 
     for file in ["config.toml", "scripts/lock.sh"] {
         let new = read(extras.join(file)) + "# a new version\n";
@@ -193,22 +193,22 @@ fn a_new_version_updates_untouched_files_and_leaves_edited_ones() {
     let (ok, log) = install(&extras, &home, "--no-island");
     assert!(ok, "{log}");
     assert_eq!(
-        read(driftwm.join("scripts/lock.sh")),
+        read(infinitecastlevm.join("scripts/lock.sh")),
         read(extras.join("scripts/lock.sh")),
         "{log}"
     );
-    assert_eq!(read(driftwm.join("config.toml")), edited, "{log}");
+    assert_eq!(read(infinitecastlevm.join("config.toml")), edited, "{log}");
     assert_eq!(
-        read(driftwm.join("config.toml.new")),
+        read(infinitecastlevm.join("config.toml.new")),
         read(extras.join("config.toml")),
         "{log}"
     );
 
-    fs::remove_file(driftwm.join("config.toml.new")).unwrap();
+    fs::remove_file(infinitecastlevm.join("config.toml.new")).unwrap();
     let (ok, log) = install(&extras, &home, "--no-island");
     assert!(ok, "{log}");
     assert!(
-        !driftwm.join("config.toml.new").exists(),
+        !infinitecastlevm.join("config.toml.new").exists(),
         "the .new came back:\n{log}"
     );
 }
@@ -230,7 +230,7 @@ fn a_relative_config_home_is_ignored() {
 
     let (ok, log) = install_with_config_home(&extras, &home, "--no-island", OsStr::new("rel"));
     assert!(ok, "{log}");
-    let installed = home.join(".config/driftwm/config.toml");
+    let installed = home.join(".config/infinitecastlevm/config.toml");
     assert!(installed.is_file(), "no {}:\n{log}", installed.display());
 }
 
@@ -241,12 +241,12 @@ fn a_failed_island_step_still_installs_the_rest_and_fails() {
     let (ok, log) = install(Path::new(EXTRAS), &home, "--island");
     assert!(!ok, "{log}");
     assert_eq!(
-        read(home.join(".config/driftwm/config.toml")),
+        read(home.join(".config/infinitecastlevm/config.toml")),
         read(format!("{EXTRAS}/config.toml"))
     );
     assert!(
         !home
-            .join(".local/state/driftwm-extras/flotsam-ref")
+            .join(".local/state/infinitecastlevm-extras/flotsam-ref")
             .exists(),
         "{log}"
     );

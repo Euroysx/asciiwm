@@ -23,7 +23,7 @@ if 'LD_PRELOAD' in os.environ:
         os.environ['LD_PRELOAD'] = rest
     else:
         del os.environ['LD_PRELOAD']
-lock_path = Path(os.environ['XDG_RUNTIME_DIR']) / ('drift-dock-' + Path(os.environ['WAYLAND_DISPLAY']).name + '.pid')
+lock_path = Path(os.environ['XDG_RUNTIME_DIR']) / ('castle-dock-' + Path(os.environ['WAYLAND_DISPLAY']).name + '.pid')
 lock = lock_path.open('a+')
 try:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -47,7 +47,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LAUNCH = str(ROOT / 'launch')
 signal.signal(signal.SIGCHLD, signal.SIG_IGN)
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-GLib.set_prgname('dcanvas.dock')
+GLib.set_prgname('castlevm.dock')
 Gtk.init()
 
 css = Gtk.CssProvider()
@@ -65,13 +65,13 @@ button.quit { background:#31202a; color:#ffb4c0; min-width:44px; }
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                           Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 
-win = Gtk.Window(title='Drift Dock', decorated=False, resizable=False)
+win = Gtk.Window(title='Castle Dock', decorated=False, resizable=False)
 win.connect('close-request', lambda *_: sys.exit(0))
 
 if not LS.is_supported():
-    sys.exit('Drift dock needs gtk4-layer-shell')
+    sys.exit('Castle dock needs gtk4-layer-shell')
 LS.init_for_window(win)
-LS.set_namespace(win, 'dcanvas-dock')
+LS.set_namespace(win, 'castlevm-dock')
 LS.set_layer(win, LS.Layer.TOP)
 LS.set_exclusive_zone(win, -1)          # float over the canvas, reserve no space
 LS.set_anchor(win, LS.Edge.BOTTOM, True)
@@ -98,13 +98,13 @@ APPS = [
 def run(token):
     # Spawn from the compositor, as with the keyboard binding. The GTK dock
     # has its own D-Bus and signal handling that clipboard providers should not inherit.
-    command = ([str(ROOT / 'driftwm'), 'msg', 'action', 'exec', str(ROOT / 'drift'), 'snip']
+    command = ([str(ROOT / 'infinitecastlevm'), 'msg', 'action', 'exec', str(ROOT / 'castle'), 'snip']
                if token == 'snip' else [LAUNCH, token])
     env = dict(os.environ)
     if token == 'widgets':
-        command = [str(ROOT / 'driftw'), 'pick']
+        command = [str(ROOT / 'castlew'), 'pick']
     if token == 'snip':
-        env['DRIFTWM_SOCKET'] = str(Path(env['XDG_RUNTIME_DIR']) / 'driftwm' / ('ipc-' + env['WAYLAND_DISPLAY'] + '.sock'))
+        env['INFINITECASTLEVM_SOCKET'] = str(Path(env['XDG_RUNTIME_DIR']) / 'infinitecastlevm' / ('ipc-' + env['WAYLAND_DISPLAY'] + '.sock'))
     subprocess.Popen(command, start_new_session=True, env=env,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

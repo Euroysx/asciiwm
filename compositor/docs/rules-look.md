@@ -24,7 +24,7 @@ In each `[[window_rules]]` entry:
 Who draws the title bar (default: `default_mode` of `[decorations]`).
 
 - `"client"`: the app.
-- `"server"`: driftwm.
+- `"server"`: infinitecastlevm.
 - `"minimal"`: nobody. Shadow, corners and border stay.
 - `"none"`: nobody, and no shadow, corners or border, also if a rule sets them.
 
@@ -49,20 +49,20 @@ From 0.0 to 1.0. It stays the same with and without the focus (default: `opacity
 <!-- /settings -->
 
 `opacity = 1.0` keeps a video or a picture solid when `[decorations]` makes the other windows
-transparent. `driftwm msg opacity` changes an open window.
+transparent. `infinitecastlevm msg opacity` changes an open window.
 
 ### In fullscreen
 
-A window with `opacity` from a rule or from `driftwm msg opacity` shows the canvas behind it in
+A window with `opacity` from a rule or from `infinitecastlevm msg opacity` shows the canvas behind it in
 fullscreen too, and not black. One that is transparent only through `[decorations]` gets solid in
 fullscreen. What shows is the
-[`[background]`](background.md) of driftwm and
+[`[background]`](background.md) of infinitecastlevm and
 [layer surfaces placed on the canvas](window-rules.md#panels-and-other-layer-surfaces).
 Other windows, stand-ins and panels don't show through, and neither does a wallpaper program
 such as `swaybg`: with `type = "none"` the window is on black. To see a wallpaper there, set it
 in `[background]`. Only layer surfaces on the layer Overlay come on top of a fullscreen window.
 
-Leave games solid. With a transparent fullscreen window, driftwm draws the canvas below it in
+Leave games solid. With a transparent fullscreen window, infinitecastlevm draws the canvas below it in
 every frame and can't hand the picture of the app straight to the monitor.
 
 ## Border, corners and shadow

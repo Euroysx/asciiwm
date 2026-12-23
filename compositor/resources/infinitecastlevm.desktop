@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=driftwm
+Name=infinitecastlevm
 Comment=A trackpad-first infinite canvas Wayland compositor
-Exec=driftwm-session
+Exec=infinitecastlevm-session
 Type=Application
-DesktopNames=driftwm
+DesktopNames=infinitecastlevm

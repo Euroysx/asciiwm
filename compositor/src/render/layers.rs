@@ -13,7 +13,7 @@ use smithay::wayland::shell::wlr_layer::Layer as WlrLayer;
 
 use super::blur::{BlurLayer, BlurRequestData};
 use super::elements::{OutputRenderElements, painted_rect};
-use super::renderer::DriftRenderer;
+use super::renderer::CastleRenderer;
 
 /// Push compositor chrome (corner clip on surface, border, shadow) for one
 /// layer surface, plus any popup elements anchored to it. Returns the number
@@ -33,10 +33,10 @@ use super::renderer::DriftRenderer;
 /// corner clipping wraps in PixelSnap, and at `zoom = 1.0` PixelSnap collapses
 /// to identity.
 #[allow(clippy::too_many_arguments)]
-fn push_layer_chrome<R: DriftRenderer>(
+fn push_layer_chrome<R: CastleRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
-    state: &mut crate::state::DriftWm,
-    applied: Option<&driftwm::config::AppliedWindowRule>,
+    state: &mut crate::state::InfiniteCastle,
+    applied: Option<&infinitecastlevm::config::AppliedWindowRule>,
     surface_id: ObjectId,
     surface_elements: Vec<WaylandSurfaceRenderElement<R>>,
     popup_elements: Vec<WaylandSurfaceRenderElement<R>>,
@@ -117,7 +117,7 @@ fn push_layer_chrome<R: DriftRenderer>(
 /// `LayerSurface::AsRenderElements` does internally, but as a standalone
 /// function so the caller can corner-clip the parent surface tree without
 /// also clipping these popups.
-fn collect_layer_popup_elements<R: DriftRenderer>(
+fn collect_layer_popup_elements<R: CastleRenderer>(
     renderer: &mut R,
     parent: &WlSurface,
     parent_loc: Point<i32, Physical>,
@@ -150,8 +150,8 @@ fn collect_layer_popup_elements<R: DriftRenderer>(
 /// Resolves chrome per-instance via `resolve_window_rules_for_layer_instance` so
 /// multi-instance layer-shells (e.g. two waybar bars at different positions) pick
 /// up only their own rule's chrome.
-pub(super) fn build_canvas_layer_elements<R: DriftRenderer>(
-    state: &mut crate::state::DriftWm,
+pub(super) fn build_canvas_layer_elements<R: CastleRenderer>(
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut R,
     output_scale: f64,
     camera: Point<f64, Logical>,
@@ -252,8 +252,8 @@ pub(super) fn build_canvas_layer_elements<R: DriftRenderer>(
 /// elements. Blur is captured behind the surface elements only; chrome
 /// elements (border / shadow) are pushed *after* the blur request snapshot so
 /// the blur insertion point stays at the surface boundary.
-pub(super) fn build_layer_elements<R: DriftRenderer>(
-    state: &mut crate::state::DriftWm,
+pub(super) fn build_layer_elements<R: CastleRenderer>(
+    state: &mut crate::state::InfiniteCastle,
     output: &Output,
     renderer: &mut R,
     layer: WlrLayer,

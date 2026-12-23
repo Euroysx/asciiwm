@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Unit tests for the pure canvas logic in lib/driftlib.py.
+"""Unit tests for the pure canvas logic in lib/castlelib.py.
 
 No compositor, no GTK, no network: these run anywhere Python runs. The GTK
 widgets are exercised by tests/smoke.sh on a real machine.
@@ -15,10 +15,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'lib'))
 
 # Keep every state write inside a throwaway XDG_STATE_HOME.
-STATE = pathlib.Path(tempfile.mkdtemp(prefix='drift-test-'))
+STATE = pathlib.Path(tempfile.mkdtemp(prefix='castle-test-'))
 os.environ['XDG_STATE_HOME'] = str(STATE)
 
-import driftlib as dl  # noqa: E402
+import castlelib as dl  # noqa: E402
 
 
 _next_id = [0]
@@ -252,7 +252,7 @@ class ToolParsing(unittest.TestCase):
             with contextlib.redirect_stdout(buf):
                 self.tools.completions([shell])
             text = buf.getvalue()
-            self.assertIn('driftw', text)
+            self.assertIn('castlew', text)
             for cmd in ('open', 'note', 'todo', 'zoom', 'completions'):
                 self.assertIn(cmd, text)
 

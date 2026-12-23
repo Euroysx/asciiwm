@@ -1,8 +1,8 @@
 #!/usr/bin/python3
 """Fuzzel picker for the canvas: window switcher and command palette.
 
-Runs *inside* driftwm (launch widget:... / action exec), so fuzzel maps on the
-canvas. The list is written by ``drift switch`` / ``drift palette``.
+Runs *inside* infinitecastlevm (launch widget:... / action exec), so fuzzel maps on the
+canvas. The list is written by ``castle switch`` / ``castle palette``.
 """
 import os
 import shutil
@@ -13,7 +13,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parent
 mode = sys.argv[1] if len(sys.argv) > 1 else 'windows'
 runtime = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
-src = runtime / 'drift' / f'picker-{mode}.txt'
+src = runtime / 'castle' / f'picker-{mode}.txt'
 fuzzel = shutil.which('fuzzel') or '/usr/bin/fuzzel'
 
 try:
@@ -24,7 +24,7 @@ lines = [l for l in lines if l.strip()]
 if not lines:
     sys.exit('picker: nothing to pick')
 
-prompt = {'windows': 'Windows   ', 'palette': 'Canvas   '}.get(mode, 'Drift   ')
+prompt = {'windows': 'Windows   ', 'palette': 'Canvas   '}.get(mode, 'Castle   ')
 cmd = [fuzzel, '--config=' + str(root / 'fuzzel.ini'),
        '--dmenu', '--prompt=' + prompt, '--width=64', '--lines=14']
 try:
@@ -42,7 +42,7 @@ if mode == 'windows':
         wid = int(head)
     except ValueError:
         sys.exit('picker: bad selection')
-    sp.run([str(root / 'driftwm'), 'msg', 'focus', '--id', str(wid)], check=False)
+    sp.run([str(root / 'infinitecastlevm'), 'msg', 'focus', '--id', str(wid)], check=False)
 else:
     env = dict(os.environ)
     env['PATH'] = str(root) + ':' + env.get('PATH', '/usr/bin')

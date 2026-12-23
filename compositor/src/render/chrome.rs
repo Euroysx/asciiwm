@@ -7,8 +7,8 @@
 //! the two gates — fullscreen, and how the window's frame covers the output's
 //! usable area — in one pure function is what stops them drifting.
 
-use driftwm::canvas::Coverage;
-use driftwm::config::{AppliedWindowRule, DecorationConfig, DecorationMode};
+use infinitecastlevm::canvas::Coverage;
+use infinitecastlevm::config::{AppliedWindowRule, DecorationConfig, DecorationMode};
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::memory::{
     MemoryRenderBuffer, MemoryRenderBufferRenderElement,
@@ -19,7 +19,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Size};
 
 use super::bridge::GlesBridge;
-use super::renderer::DriftRenderer;
+use super::renderer::CastleRenderer;
 use super::shaders::{FillCacheEntry, fill_element, push_border_element, push_shadow_element};
 use super::{
     OutputRenderElements, PixelSnapRescaleElement, TrimmedElement, WindowRenderAnimation,
@@ -77,15 +77,15 @@ impl DrawnChrome {
         config: &DecorationConfig,
         ssd_bar: bool,
     ) -> Self {
-        let mode = driftwm::config::effective_decoration_mode(
+        let mode = infinitecastlevm::config::effective_decoration_mode(
             applied.and_then(|r| r.decoration.as_ref()),
             &config.default_mode,
         );
         Self {
             ssd_bar,
-            border_width: driftwm::config::effective_border_width(applied, mode, config),
-            corner_radius: driftwm::config::effective_corner_radius(applied, mode, config),
-            shadow: driftwm::config::effective_shadow_enabled(applied, mode, config),
+            border_width: infinitecastlevm::config::effective_border_width(applied, mode, config),
+            corner_radius: infinitecastlevm::config::effective_corner_radius(applied, mode, config),
+            shadow: infinitecastlevm::config::effective_shadow_enabled(applied, mode, config),
         }
     }
 
@@ -184,7 +184,7 @@ pub(super) fn barred_inner(
 /// shadow elements it pushed, 0 or 1: they come last, and a window's blur
 /// counts them as trailing chrome.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn push_border_and_shadow<R: DriftRenderer>(
+pub(super) fn push_border_and_shadow<R: CastleRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
     render: &mut RenderCache,
     key: DecorationKey,
@@ -258,7 +258,7 @@ pub(super) fn title_bar_dst(
 /// origin `loc_phys` and trimmed to `width` — the border's inner width, so it
 /// stops where the content does instead of covering the ring's inner stroke.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn push_title_bar<R: DriftRenderer>(
+pub(super) fn push_title_bar<R: CastleRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
     renderer: &mut R,
     buffer: &MemoryRenderBuffer,
@@ -298,7 +298,7 @@ pub(super) fn push_title_bar<R: DriftRenderer>(
 /// land on exactly the pixels such a buffer's would — flush with the bar above
 /// and the ring around.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn push_fill<R: DriftRenderer>(
+pub(super) fn push_fill<R: CastleRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
     slot: &mut Option<FillCacheEntry>,
     shader: &GlesPixelProgram,
@@ -338,7 +338,7 @@ pub(super) fn push_fill<R: DriftRenderer>(
 /// Push one chrome element, wrapped in the window's animation transform when
 /// it has one (an untransformed element keeps its own variant and opaque
 /// regions).
-pub(super) fn push_chrome<R: DriftRenderer, E>(
+pub(super) fn push_chrome<R: CastleRenderer, E>(
     target: &mut Vec<OutputRenderElements<R>>,
     elem: PixelSnapRescaleElement<E>,
     animation: Option<WindowRenderAnimation>,
@@ -381,7 +381,7 @@ impl WindowChrome {
         ssd_bar: bool,
         fullscreen: bool,
     ) -> Self {
-        let mode = driftwm::config::effective_decoration_mode(
+        let mode = infinitecastlevm::config::effective_decoration_mode(
             applied.as_ref().and_then(|r| r.decoration.as_ref()),
             &config.default_mode,
         );
@@ -392,8 +392,8 @@ impl WindowChrome {
             frame,
             drawn: frame,
             bare: matches!(mode, DecorationMode::None),
-            border_color: driftwm::config::effective_border_color(applied.as_ref(), config),
-            border_color_focused: driftwm::config::effective_border_color_focused(
+            border_color: infinitecastlevm::config::effective_border_color(applied.as_ref(), config),
+            border_color_focused: infinitecastlevm::config::effective_border_color_focused(
                 applied.as_ref(),
                 config,
             ),
@@ -407,14 +407,14 @@ impl WindowChrome {
     /// A client window's chrome. `fullscreen` is the pass's own reading of it:
     /// stage membership for a capture, the chrome ramp for a live frame.
     pub(crate) fn resolve(
-        state: &crate::state::DriftWm,
+        state: &crate::state::InfiniteCastle,
         surface: &WlSurface,
         fullscreen: bool,
     ) -> Self {
         let key = DecorationKey::Surface(surface.id());
         let ssd_bar = state.decorations.contains_key(&key);
         Self::new(
-            driftwm::config::applied_rule(surface),
+            infinitecastlevm::config::applied_rule(surface),
             key,
             &state.config.decorations,
             ssd_bar,
@@ -458,7 +458,7 @@ impl WindowChrome {
         // them; in range four steps stay below the floor. A pin is placed
         // in screen px and carries none of it.
         let noise = frame_camera.map_or(0.0, |c| {
-            4.0 * zoom * driftwm::canvas::grid_step(c.x.abs().max(c.y.abs()))
+            4.0 * zoom * infinitecastlevm::canvas::grid_step(c.x.abs().max(c.y.abs()))
         });
         let frame = Rectangle::new(
             Point::from(((origin.x - bw) * zoom, (origin.y - bar - bw) * zoom)),
@@ -467,7 +467,7 @@ impl WindowChrome {
                 (content.h as f64 + bar + 2.0 * bw) * zoom,
             )),
         );
-        driftwm::canvas::coverage(frame, usable, noise)
+        infinitecastlevm::canvas::coverage(frame, usable, noise)
     }
 
     /// Re-decide what is drawn against how the window's frame covers its
@@ -518,8 +518,8 @@ mod tests {
     use super::{DrawnChrome, WindowChrome};
     use crate::decorations::DecorationKey;
     use crate::state::SuspendedId;
-    use driftwm::canvas::Coverage;
-    use driftwm::config::{AppliedWindowRule, DecorationConfig, DecorationMode};
+    use infinitecastlevm::canvas::Coverage;
+    use infinitecastlevm::config::{AppliedWindowRule, DecorationConfig, DecorationMode};
     use smithay::utils::{Logical, Rectangle};
 
     fn configured() -> DrawnChrome {

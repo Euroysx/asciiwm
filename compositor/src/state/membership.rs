@@ -4,7 +4,7 @@
 //! while that output's zoom rests above 100%. Each popup's scale is picked on
 //! its own rect.
 //! Replaces the membership half of `Space::refresh`, driven from `post_render`
-//! and the idle turn via [`DriftWm::refresh_window_outputs`].
+//! and the idle turn via [`InfiniteCastle::refresh_window_outputs`].
 //!
 //! Where it differs from `Space`'s geometric-overlap default: an output is
 //! judged by the canvas its view shows (its camera, and its logical size over
@@ -32,10 +32,10 @@ use smithay::wayland::compositor::{SurfaceData, with_states};
 use smithay::wayland::fractional_scale::with_fractional_scale;
 use smithay::wayland::seat::WaylandFocus;
 
-use driftwm::canvas::rel_i32;
-use driftwm::sharp_zoom::{fit_texture, sharp_scale, wanted_scale};
+use infinitecastlevm::canvas::rel_i32;
+use infinitecastlevm::sharp_zoom::{fit_texture, sharp_scale, wanted_scale};
 
-use super::{ClientState, DriftWm, layer_is_mapped, output_state};
+use super::{ClientState, InfiniteCastle, layer_is_mapped, output_state};
 
 /// Which outputs a window bbox belongs to: geometric overlap, restricted to a
 /// single allowed output when the window is bound to one (fullscreen home /
@@ -69,7 +69,7 @@ struct WindowOutputs(RefCell<HashSet<Output>>);
 /// `Output::enter` already makes a repeat silent.
 struct LayerOutputs(RefCell<Vec<Output>>);
 
-impl DriftWm {
+impl InfiniteCastle {
     /// Update the output membership of every window and canvas layer, sending
     /// `wl_surface.enter`/`leave` as it changes.
     pub fn refresh_window_outputs(&self) {
@@ -410,7 +410,7 @@ fn preferred_output<'a>(
 
 /// The scale a window or canvas layer is to be told: that of its
 /// [`preferred_output`], or, resting zoomed in, that output's sharp one
-/// (`driftwm::sharp_zoom`), within `texture_limit`. `user_data` keeps what it
+/// (`infinitecastlevm::sharp_zoom`), within `texture_limit`. `user_data` keeps what it
 /// holds; `root` is its root surface. `plain_only`: a fullscreen or pinned
 /// window, drawn at zoom 1. A window of the X bridge is told plain too
 /// ([`from_x_bridge`]). `set_preferred_scale` swallows repeats, so telling it

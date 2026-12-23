@@ -14,12 +14,12 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use driftwm::config::{Action, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, Config};
-use driftwm::layout::cluster::adjacent_side;
-use driftwm::layout::snap::SnapRect;
-use driftwm::protocols::foreign_toplevel::ForeignToplevelHandler;
-use driftwm::session::Origin;
-use driftwm::window_ext::WindowExt;
+use infinitecastlevm::config::{Action, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, Config};
+use infinitecastlevm::layout::cluster::adjacent_side;
+use infinitecastlevm::layout::snap::SnapRect;
+use infinitecastlevm::protocols::foreign_toplevel::ForeignToplevelHandler;
+use infinitecastlevm::session::Origin;
+use infinitecastlevm::window_ext::WindowExt;
 use smithay::desktop::Window;
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};

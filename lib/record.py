@@ -1,14 +1,14 @@
 #!/usr/bin/python3
-"""drift record: film the canvas to a video or a GIF.
+"""castle record: film the canvas to a video or a GIF.
 
-  drift record               start; run it again to stop and save
-  drift record demo.gif      the file name picks the format: .mp4 or .gif
-  drift record --seconds 10  stop by itself
-  drift record --tour        film one `drift tour`, then stop
-  drift record --fps 30 --width 1280
+  castle record               start; run it again to stop and save
+  castle record demo.gif      the file name picks the format: .mp4 or .gif
+  castle record --seconds 10  stop by itself
+  castle record --tour        film one `castle tour`, then stop
+  castle record --fps 30 --width 1280
 
 Only the canvas is filmed, never the desktop around it, and there is no sound.
-Files go to a private Drift folder in your videos unless you name one.
+Files go to a private Castle folder in your videos unless you name one.
 Needs grim and ffmpeg.
 """
 import argparse
@@ -24,7 +24,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import driftlib as dl  # noqa: E402
+import castlelib as dl  # noqa: E402
 
 
 def videos_dir():
@@ -33,7 +33,7 @@ def videos_dir():
     except (OSError, sp.TimeoutExpired):
         out = ''
     base = Path(out) if out and Path(out) != Path.home() else Path.home() / 'Videos'
-    return base / 'Drift'
+    return base / 'Castle'
 
 
 def read_ppm(data):
@@ -68,7 +68,7 @@ def gif_args(source, fps, width, target):
 
 
 def lock_path():
-    path = dl.runtime() / 'drift'
+    path = dl.runtime() / 'castle'
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     return path / 'record.lock'
 
@@ -88,7 +88,7 @@ def stop_running():
 
 def notify(text):
     if shutil.which('notify-send'):
-        sp.run(['notify-send', '-a', 'Drift', 'Drift', text], timeout=3, check=False, stderr=sp.DEVNULL)
+        sp.run(['notify-send', '-a', 'Castle', 'Castle', text], timeout=3, check=False, stderr=sp.DEVNULL)
 
 
 def film(target, env, fps, width, over):
@@ -124,7 +124,7 @@ def film(target, env, fps, width, over):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(prog='drift record', description=__doc__,
+    ap = argparse.ArgumentParser(prog='castle record', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('file', nargs='?', type=Path)
     ap.add_argument('--gif', action='store_true')
@@ -154,7 +154,7 @@ def main(argv):
     else:
         folder = videos_dir()
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        target = folder / time.strftime('drift-%Y%m%d-%H%M%S' + ('.gif' if gif else '.mp4'))
+        target = folder / time.strftime('castle-%Y%m%d-%H%M%S' + ('.gif' if gif else '.mp4'))
     if not target.parent.is_dir():
         print('no such folder:', target.parent, file=sys.stderr)
         return 1
@@ -162,7 +162,7 @@ def main(argv):
     ended = []
     signal.signal(signal.SIGTERM, lambda *_: ended.append(1))
     signal.signal(signal.SIGINT, lambda *_: ended.append(1))
-    with lock_path().open('a+') as lock, tempfile.TemporaryDirectory(prefix='.drift-', dir=target.parent) as tmp:
+    with lock_path().open('a+') as lock, tempfile.TemporaryDirectory(prefix='.castle-', dir=target.parent) as tmp:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
@@ -173,7 +173,7 @@ def main(argv):
         tour = None
         if args.tour:
             tour = sp.Popen([sys.executable, Path(__file__).with_name('tour.py')], stdout=sp.DEVNULL)
-        print(f'recording {target}\nrun `drift record` again to stop', flush=True)
+        print(f'recording {target}\nrun `castle record` again to stop', flush=True)
         env = dict(dl.canvas_env(), WAYLAND_DISPLAY=display)
 
         def over(seconds):

@@ -85,7 +85,7 @@ def spark(cr, w, h, values, color, peak=None):
 
 
 def main():
-    card = Card('sysmon', 'DRIFT   /   SYSTEM', 'System monitor', (320, 312))
+    card = Card('sysmon', 'CASTLE   /   SYSTEM', 'System monitor', (320, 312))
 
     cpu_line = row(spacing=8)
     card.body.append(cpu_line)

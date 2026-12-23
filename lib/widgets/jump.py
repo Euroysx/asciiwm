@@ -14,7 +14,7 @@ import sys
 import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import driftlib as dl
+import castlelib as dl
 
 KEYS = 'asdfghjklqwe'  # one per tile: grid_size() allows up to 4 x 3
 MODE = 'mission' if '--mission' in sys.argv else 'jump'
@@ -22,7 +22,7 @@ MODE = 'mission' if '--mission' in sys.argv else 'jump'
 
 def targets(st):
     # A stable snapshot: opening/closing another app must not reassign a letter.
-    cards = {'drift-' + name for name in dl.WIDGET_NAMES}
+    cards = {'castle-' + name for name in dl.WIDGET_NAMES}
     return sorted((w for w in st.get('windows', []) if w.get('id') is not None
                    and not w.get('is_widget') and not w.get('suspended')
                    and w.get('app_id') not in cards), key=lambda w: w['id'])
@@ -48,9 +48,9 @@ def thumbnail(w, sock, longest=300):
     # Only explicit requests use the compositor capture API. Never write a file.
     scale = min(1, longest / max(1, *(w.get('size') or (300, 160))))
     try:
-        result = sp.run([dl.root()/'driftwm', 'msg', 'screenshot', '--scale', str(scale),
+        result = sp.run([dl.root()/'infinitecastlevm', 'msg', 'screenshot', '--scale', str(scale),
                          '-o', '-', 'window', '--id', str(w['id'])],
-                        env=dict(dl.canvas_env(), DRIFTWM_SOCKET=sock), timeout=2,
+                        env=dict(dl.canvas_env(), INFINITECASTLEVM_SOCKET=sock), timeout=2,
                         stdout=sp.PIPE, stderr=sp.DEVNULL)
         if not result.returncode and result.stdout.startswith(b'\x89PNG'):
             return result.stdout
@@ -106,7 +106,7 @@ class Jump:
         title = 'Mission Control' if mode == 'mission' else 'Window Jump'
         self.win = Gtk.Window(title=title, decorated=False, resizable=False)
         LS.init_for_window(self.win)
-        LS.set_namespace(self.win, 'drift-' + mode)
+        LS.set_namespace(self.win, 'castle-' + mode)
         LS.set_layer(self.win, LS.Layer.OVERLAY)
         LS.set_exclusive_zone(self.win, -1)
         LS.set_keyboard_mode(self.win, LS.KeyboardMode.EXCLUSIVE)
@@ -268,7 +268,7 @@ if __name__ == '__main__':
     from gi.repository import Gtk, Gdk, GLib, Pango, Gtk4LayerShell as LS
     sock = dl.ipc_socket()
     if not sock or dl.display_name() != os.environ.get('WAYLAND_DISPLAY'):
-        sys.exit('Start Window Jump inside Drift')
+        sys.exit('Start Window Jump inside Castle')
     # One shared lock: jump and mission are the same overlay, never both at once.
     with dl.widget_pid_path('jump').with_suffix('.lock').open('a') as lock:
         try:
@@ -277,7 +277,7 @@ if __name__ == '__main__':
             sys.exit(0)
         dl.write_pid(MODE, os.getpid())
         try:
-            GLib.set_prgname('drift-' + MODE)
+            GLib.set_prgname('castle-' + MODE)
             Gtk.init()
             chosen = Jump(dl.state() or {}, sock, MODE).run()
         finally:
@@ -287,4 +287,4 @@ if __name__ == '__main__':
         # Unmap the exclusive layer before giving the client keyboard focus.
         now = targets(dl.state() or {})
         if any(all(w.get(k) == chosen.get(k) for k in ('id', 'pid', 'app_id')) for w in now):
-            os.execl(dl.root()/'drift', 'drift', 'fit', '--id', str(chosen['id']))
+            os.execl(dl.root()/'castle', 'castle', 'fit', '--id', str(chosen['id']))

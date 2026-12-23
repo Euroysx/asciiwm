@@ -8,7 +8,7 @@ use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Point, SERIAL_COUNTER};
 
-use driftwm::config::{Action, Direction};
+use infinitecastlevm::config::{Action, Direction};
 
 use crate::state::{StageWindow, output_state};
 

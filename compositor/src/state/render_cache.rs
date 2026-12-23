@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use driftwm::canvas::CanvasBounds;
+use infinitecastlevm::canvas::CanvasBounds;
 use smithay::backend::renderer::element::Id;
 use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 use smithay::backend::renderer::gles::element::PixelShaderElement;

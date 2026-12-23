@@ -533,7 +533,7 @@ impl Default for XwaylandConfig {
 }
 
 /// Set by `--config`, held in-process so children don't inherit it the way they
-/// would a `DRIFTWM_CONFIG` set on the process env.
+/// would a `INFINITECASTLEVM_CONFIG` set on the process env.
 static CONFIG_PATH_OVERRIDE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
 /// Point [`config_path`] at `path` for the rest of the process. Only the first
@@ -546,7 +546,7 @@ pub fn config_path() -> std::path::PathBuf {
     if let Some(path) = CONFIG_PATH_OVERRIDE.get() {
         return path.clone();
     }
-    if let Some(p) = std::env::var_os("DRIFTWM_CONFIG") {
+    if let Some(p) = std::env::var_os("INFINITECASTLEVM_CONFIG") {
         return expand_config_path(p);
     }
     config_path_in(
@@ -562,7 +562,7 @@ pub fn config_path_in(xdg_config_home: Option<&str>, home: Option<&str>) -> std:
         Some(dir) => dir.to_string(),
         None => format!("{}/.config", home.unwrap_or(".")),
     };
-    std::path::PathBuf::from(config_dir).join("driftwm/config.toml")
+    std::path::PathBuf::from(config_dir).join("infinitecastlevm/config.toml")
 }
 
 /// `~/` expanded; a non-UTF-8 path is taken as is rather than falling through

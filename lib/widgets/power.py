@@ -5,7 +5,7 @@ import time
 from kit import Card, GLib, Gtk, Poll, dl, label
 from desktop_data import leave, terminal_running
 
-card = Card('power', 'DRIFT   /   SESSION', 'Power', dl.WIDGET_SIZES['power'], close_escape=True)
+card = Card('power', 'CASTLE   /   SESSION', 'Power', dl.WIDGET_SIZES['power'], close_escape=True)
 CHOICES = (('lock', 'Lock the screen'), ('sleep', 'Sleep'), ('restart', 'Restart the PC'), ('off', 'Shut down'))
 armed, shown = None, {}
 note = label('', 'small', wrap=True)
@@ -41,7 +41,7 @@ def draw(running, done):
         note.set_text('The system refused. Try it from your desktop menu.')
     else:
         note.set_text('MT5 is running. Sleep, restart and shut down all stop your EA.' if running else
-                      'Applies to the whole PC, not only Drift. Save your work first.')
+                      'Applies to the whole PC, not only Castle. Save your work first.')
     (note.add_css_class if running or done is False else note.remove_css_class)('warn')
     show()
 
