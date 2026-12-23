@@ -94,6 +94,49 @@ class Painter(unittest.TestCase):
         out = ct.create_string_buffer(W * H * 16)
         self.lib.strip_paint(ct.addressof(out))
 
+    def panel(self, **more):
+        self.assertTrue(self.lib.strip_open(300, 400, 1))
+        self.items(skin.Item(skin.PANEL, 0, 0, 0, 300, 400),
+                   skin.Item(skin.BUTTON, more.get('flags', 0), 40, 100, 80, 32),
+                   skin.Item(skin.SLIDER, 0, 40, 200, 200, 22, more.get('slider', .5), 0x5fd8d0),
+                   skin.Item(skin.SWITCH, 0, 40, 260, 36, 20, more.get('switch', 0), 0x5fd8d0),
+                   skin.Item(skin.WORD, 0, 10, 10, 175, 34, 0, 0xffffff, b'SETTINGS'))
+        out = ct.create_string_buffer(300 * 400 * 4)
+        self.lib.strip_paint(ct.addressof(out))
+        return out.raw
+
+    @staticmethod
+    def glow(picture, x, y, r=20):
+        return sum(sum(picture[(j*300 + i)*4:(j*300 + i)*4 + 3]) for j in range(y-r, y+r) for i in range(x-r, x+r))
+
+    def test_a_panel_follows_the_pointer_both_ways_and_rests(self):
+        self.panel()
+        self.settle(240, 80)
+        top = self.panel()
+        self.settle(240, 350)
+        low = self.panel()
+        self.assertGreater(self.glow(top, 240, 80), 1.4 * self.glow(low, 240, 80))
+        self.assertGreater(self.glow(low, 240, 350), 1.4 * self.glow(top, 240, 350))
+        self.assertFalse(self.lib.strip_step(240, 350, 1/60))
+        self.assertEqual(low, self.panel())
+
+    def test_controls_show_their_value(self):
+        self.panel()
+        self.settle(-900, 200)
+        self.assertGreater(self.glow(self.panel(slider=.9), 180, 211, 8), self.glow(self.panel(slider=.1), 180, 211, 8))
+        self.assertNotEqual(self.panel(switch=0), self.panel(switch=1))
+        self.assertGreater(self.glow(self.panel(flags=skin.LIT), 80, 116, 14), self.glow(self.panel(), 80, 116, 14))
+
+    def test_every_letter_of_the_name_is_drawn(self):
+        self.panel()
+        self.settle(-900, 200)
+        picture = self.panel()
+        wide = self.lib.strip_word_width(8) / 8
+        for n in range(8):
+            x = round(12 + n * wide)
+            self.assertGreater(max(max(picture[(j*300 + i)*4:(j*300 + i)*4 + 3]) for j in range(12, 42)
+                                   for i in range(x, x + 16)), 180, 'SETTINGS'[n])
+
     def test_missing_painter_is_not_an_error(self):
         self.assertIsNone(skin.load(pathlib.Path(self.tmp.name) / 'none.so'))
 
