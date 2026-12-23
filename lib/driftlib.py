@@ -457,6 +457,9 @@ BACKDROPS = {
     'eye': ('drift-vermilion', '#ff8a7a'), 'skull': ('drift-skull', '#ffa45c'), 'ink': ('drift-ink', '#ff7d8f'),
     'matrix': ('drift-matrix', '#6fe88a'), 'torii': ('drift-torii', '#ff7a55'),
     'peaks': ('drift-peaks', '#9fc0ff'), 'knot': ('drift-knot', '#d59bff'),
+    'blackhole': ('drift-blackhole', '#ffa060'), 'whale': ('drift-whale', '#7fc4ff'),
+    'wheat': ('drift-wheat', '#f2b84b'), 'forest': ('drift-forest', '#ffbe5c'),
+    'swarm': ('drift-swarm', '#ff9468'), 'city': ('drift-city', '#b9a1ff'),
 }
 STILL_ACCENT = '#86e0d1'
 

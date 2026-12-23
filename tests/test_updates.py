@@ -93,7 +93,8 @@ class Updates(unittest.TestCase):
         bg = self.cli['cmd_bg']
         folder = self.root / 'backgrounds'
         folder.mkdir()
-        for name in ('eye.jpg', 'skull.jpg', 'ink.jpg', 'matrix.jpg', 'torii.jpg', 'peaks.jpg', 'knot.jpg'):
+        for name in ('eye.jpg', 'skull.jpg', 'ink.jpg', 'matrix.jpg', 'torii.jpg', 'peaks.jpg', 'knot.jpg',
+                     'blackhole.jpg', 'whale.jpg', 'wheat.jpg', 'forest.jpg', 'swarm.jpg', 'city.jpg'):
             (folder / name).touch()
         renderer = self.root / 'eye-render'
         renderer.touch(mode=0o755)
@@ -102,13 +103,14 @@ class Updates(unittest.TestCase):
                         state=lambda: {'layers': list(self.cli['TRACKING'].values())}), redirect_stdout(io.StringIO()):
             self.assertEqual(bg(['drift', 'bg', 'set', 'eye']), 0)
             self.assertIn('eye.jpg', self.config.read_text())
-            for preset in ('skull', 'ink', 'matrix', 'torii', 'peaks', 'knot'):
+            for preset in ('skull', 'ink', 'matrix', 'torii', 'peaks', 'knot',
+                           'blackhole', 'whale', 'wheat', 'forest', 'swarm', 'city'):
                 self.assertEqual(bg(['drift', 'bg', 'cycle']), 0)
                 self.assertIn(preset + '.jpg', self.config.read_text())
-            self.assertEqual(dispatch.call_count, 7)
+            self.assertEqual(dispatch.call_count, 13)
             self.assertEqual(bg(['drift', 'bg', 'cycle']), 0)
             self.assertIn('eye.jpg', self.config.read_text())
-        self.assertEqual(dispatch.call_count, 8)
+        self.assertEqual(dispatch.call_count, 14)
         dispatch.assert_called_with('action', 'exec', str(self.root / 'eye-start'))
 
     def test_background_never_restarts(self):
