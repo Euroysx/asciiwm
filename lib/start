@@ -8,6 +8,8 @@ socket=$WAYLAND_DISPLAY
 [[ -S $socket ]] || { echo 'Parent Wayland socket is not available' >&2; exit 1; }
 [[ -f $root/.standalone ]] || { echo 'Use the Hyprland toggle for this installation' >&2; exit 1; }
 export AWM_ROOT="$root" PATH="$root:$PATH"
+# Our own mouse pointers first, then the usual places.
+export XCURSOR_PATH="$root/icons:${XCURSOR_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/icons:$HOME/.icons:/usr/share/icons:/usr/share/pixmaps}"
 unset DISPLAY WAYLAND_SOCKET HYPRLAND_INSTANCE_SIGNATURE XDG_ACTIVATION_TOKEN ASCIIWM_SOCKET
 exec 9>"$root/.running"
 flock -n 9 || { echo 'AsciiWm is already running or updating' >&2; exit 1; }

@@ -510,6 +510,26 @@ s.run()
                     for name in ('power-saver', 'balanced'):
                         press('power-' + name)
                         until(lambda: (tmp/'power').read_text().strip() == name, 'power ' + name)
+
+                    # Mouse: the choice is written, survives the check, and the compositor draws it.
+                    page('mouse', 'ptr-asciiwm-arrow')
+
+                    def pointer_look():
+                        drag(f'move:500,{top+500}')
+                        time.sleep(1)
+                        out = tmp/'pointer.png'
+                        sp.run(['grim', '-g', f'490,{top+490} 90x110', str(out)], env=env, check=True, timeout=6)
+                        return bytes(cairo.ImageSurface.create_from_png(str(out)).get_data())
+                    looks = [pointer_look()]
+                    for name in ('ptr-asciiwm-matrix', 'ptr-asciiwm-cross', 'ptr-size-64'):
+                        press(name)
+                        until(lambda: str(tuned('cursor', 'size' if 'size' in name else 'theme')) in name, name)
+                        looks.append(pointer_look())
+                    assert len(set(looks)) == 4, 'the pointer on screen did not change with the choice'
+                    press('ptr-asciiwm-arrow')
+                    press('ptr-size-32')
+                    until(lambda: (tuned('cursor', 'theme'), tuned('cursor', 'size')) == ('asciiwm-arrow', 32), 'arrow again')
+                    assert pointer_look() == looks[0], 'the first pointer did not come back'
                     for name, table, key in (('hover', '', 'focus_follows_mouse'),
                                              ('edge', 'navigation.edge_pan', 'cursor_pan')):
                         was = tuned(table, key)
@@ -623,7 +643,7 @@ s.run()
                     press('close')
                     until(lambda: not layer('awm-settings'), 'close button')
                     assert panel.wait(5) == 0
-                print('Settings: five pages, sliders, switches, power, widgets, bar parts, backup and restore OK')
+                print('Settings: six pages, mouse pointers, sliders, switches, power, widgets, bar parts, backup and restore OK')
 
                 # New cards: run each one with a map of its buttons, then click those.
                 mapper = tmp/'mapper.py'
