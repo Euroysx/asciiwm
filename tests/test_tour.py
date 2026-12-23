@@ -78,6 +78,12 @@ class Stops(unittest.TestCase):
         two = {n: {'camera': [1, 2], 'zoom': .5} for n in ('a', 'b')}
         self.assertEqual(tour.stops(st, places=two), [('a', (1.0, 2.0, .5)), ('b', (1.0, 2.0, .5))])
 
+    def test_a_place_made_of_cards_is_framed_whole(self):
+        st = self.state(win(8, 0, 500, 'drift-sign', size=(900, 260)), win(1, 0, -200, 'drift-todo', size=(1500, 700)))
+        _, (x, y, z) = tour.stops(st, 'signs')[0]
+        self.assertLessEqual(y - 540 / z, -550)
+        self.assertLessEqual(1500 * z, 1920)
+
     def test_a_sign_gathers_only_the_windows_near_it(self):
         signs = [win(8, 0, 500), win(9, 9000, 500)]
         near, far = win(1, 100, 0), win(2, 30000, 0)

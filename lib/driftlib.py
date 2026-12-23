@@ -686,7 +686,7 @@ def save_signs(items: list[dict]) -> None:
 
 def sign_spot(st: dict, size: int) -> tuple[int, int]:
     """Above the windows in view, as their heading; the view centre when there are none."""
-    seen = [w for w in windows(st) if is_app(w) and in_view(w['position'], w['size'], st)]
+    seen = [w for w in windows(st) if w.get('app_id') != 'drift-sign' and in_view(w['position'], w['size'], st)]
     if not seen:
         return tuple(map(round, camera(st)))
     x0, _, x1, y1 = bbox(seen)

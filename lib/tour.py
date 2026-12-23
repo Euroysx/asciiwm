@@ -115,7 +115,8 @@ def stops(st, kind=None, places=None):
     size = dl.viewport(st)
     every = dl.windows(st)
     signs = [w for w in every if w.get('app_id') == 'drift-sign']
-    apps = [w for w in every if dl.is_app(w) and not w.get('suspended')]
+    rest = [w for w in every if w not in signs and not w.get('suspended')]
+    apps = [w for w in rest if dl.is_app(w)]
     places = dl.places() if places is None else places
 
     def fit(ws, pad):
@@ -127,12 +128,12 @@ def stops(st, kind=None, places=None):
         return [(n, (*map(float, p['camera']), float(p['zoom']))) for n, p in places.items()]
     if kind == 'signs':
         return [(s.get('title', '').removeprefix('Drift sign · '), fit([s, *near], 90))
-                for s, near in zones(reading_order(signs), apps)]
+                for s, near in zones(reading_order(signs), rest)]  # Drift's own cards belong to a place too
     return [(w.get('title') or w['app_id'], fit([w], 70)) for w in reading_order(apps)]
 
 
 def overview(st):
-    ws = [w for w in dl.windows(st) if dl.is_app(w) or w.get('app_id') == 'drift-sign']
+    ws = [w for w in dl.windows(st) if not w.get('suspended')]
     (x, y), z = dl.fit_view(ws, dl.viewport(st), padding=70)
     return x, y, z
 

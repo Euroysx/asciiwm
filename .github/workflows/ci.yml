@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1'   # Arch moves: find out before a new user does
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: every script parses
+        run: |
+          python -m compileall -q bin lib widgets tests tools
+          python -m py_compile bin/drift bin/driftw lib/launch lib/toggle lib/rollback lib/eye/eye-start
+          for f in *.sh tests/*.sh tools/*.sh lib/start lib/eye/build.sh; do bash -n "$f"; done
+      - name: unit tests
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libcairo2-dev
+          pip install -q pycairo
+          python -m unittest discover -s tests
+      - name: nobody's home directory is in here
+        run: |
+          ! grep -RInE --exclude-dir=.git --exclude-dir=.github '/home/[a-z]' . | grep -vE '/home/guest|/home/you'
+
+  clean-arch:
+    name: clean Arch, install to removal
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: tests/ci-arch.sh
