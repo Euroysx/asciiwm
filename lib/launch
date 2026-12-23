@@ -68,7 +68,10 @@ if argv[0] in ('--hud','--dock','--bar'):
 elif argv[0]=='--welcome':
     argv=['/usr/bin/python3',str(root/'panel.py')]
 elif argv[0]=='alt+d':
-    argv=['/usr/bin/fuzzel','--config='+str(root/'fuzzel.ini'),*argv[1:]]
+    os.environ['AWM_NO_CASCADE']='1'  # for the menu itself, not for what it opens
+    layer='/usr/lib/libgtk4-layer-shell.so'  # set here, it need not start itself a second time
+    if Path(layer).is_file():os.environ['LD_PRELOAD']=':'.join(filter(None,[layer,os.getenv('LD_PRELOAD')]))
+    argv=['/usr/bin/python3',str(root/'widgets/menu.py')]
 elif argv[0]=='alt+slash':
     sheets=[w for w in json.loads(msg(ipc,'--json','state'))['Ok']['State']['windows']
             if (w.get('app_id') or '')=='awm-keysheet']
@@ -87,7 +90,7 @@ else:
         found=next((name for name in candidates if shutil.which(name, path='/usr/bin:/bin')),None)
         if not found:
             print('Install one of: '+', '.join(candidates)+'; opening app picker instead',file=sys.stderr)
-            os.execv('/usr/bin/fuzzel',['fuzzel','--config='+str(root/'fuzzel.ini')])
+            os.execv('/usr/bin/python3',['python3',str(root/'widgets/menu.py')])
         argv[0]=found
     exe=Path(argv[0]).name
     if Path(argv[0]).parent==root/'bin':argv[0]=exe
