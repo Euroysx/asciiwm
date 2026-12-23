@@ -451,6 +451,97 @@ def _bg_write(kind, path=None, mirror=False):
     return result
 
 
+def _pointer_world(st=None):
+    """Pointer in canvas world coordinates, or None.
+
+    `msg cursor` prints the pointer in the canvas output's own space (y measured
+    from the output top), so it has to be mapped through the camera and the
+    viewport before it can be compared with window centres.
+    """
+    st = st or canvas_state() or {}
+    raw = msg('cursor')
+    if not raw:
+        return None
+    parts = raw.split()
+    try:
+        px, py = float(parts[0]), float(parts[1])
+    except (IndexError, ValueError):
+        return None
+    out = next((o for o in st.get('outputs', []) if o.get('active')), {}) or {}
+    vw, vh = out.get('size', [1920, 1080])
+    cam = st.get('camera') or (0.0, 0.0)
+    return (cam[0] + px - vw / 2.0, cam[1] - (py - vh / 2.0))
+
+
+def _covers(win, point):
+    x, y = win.get('position', [0, 0])
+    w, h = win.get('size', [1, 1])
+    return abs(point[0] - x) <= w / 2.0 and abs(point[1] - y) <= h / 2.0
+
+
+def fit_target(wins, st):
+    """Which window Alt+X should fit: focused, else under the pointer, else the
+    one nearest the view centre.
+
+    `state.windows` reports no focused client while the canvas itself holds the
+    keyboard - right after the canvas is shown, or after a click on empty canvas.
+    Falling back to `wins[0]` there fits an arbitrary window, which is the
+    "Alt+X goes somewhere else, then comes back" report: the first press fits
+    that stranger, and only after a client has focus does the next press return.
+    """
+    if not wins:
+        return None
+    focused = next((w for w in wins if w.get('is_focused')), None)
+    if focused:
+        return focused
+    cam = st.get('camera') or (0.0, 0.0)
+
+    def near(w):
+        x, y = w.get('position', [0, 0])
+        area = w.get('size', [1, 1])[0] * w.get('size', [1, 1])[1]
+        return ((x - cam[0]) ** 2 + (y - cam[1]) ** 2, area)
+
+    p = _pointer_world(st)
+    if p:
+        under = [w for w in wins if _covers(w, p)]
+        if under:                                  # nested frames: take the one you look at
+            return min(under, key=near)
+    return min(wins, key=near)
+
+
+def _settle_fit(wid, zoom):
+    """Apply the fit zoom after the focus pan, then centre - up to three passes.
+
+    `msg focus --id` pans *and* puts the view back to 100% whenever it has to
+    move anything, so the zoom has to be applied after the pan, and the "already
+    at this zoom" comparison has to re-read the state: the value taken before the
+    focus is the one that pan just discarded. That staleness is how a fit could
+    end at 100% on a window it had measured for 85%.
+    """
+    def look():
+        now = canvas_state() or {}
+        win = next((x for x in now.get('windows', []) if str(x.get('id')) == wid), None)
+        cam = (next((o for o in now.get('outputs', []) if o.get('active')), {}) or {}).get('camera')
+        return float(now.get('zoom', 1.0)), win, cam
+
+    for _ in range(3):
+        cur, win, cam = look()
+        if abs(cur - zoom) > 0.005:
+            msg('zoom', '%.4f' % zoom)
+            for _ in range(25):                   # wait for the zoom animation
+                time.sleep(0.1)
+                cur, win, cam = look()
+                if abs(cur - zoom) <= 0.01:
+                    break
+        if not win or not cam:
+            return
+        dx, dy = cam[0] - win['position'][0], cam[1] - win['position'][1]
+        if abs(dx) <= 1 and abs(dy) <= 1:
+            return
+        msg('focus', '--id', wid)                 # re-centre at the final zoom
+        time.sleep(0.5)
+
+
 def cmd_fit(argv):
     """Zoom the view onto a window without the upstream fit toggle.
     Focus is applied again once the zoom has settled, so the app ends up
@@ -476,7 +567,7 @@ def cmd_fit(argv):
         if not wins:
             print('no window matches %r' % query, file=sys.stderr)
             return 1
-    target = next((w for w in wins if w.get('is_focused')), wins[0] if wins else None)
+    target = fit_target(wins, st)
     if not target:
         print('nothing to fit', file=sys.stderr)
         return 1
@@ -493,27 +584,7 @@ def cmd_fit(argv):
     zoom = max(min((vw - 2 * pad) / w, (vh - 2 * pad) / h, zmax), zmin)
     wid = str(target['id'])
     msg('focus', '--id', wid)
-    if abs(st.get('zoom', 1.0) - zoom) > 0.005:
-        msg('zoom', '%.4f' % zoom)
-        for _ in range(25):                       # wait for the zoom to settle
-            time.sleep(0.1)
-            now = canvas_state() or {}
-            if abs(now.get('zoom', 0) - zoom) <= 0.01:
-                break
-        msg('focus', '--id', wid)                 # re-centre at the final zoom
-    # verify centring against the window's own centre and nudge once if needed
-    for _ in range(2):
-        time.sleep(0.25)
-        now = canvas_state() or {}
-        win = next((x for x in now.get('windows', []) if str(x.get('id')) == wid), None)
-        cam = (next((o for o in now.get('outputs', []) if o.get('active')), {}) or {}).get('camera')
-        if not win or not cam:
-            break
-        dx, dy = cam[0] - win['position'][0], cam[1] - win['position'][1]
-        if abs(dx) <= 1 and abs(dy) <= 1:
-            break
-        msg('focus', '--id', wid)
-        print('re-centred (was %.0f,%.0f off)' % (dx, dy))
+    _settle_fit(wid, zoom)
     print('showing %s (#%s) at %.0f%%' % (target.get('app_id'), wid, zoom * 100))
     return 0
 
@@ -960,13 +1031,15 @@ def cmd_shot(argv):
 
 
 # ---------------------------------------------------------------- widgets
-WIDGETS = {'dcanvas.hud': '--hud', 'dcanvas.dock': '--dock'}
+WIDGETS = {'dcanvas.hud': '--hud', 'dcanvas.dock': '--dock', 'dcanvas.bar': '--bar'}
 
 
 def _widget_state(st):
     have = {p.get('app_id'): p for p in (st.get('pinned') or []) if p.get('app_id') in WIDGETS}
     if 'dcanvas-dock' in (st.get('layers') or []):
         have['dcanvas.dock'] = {'layer': True}
+    if 'dcanvas-bar' in (st.get('layers') or []):
+        have['dcanvas.bar'] = {'layer': True}
     return have
 
 
@@ -981,7 +1054,7 @@ def _stop_widget(app, item):
     if not wl:
         return False
     try:
-        path = Path(os.environ['XDG_RUNTIME_DIR']) / f'drift-dock-{wl}.pid'
+        path = Path(os.environ['XDG_RUNTIME_DIR']) / f'drift-{app.split(".")[-1]}-{wl}.pid'
         pid = int(path.read_text()) if item.get('layer') else int(item['pid'])
         fd = os.pidfd_open(pid)
         try:

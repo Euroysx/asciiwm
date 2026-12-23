@@ -50,7 +50,7 @@ for f in upgrade.py session_bus.py snip.py keysheet.py panel.py driftlib.py widg
   put "$here/lib/$f" "$root/$f" 755
 done
 mkdir -p "$root/widgets"
-for f in hud.py dock.py; do put "$here/widgets/$f" "$root/widgets/$f" 755; done
+for f in hud.py dock.py bar.py; do put "$here/widgets/$f" "$root/widgets/$f" 755; done
 # The CLI is also reachable inside the canvas (widgets re-exec it over IPC).
 put "$here/lib/eye/eye-start" "$root/eye-start" 755
 bash "$here/lib/eye/build.sh" "$root"

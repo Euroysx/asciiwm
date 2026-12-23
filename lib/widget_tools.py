@@ -135,7 +135,7 @@ def _place(name: str, wid: int, st: dict) -> None:
 
 # These are managed by `drift widgets`, not by the normal GTK card launcher.
 OVERLAYS = {'hud': 'Small clock · pinned HUD', 'dock': 'Dock · app shortcuts'}
-LAYERS = ('map', 'jump', 'mission')
+LAYERS = ('map', 'jump', 'mission', 'settings')
 ALL_NAMES = (*dl.WIDGET_NAMES, *OVERLAYS)
 
 
@@ -232,6 +232,7 @@ WIDGET_TITLES = {
     'media': 'Media · Spotify and playback',
     'jump': 'Window Jump · overview and previews (Alt+J)',
     'mission': 'Mission Control · all windows with previews (Alt+Shift+J)',
+    'settings': 'Settings · canvas, widgets and scratchpads',
     'radar': 'Window radar · search and jump',
     'thermal': 'Thermals · GPU, VRAM, CPU, battery',
     'calendar': 'Calendar · days until a date', 'calc': 'Calculator · arithmetic and percentages',

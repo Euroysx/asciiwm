@@ -175,6 +175,13 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
                 msg('action', 'exec', str(root/'drift'), 'scratchpad', 'terminal')
                 until(lambda: foot_win() and not foot_win().get('suspended'), 'scratchpad summon')
                 print('Scratchpad: launch, hide, summon OK')
+                msg('action', 'exec', str(root/'launch'), '--bar')
+                until(lambda: any(l.endswith('-bar') for l in state()['layers']), 'bar maps')
+                msg('action', 'exec', str(root/'driftw'), 'toggle', 'settings')
+                until(lambda: 'drift-settings' in state()['layers'], 'settings maps')
+                msg('action', 'exec', str(root/'driftw'), 'toggle', 'settings')
+                until(lambda: 'drift-settings' not in state()['layers'], 'settings closes')
+                print('Bar and settings: map, open, close OK')
                 return
 
             def picking():
