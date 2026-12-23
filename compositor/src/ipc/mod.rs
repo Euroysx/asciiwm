@@ -271,6 +271,7 @@ pub(crate) fn dispatch(request: Request, state: &mut AsciiWm) -> Reply {
     match request {
         Request::Camera(arg) => cmd_camera(arg, state),
         Request::Zoom(arg) => cmd_zoom(arg, state),
+        Request::Landing => Ok(cmd_landing(state)),
         Request::Layout { short } => cmd_layout(short, state),
         Request::Cursor => cmd_cursor(state),
         Request::State => Ok(cmd_state(state)),
@@ -389,6 +390,12 @@ fn cmd_zoom(arg: Option<f64>, state: &mut AsciiWm) -> Reply {
             Ok(Response::Zoom(clamped))
         }
     }
+}
+
+fn cmd_landing(state: &AsciiWm) -> Response {
+    let (camera, zoom) = state.landing_view();
+    let (x, y) = asciiwm::canvas::viewport_center(camera, zoom, state.get_viewport_size());
+    Response::Landing { x, y, zoom }
 }
 
 fn cmd_cursor(state: &mut AsciiWm) -> Reply {

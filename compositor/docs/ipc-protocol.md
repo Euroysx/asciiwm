@@ -35,6 +35,7 @@ A window is its `id` as a number, or a part of its `app_id` as a string, see
 | ----------------- | ----------------------------------------------------------------------------------- |
 | get / set camera  | `{"Camera":null}` / `{"Camera":[500,300]}`                                          |
 | get / set zoom    | `{"Zoom":null}` / `{"Zoom":0.5}`                                                    |
+| landing view      | `"Landing"`, where the view comes to rest: the target of a flight, else the view as it is |
 | get / set focus   | `{"Focus":null}` / `{"Focus":"alacritty"}` / `{"Focus":5}`                          |
 | get / set move    | `{"Move":{}}` / `{"Move":{"window":5,"to":[100,200]}}` (both optional)              |
 | get / set resize  | `{"Resize":{}}` / `{"Resize":{"window":5,"to":[800,600]}}` (both optional)          |
@@ -76,6 +77,7 @@ second. It takes up to 1024 connections.
 ```json
 {"Ok":{"Camera":{"x":500.0,"y":300.0}}}
 {"Ok":{"Zoom":0.5}}
+{"Ok":{"Landing":{"x":500.0,"y":300.0,"zoom":0.5}}}   // center of the view, Y-up
 {"Ok":{"Layout":"English (US)"}}    // or "us" for {"Layout":{"short":true}}
 {"Ok":{"Cursor":{"x":2600.5,"y":12.0,"output":"DP-1","canvas":{"x":-40.5,"y":310.0}}}}   // x, y: global output layout, Y-down; canvas: Y-up, absent while locked
 {"Ok":{"Focused":{"id":5,"app_id":"alacritty"}}}   // or {"Ok":{"Focused":null}}; app_id is null when the window has none

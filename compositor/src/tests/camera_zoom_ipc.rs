@@ -266,3 +266,29 @@ fn camera_set_right_behind_a_zoom_set_lands_at_the_point_and_the_zoom() {
         );
     }
 }
+
+#[test]
+fn landing_names_the_target_before_a_frame_is_drawn_and_the_view_at_rest() {
+    let mut f = Fixture::new();
+    f.skip_baseline_check();
+    f.add_output(1, (1920, 1080));
+    let landing = |f: &mut Fixture| match dispatch(Request::Landing, f.state()) {
+        Ok(Response::Landing { x, y, zoom }) => ((x, y), zoom),
+        other => panic!("expected a Landing reply, got {other:?}"),
+    };
+
+    dispatch(Request::Camera(Some((500.0, 9000.0))), f.state()).unwrap();
+    dispatch(Request::Zoom(Some(0.5)), f.state()).unwrap();
+    let (center, zoom) = landing(&mut f);
+    assert!(approx(center, (500.0, 9000.0), 0.01), "{center:?}");
+    assert_eq!(zoom, 0.5);
+    assert!(
+        !approx(read_camera(&mut f), (500.0, 9000.0), 100.0),
+        "precondition: the view itself has not moved yet"
+    );
+
+    settle(&mut f);
+    let (center, zoom) = landing(&mut f);
+    assert!(approx(center, read_camera(&mut f), 0.01), "{center:?}");
+    assert_eq!(zoom, read_zoom(&mut f));
+}

@@ -26,6 +26,10 @@ pub enum Request {
     Camera(Option<(f64, f64)>),
     /// Set value is clamped to the `[zoom]` range.
     Zoom(Option<f64>),
+    /// Where the view comes to rest: the target of a flight still under way, else
+    /// the view as it is. Changes with the request, not with the next frame, so a
+    /// script that steers the view learns at once that somebody else did.
+    Landing,
     /// `short` reports the configured `input.keyboard.layout` code for the active
     /// group (e.g. `ru`) instead of the full XKB display name (e.g. `Russian`).
     Layout {
@@ -173,6 +177,11 @@ pub enum Response {
         y: f64,
     },
     Zoom(f64),
+    Landing {
+        x: f64,
+        y: f64,
+        zoom: f64,
+    },
     Layout(String),
     Cursor {
         x: f64,
@@ -499,6 +508,7 @@ mod tests {
             Request::Camera(None),
             Request::Camera(Some((100.0, -200.0))),
             Request::Zoom(Some(2.0)),
+            Request::Landing,
             Request::Layout { short: false },
             Request::Layout { short: true },
             Request::Cursor,
@@ -782,6 +792,11 @@ mod tests {
         let replies: Vec<Reply> = vec![
             Ok(Response::Camera { x: 1.0, y: 2.0 }),
             Ok(Response::Zoom(1.5)),
+            Ok(Response::Landing {
+                x: 1.0,
+                y: 2.0,
+                zoom: 0.5,
+            }),
             Ok(Response::Cursor {
                 x: 2600.5,
                 y: 12.0,

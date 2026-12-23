@@ -147,7 +147,7 @@ class Pilot:
         self.sock.settimeout(3)
         self.sock.connect(path)
         self.lines = self.sock.makefile('rb')
-        self.sent, self.gap = None, 0.0
+        self.sent = None
 
     def ask(self, *requests):
         self.sock.sendall(b''.join(json.dumps(r).encode() + b'\n' for r in requests))
@@ -163,27 +163,28 @@ class Pilot:
         camera, zoom = self.ask({'Camera': None}, {'Zoom': None})
         return camera['Camera']['x'], camera['Camera']['y'], zoom['Zoom']
 
-    def off(self):
-        """Screen pixels between the view and where we sent it."""
-        x, y, z = self.view()
-        return math.hypot(x - self.sent[0], y - self.sent[1]) * self.sent[2] + 600 * abs(math.log(z / self.sent[2]))
+    def mine(self, reply):
+        """Is the view still heading where we sent it? The compositor knows a new
+        target at once, also when no frame was drawn since."""
+        got = reply['Landing']
+        x, y, z = self.sent
+        off = math.hypot(got['x'] - x, got['y'] - y) * z + 600 * abs(math.log(got['zoom'] / z))
+        return off <= 1.5
 
     def check(self):
-        """The view glides toward the last request, so it can only come closer.
-        If it moved away, that was you."""
-        if self.sent is None:
-            return
-        now = self.off()
-        if now > self.gap + 1.5:
+        if self.sent and not self.mine(self.ask('Landing')[0]):
             raise TakenOver
-        self.gap = now
 
     def steer(self, view):
-        self.check()
         x, y, z = view
-        camera, zoom = self.ask({'Camera': [x, y]}, {'Zoom': z})
-        self.sent = x, y, zoom['Zoom']  # the zoom may have been held to its limits
-        self.gap = self.off()
+        # Sent together, so nobody can slip in between the look and the change.
+        before, _, _, after = self.ask('Landing', {'Camera': [x, y]}, {'Zoom': z}, 'Landing')
+        if self.sent and not self.mine(before):
+            theirs = before['Landing']  # give back the view they asked for
+            self.ask({'Camera': [theirs['x'], theirs['y']]}, {'Zoom': theirs['zoom']})
+            raise TakenOver
+        after = after['Landing']  # the zoom may have been held to its limits
+        self.sent = after['x'], after['y'], after['zoom']
 
     def fly(self, end, width, speed):
         took, view = frames(self.view(), end, width, speed)

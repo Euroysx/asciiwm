@@ -749,6 +749,7 @@ fn print_response(out: &mut impl Write, response: Response) -> std::io::Result<(
     match response {
         Response::Camera { x, y } => writeln!(out, "{x} {y}"),
         Response::Zoom(zoom) => writeln!(out, "{zoom}"),
+        Response::Landing { x, y, zoom } => writeln!(out, "{x} {y} {zoom}"),
         Response::Layout(layout) => writeln!(out, "{layout}"),
         // Scripts split this line on spaces; the canvas point is `--json` only.
         Response::Cursor { x, y, output, .. } => writeln!(out, "{x} {y} {output}"),
