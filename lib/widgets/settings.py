@@ -51,6 +51,7 @@ gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango  # noqa: E402
 
 import awmlib as dl  # noqa: E402
+import bar_skin as skin  # noqa: E402
 import chars  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import widget_tools as wt  # noqa: E402
@@ -117,6 +118,22 @@ window {{ background: transparent; }}
 """
 
 
+def ascii_css(accent):
+    """On top of css(): the characters behind the words replace every surface."""
+    return chars.PANEL + f"""
+.panel {{ background: transparent; }}
+.panel label {{ font-family: {chars.MONO}; font-size: 11px; }}
+.panel .section {{ font-size: 11px; }}
+.panel .glyph {{ font-family: 'Material Symbols Rounded'; font-size: 17px; }}
+.panel button, .panel button:hover, .panel button:active, .panel button.quiet:hover,
+.panel button.lit, .panel button.tab.lit {{ background: transparent; padding: 0 4px; }}
+.panel button:hover label, .panel button.lit label {{ color: mix({accent}, white, .35); }}
+.panel button.thumb, .panel button.thumb:hover, .panel button.thumb.lit {{ box-shadow: none; padding: 4px; }}
+.panel scale trough, .panel scale highlight, .panel scale slider,
+.panel switch, .panel switch:checked, .panel switch slider, .panel switch:checked slider {{ background: transparent; }}
+"""
+
+
 def run(*cmd):
     try:
         return subprocess.run([str(c) for c in cmd], env=dict(CHILD_ENV, ASCIIWM_SOCKET=SOCK), timeout=30,
@@ -174,10 +191,87 @@ class Settings:
         scroll.set_overflow(Gtk.Overflow.HIDDEN)
         self.scroll = scroll
         self.fancy = dl.cards_ascii()
-        win.set_child(chars.framed(scroll) if self.fancy else scroll)
+        lib = skin.load(ROOT / 'bar-strip.so')
+        self.skin = skin.Skin(lib, SOCK, self.layout_items, 1/40) if lib else None
+        if self.skin:
+            wide = dl.viewport(dl.state() or {})[0]
+            self.skin.origin = lambda: (wide - 12 - self.skin.get_width(), TOP)
+            stack = Gtk.Overlay(child=self.skin)
+            stack.add_overlay(scroll)
+            stack.set_measure_overlay(scroll, True)
+            win.set_child(stack)
+            press = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+            press.connect('pressed', lambda _g, _n, x, y: self.fancy and self.skin.ping(x, y))
+            stack.add_controller(press)
+            scroll.get_vadjustment().connect('value-changed', lambda _: self.touch())
+        else:
+            win.set_child(chars.framed(scroll) if self.fancy else scroll)
         self.build()
         self.read_config()
+        self.dress()
+
+    # ------------------------------------------------------------ characters
+    def dress(self):
+        """Characters that follow the pointer or the plain look, as chosen on the Look page."""
+        if self.skin:
+            self.skin.switch(self.fancy)
+            self.title.set_opacity(0 if self.fancy else 1)
+            # Drawn from characters, the name is bigger than the word it stands in for.
+            self.title.set_size_request(*((round(self.skin.lib.strip_word_width(8)), 34) if self.fancy else (-1, -1)))
         self.restyle()
+
+    def touch(self, seconds=0):
+        if self.skin and self.fancy:
+            self.skin.touch(seconds)
+
+    def layout_items(self, area):
+        """Everything the character painter has to know, in its own coordinates."""
+        Item, found, accent = skin.Item, [], skin.rgb(self.accent)
+        high = area.get_height()
+
+        def walk(w):
+            child = w.get_first_child()
+            while child:
+                ok, b = child.compute_bounds(area) if child.get_mapped() else (False, None)
+                if ok and b.get_y() < high and b.get_y() + b.get_height() > 0:
+                    show(child, (b.get_x(), b.get_y(), b.get_width(), b.get_height()))
+                child = child.get_next_sibling()
+
+        def show(w, b):
+            if isinstance(w, Gtk.Button):
+                flags = (skin.LIT*w.has_css_class('lit') | skin.OFF*(not w.get_sensitive()) |
+                         skin.FLAT*(w.has_css_class('quiet') or w.has_css_class('tab')) |
+                         skin.PICTURE*w.has_css_class('thumb'))
+                found.append(Item(skin.QUIET, 0, *b, 0 if flags & skin.PICTURE else .6))
+                found.append(Item(skin.BUTTON, flags, *b))
+            elif isinstance(w, Gtk.Label):
+                # A label can be wider than its words: only those need a calm background.
+                words = w.get_layout().get_pixel_size()[0]
+                left = b[0] + max(0, b[2] - words) * w.get_xalign()
+                found.append(Item(skin.QUIET, 0, left, b[1], min(words, b[2]), b[3], .10))
+            elif isinstance(w, Gtk.Scale):
+                a, z = w.get_slider_range()[-2:]
+                long = max(1, b[2] - 12)
+                found.append(Item(skin.QUIET, 0, *b, .12))
+                found.append(Item(skin.SLIDER, 0, b[0] + 6, b[1], long, b[3], ((a + z)/2 - 6) / long, accent))
+                return
+            elif isinstance(w, Gtk.Switch):
+                knob = w.get_last_child()
+                ok, k = knob.compute_bounds(w)
+                room = b[2] - k.get_width() - 6
+                at = (k.get_x() - 3) / room if ok and room > 0 else w.get_active()
+                found.append(Item(skin.QUIET, 0, *b, 0))
+                found.append(Item(skin.SWITCH, skin.OFF*(not w.get_sensitive()), *b, at, accent))
+                return
+            walk(w)
+
+        found.append(Item(skin.PANEL, 0, 0, 0, area.get_width(), high))
+        walk(self.scroll)
+        ok, b = self.title.compute_bounds(area)
+        if ok:
+            found.append(Item(skin.WORD, 0, b.get_x(), b.get_y(), b.get_width(), b.get_height(), 0,
+                              skin.rgb(self.colors['text']), b'SETTINGS'))
+        return found
 
     # ------------------------------------------------------------ layout
     def section(self, text, *extra):
@@ -224,6 +318,7 @@ class Settings:
 
         def moved(_):
             self.caption(name)
+            self.touch()
             if self.syncing:
                 return
             if name in self.waiting:
@@ -239,6 +334,8 @@ class Settings:
         box.append(label(caption, hexpand=True))
         s = Gtk.Switch(valign=Gtk.Align.CENTER)
         s.connect('notify::active', lambda w, _: self.syncing or self.do(lambda: action(w.get_active())))
+        s.connect('notify::state', lambda *_: self.touch(.4))
+        s.connect('notify::active', lambda *_: self.touch(.4))
         box.append(s)
         self.controls[name] = s
         return box
@@ -265,7 +362,8 @@ class Settings:
 
     def build(self):
         head = Gtk.Box(spacing=8)
-        head.append(label('Settings', 'title', hexpand=True))
+        self.title = label('Settings', 'title', hexpand=True)
+        head.append(self.title)
         head.append(self.button('close', '✕', self.quit, cls='quiet', tip='Close · Esc'))
         self.body.append(head)
         self.even([
@@ -294,6 +392,7 @@ class Settings:
             b = self.controls['tab-' + name]
             (b.add_css_class if name == key else b.remove_css_class)('lit')
         self.scroll.get_vadjustment().set_value(0)
+        self.touch(.2)
         if keep:
             self.do(lambda: dl.set_pref('page', key))
         if key == 'system' and not self.health.get_text():
@@ -308,7 +407,8 @@ class Settings:
             path = ROOT / 'backgrounds' / f'{name}.jpg'
             if not path.is_file():
                 continue
-            pic = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True, alternative_text=name)
+            pic = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True, alternative_text=name,
+                              halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
             pic.set_size_request(*THUMB)
             pic.set_overflow(Gtk.Overflow.HIDDEN)
             b = Gtk.Button(child=pic, css_classes=['thumb'], tooltip_text=name.capitalize())
@@ -319,7 +419,7 @@ class Settings:
         self.even(thumbs, 6)
         self.group('Window frames', 'frame')
         self.body.append(self.switch('cards-ascii', 'ASCII cards and signs', lambda on: dl.set_pref('cards_ascii', on),
-                                     'Frames and names made of characters. Counts for cards you open from now on'))
+                                     'Characters that follow the pointer here; frames and names of characters on cards you open'))
 
     def page_control(self):
         self.group('Motion', 'motion')
@@ -549,7 +649,12 @@ class Settings:
         self.controls[name].value_label.set_text(f'{value:.0f}%' if name not in TUNES else f'{value:.0f} px' if isinstance(TUNES[name][3], int) else f'{value:.2f}')
 
     def restyle(self):
-        self.style.load_from_string(css(self.colors, self.accent) + (chars.PANEL if self.fancy else ''))
+        look = '' if not self.fancy else ascii_css(self.accent) if self.skin else chars.PANEL
+        self.style.load_from_string(css(self.colors, self.accent) + look)
+        if self.skin:
+            c = self.colors
+            self.skin.colours(self.accent, c['text'], c['dim'], c['line'], c['bg'], c['raised'])
+            self.touch()
 
     def mark(self, name):
         """Light up the chosen background and take its colour."""
@@ -585,6 +690,9 @@ class Settings:
             return False
         self.syncing = True
         try:
+            if self.skin and dl.cards_ascii() != self.fancy:
+                self.fancy = not self.fancy
+                self.dress()
             stamp = CONFIG.stat().st_mtime_ns if CONFIG.exists() else 0
             if stamp != self.stamp:
                 self.read_config()
@@ -636,6 +744,8 @@ class Settings:
                 self.caption('brightness')
         finally:
             self.syncing = False
+            if self.skin and self.fancy:
+                self.skin.refresh()
         return False
 
     def uptime(self):
@@ -657,8 +767,14 @@ class Settings:
 
     def thumbnails(self):
         for path, pic in self.pictures.items():
+            # Exactly as many pixels as it shows: scaling 46 pictures for every frame is slow.
+            w, h = (n * self.pixels for n in THUMB)
             try:
-                buf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), THUMB[0]*2, -1, True)
+                buf = GdkPixbuf.Pixbuf.new_from_file(str(path))
+                k = max(w / buf.get_width(), h / buf.get_height())
+                buf = buf.scale_simple(max(w, round(buf.get_width()*k)), max(h, round(buf.get_height()*k)),
+                                       GdkPixbuf.InterpType.BILINEAR)
+                buf = buf.new_subpixbuf((buf.get_width()-w)//2, (buf.get_height()-h)//2, w, h)
             except GLib.Error:
                 continue
             texture = Gdk.MemoryTexture.new(buf.get_width(), buf.get_height(), Gdk.MemoryFormat.R8G8B8,
@@ -673,6 +789,7 @@ class Settings:
             watch = GLib.unix_signal_add
         watch(GLib.PRIORITY_HIGH, signal.SIGTERM, self.quit)
         self.win.present()
+        self.pixels = self.win.get_scale_factor()
         for work in (self.poll, self.thumbnails):
             threading.Thread(target=work, daemon=True).start()
         self.loop.run()

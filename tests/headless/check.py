@@ -572,10 +572,26 @@ s.run()
                     press('bar-ascii')
                     until(lambda: kept('panel').get('bar_ascii') is True, 'characters again')
                     page('look', 'cards-ascii')
+
+                    # So does the panel. Its own switch works at once.
+                    def panel_look(x, y):
+                        drag(f'move:{x},{y}')
+                        time.sleep(2)
+                        out = tmp/'panel.png'
+                        sp.run(['grim', '-g', f'1040,{top+70} 370x300', str(out)], env=dict(env, WAYLAND_DISPLAY='wayland-2'),
+                               check=True, timeout=6)
+                        return bytes(cairo.ImageSurface.create_from_png(str(out)).get_data())
+                    far = panel_look(300, 700)
+                    assert far == panel_look(300, 700), 'the panel moves while the mouse is still'
+                    assert far != panel_look(700, 300), 'the panel ignores the mouse'
                     press('cards-ascii')
                     until(lambda: kept('panel').get('cards_ascii') is False, 'plain cards')
+                    time.sleep(1)
+                    assert panel_look(300, 700) == panel_look(700, 300), 'the plain panel follows the mouse'
                     press('cards-ascii')
                     until(lambda: kept('panel').get('cards_ascii') is True, 'cards of characters')
+                    time.sleep(1)
+                    assert panel_look(300, 700) == far, 'the characters did not come back'
 
                     page('system', 'backup')
                     until(lambda: re.search('checks passed|settings are valid', where()['health']), 'health result', 12)
