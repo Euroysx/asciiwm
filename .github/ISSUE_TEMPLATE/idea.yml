@@ -1,0 +1,9 @@
+name: An idea
+description: A scene, a card or a tool you wish it had
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What would you like to do that you cannot do now?
+    validations:
+      required: true

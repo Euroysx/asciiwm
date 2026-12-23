@@ -1,0 +1,45 @@
+# Contributing
+
+Thanks for looking. Small pull requests about one thing are the easiest to merge. For something big, open an issue first so nobody works for nothing.
+
+## Try a change safely
+
+Install into a throwaway folder; your real setup is not touched:
+
+```sh
+./setup.sh --prefix /tmp/drift-try
+/tmp/drift-try/start
+```
+
+Run the tests:
+
+```sh
+/usr/bin/python3 -m unittest discover -s tests
+/usr/bin/python3 tests/headless/fly.py /tmp/drift-try/driftwm            # tour, signs, recorder
+/usr/bin/python3 tests/headless/check.py --jump /tmp/drift-try/driftwm   # bar, settings, cards
+```
+
+The headless ones start a private desktop with its own home and a virtual mouse. They never click on yours.
+
+## Where things are
+
+| | |
+| --- | --- |
+| `bin/drift`, `lib/driftlib.py` | the command and what everything shares |
+| `lib/tour.py`, `lib/record.py` | the camera path and the recorder |
+| `lib/widgets/` | one file per card; `kit.py` draws the frame |
+| `lib/eye/` | the scenes, in C |
+| `widgets/bar.py` | the status bar |
+| `build/` | patches on top of DriftWM |
+
+## A new scene
+
+A scene is one function that fills a grid of coloured characters each frame and knows where the pointer is. Copy a short one from `lib/eye/scenes.h`, add its name beside the others, then add it to `BACKDROPS` in `lib/driftlib.py` and `TRACKING` in `bin/drift`. Three rules: draw it yourself, make it react to the pointer, and let it come to rest when the pointer does, so it costs nothing while you work.
+
+## A new card
+
+Copy `lib/widgets/stopwatch.py`. Register its name and size in `lib/driftlib.py` and its title in `lib/widget_tools.py`. A card only polls while it is open, says so when a reading is not available, and asks twice before it ends or deletes something.
+
+## Compositor changes
+
+If it would help everybody who uses DriftWM, send it [upstream](https://github.com/malbiruk/driftwm). Patches here are for what only makes sense inside another desktop, or has not landed yet.
