@@ -495,6 +495,12 @@ BACKDROPS = {
     'kaleido': ('castle-kaleido', '#e2af48'),
     'highway': ('castle-highway', '#ff439d'),
     'bloom': ('castle-bloom', '#ff78b0'),
+    'castle': ('castle-castle', '#ff8a33'),
+    'shrine': ('castle-shrine', '#ff3a26'),
+    'titan': ('castle-titan', '#ff7a4a'),
+    'wave': ('castle-wave', '#7fb4d8'),
+    'phoenix': ('castle-phoenix', '#ffa030'),
+    'hourglass': ('castle-hourglass', '#e0a050'),
 }
 STILL_ACCENT = '#86e0d1'
 

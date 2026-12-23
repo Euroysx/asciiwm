@@ -8,6 +8,7 @@ static uint32_t *cells;
 static float *grain, *field[8];
 static float coast, flow, mx, my, lx, ly;
 static bool alive;
+static int pace = 22000; // microseconds between samples while a scene moves
 static Point last;
 typedef struct {
     float x, y, z;
@@ -757,6 +758,9 @@ static void knot(bool first) {
 #include "toys.h"
 #include "arcade.h"
 #include "mixtape.h"
+#include "castle.h"
+#include "legends.h"
+#include "fables.h"
 static void cells_render(struct slot *s) {
     bool first = !cells || PW != s->w || PH != s->h;
     if (first) {
@@ -904,6 +908,24 @@ static void cells_render(struct slot *s) {
         break;
     case HIGHWAY:
         highway(first);
+        break;
+    case CASTLE:
+        castle(first);
+        break;
+    case SHRINE:
+        shrine(first);
+        break;
+    case TITAN:
+        titan(first);
+        break;
+    case WAVE:
+        wave(first);
+        break;
+    case PHOENIX:
+        phoenix(first);
+        break;
+    case HOURGLASS:
+        hourglass(first);
         break;
     case BLOOM:
         bloom(first);

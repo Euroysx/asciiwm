@@ -5,7 +5,8 @@ enum scene { EYE, SKULL, INK, MATRIX, TORII, PEAKS, KNOT,
              UFO, SAKURA, OWL, ASTRONAUT, TORNADO, FIREWORKS, SILK, TRAIN,
              KAIJU, BAMBOO, PUPPET, SNOWGLOBE, PYRAMIDS, DANDELION, CAROUSEL, KOI,
              PLASMA, FROST, FOX, PINBALL,
-             VINYL, JELLY, KALEIDO, HIGHWAY, BLOOM, SCENES };
+             VINYL, JELLY, KALEIDO, HIGHWAY, BLOOM, CASTLE,
+             SHRINE, TITAN, WAVE, PHOENIX, HOURGLASS, SCENES };
 static enum scene mode = EYE;
 static const char *names[] = {"eye", "skull", "ink", "matrix", "torii", "peaks", "knot",
                               "blackhole", "whale", "wheat", "forest", "swarm", "city",
@@ -13,7 +14,8 @@ static const char *names[] = {"eye", "skull", "ink", "matrix", "torii", "peaks",
                               "ufo", "sakura", "owl", "astronaut", "tornado", "fireworks", "silk", "train",
                               "kaiju", "bamboo", "puppet", "snowglobe", "pyramids", "dandelion", "carousel", "koi",
                               "plasma", "frost", "fox", "pinball",
-                              "vinyl", "jelly", "kaleido", "highway", "bloom"};
+                              "vinyl", "jelly", "kaleido", "highway", "bloom", "castle",
+                              "shrine", "titan", "wave", "phoenix", "hourglass"};
 static const char *layers[] = {"castle-vermilion", "castle-skull", "castle-ink",  "castle-matrix",
                                "castle-torii",     "castle-peaks", "castle-knot",
                                "castle-blackhole", "castle-whale", "castle-wheat", "castle-forest", "castle-swarm", "castle-city",
@@ -24,7 +26,8 @@ static const char *layers[] = {"castle-vermilion", "castle-skull", "castle-ink",
                                "castle-kaiju", "castle-bamboo", "castle-puppet", "castle-snowglobe", "castle-pyramids",
                                "castle-dandelion", "castle-carousel", "castle-koi",
                                "castle-plasma", "castle-frost", "castle-fox", "castle-pinball",
-                               "castle-vinyl", "castle-jelly", "castle-kaleido", "castle-highway", "castle-bloom"};
+                               "castle-vinyl", "castle-jelly", "castle-kaleido", "castle-highway", "castle-bloom", "castle-castle",
+                               "castle-shrine", "castle-titan", "castle-wave", "castle-phoenix", "castle-hourglass"};
 static bool choose(const char *path) {
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
