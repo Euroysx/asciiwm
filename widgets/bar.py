@@ -159,9 +159,26 @@ map_area.set_size_request(120, 22)
 seg(map_area, 'Radar — windows around you; click for the full map', [str(ROOT / 'driftw'), 'toggle', 'map'])
 sep()
 
-# --- app count (click for Mission Control)
-apps_label = Gtk.Label(label='0 apps', css_classes=['mono'])
-seg(apps_label, 'Running apps — click for Mission Control', [str(ROOT / 'driftw'), 'toggle', 'mission'])
+# --- taskbar (running apps; click to focus, overflow opens Mission Control)
+taskbar = Gtk.Box(spacing=2)
+taskbar_buttons = []
+taskbar_targets = [None] * 4
+for _i in range(4):
+    _lbl = Gtk.Label(label='', css_classes=['mono'])
+    _b = Gtk.Button(child=_lbl, css_classes=['seg'])
+    _b.set_visible(False)
+    _b.connect('clicked', lambda _w, idx=_i: _focus_task(idx))
+    taskbar.append(_b)
+    taskbar_buttons.append((_b, _lbl))
+seg(taskbar, 'Running apps — click to focus; overflow opens Mission Control')
+
+
+def _focus_task(idx):
+    wid = taskbar_targets[idx]
+    if wid is not None:
+        run(str(ROOT / 'driftwm'), 'msg', 'focus', '--id', str(wid))
+    else:
+        run(str(ROOT / 'driftw'), 'toggle', 'mission')
 sep()
 
 # --- scene (coloured dot + name; click to cycle background)
@@ -187,9 +204,13 @@ for name in dl.SCRATCHPADS:
 seg(scratch_box, 'Scratchpads · terminal calc files notes')
 sep()
 
-# --- clock (click to toggle the HUD)
+# --- clock (time + date stacked; click to toggle the HUD)
 clock_label = Gtk.Label(label='--:--', css_classes=['clock'])
-seg(clock_label, 'Time — click to toggle the clock HUD', [str(ROOT / 'drift'), 'widgets', 'toggle', 'hud'])
+date_label = Gtk.Label(label='', css_classes=['dim'])
+clock_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+clock_box.append(clock_label)
+clock_box.append(date_label)
+seg(clock_box, 'Time — click to toggle the clock HUD', [str(ROOT / 'drift'), 'widgets', 'toggle', 'hud'])
 
 # --- settings gear
 gear = Gtk.Button(label='⚙', css_classes=['gear'])
@@ -268,7 +289,26 @@ def refresh():
         _latest['zoom'] = zoom
         zoom_label.set_text(f'{zoom*100:.0f}%')
         cam_label.set_text(f'({cam[0]:.0f}, {cam[1]:.0f})')
-        apps_label.set_text(f'{len(st.get("windows", []))} apps')
+        wins = [w for w in st.get('windows', []) if not w.get('is_widget') and not w.get('suspended')]
+        for i in range(4):
+            b, lbl = taskbar_buttons[i]
+            if i < len(wins):
+                w = wins[i]
+                name = (w.get('app_id') or '?').split('.')[-1][:10]
+                if w.get('is_focused'):
+                    lbl.set_markup(f'<span color="{TEAL}">{name}</span>')
+                else:
+                    lbl.set_text(name)
+                taskbar_targets[i] = w['id']
+                b.set_visible(True)
+            else:
+                b.set_visible(False)
+                taskbar_targets[i] = None
+        if len(wins) > 4:
+            b, lbl = taskbar_buttons[3]
+            lbl.set_text(f'+{len(wins) - 3}')
+            taskbar_targets[3] = None
+            b.set_visible(True)
         layers = st.get('layers', [])
         scene = next(((name, col) for ns, (name, col) in SCENES.items() if 'drift-' + ns in layers), None)
         if scene:
@@ -288,6 +328,7 @@ def refresh():
             else:
                 d.set_markup(f'<span color="#3a4a66">○</span>')
     clock_label.set_text(time.strftime('%H:%M'))
+    date_label.set_text(time.strftime('%a %d %b'))
     zoom_area.queue_draw()
     map_area.queue_draw()
     return True
