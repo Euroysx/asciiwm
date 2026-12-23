@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 
 
-def until(test, description, seconds=6):
+def until(test, description, seconds=15):  # generous: only a failure waits this long
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if test():
@@ -67,7 +67,9 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
         fake.mkdir()
         (tmp/'volume').write_text('0.50')
         (tmp/'light').write_text('70')
-        (tmp/'power').write_text('performance')
+        for name, text in (('power', 'performance'), ('radio', 'enabled'), ('net', 'Home'), ('known', 'Home\n'),
+                           ('bt', 'yes')):
+            (tmp/name).write_text(text)
         for name, body in {
             'wpctl': """case $1 in
 get-volume) echo "Volume: $(cat %VOL%)$(test -e %MUTE% && echo ' [MUTED]')";;
@@ -78,6 +80,40 @@ esac""",
 list) for p in performance balanced power-saver; do [ $p = "$(cat %POWER%)" ] && m='*' || m=' '; echo "$m $p:"; done;;
 set) echo $2 >%POWER%;;
 esac""",
+            # A pretend network: joining, leaving and radios change files, never this machine.
+            'nmcli': """case "$*" in
+*WIFI-HW*) echo "enabled:$(cat %RADIO%)";;
+'radio wifi on') echo enabled >%RADIO%;;
+'radio wifi off') echo disabled >%RADIO%;;
+*SSID*) now=$(cat %NET%)
+for n in 'Home:WPA2:82' 'Cafe\\: free::60' 'Office:WPA2 802.1X:55' 'Neighbour:WPA2:31'; do
+name=${n%:*:*}; m=' '; [ "$name" = "$now" ] && m='*'; rest=${n#"$name":}; echo "$m:${rest#*:}:${rest%:*}:$name"; done;;
+*TYPE,NAME*) while read -r n; do echo "802-11-wireless:$n"; done <%KNOWN%;;
+*DEVICE,TYPE,STATE*) [ ! -s %NET% ] || echo wlan9:wifi:connected;;
+'device disconnect wlan9') : >%NET%;;
+*'device wifi connect '*) read -r secret; for name; do :; done; echo "join $*" >>%LOG%
+if [ "$name" = Neighbour ] && [ "$secret" != 'right horse' ]; then echo 'Error: Secrets were required, but not provided.'; echo "$name" >>%KNOWN%; exit 4; fi
+printf %s "$name" >%NET%; grep -qxF "$name" %KNOWN% || echo "$name" >>%KNOWN%;;
+'connection delete id '*) grep -vxF "$4" %KNOWN% >%KNOWN%.n; mv %KNOWN%.n %KNOWN%; echo "forget $4" >>%LOG%;;
+esac""",
+            'bluetoothctl': """case "$*" in
+show) echo "  Powered: $(cat %BT%)";;
+'power on') echo yes >%BT%;;
+'power off') echo no >%BT%; rm -f %BUDS%;;
+'devices Paired') echo 'Device AA:BB:CC:DD:EE:01 Test Buds'; test ! -e %PAIRED% || echo 'Device AA:BB:CC:DD:EE:02 New Mouse';;
+'devices Connected') test ! -e %BUDS% || echo 'Device AA:BB:CC:DD:EE:01 Test Buds';;
+devices) echo 'Device AA:BB:CC:DD:EE:01 Test Buds'; echo 'Device AA:BB:CC:DD:EE:02 New Mouse'; echo 'Device AA:BB:CC:DD:EE:03 AA-BB-CC-DD-EE-03';;
+'info AA:BB:CC:DD:EE:01') echo '  Battery Percentage: 0x46 (70)';;
+'connect AA:BB:CC:DD:EE:01') : >%BUDS%;;
+'disconnect AA:BB:CC:DD:EE:01') rm -f %BUDS%;;
+*'pair AA:BB:CC:DD:EE:02') : >%PAIRED%;;
+esac""",
+            'rfkill': ':',
+            'curl': """case "$*" in
+*geocoding*) echo '{"results": [{"name": "Testville", "admin1": "Nowhere", "latitude": 1, "longitude": 2}]}';;
+*forecast*) echo '{"current": {"temperature_2m": 20, "apparent_temperature": 18, "weather_code": 61, "wind_speed_10m": 10, "relative_humidity_2m": 60, "is_day": 1}, "daily": {"time": ["2026-01-01", "2026-01-02"], "weather_code": [61, 0], "temperature_2m_max": [21, 25], "temperature_2m_min": [10, 12], "precipitation_probability_max": [80, 0]}}';;
+esac""",
+            'systemd-inhibit': 'while [ "${1#--}" != "$1" ]; do shift; done; exec sh -c \'"$@"; :\' --who=Drift "$@"',
             'checkupdates': "echo 'linux-lts 6.18.1-1 -> 6.18.2-1'; echo 'nano 8.6-1 -> 8.7-1'",
             'yay': "echo stub",
             'brightnessctl': """case "$*" in
@@ -89,14 +125,16 @@ esac""",
 *metadata*) printf 'Playing\\t30000000\\t120000000\\tArtist\\tDemo song\\n';;
 *) echo "$*" >>%LOG%;;
 esac"""}.items():
-            for key, path in (('VOL', 'volume'), ('LIGHT', 'light'), ('POWER', 'power'), ('MUTE', 'muted'), ('LOG', 'media.log')):
+            for key, path in (('VOL', 'volume'), ('LIGHT', 'light'), ('POWER', 'power'), ('MUTE', 'muted'), ('LOG', 'media.log'),
+                              ('RADIO', 'radio'), ('NET', 'net'), ('KNOWN', 'known'), ('BT', 'bt'), ('BUDS', 'buds'),
+                              ('PAIRED', 'paired')):
                 body = body.replace(f'%{key}%', str(tmp/path))
             (fake/name).write_text('#!/bin/sh\n' + body + '\n')
             (fake/name).chmod(0o755)
         env['PATH'] = f'{fake}:' + env['PATH']
 
-    def run(*args, **kw):
-        return sp.check_output(args, env=env, cwd=tmp, timeout=kw.pop('timeout', 12), **kw)
+    def run(*args, env_extra=None, **kw):
+        return sp.check_output(args, env={**env, **(env_extra or {})}, cwd=tmp, timeout=kw.pop('timeout', 12), **kw)
 
     for mode, output in [('client-header', 'seat.h'), ('private-code', 'seat.c')]:
         run('wayland-scanner', mode, HERE/'seat.xml', output)
@@ -105,7 +143,7 @@ esac"""}.items():
     if (binary.parent/'xwayland-satellite').is_file():
         shutil.copy2(binary.parent/'xwayland-satellite', root/'xwayland-satellite')
     (root/'.drift-setup-owner').write_text(str(root)+'\n')
-    run(REPO/'install.sh', '--no-hypr', timeout=90)  # compiles the backgrounds
+    run(REPO/'install.sh', '--no-hypr', timeout=120)  # it compiles the background renderer
     config = root/'config.toml'
     text = re.sub(r'(?ms)^autostart = \[.*?\]$', 'autostart = []', config.read_text())
     text = text.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')
@@ -242,7 +280,7 @@ esac"""}.items():
                 msg('action', 'exec', str(root/'launch'), '--bar')
                 until(lambda: any(n.endswith('-bar') for n in state()['layers']), 'bar maps')
                 took = time.monotonic() - started
-                time.sleep(1.5)
+                time.sleep(2.5)
                 drawn = grab()
                 changed = [i//4 for i in range(0, len(empty), 4) if empty[i:i+4] != drawn[i:i+4]]
                 left, right = changed[0], changed[-1]
@@ -288,7 +326,7 @@ esac"""}.items():
                             runs[-1][1] = z
                         else:
                             runs.append([a, z])
-                    assert len(runs) == 3, ('expected three islands', runs)
+                    assert len(runs) == 4, ('expected four islands', runs)
                     return runs
 
                 def clear_view():
@@ -310,13 +348,13 @@ esac"""}.items():
                           state()['camera'][1] > -19000, f'app icon {place} flies to its window')
                     time.sleep(.5)
                 clear_view()
-                media_x = islands()[2][0] + 26
+                media_x = islands()[3][0] + 26
                 drag(f'click:{media_x},{top+29}')
                 until(lambda: heard('-p demo play-pause'), 'media click plays or pauses')
                 drag(f'menu:{media_x},{top+29}')
                 until(lambda: heard('-p demo next'), 'media right-click skips')
                 assert (tmp/'media.log').read_text().count('play-pause') == 1, 'right-click also paused'
-                a, z = islands()[2]
+                a, z = islands()[3]
                 for vol_x in range(z-60, a+60, -18):
                     drag(f'wheel:{vol_x},{top+29},-1')
                     time.sleep(.15)
@@ -335,7 +373,7 @@ esac"""}.items():
                     msg('action', 'exec', f'foot -a demo -T More-{i} -w 620x380 sleep 600')
                     until(lambda: len(state()['windows']) == count+1, 'more windows')
                 clear_view()
-                assert islands()[0][0] > 0 and islands()[2][1] < 1439, 'bar outgrew the screen'
+                assert islands()[0][0] > 0 and islands()[3][1] < 1439, 'bar outgrew the screen'
                 drag(f'click:{islands()[1][1]-20},{top+29}')
                 until(lambda: 'drift-mission' in state()['layers'], '+N opens Mission Control with 11 windows')
                 msg('action', 'exec', str(root/'driftw'), 'toggle', 'mission')
@@ -376,6 +414,10 @@ s.run()
                                  LD_PRELOAD=lib if Path(lib).is_file() else 'libgtk4-layer-shell.so.0')
                 store = home/'.local/state/drift'
 
+                def kept(name):
+                    path = store/f'{name}.json'
+                    return json.loads(path.read_text()) if path.exists() else {}
+
                 def layer(name):
                     return any(n.endswith(name) for n in state()['layers'])
 
@@ -413,7 +455,7 @@ s.run()
                           (30, 16), 'frame reset')
 
                     page('control', 'flight')
-                    until(lambda: json.loads((store/'panel.json').read_text())['page'] == 'control', 'page remembered')
+                    until(lambda: kept('panel').get('page') == 'control', 'page remembered')
                     press('flight', .2)
                     until(lambda: .15 < tuned('navigation', 'camera_speed') < .4, 'flight slider')
                     press('effects', .3)
@@ -449,26 +491,43 @@ s.run()
                             time.sleep(1.8)  # edge pan bounces its value to clear a live toggle
                             assert tuned(table, key) is want, name + ' did not stay put'
 
-                    page('widgets', 'bar')
-                    for name in ('dock', 'bar'):
+                    def flipped(name):
                         was = layer('-' + name)
                         for want in (not was, was):
                             press(name)
                             until(lambda: layer('-' + name) is want, f'{name} switch')
                             time.sleep(1.8)
+
+                    page('widgets', 'dock')
+                    flipped('dock')
                     for want in (True, False):
                         press('card-notes')
                         until(lambda: open_card('notes') is want, 'widget button')
                         time.sleep(1)
                     clear_view()
-                    before = islands()[2]
-                    press('part-date')
-                    until(lambda: (lambda r: r[1]-r[0])(islands()[2]) < before[1]-before[0]-30, 'date leaves the bar')
-                    press('part-date')
-                    until(lambda: abs((lambda r: r[1]-r[0])(islands()[2]) - (before[1]-before[0])) < 4, 'date returns')
                     shown = pad_is(True)
                     press('pad-terminal')
                     until(lambda: pad_is(True) is not shown, 'scratchpad button')
+
+                    page('bar', 'part-date')
+                    flipped('bar')
+                    clear_view()
+
+                    def hidden():
+                        return set(kept('panel').get('bar_hide', []))
+
+                    def width():
+                        a, z = islands()[-1]
+                        return z-a
+                    before = width()
+                    press('part-date')
+                    until(lambda: width() < before-30, 'date leaves the bar')
+                    press('part-date')
+                    until(lambda: abs(width()-before) < 4, 'date returns')
+                    press('bar-few')
+                    until(lambda: {'radar', 'weather', 'stats'} <= hidden() and 'wifi' not in hidden(), 'essentials')
+                    press('bar-all')
+                    until(lambda: not hidden(), 'everything')
 
                     page('system', 'backup')
                     until(lambda: re.search('checks passed|settings are valid', where()['health']), 'health result', 12)
@@ -481,9 +540,9 @@ s.run()
                     until(lambda: config.read_text() == good, 'restore')
                     assert len(list((store/'backups').glob('*.toml'))) == 2, 'replaced settings were not kept'
                     press('reopen')
-                    until(lambda: json.loads((store/'panel.json').read_text()).get('reopen') is False, 'reopen switch')
+                    until(lambda: kept('panel').get('reopen') is False, 'reopen switch')
                     press('reopen')
-                    until(lambda: json.loads((store/'panel.json').read_text()).get('reopen') is True, 'reopen back on')
+                    until(lambda: kept('panel').get('reopen') is True, 'reopen back on')
                     bad = "import driftlib as d; raise SystemExit(d.tune({('zoom', 'step'): 'fast'}))"
                     assert sp.run(['/usr/bin/python3', '-c', bad], env=dict(panel_env, PYTHONPATH=str(root)),
                                   stderr=log).returncode == 0 and config.read_text() == good, 'invalid value was written'
@@ -494,7 +553,7 @@ s.run()
                     press('close')
                     until(lambda: not layer('drift-settings'), 'close button')
                     assert panel.wait(5) == 0
-                print('Settings: four pages, sliders, switches, power, widgets, bar parts, backup and restore OK')
+                print('Settings: five pages, sliders, switches, power, widgets, bar parts, backup and restore OK')
 
                 # New cards: run each one with a map of its buttons, then click those.
                 mapper = tmp/'mapper.py'
@@ -573,7 +632,7 @@ runpy.run_path(script, run_name='__main__')
 
                 with card('layouts') as (push, here):
                     push('Save this view')
-                    until(lambda: 'View 1' in json.loads((store/'places.json').read_text()), 'view saved')
+                    until(lambda: 'View 1' in kept('places'), 'view saved')
                     msg('camera', '700', '-20100')
                     until(lambda: abs(state()['camera'][0]-700) < 1, 'camera moved')
                     time.sleep(.5)
@@ -633,12 +692,94 @@ runpy.run_path(script, run_name='__main__')
 
                 with card('updates') as (push, _):
                     push('Check now')
-                    until(lambda: (store/'updates.json').exists() and
-                          len(json.loads((store/'updates.json').read_text())['rows']) == 2, 'updates listed')
+                    until(lambda: len(kept('updates').get('rows', [])) == 2, 'updates listed')
                     push('Install in terminal')
                     until(lambda: any(w['title'] == 'Updates' and w['app_id'] == 'foot' for w in state()['windows']),
                           'install terminal')
                 print('Cards: processes, places, layouts, watch, colours and updates OK')
+
+                # Connections, against the pretend network above.
+                def file(name):
+                    return (tmp/name).read_text().strip()
+
+                def heard_net(text):
+                    return text in (tmp/'media.log').read_text()
+
+                with card('wifi') as (push, _):
+                    push('Cafe: free')
+                    until(lambda: file('net') == 'Cafe: free', 'open network joined')
+                    push('Office')
+                    time.sleep(1)
+                    assert not heard_net('wifi connect Office'), 'tried a network that needs a company login'
+                    for secret, joined in (('wrong horse', False), ('right horse', True)):
+                        push('Neighbour')
+                        time.sleep(.5)
+                        run('wtype', secret, '-k', 'Return', env_extra={'WAYLAND_DISPLAY': 'wayland-2'})
+                        if joined:
+                            until(lambda: file('net') == 'Neighbour', 'network joined with its password')
+                        else:
+                            until(lambda: heard_net('forget Neighbour'), 'wrong password is not kept')
+                            assert file('net') == 'Cafe: free' and 'Neighbour' not in file('known')
+                    assert not heard_net('horse'), 'the password reached a command line'
+                    push('Disconnect')
+                    time.sleep(.5)
+                    assert file('net') == 'Neighbour', 'one click went offline'
+                    push('Disconnect')
+                    until(lambda: not file('net'), 'second click disconnects')
+
+                if any(Path('/sys/class/bluetooth').glob('hci*')):
+                    with card('bluetooth') as (push, _):
+                        push('Connect', 'Test Buds')
+                        until((tmp/'buds').exists, 'device connected')
+                        push('Disconnect', 'Test Buds')
+                        until(lambda: not (tmp/'buds').exists(), 'device disconnected')
+                        push('Find new devices')
+                        push('Pair', 'New Mouse')
+                        until((tmp/'paired').exists, 'device paired')
+
+                (store/'weather.json').write_text(json.dumps({'unit': 'C', 'place': {'name': 'Old', 'at': [0, 0]}}))
+                with card('weather') as (push, _):
+                    until(lambda: kept('weather').get('data'), 'forecast arrives')
+                    push('°C')
+                    until(lambda: kept('weather').get('unit') == 'F', 'Fahrenheit')
+
+                (store/'risk.json').write_text(json.dumps({'balance': '2000', 'risk': '1', 'stop': '150', 'value': '1'}))
+                with card('risk') as (push, _):
+                    push('Copy lots')
+                    until(lambda: pasted() == '0.13', 'lot size copied, rounded down')
+                print('Cards: Wi-Fi, Bluetooth, weather and risk calculator OK')
+
+                # The same things from the bar, over the plain backdrop it was measured against.
+                config.write_text(good)
+                msg('action', 'reload-config')
+                until(lambda: not layer('drift-torii'), 'moving background stops')
+                time.sleep(1)
+                clear_view()
+                awake = rt/'drift/awake.pid'
+                all_four = islands()
+                assert all_four[0][0] >= 4 and all_four[3][1] <= 1436, ('bar outgrew the screen', all_four)
+                a, z = all_four[2]
+                spots = range(a+20, z-8, 12)
+
+                def press_until(test, what):
+                    for x in spots:
+                        drag(f'click:{x},{top+29}')
+                        time.sleep(.7)
+                        if test():
+                            return x
+                    raise RuntimeError('No bar button for ' + what)
+                x = press_until(awake.exists, 'keep awake')
+                holder = int(awake.read_text())
+                assert Path(f'/proc/{holder}').exists()
+                drag(f'click:{x},{top+29}')
+                until(lambda: not awake.exists() and not Path(f'/proc/{holder}/cmdline').exists(), 'sleep allowed again')
+                for name in ('wifi', 'bluetooth', 'weather', 'updates'):
+                    for w in [w for w in state()['windows'] if w['app_id'].startswith('drift-')]:
+                        msg('close', '--id', str(w['id']))
+                    if name != 'bluetooth' or any(Path('/sys/class/bluetooth').glob('hci*')):
+                        clear_view()
+                        press_until(lambda: open_card(name), name)
+                print('Bar connections: keep awake, Wi-Fi, Bluetooth, weather and updates OK')
 
                 # A new compositor has no marker file. Widgets and Alt+1-4 places must come back.
                 msg('bookmark', '2', '1234', '567')

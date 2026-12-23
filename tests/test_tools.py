@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 """Unit tests for the process, layout, colour, update and watch tools."""
+from decimal import Decimal
 import io
 import json
 import os
@@ -13,7 +14,9 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'lib')]
 import driftlib as dl  # noqa: E402
+from widgets import desktop_data as dd  # noqa: E402
 from widgets import gadgets  # noqa: E402
+from widgets.extra_models import lot_size  # noqa: E402
 
 
 def win(i, app, title='', at=(0, 0)):
@@ -119,6 +122,81 @@ class Tools(unittest.TestCase):
         gadgets.watches(json.dumps(gadgets.WATCH_SAMPLE))
         self.assertEqual(gadgets.run_watch(['printf', '\x1b[31mhi']), (True, 'hi'))
         self.assertFalse(gadgets.run_watch(['/no/such/program'])[0])
+
+
+class Connections(unittest.TestCase):
+    def test_names_with_colons_and_hidden_networks(self):
+        listing = '*:70:WPA2:Home\n :90:WPA2:Home\n :50::Cafe\\: free\n :80:WPA2:\n :40:WPA2 802.1X:Work\nbroken'
+        with mock.patch.object(dd, 'cmd', side_effect=['enabled:enabled', listing]):
+            got = dd.wifi()
+        self.assertEqual([(n['ssid'], n['active'], n['secure']) for n in got['networks']],
+                         [('Home', True, True), ('Cafe: free', False, False), ('Work', False, True)])
+        self.assertTrue(got['networks'][2]['enterprise'])
+        with mock.patch.object(dd, 'cmd', return_value='missing:enabled'):
+            self.assertIsNone(dd.wifi())
+
+    def test_password_is_piped_and_a_failed_profile_is_removed(self):
+        calls = []
+        with mock.patch.object(dd, 'known_networks', side_effect=[set(), {'Net'}]), \
+                mock.patch.object(dd, 'cmd', side_effect=lambda *a, **k: calls.append(a)), \
+                mock.patch.object(dd.sp, 'run', return_value=mock.Mock(returncode=4, stdout='Secrets were required')) as run:
+            self.assertEqual(dd.wifi_join('Net', 'top secret'), 'password')
+        self.assertNotIn('top secret', ' '.join(run.call_args.args[0]))
+        self.assertEqual(run.call_args.kwargs['input'], 'top secret\n')
+        self.assertEqual(calls, [('nmcli', 'connection', 'delete', 'id', 'Net')])
+
+    def test_a_saved_profile_survives_a_failed_join(self):
+        with mock.patch.object(dd, 'known_networks', return_value={'Net'}), mock.patch.object(dd, 'cmd') as cmd, \
+                mock.patch.object(dd.sp, 'run', return_value=mock.Mock(returncode=4, stdout='timeout')):
+            self.assertEqual(dd.wifi_join('Net'), 'Could not connect')
+        cmd.assert_not_called()
+
+    def test_bluetooth_rejects_anything_but_an_address(self):
+        with mock.patch.object(dd, 'cmd') as cmd:
+            self.assertFalse(dd.bt_connect('--help') or dd.bt_pair('x; ls'))
+        cmd.assert_not_called()
+
+    def test_rates_stay_short(self):
+        self.assertEqual([dd.rate(v) for v in (0, 999, 1000, 1024*999.7, 5*1024**2, 80*1024**2)],
+                         ['0B', '999B', '1K', '1.0M', '5.0M', '80M'])
+        self.assertTrue(all(len(dd.rate(10**i)) <= 4 for i in range(12)))
+
+    def test_keep_awake_never_trusts_a_reused_pid(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, XDG_RUNTIME_DIR=tmp):
+            dd.awake_file().parent.mkdir()
+            dd.awake_file().write_text(str(os.getpid()))
+            self.assertIsNone(dd.awake_pid())
+            with mock.patch('os.kill') as kill:
+                dd.keep_awake(False)
+            kill.assert_not_called()
+            self.assertFalse(dd.awake_file().exists())
+
+    def test_weather(self):
+        self.assertEqual([dd.sky(c)[0] for c in (0, 3, 61, 95, 1234)],
+                         ['Clear', 'Cloudy', 'Rain', 'Thunderstorm', 'Unknown'])
+        self.assertEqual((dd.degrees(20), dd.degrees(20, 'F')), ('20°', '68°'))
+        for reply in (None, {}, {'current': {}}):
+            with mock.patch.object(dd, 'ask_json', return_value=reply):
+                self.assertIsNone(dd.forecast({'at': [0, 0]}))
+
+
+class Risk(unittest.TestCase):
+    def size(self, *values):
+        return lot_size(*map(Decimal, values))
+
+    def test_risk_is_never_exceeded(self):
+        lots, money, small = self.size('2000', '1', '150', '1', '0.01', '0.01')
+        self.assertEqual((lots, money, small), (Decimal('0.13'), Decimal('19.50'), False))
+        self.assertEqual(self.size('1000', '1', '100', '1', '0.01', '0.01')[0], Decimal('0.10'))
+
+    def test_smallest_lot_is_flagged_when_it_risks_more(self):
+        lots, money, small = self.size('100', '1', '500', '1', '0.01', '0.01')
+        self.assertEqual((lots, money, small), (Decimal('0.01'), Decimal('5.00'), True))
+
+    def test_zero_and_negative_inputs(self):
+        for bad in (('0', '1', '1', '1', '1', '1'), ('1', '1', '-1', '1', '1', '1'), ('1', '101', '1', '1', '1', '1')):
+            with self.assertRaises(ValueError):
+                self.size(*bad)
 
 
 if __name__ == '__main__':

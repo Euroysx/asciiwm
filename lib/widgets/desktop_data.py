@@ -5,13 +5,13 @@ import re
 import subprocess as sp
 
 
-def cmd(*args, bus=None):
+def cmd(*args, bus=None, timeout=1.5):
     env = dict(os.environ, LC_ALL='C.UTF-8')
     if bus:
         env['DBUS_SESSION_BUS_ADDRESS'] = bus
     try:
         p = sp.run(args, env=env, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.DEVNULL,
-                   timeout=1.5, text=True, errors='replace')
+                   timeout=timeout, text=True, errors='replace')
         if not p.returncode:
             return p.stdout.rstrip('\n')
     except (OSError, sp.TimeoutExpired):
@@ -200,3 +200,245 @@ def matches(windows, query):
     return [w for w in sorted(windows, key=lambda w: w['id'])
             if w.get('app_id') != 'drift-radar' and not w.get('is_widget') and
             q in f"{w.get('app_id','')} {w.get('title','')} #{w['id']}".casefold()]
+
+
+# ------------------------------------------------------------------ connections
+def fields(line):
+    """One line of `nmcli -t`: colon separated, with colons in names escaped."""
+    return [re.sub(r'\\(.)', r'\1', part) for part in re.split(r'(?<!\\):', line)]
+
+
+def wired():
+    """A cable is plugged in and carries a link."""
+    for p in Path('/sys/class/net').glob('*'):
+        if (p/'device').exists() and not (p/'wireless').exists() and read(p/'carrier') == '1':
+            return True
+    return False
+
+
+def wifi(rescan=False):
+    """{'on', 'networks': [{'ssid', 'signal', 'secure', 'enterprise', 'active'}]}, or None without NetworkManager."""
+    radio = cmd('nmcli', '-t', '-f', 'WIFI-HW,WIFI', 'general')
+    if not radio or fields(radio)[0] == 'missing':
+        return None
+    on, best = fields(radio)[-1] == 'enabled', {}
+    if on:
+        text = cmd('nmcli', '-t', '-f', 'IN-USE,SIGNAL,SECURITY,SSID', 'device', 'wifi', 'list', '--rescan',
+                   'yes' if rescan else 'no', timeout=15 if rescan else 3) or ''
+        for line in text.splitlines():
+            got = fields(line)
+            if len(got) != 4 or not got[3] or not got[1].isdigit():
+                continue
+            row = {'ssid': got[3], 'signal': int(got[1]), 'secure': got[2] not in ('', '--'),
+                   'enterprise': '802.1X' in got[2], 'active': got[0] == '*'}
+            old = best.get(row['ssid'])
+            if not old or (row['active'], row['signal']) > (old['active'], old['signal']):
+                best[row['ssid']] = row
+    return {'on': on, 'networks': sorted(best.values(), key=lambda n: (not n['active'], -n['signal']))}
+
+
+def wifi_power(on):
+    return cmd('nmcli', 'radio', 'wifi', 'on' if on else 'off', timeout=8) is not None
+
+
+def known_networks():
+    text = cmd('nmcli', '-t', '-f', 'TYPE,NAME', 'connection', 'show', timeout=3) or ''
+    return {f[1] for f in map(fields, text.splitlines()) if len(f) == 2 and f[0] == '802-11-wireless'}
+
+
+def wifi_join(ssid, password=None):
+    """None when connected, else a short reason. The password goes through a pipe, never the command line."""
+    before = known_networks()
+    try:
+        p = sp.run(['nmcli', *(['--ask'] if password else []), 'device', 'wifi', 'connect', ssid],
+                   input=password + '\n' if password else '', stdout=sp.PIPE, stderr=sp.STDOUT, text=True,
+                   errors='replace', timeout=50, env=dict(os.environ, LC_ALL='C.UTF-8'))
+    except (OSError, sp.TimeoutExpired):
+        return 'No answer from the network'
+    if not p.returncode:
+        return None
+    if ssid not in before and ssid in known_networks():  # do not keep a profile with a wrong password
+        cmd('nmcli', 'connection', 'delete', 'id', ssid, timeout=5)
+    text = p.stdout.lower()
+    if 'secrets were required' in text or 'password' in text or 'property is invalid' in text:
+        return 'password'
+    return 'That network is out of range' if 'no network with ssid' in text else 'Could not connect'
+
+
+def wifi_leave():
+    for line in (cmd('nmcli', '-t', '-f', 'DEVICE,TYPE,STATE', 'device', timeout=3) or '').splitlines():
+        got = fields(line)
+        if got[1:] == ['wifi', 'connected']:
+            return cmd('nmcli', 'device', 'disconnect', got[0], timeout=10) is not None
+    return False
+
+
+def address():
+    """The local address and the interface that reaches the internet."""
+    m = re.search(r'dev (\S+).*?src (\S+)', cmd('ip', '-4', 'route', 'get', '1.1.1.1') or '')
+    return (m[2], m[1]) if m else None
+
+
+def traffic(root=Path('/sys/class/net')):
+    """(received, sent) bytes over real network cards; tunnels would count twice."""
+    total = [0, 0]
+    for p in root.glob('*'):
+        if (p/'device').exists():
+            for i, name in enumerate(('rx_bytes', 'tx_bytes')):
+                total[i] += number(p/'statistics'/name) or 0
+    return tuple(total)
+
+
+def rate(value):
+    """Bytes per second in at most four characters."""
+    for unit in 'BKMG':
+        if value < 999.5 or unit == 'G':
+            return f'{value:.1f}{unit}' if unit in 'MG' and value < 9.95 else f'{value:.0f}{unit}'
+        value /= 1024
+
+
+MAC = re.compile(r'([0-9A-F]{2}:){5}[0-9A-F]{2}')
+
+
+def bluetooth():
+    """{'on', 'devices': [{'mac', 'name', 'connected', 'battery'}]}, or None without an adapter."""
+    if not any(Path('/sys/class/bluetooth').glob('hci*')):
+        return None
+    info = cmd('bluetoothctl', 'show') or ''
+    if 'Powered:' not in info:
+        return None
+    live = {d['mac'] for d in bt_devices('Connected')}
+    found = []
+    for d in bt_devices('Paired'):
+        d.update(connected=d['mac'] in live, battery=None)
+        if d['connected']:
+            m = re.search(r'Battery Percentage: \S+ \((\d+)\)', cmd('bluetoothctl', 'info', d['mac']) or '')
+            d['battery'] = int(m[1]) if m else None
+        found.append(d)
+    return {'on': 'Powered: yes' in info, 'devices': sorted(found, key=lambda d: (not d['connected'], d['name'].lower()))}
+
+
+def bt_devices(kind=None):
+    rows = (line.split(' ', 2) for line in (cmd('bluetoothctl', 'devices', *([kind] if kind else [])) or '').splitlines())
+    return [{'mac': r[1], 'name': r[2]} for r in rows if len(r) == 3 and r[0] == 'Device' and MAC.fullmatch(r[1])]
+
+
+def bt_power(on):
+    if on:
+        cmd('rfkill', 'unblock', 'bluetooth')
+    return cmd('bluetoothctl', 'power', 'on' if on else 'off', timeout=8) is not None
+
+
+def bt_connect(mac, on=True):
+    return bool(MAC.fullmatch(mac)) and cmd('bluetoothctl', 'connect' if on else 'disconnect', mac, timeout=20) is not None
+
+
+def bt_scan(seconds=8):
+    """New devices nearby that announce a name."""
+    cmd('bluetoothctl', '--timeout', str(seconds), 'scan', 'on', timeout=seconds + 5)
+    paired = {d['mac'] for d in bt_devices('Paired')}
+    return [d for d in bt_devices() if d['mac'] not in paired and not MAC.fullmatch(d['name'].replace('-', ':').upper())]
+
+
+def bt_pair(mac):
+    if not MAC.fullmatch(mac) or cmd('bluetoothctl', '--timeout', '30', 'pair', mac, timeout=35) is None:
+        return False
+    if mac not in {d['mac'] for d in bt_devices('Paired')}:
+        return False
+    cmd('bluetoothctl', 'trust', mac, timeout=5)
+    bt_connect(mac)
+    return True
+
+
+# ------------------------------------------------------------------ keep awake
+AWAKE = ('systemd-inhibit', '--what=idle:sleep', '--who=Drift', '--why=Keep awake')
+
+
+def awake_file():
+    return Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))/'drift'/'awake.pid'
+
+
+def awake_pid():
+    """The running inhibitor, checked against its command so a reused pid is never trusted."""
+    pid = number(awake_file())
+    try:
+        argv = (Path('/proc')/str(pid)/'cmdline').read_bytes().decode(errors='replace').split('\0')
+    except OSError:
+        return None
+    return pid if pid and '--who=Drift' in argv else None
+
+
+def keep_awake(on, owner=None):
+    """Hold off the idle lock, screen-off and suspend until switched off or `owner` (Drift's pid) ends."""
+    import signal
+    pid = awake_pid()
+    if on and not pid:
+        try:
+            wait = ('tail', f'--pid={owner}', '-f', '/dev/null') if owner else ('sleep', 'infinity')
+            p = sp.Popen([*AWAKE, *wait], stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL, start_new_session=True)
+        except OSError:
+            return False
+        try:
+            p.wait(.4)
+            return False  # refused at once
+        except sp.TimeoutExpired:
+            awake_file().parent.mkdir(parents=True, exist_ok=True)
+            awake_file().write_text(str(p.pid))
+    elif not on:
+        if pid:
+            try:
+                os.kill(pid, signal.SIGTERM)
+                os.waitpid(pid, 0)
+            except (OSError, ChildProcessError):
+                pass
+        awake_file().unlink(missing_ok=True)
+    return True
+
+
+# ------------------------------------------------------------------ weather (open-meteo.com, no account)
+SKY = [((0,), 'Clear', 'clear_day'), ((1, 2), 'Partly cloudy', 'partly_cloudy_day'), ((3,), 'Cloudy', 'cloud'),
+       ((45, 48), 'Fog', 'foggy'), (range(51, 58), 'Drizzle', 'rainy'), (range(61, 68), 'Rain', 'rainy'),
+       (range(71, 78), 'Snow', 'weather_snowy'), (range(80, 83), 'Showers', 'rainy'),
+       ((85, 86), 'Snow showers', 'weather_snowy'), (range(95, 100), 'Thunderstorm', 'thunderstorm')]
+
+
+def sky(code, day=True):
+    text, glyph = next(((t, g) for codes, t, g in SKY if code in codes), ('Unknown', 'cloud'))
+    return text, glyph if day else {'clear_day': 'bedtime', 'partly_cloudy_day': 'partly_cloudy_night'}.get(glyph, glyph)
+
+
+def ask_json(url, **query):
+    import json
+    args = [a for k, v in query.items() for a in ('--data-urlencode', f'{k}={v}')]
+    try:
+        return json.loads(cmd('curl', '-sf', '--max-time', '8', '--get', url, *args, timeout=10) or '')
+    except ValueError:
+        return None
+
+
+def find_city(name):
+    got = ask_json('https://geocoding-api.open-meteo.com/v1/search', name=name, count=1, language='en') or {}
+    hit = next(iter(got.get('results') or []), None)
+    return hit and {'name': ', '.join(filter(None, [hit['name'], hit.get('admin1') or hit.get('country')])),
+                    'at': [hit['latitude'], hit['longitude']]}
+
+
+def forecast(place):
+    """{'now': {...}, 'days': [...]} in Celsius and km/h, or None."""
+    got = ask_json('https://api.open-meteo.com/v1/forecast', latitude=place['at'][0], longitude=place['at'][1],
+                   timezone='auto', forecast_days=5,
+                   current='temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m,is_day',
+                   daily='weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max')
+    try:
+        now, daily = got['current'], got['daily']
+        return {'now': {'temp': now['temperature_2m'], 'feels': now['apparent_temperature'], 'code': now['weather_code'],
+                        'wind': now['wind_speed_10m'], 'humid': now['relative_humidity_2m'], 'day': bool(now['is_day'])},
+                'days': [dict(zip(('date', 'code', 'high', 'low', 'rain'), row)) for row in
+                         zip(daily['time'], daily['weather_code'], daily['temperature_2m_max'],
+                             daily['temperature_2m_min'], daily['precipitation_probability_max'])]}
+    except (KeyError, TypeError):
+        return None
+
+
+def degrees(celsius, unit='C'):
+    return f'{celsius*9/5+32 if unit == "F" else celsius:.0f}°'
