@@ -74,9 +74,9 @@ class ExtraWidgets(unittest.TestCase):
                  'layers': ['awm-map', 'asciiwm-dock'], 'windows': [{'app_id': 'awm-notes'}]}
         names, rows = wt.picker_rows(state)
         self.assertEqual(set(names[:5]), {'hud', 'dock', 'map', 'pin', 'notes'})
-        self.assertTrue(all(row.startswith('● OPEN') for row in rows[:5]))
-        self.assertTrue(all(row.startswith('○') for row in rows[5:]))
-        self.assertIn('Small clock', rows[names.index('hud')])
+        self.assertTrue(all(row['mark'] == '[x]' for row in rows[:5]))
+        self.assertTrue(all(row['mark'] == '[ ]' for row in rows[5:]))
+        self.assertEqual(rows[names.index('hud')]['name'], 'Small clock')
         self.assertFalse(wt.is_open('clock', state))
         state.update(pinned=[], windows=[{'app_id': 'awm-clock'}])
         self.assertFalse(wt.is_open('hud', state))

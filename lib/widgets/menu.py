@@ -1,12 +1,16 @@
 #!/usr/bin/python3
 """The app menu (Alt+D), drawn from characters that follow the pointer.
 
-Type to search, Enter to open. What you open often comes first. Every app starts through
+Type to search, Enter to open. What you open often comes first. Once you type, it also finds
+open windows, cards, scenes and every shortcut, and works out sums. Every app starts through
 ROOT/launch, like from fuzzel, which still takes over where the characters are switched off
 or cannot be drawn. A second Alt+D closes the menu.
+
+menu.py --list shows any other list: see awmlib.choose().
 """
 from concurrent.futures import ThreadPoolExecutor
 import fcntl
+import json
 import os
 from pathlib import Path
 import re
@@ -19,6 +23,7 @@ import unicodedata
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import awmlib as dl
+from extra_models import calculate
 
 WIDTH, ROWS, ROW = 600, 10, 36
 MONTH = 30 * 86400
@@ -59,14 +64,19 @@ def habit(used, now):
 
 def search(apps, text, used, now):
     """Apps that fit every typed word: the best fit first, then the most used, then by name.
-    Settings pages of other desktops go last."""
+    Settings pages of other desktops go last. What is no app (it has 'less') waits until
+    something is typed, has to fit well, and gives way to an app that fits as well."""
     words, found = plain(text).split(), []
     for app in apps:
+        less = app.get('less', 0)
         rates = [rate(word, app['plain'], app['more']) for word in words]
-        if all(rates):
-            found.append((-sum(rates), -habit(used.get(app['id']), now), app.get('foreign', False),
-                          app['plain'], app['id'], app))
-    return [entry[-1] for entry in sorted(found, key=lambda entry: entry[:-1])]
+        if less and (not words or min(rates) < 40) or not all(rates):
+            continue
+        found.append((less * len(words) - sum(rates), -habit(used.get(app['id']), now), app.get('foreign', False),
+                      app.get('order', 0), app['plain'], app['id'], app))
+    # Scattered letters are a last resort: they only clutter a list that has a real match.
+    real = [hit for hit in found if all(rate(word, hit[-1]['plain'], hit[-1]['more']) > 10 for word in words)]
+    return [hit[-1] for hit in sorted(real or found, key=lambda hit: hit[:-1])]
 
 
 def command(line, name='', icon='', file=''):
@@ -100,6 +110,58 @@ def installed(infos):
     return apps
 
 
+def entry(kind, key, name, about='', mark='', more='', **kw):
+    return {'id': f'{kind}:{key}', 'name': name, 'about': about, 'mark': mark, 'plain': plain(name),
+            'more': plain(f'{about} {more}'), **kw}
+
+
+def total(text):
+    """The answer, when a sum was typed."""
+    if not re.search(r'\d\s*%?\s*[-+*/×÷−%]|\(', text) or not re.search(r'\d', text):
+        return []
+    try:
+        answer = calculate(text.strip().rstrip('='))
+    except ValueError:
+        return []
+    return [entry('sum', '', answer, 'Enter copies it', '=', copy=answer)]
+
+
+def everything(st):
+    """What Alt+D finds besides apps: windows, cards, scenes and the shortcuts, each with its key."""
+    import keysheet
+    import widget_tools
+    found, tools, commands = [], str(dl.root()/'awmw'), str(dl.root()/'awm')
+    for w in st.get('windows', []):
+        app = w.get('app_id') or ''
+        if not w.get('is_widget') and not app.startswith('awm-'):  # cards are listed as cards
+            title = ' '.join((w.get('title') or app or 'Window').split())
+            found.append(entry('window', w['id'], title, 'go to window', '[]', app, less=2, window=w['id']))
+    for name, title in widget_tools.WIDGET_TITLES.items():
+        title, _, about = title.partition(' · ')
+        is_open = widget_tools.is_open(name, st)
+        found.append(entry('card', name, title, 'close card' if is_open else 'open card',
+                           '[x]' if is_open else '[ ]', f'{name} {about} widget', less=4,
+                           action=f'exec {tools} toggle {name}'))
+    for name in dl.BACKDROPS:
+        found.append(entry('scene', name, name.capitalize(), 'show scene', '~', 'background', less=6,
+                           action=f'exec {commands} bg set {name}'))
+    seen = set()
+    for key, _scope, action in keysheet.read_bindings().get('keys', []):
+        text = keysheet.describe(action)[1]
+        if action in seen or action.endswith('/launch alt+d') or text.startswith('Run: '):
+            continue
+        seen.add(action)
+        name, _, about = text.partition(' · ')
+        found.append(entry('key', action, name, keysheet.key_text(key), '>', about, less=8, action=action))
+    return found
+
+
+def listed(rows):
+    """The rows of awmlib.choose(), in the order they came."""
+    return [entry('row', n, r['name'], r.get('about', ''), r.get('mark', ''), order=n, number=n)
+            for n, r in enumerate(rows)]
+
+
 def history():
     return dl.awm_state() / 'menu.json'
 
@@ -113,6 +175,16 @@ def remember(app):
 
 
 def open_app(app, env):
+    if 'copy' in app:
+        sp.run(['wl-copy', '--', app['copy']], env=env, stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=4)
+        return
+    if 'window' in app:
+        dl.focus_window(app['window'])
+        return
+    if 'action' in app:
+        time.sleep(.12)  # the keyboard is back on the window it is meant for
+        dl.canvas_msg('action', *app['action'].split(' '))
+        return
     info = app['info']
     icon = info.get_string('Icon') or ''
     args = command(info.get_commandline(), app['name'], icon, info.get_filename() or '')
@@ -132,7 +204,7 @@ window {{ background: transparent; }}
 .menu {{ padding: 14px 18px 12px; }}
 .menu label, .menu entry {{ color: {p['text']}; font-family: {chars.MONO}; font-size: 13px; }}
 .menu .dim, .menu .about {{ color: {p['dim']}; font-size: 11px; }}
-.menu .prompt {{ color: {accent}; font-weight: 700; }}
+.menu .prompt, .menu .mark {{ color: {accent}; font-weight: 700; }}
 .menu entry, .menu entry:focus-within {{ background: transparent; border: 0; box-shadow: none; outline: none;
     min-height: 30px; padding: 0; caret-color: {accent}; font-size: 14px; }}
 .menu entry placeholder {{ color: {p['dim']}; }}
@@ -148,20 +220,25 @@ def label(text='', cls='', **kw):
 
 
 class Menu:
-    def __init__(self, lib, sock):
+    def __init__(self, lib, sock, spec=None):
         self.loop, self.chosen = GLib.MainLoop(), None
+        self.spec, self.others = spec, []
+        self.name = (spec or {}).get('title', 'APPS')
+        self.asks = bool(spec) and not spec.get('rows')
         self.used = dl.read_json(history(), {})
         self.used = self.used if isinstance(self.used, dict) else {}
         self.apps, self.found, self.at, self.top, self.mouse = [], [], 0, 0, None
-        st = dl.state() or {}
+        st = self.state = dl.state() or {}
         wide, high = dl.viewport(st)
         colours = dl.shell_palette()
         self.ink = skin.rgb(colours['text'])
         self.accent = next((accent for layer, accent in dl.BACKDROPS.values() if layer in st.get('layers', [])),
                            dl.STILL_ACCENT)
         self.count = max(3, min(ROWS, int((high - 170) // ROW)))
+        if spec:
+            self.count = min(self.count, len(spec.get('rows') or []))
 
-        win = self.win = Gtk.Window(title='Apps', decorated=False, resizable=False)
+        win = self.win = Gtk.Window(title=self.name.capitalize(), decorated=False, resizable=False)
         Gtk.Settings.get_default().set_property('gtk-cursor-blink', False)  # a still menu costs nothing
         LS.init_for_window(win)
         LS.set_namespace(win, 'launcher')
@@ -176,19 +253,19 @@ class Menu:
         self.box.set_size_request(min(WIDTH, int(wide - 24)), -1)
         head = Gtk.Box(spacing=8, margin_bottom=8)
         self.title = Gtk.Box(hexpand=False)
-        self.title.set_size_request(round(lib.strip_word_width(4)), 34)
+        self.title.set_size_request(round(lib.strip_word_width(len(self.name))), 34)
         head.append(self.title)
         self.counter = label('', 'dim', xalign=1, hexpand=True)
         head.append(self.counter)
         self.box.append(head)
         self.line = Gtk.Box(spacing=9, margin_bottom=8)
         self.line.append(label('>', 'prompt', margin_start=12))
-        self.entry = Gtk.Entry(placeholder_text='Type to search', hexpand=True, has_frame=False, margin_end=10)
+        self.entry = Gtk.Entry(placeholder_text=spec['prompt'] if spec else 'Apps, windows, cards, scenes, shortcuts, sums', hexpand=True, has_frame=False, margin_end=10)
         self.entry.connect('changed', self.typed)
         self.line.append(self.entry)
         self.box.append(self.line)
         self.rows = [self.row(n) for n in range(self.count)]
-        self.hint = label('↑ ↓ choose   Enter open   Esc close', 'dim', margin_top=8, xalign=.5)
+        self.hint = label('Enter save   Esc close' if self.asks else '↑ ↓ choose   Enter open   Esc close', 'dim', margin_top=8, xalign=.5)
         self.box.append(self.hint)
 
         self.skin = skin.Skin(lib, sock, self.layout_items, 1/40)
@@ -216,7 +293,10 @@ class Menu:
         self.focused = False
 
     def row(self, n):
-        icon = Gtk.Image(pixel_size=24)
+        icon = Gtk.Stack(hhomogeneous=True)
+        icon.set_size_request(26, -1)
+        icon.add_named(Gtk.Image(pixel_size=24), 'picture')
+        icon.add_named(label('', 'mark', xalign=.5), 'mark')
         name = label('', 'name', ellipsize=Pango.EllipsizeMode.END)
         about = label('', 'about', xalign=1, hexpand=True, ellipsize=Pango.EllipsizeMode.END)
         line = Gtk.Box(spacing=12)
@@ -234,7 +314,7 @@ class Menu:
         def bounds(w):
             _ok, b = w.compute_bounds(area)
             return b.get_x(), b.get_y(), b.get_width(), b.get_height()
-        found.append(Item(skin.WORD, 0, *bounds(self.title), 0, self.ink, b'APPS'))
+        found.append(Item(skin.WORD, 0, *bounds(self.title), 0, self.ink, self.name.encode()[:8]))
         x, y, w, h = bounds(self.line)
         found += [Item(skin.QUIET, 0, x, y, w, h, .12), Item(skin.BUTTON, 0, x, y, w, h)]
         for n, b in enumerate(self.rows):
@@ -243,7 +323,7 @@ class Menu:
             box = bounds(b)
             found.append(Item(skin.QUIET, 0, *box, .55))
             found.append(Item(skin.BUTTON, skin.LIT | skin.HELD if self.top + n == self.at else skin.FLAT, *box))
-            self.calm(found, bounds, b.parts[0], 24)
+            self.calm(found, bounds, b.parts[0], 26)
             self.calm(found, bounds, b.parts[1])
             self.calm(found, bounds, b.parts[2])
         self.calm(found, bounds, self.hint)
@@ -264,8 +344,20 @@ class Menu:
         self.apps = apps
         self.typed()
 
+    def more(self, future):
+        """The rest is found while the apps already show."""
+        try:
+            self.others = future.result()
+        except Exception as error:  # the apps still work without it
+            print('App menu:', error, file=sys.stderr)
+        if self.entry.get_text().strip() and not self.at:
+            self.typed()
+
     def typed(self, *_):
-        self.found = search(self.apps, self.entry.get_text(), self.used, time.time())
+        text = self.entry.get_text()
+        self.found = search(self.apps + self.others, text, self.used, time.time())
+        if not self.spec:
+            self.found = total(text) + self.found
         self.at = self.top = 0
         self.show()
 
@@ -273,7 +365,7 @@ class Menu:
         for n, b in enumerate(self.rows):
             here = self.top + n == self.at and self.at < len(self.found)
             (b.add_css_class if here else b.remove_css_class)('lit')
-        if self.apps:
+        if self.apps or self.spec and not self.asks:
             self.counter.set_text(f'{self.at + 1} / {len(self.found)}' if self.found else 'nothing found')
         self.skin.touch(.1)
 
@@ -285,11 +377,15 @@ class Menu:
             b.set_sensitive(bool(app))
             icon, name, about = b.parts
             if app:
-                gicon = app['info'].get_icon()
+                gicon = app['info'].get_icon() if 'info' in app else None
+                icon.set_visible('info' in app or bool(app['mark']))
+                icon.set_visible_child_name('picture' if 'info' in app else 'mark')
                 if gicon:
-                    icon.set_from_gicon(gicon)
+                    icon.get_child_by_name('picture').set_from_gicon(gicon)
+                elif 'info' in app:
+                    icon.get_child_by_name('picture').set_from_icon_name('application-x-executable')
                 else:
-                    icon.set_from_icon_name('application-x-executable')
+                    icon.get_child_by_name('mark').set_text(app['mark'])
                 name.set_text(app['name'])
                 about.set_text(app['about'] if plain(app['about']) != app['plain'] else '')
         self.mark()
@@ -340,7 +436,10 @@ class Menu:
         return True
 
     def open(self, at):
-        if at < len(self.found):
+        if self.asks:
+            self.chosen = self.entry.get_text().strip() or None
+            self.quit()
+        elif at < len(self.found):
             self.chosen = self.found[at]
             self.quit()
 
@@ -354,14 +453,18 @@ class Menu:
         self.loop.quit()
         return True
 
-    def run(self, infos):
+    def run(self, infos=None, pool=None):
         try:
             from gi.repository import GLibUnix
             watch = GLibUnix.signal_add
         except (ImportError, AttributeError):
             watch = GLib.unix_signal_add
         watch(GLib.PRIORITY_HIGH, signal.SIGTERM, self.quit)
-        self.fill(installed(infos.result()))
+        if self.spec:
+            self.fill(listed(self.spec.get('rows') or []))
+        else:
+            self.fill(installed(infos.result()))
+            pool.submit(everything, self.state).add_done_callback(lambda f: GLib.idle_add(lambda: self.more(f)))
         self.win.present()
         self.entry.grab_focus()
         self.loop.run()
@@ -374,10 +477,33 @@ def fuzzel(env):
     os.execvpe('fuzzel', ['fuzzel', '--config=' + str(dl.root()/'fuzzel.ini')], env)
 
 
+def take_turn(lock, title):
+    """Only one menu at a time. The same key again closes it, another one takes its place."""
+    mode = dl.widget_pid_path('menu').with_suffix('.mode')
+    for tries in range(60):
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if tries == 0:
+                old = dl.read_pid('menu')
+                same = mode.is_file() and mode.read_text() == title
+                if dl.pid_alive(old):
+                    os.kill(old, signal.SIGTERM)
+                if same:
+                    return False
+            time.sleep(.03)
+            continue
+        mode.write_text(title)
+        dl.write_pid('menu', os.getpid())
+        return True
+    return False
+
+
 if __name__ == '__main__':
     LIB = '/usr/lib/libgtk4-layer-shell.so'
     preload = os.environ.get('LD_PRELOAD', '')
-    if dl.menu_ascii() and Path(LIB).is_file() and LIB not in preload:
+    asked = sys.argv[1:] == ['--list']  # choose() has its own way back to fuzzel
+    if (asked or dl.menu_ascii()) and Path(LIB).is_file() and LIB not in preload:
         os.execve(sys.executable, [sys.executable, *sys.argv],
                   dict(os.environ, LD_PRELOAD=LIB + (':' + preload if preload else '')))
     # Apps started from here get none of this.
@@ -386,30 +512,26 @@ if __name__ == '__main__':
     rest = ':'.join(p for p in preload.split(':') if p and p != LIB)
     if rest:
         os.environ['LD_PRELOAD'] = rest
-    if not dl.menu_ascii():
+    spec = json.load(sys.stdin) if asked else None
+    if not asked and not dl.menu_ascii():
         fuzzel(os.environ)
     CHILD_ENV = dict(os.environ)
     os.environ.setdefault('GTK_A11Y', 'none')
     os.environ.setdefault('GSK_RENDERER', 'cairo')
 
+    picked, ready = None, False
     with dl.widget_pid_path('menu').with_suffix('.lock').open('a') as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:  # Alt+D again closes it
-            old = dl.read_pid('menu')
-            if dl.pid_alive(old):
-                os.kill(old, signal.SIGTERM)
-            sys.exit(0)
-        dl.write_pid('menu', os.getpid())
-        picked = None
+        if not take_turn(lock, spec['title'] if spec else 'APPS'):
+            sys.exit(2)
         try:
             sock = dl.ipc_socket()
+            pool = ThreadPoolExecutor(1)
             try:
                 import gi
                 gi.require_version('Gtk', '4.0')
                 gi.require_version('Gtk4LayerShell', '1.0')
                 from gi.repository import Gio
-                infos = ThreadPoolExecutor(1).submit(Gio.AppInfo.get_all)  # reads while GTK loads
+                infos = None if spec else pool.submit(Gio.AppInfo.get_all)  # reads while GTK loads
                 from gi.repository import Gtk4LayerShell as LS, Gtk, Gdk, GLib, Pango
                 import bar_skin as skin
                 import chars
@@ -417,14 +539,19 @@ if __name__ == '__main__':
                 GLib.set_prgname('awm-menu')
                 ready = bool(painter and sock and Gtk.init_check() and LS.is_supported())
             except (ImportError, ValueError):
-                ready = False
+                pass
             if ready:
-                picked = Menu(painter, sock).run(infos)
+                picked = Menu(painter, sock, spec).run(infos, pool)
         finally:
             if dl.read_pid('menu') == os.getpid():
                 dl.clear_pid('menu')
+    if asked:
+        if picked:
+            print(picked if isinstance(picked, str) else picked['number'])
+        sys.exit(0 if picked else 2 if ready else 3)
     if not ready:
         fuzzel(CHILD_ENV)
     if picked:
-        remember(picked)
+        if 'copy' not in picked and 'window' not in picked:
+            remember(picked)
         open_app(picked, CHILD_ENV)

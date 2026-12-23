@@ -33,6 +33,7 @@ except (ValueError, ImportError):
 from gi.repository import Gtk, Gdk, GLib  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chars  # noqa: E402
 from kit import rounded_rect, cairo_rgba, TEAL  # noqa: E402
 
 W, H = 340, 236
@@ -89,7 +90,7 @@ class Map:
         self.area.set_content_width(W)
         self.area.set_content_height(H)
         self.area.set_draw_func(self.draw)
-        self.win.set_child(self.area)
+        self.win.set_child(chars.framed(self.area) if dl.cards_ascii() else self.area)
 
         click = Gtk.GestureClick()
         click.set_button(1)

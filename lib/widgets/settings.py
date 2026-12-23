@@ -421,8 +421,8 @@ class Settings:
         self.switches([
             self.switch('cards-ascii', 'ASCII cards', lambda on: dl.set_pref('cards_ascii', on),
                         'Characters that follow the pointer here; signs, and frames and names of cards you open'),
-            self.switch('menu-ascii', 'ASCII app menu', lambda on: dl.set_pref('menu_ascii', on),
-                        'Draw the Alt+D menu from characters that follow the pointer')])
+            self.switch('menu-ascii', 'ASCII menus', lambda on: dl.set_pref('menu_ascii', on),
+                        'Alt+D and every other list, drawn from characters that follow the pointer')])
 
     def page_control(self):
         self.group('Motion', 'motion')
