@@ -1,25 +1,25 @@
 # Troubleshooting
 
-<!-- description: What to do when a key, a window, a monitor or an app in driftwm doesn't work as expected, and where the log is. -->
+<!-- description: What to do when a key, a window, a monitor or an app in infinitecastlevm doesn't work as expected, and where the log is. -->
 
-`driftwm --check-config` prints what is wrong in the config. The log of the running session:
+`infinitecastlevm --check-config` prints what is wrong in the config. The log of the running session:
 
 ```bash
-journalctl --user -u driftwm.service -b
+journalctl --user -u infinitecastlevm.service -b
 ```
 
-If `driftwm` was started by hand, the log is in that terminal.
+If `infinitecastlevm` was started by hand, the log is in that terminal.
 
 Questions go to [Discussions](https://github.com/malbiruk/driftwm/discussions), bugs to
 [Issues](https://github.com/malbiruk/driftwm/issues).
 
 ## Install and start
 
-### driftwm isn't in the session menu
+### infinitecastlevm isn't in the session menu
 
 On GNOME's login screen the menu is the gear in the corner, shown once the user is picked.
 
-`make install` puts driftwm under `/usr/local`, and some login screens look only under
+`make install` puts infinitecastlevm under `/usr/local`, and some login screens look only under
 `/usr`. Move the install there:
 
 ```bash
@@ -47,9 +47,9 @@ An update of the Fedora package prints this twice:
 Failed to start jobs: Failed to enqueue some jobs, see logs for details: Invalid argument
 ```
 
-The update asks systemd to restart driftwm, which would close every app. `driftwm.service`
+The update asks systemd to restart infinitecastlevm, which would close every app. `infinitecastlevm.service`
 refuses that, and the update itself goes through. `systemctl --user stop` and `restart` of it are
-refused too. To end the session from a script, use `driftwm msg action quit`.
+refused too. To end the session from a script, use `infinitecastlevm msg action quit`.
 
 ### The background is the dot grid, not the chosen one
 
@@ -76,14 +76,14 @@ See [When a rule doesn't work](window-rules.md#when-a-rule-doesnt-work).
 
 ### A binding from the config does nothing
 
-`driftwm msg bindings` prints the bindings in effect. If it is missing there, the message at the
-bottom of the screen says why, and `driftwm --check-config` prints it. When Mod is Alt, a binding
+`infinitecastlevm msg bindings` prints the bindings in effect. If it is missing there, the message at the
+bottom of the screen says why, and `infinitecastlevm --check-config` prints it. When Mod is Alt, a binding
 that names both `mod` and `alt` is skipped, such as `mod+alt+x`. Where Mod is Alt only because
-driftwm runs in a window on another desktop, there is no message, just a line in the log.
+infinitecastlevm runs in a window on another desktop, there is no message, just a line in the log.
 
 ### The keyboard types the wrong letters
 
-With no layout in the config, driftwm uses the system's keyboard settings, the ones
+With no layout in the config, infinitecastlevm uses the system's keyboard settings, the ones
 `localectl status` shows, and US if there are none. A layout that another desktop keeps in
 its own settings is not among them. Set it in the config:
 
@@ -116,7 +116,7 @@ The program behind the key is missing, see
 
 ### `Alt` + drag doesn't work in Blender or GIMP
 
-driftwm uses it to move windows. A window rule
+infinitecastlevm uses it to move windows. A window rule
 [gives it to one app](rules-input.md#mouse-buttons).
 
 ### Bindings with `Alt+Shift` do nothing
@@ -144,11 +144,11 @@ Try the settings in [Flicker and crashes](monitors.md#flicker-and-crashes).
 
 ### An old picture in a window, on NVIDIA
 
-With an NVIDIA card, driftwm in a window on another desktop can show a closed window or an out of
+With an NVIDIA card, infinitecastlevm in a window on another desktop can show a closed window or an out of
 date picture. Starting it this way draws it on the processor with Mesa, which is slower:
 
 ```bash
-__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 driftwm
+__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 infinitecastlevm
 ```
 
 ### A monitor stays black
@@ -160,7 +160,7 @@ A wrong `mode` can do that, or `gpus = "render"` with a monitor on the other gra
 
 ### An X11 app doesn't start
 
-`xwayland-satellite` wasn't there when driftwm started.
+`xwayland-satellite` wasn't there when infinitecastlevm started.
 [Install it](install.md#programs-for-the-default-keys), then log out and in.
 
 ### Screen sharing shows no monitors or windows

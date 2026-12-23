@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use driftwm::config::{BTN_LEFT, Config};
+use infinitecastlevm::config::{BTN_LEFT, Config};
 use smithay::backend::input::TouchSlot;
 use smithay::input::dnd::DnDGrab;
 use smithay::output::Output;
@@ -27,7 +27,7 @@ use super::touch_output::{left_panel, two_panels};
 use super::{
     Fixture, canvas_loc, config, give_ssd, map_top_layer, map_window, park_view, window_by_app_id,
 };
-use crate::state::{DriftWm, FocusTarget, StageWindow, output_state};
+use crate::state::{InfiniteCastle, FocusTarget, StageWindow, output_state};
 
 const A_AT: Point<i32, Logical> = Point::new(100, 100);
 const B_AT: Point<i32, Logical> = Point::new(1000, 100);
@@ -261,7 +261,7 @@ fn drag_slot(f: &mut Fixture) -> Option<TouchSlot> {
         .get_touch()
         .unwrap()
         .with_grab(|_, grab| {
-            grab.is::<DnDGrab<DriftWm, WlDataSource, FocusTarget>>()
+            grab.is::<DnDGrab<InfiniteCastle, WlDataSource, FocusTarget>>()
                 .then(|| grab.start_data().slot)
         })
         .flatten()

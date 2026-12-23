@@ -1,5 +1,5 @@
 #!/bin/bash
-# Rebuild docs/media from a private demo desktop: tools/media.sh /path/to/driftwm
+# Rebuild docs/media from a private demo desktop: tools/media.sh /path/to/infinitecastlevm
 # Needs sway, foot, mpv, grim, ffmpeg, ImageMagick, cc and wayland-scanner.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -28,8 +28,8 @@ ffmpeg -v error -y "${inputs[@]}" -filter_complex \
 ffmpeg -v error -y -i "$raw/change.mp4" -vf "fps=12,scale=960:-2:flags=area,$(gain 1.2)" \
   -c:v libwebp_anim -quality 38 -compression_level 6 -loop 0 -an "$out/change.webp"
 ffmpeg -v error -y -ss 2.6 -i "$raw/change.mp4" -vf "scale=960:-2:flags=area,$(gain 1.2)" -frames:v 1 -quality 80 "$out/change-still.webp"
-# Every scene that ships, in the order `drift bg cycle` shows them, in full rows.
-mapfile -t scenes < <(PYTHONPATH="$here/lib" /usr/bin/python3 -c 'import driftlib; print(*driftlib.BACKDROPS, sep="\n")')
+# Every scene that ships, in the order `castle bg cycle` shows them, in full rows.
+mapfile -t scenes < <(PYTHONPATH="$here/lib" /usr/bin/python3 -c 'import castlelib; print(*castlelib.BACKDROPS, sep="\n")')
 keep=$(( ${#scenes[@]} / 6 * 6 ))
 files=(); for name in "${scenes[@]:0:keep}"; do files+=("$here/config/backgrounds/$name.jpg"); done
 # Shrinking averages in the gaps between the characters; the gain puts that light back.

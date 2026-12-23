@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use crate::backend::Backend;
 use crate::render::build_cursor_elements;
-use crate::state::DriftWm;
+use crate::state::InfiniteCastle;
 
 // The host controls presentation. Advertise its actual millihertz to clients.
 fn refresh_mhz() -> i32 {
@@ -27,14 +27,14 @@ fn refresh_mhz() -> i32 {
 /// Initialize the winit backend: create a window, set up the output, and
 /// start the render loop timer.
 pub fn init_winit(
-    event_loop: &mut EventLoop<'static, DriftWm>,
-    data: &mut DriftWm,
+    event_loop: &mut EventLoop<'static, InfiniteCastle>,
+    data: &mut InfiniteCastle,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // Give the nested window its own identity; don't match other Smithay apps.
     use smithay::reexports::winit::{platform::wayland::WindowAttributesWayland, window::WindowAttributes};
-    let wayland = WindowAttributesWayland::default().with_name("local.canvas.DriftCanvas", "driftwm");
+    let wayland = WindowAttributesWayland::default().with_name("io.github.euroysx.InfiniteCastleVM", "infinitecastlevm");
     let attrs = WindowAttributes::default()
-        .with_title("Drift · Infinite canvas")
+        .with_title("InfiniteCastleVM")
         .with_decorations(false)
         .with_platform_attributes(Box::new(wayland))
         .with_visible(true);
@@ -50,7 +50,7 @@ pub fn init_winit(
         PhysicalProperties {
             size: (0, 0).into(), // unknown physical size
             subpixel: Subpixel::Unknown,
-            make: "driftwm".to_string(),
+            make: "infinitecastlevm".to_string(),
             model: "winit".to_string(),
             serial_number: "0".to_string(),
         },
@@ -63,7 +63,7 @@ pub fn init_winit(
     output.set_preferred(mode);
 
     // Advertise the output as a wl_output global so clients can see it
-    let global = output.create_global::<crate::state::DriftWm>(&data.display_handle);
+    let global = output.create_global::<crate::state::InfiniteCastle>(&data.display_handle);
     data.output_globals.insert(output.name(), global);
 
     // Create DMA-BUF global — advertise GPU buffer formats to clients
@@ -85,7 +85,7 @@ pub fn init_winit(
                 .build()
                 .expect("failed to build dmabuf feedback");
             data.dmabuf_state
-                .create_global_with_default_feedback::<crate::state::DriftWm>(
+                .create_global_with_default_feedback::<crate::state::InfiniteCastle>(
                     &data.display_handle,
                     &default_feedback,
                 )
@@ -95,7 +95,7 @@ pub fn init_winit(
                 "no render node for the host's EGL display, GL clients in the nested session may fall back to software rendering: {other:?}"
             );
             data.dmabuf_state
-                .create_global::<crate::state::DriftWm>(&data.display_handle, formats)
+                .create_global::<crate::state::InfiniteCastle>(&data.display_handle, formats)
         }
     };
     data.dmabuf_global = Some(dmabuf_global);
@@ -397,7 +397,7 @@ pub fn init_winit(
 /// The host resized the nested window, or moved it to a screen of another
 /// scale.
 pub(crate) fn host_resized(
-    data: &mut DriftWm,
+    data: &mut InfiniteCastle,
     output: &Output,
     size: Size<i32, Physical>,
     scale_factor: f64,
@@ -423,7 +423,7 @@ pub(crate) fn host_resized(
 /// `post_render` for the nested output, skipped while it is off: the udev
 /// loop, too, runs it only for outputs it draws, and a frame callback paces a
 /// client on a frame nobody shows.
-pub(crate) fn post_render(data: &mut DriftWm, output: &Output) {
+pub(crate) fn post_render(data: &mut InfiniteCastle, output: &Output) {
     if !data.disabled_outputs.contains_key(&output.name()) {
         crate::render::post_render(data, output);
     }
@@ -431,13 +431,13 @@ pub(crate) fn post_render(data: &mut DriftWm, output: &Output) {
 
 /// Report the output's live state to output-management clients if
 /// `output_config_dirty` says it changed.
-pub(crate) fn notify_output_head(data: &mut DriftWm, output: &Output) {
+pub(crate) fn notify_output_head(data: &mut InfiniteCastle, output: &Output) {
     if !data.output_config_dirty {
         return;
     }
     data.output_config_dirty = false;
 
-    use driftwm::protocols::output_management::ModeInfo;
+    use infinitecastlevm::protocols::output_management::ModeInfo;
     let mode = output.current_mode().unwrap();
     let mut head = data.output_head_state(
         output,
@@ -448,11 +448,11 @@ pub(crate) fn notify_output_head(data: &mut DriftWm, output: &Output) {
             preferred: true,
         }],
     );
-    head.description = "driftwm winit virtual output".to_string();
+    head.description = "infinitecastlevm winit virtual output".to_string();
     head.serial_number = String::new();
     let mut heads = std::collections::HashMap::new();
     heads.insert(head.name.clone(), head);
-    driftwm::protocols::output_management::notify_changes::<crate::state::DriftWm>(
+    infinitecastlevm::protocols::output_management::notify_changes::<crate::state::InfiniteCastle>(
         &mut data.output_management_state,
         heads,
     );

@@ -5,8 +5,8 @@
 //! cascades. Above the threshold (or with the feature off at `0.0`) nothing
 //! changes.
 
-use driftwm::canvas::{CanvasPos, canvas_to_screen};
-use driftwm::config::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BindingContext, Config, MouseAction};
+use infinitecastlevm::canvas::{CanvasPos, canvas_to_screen};
+use infinitecastlevm::config::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BindingContext, Config, MouseAction};
 use smithay::backend::input::AxisSource;
 use smithay::input::keyboard::ModifiersState;
 use smithay::input::pointer::{CursorIcon, CursorImageStatus};
@@ -120,7 +120,7 @@ fn clear_targets(f: &mut Fixture) {
     });
 }
 
-fn pointer(f: &mut Fixture) -> smithay::input::pointer::PointerHandle<crate::state::DriftWm> {
+fn pointer(f: &mut Fixture) -> smithay::input::pointer::PointerHandle<crate::state::InfiniteCastle> {
     f.state().seat.get_pointer().unwrap()
 }
 
@@ -243,7 +243,7 @@ fn stand_in_press_bypasses_relaunch_label() {
     .unwrap();
     let mut f = Fixture::with_config(config_pick());
     f.add_output(1, (1920, 1080));
-    f.state().desktop_entry_cache = Some(driftwm::desktop_entry::DesktopEntryCache::new(vec![
+    f.state().desktop_entry_cache = Some(infinitecastlevm::desktop_entry::DesktopEntryCache::new(vec![
         tmp.path().to_path_buf(),
     ]));
     let sid = f
@@ -735,7 +735,7 @@ fn a_middle_click_in_pick_mode_closes_the_window_as_its_close_button_does() {
         "[zoom]\ninteract_min = 0.5\n[session]\nsuspend_on_close = true",
     ));
     f.add_output(1, (1920, 1080));
-    f.state().desktop_entry_cache = Some(driftwm::desktop_entry::DesktopEntryCache::new(vec![
+    f.state().desktop_entry_cache = Some(infinitecastlevm::desktop_entry::DesktopEntryCache::new(vec![
         tmp.path().to_path_buf(),
     ]));
     let (id, surface, _window) = map_client_side_at(&mut f, "myapp", (500, 400));

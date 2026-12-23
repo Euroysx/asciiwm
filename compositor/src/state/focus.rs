@@ -33,7 +33,7 @@ use smithay::{
     wayland::seat::WaylandFocus,
 };
 
-use crate::state::DriftWm;
+use crate::state::InfiniteCastle;
 
 /// What `PointerTarget for FocusTarget` owes a client the pen mutes on `wl_pointer`.
 #[derive(Debug, Default)]
@@ -55,7 +55,7 @@ pub struct FocusTarget(pub WlSurface);
 impl FocusTarget {
     /// Whether this surface's client has `tool` bound, and so takes the pen on
     /// tablet-v2 rather than `wl_pointer`.
-    pub fn takes_tool(&self, tool: &TabletToolHandle<DriftWm>) -> bool {
+    pub fn takes_tool(&self, tool: &TabletToolHandle<InfiniteCastle>) -> bool {
         self.0
             .client()
             .is_some_and(|client| tool.client_tools(&client).next().is_some())
@@ -91,72 +91,72 @@ impl WaylandFocus for FocusTarget {
 
 // Delegate all KeyboardTarget methods to the inner WlSurface using
 // fully-qualified syntax to avoid clash with WlSurface::enter() protocol method.
-impl KeyboardTarget<DriftWm> for FocusTarget {
+impl KeyboardTarget<InfiniteCastle> for FocusTarget {
     fn enter(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         keys: Vec<KeysymHandle<'_>>,
         serial: Serial,
     ) {
-        <WlSurface as KeyboardTarget<DriftWm>>::enter(&self.0, seat, data, keys, serial);
+        <WlSurface as KeyboardTarget<InfiniteCastle>>::enter(&self.0, seat, data, keys, serial);
     }
 
-    fn leave(&self, seat: &Seat<DriftWm>, data: &mut DriftWm, serial: Serial) {
-        <WlSurface as KeyboardTarget<DriftWm>>::leave(&self.0, seat, data, serial);
+    fn leave(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle, serial: Serial) {
+        <WlSurface as KeyboardTarget<InfiniteCastle>>::leave(&self.0, seat, data, serial);
     }
 
     fn key(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         key: KeysymHandle<'_>,
         state: KeyState,
         serial: Serial,
         time: InputTime,
     ) {
-        <WlSurface as KeyboardTarget<DriftWm>>::key(&self.0, seat, data, key, state, serial, time);
+        <WlSurface as KeyboardTarget<InfiniteCastle>>::key(&self.0, seat, data, key, state, serial, time);
     }
 
     fn modifiers(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         modifiers: ModifiersState,
         serial: Serial,
     ) {
-        <WlSurface as KeyboardTarget<DriftWm>>::modifiers(&self.0, seat, data, modifiers, serial);
+        <WlSurface as KeyboardTarget<InfiniteCastle>>::modifiers(&self.0, seat, data, modifiers, serial);
     }
 }
 
-impl PointerTarget<DriftWm> for FocusTarget {
-    fn enter(&self, seat: &Seat<DriftWm>, data: &mut DriftWm, event: &MotionEvent) {
+impl PointerTarget<InfiniteCastle> for FocusTarget {
+    fn enter(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle, event: &MotionEvent) {
         data.pointer_mute.frame_owed = true;
-        <WlSurface as PointerTarget<DriftWm>>::enter(&self.0, seat, data, event);
+        <WlSurface as PointerTarget<InfiniteCastle>>::enter(&self.0, seat, data, event);
     }
 
-    fn motion(&self, seat: &Seat<DriftWm>, data: &mut DriftWm, event: &MotionEvent) {
+    fn motion(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle, event: &MotionEvent) {
         if data.pen_mutes(self) {
             return;
         }
         data.pointer_mute.frame_owed = true;
-        <WlSurface as PointerTarget<DriftWm>>::motion(&self.0, seat, data, event);
+        <WlSurface as PointerTarget<InfiniteCastle>>::motion(&self.0, seat, data, event);
     }
 
     fn relative_motion(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         event: &RelativeMotionEvent,
     ) {
         if data.pen_mutes(self) {
             return;
         }
         data.pointer_mute.frame_owed = true;
-        <WlSurface as PointerTarget<DriftWm>>::relative_motion(&self.0, seat, data, event);
+        <WlSurface as PointerTarget<InfiniteCastle>>::relative_motion(&self.0, seat, data, event);
     }
 
-    fn button(&self, seat: &Seat<DriftWm>, data: &mut DriftWm, event: &ButtonEvent) {
+    fn button(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle, event: &ButtonEvent) {
         match event.state {
             ButtonState::Pressed => {
                 if data.pen_mutes(self) {
@@ -178,164 +178,164 @@ impl PointerTarget<DriftWm> for FocusTarget {
             }
         }
         data.pointer_mute.frame_owed = true;
-        <WlSurface as PointerTarget<DriftWm>>::button(&self.0, seat, data, event);
+        <WlSurface as PointerTarget<InfiniteCastle>>::button(&self.0, seat, data, event);
     }
 
-    fn axis(&self, seat: &Seat<DriftWm>, data: &mut DriftWm, frame: AxisFrame) {
+    fn axis(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle, frame: AxisFrame) {
         if data.pen_mutes(self) {
             return;
         }
         data.pointer_mute.frame_owed = true;
-        <WlSurface as PointerTarget<DriftWm>>::axis(&self.0, seat, data, frame);
+        <WlSurface as PointerTarget<InfiniteCastle>>::axis(&self.0, seat, data, frame);
     }
 
-    fn frame(&self, seat: &Seat<DriftWm>, data: &mut DriftWm) {
+    fn frame(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle) {
         if data.pen_mutes(self) && !data.pointer_mute.frame_owed {
             return;
         }
         data.pointer_mute.frame_owed = false;
-        <WlSurface as PointerTarget<DriftWm>>::frame(&self.0, seat, data);
+        <WlSurface as PointerTarget<InfiniteCastle>>::frame(&self.0, seat, data);
     }
 
     fn gesture_swipe_begin(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         event: &GestureSwipeBeginEvent,
     ) {
-        <WlSurface as PointerTarget<DriftWm>>::gesture_swipe_begin(&self.0, seat, data, event);
+        <WlSurface as PointerTarget<InfiniteCastle>>::gesture_swipe_begin(&self.0, seat, data, event);
     }
 
     fn gesture_swipe_update(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         event: &GestureSwipeUpdateEvent,
     ) {
-        <WlSurface as PointerTarget<DriftWm>>::gesture_swipe_update(&self.0, seat, data, event);
+        <WlSurface as PointerTarget<InfiniteCastle>>::gesture_swipe_update(&self.0, seat, data, event);
     }
 
     fn gesture_swipe_end(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         event: &GestureSwipeEndEvent,
     ) {
-        <WlSurface as PointerTarget<DriftWm>>::gesture_swipe_end(&self.0, seat, data, event);
+        <WlSurface as PointerTarget<InfiniteCastle>>::gesture_swipe_end(&self.0, seat, data, event);
     }
 
     fn gesture_pinch_begin(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         event: &GesturePinchBeginEvent,
     ) {
-        <WlSurface as PointerTarget<DriftWm>>::gesture_pinch_begin(&self.0, seat, data, event);
+        <WlSurface as PointerTarget<InfiniteCastle>>::gesture_pinch_begin(&self.0, seat, data, event);
     }
 
     fn gesture_pinch_update(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         event: &GesturePinchUpdateEvent,
     ) {
-        <WlSurface as PointerTarget<DriftWm>>::gesture_pinch_update(&self.0, seat, data, event);
+        <WlSurface as PointerTarget<InfiniteCastle>>::gesture_pinch_update(&self.0, seat, data, event);
     }
 
     fn gesture_pinch_end(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         event: &GesturePinchEndEvent,
     ) {
-        <WlSurface as PointerTarget<DriftWm>>::gesture_pinch_end(&self.0, seat, data, event);
+        <WlSurface as PointerTarget<InfiniteCastle>>::gesture_pinch_end(&self.0, seat, data, event);
     }
 
     fn gesture_hold_begin(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         event: &GestureHoldBeginEvent,
     ) {
-        <WlSurface as PointerTarget<DriftWm>>::gesture_hold_begin(&self.0, seat, data, event);
+        <WlSurface as PointerTarget<InfiniteCastle>>::gesture_hold_begin(&self.0, seat, data, event);
     }
 
     fn gesture_hold_end(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         event: &GestureHoldEndEvent,
     ) {
-        <WlSurface as PointerTarget<DriftWm>>::gesture_hold_end(&self.0, seat, data, event);
+        <WlSurface as PointerTarget<InfiniteCastle>>::gesture_hold_end(&self.0, seat, data, event);
     }
 
-    fn leave(&self, seat: &Seat<DriftWm>, data: &mut DriftWm, serial: Serial, time: InputTime) {
-        <WlSurface as PointerTarget<DriftWm>>::leave(&self.0, seat, data, serial, time);
+    fn leave(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle, serial: Serial, time: InputTime) {
+        <WlSurface as PointerTarget<InfiniteCastle>>::leave(&self.0, seat, data, serial, time);
     }
 }
 
-impl TouchTarget<DriftWm> for FocusTarget {
-    fn down(&self, seat: &Seat<DriftWm>, data: &mut DriftWm, event: &TouchDownEvent) {
+impl TouchTarget<InfiniteCastle> for FocusTarget {
+    fn down(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle, event: &TouchDownEvent) {
         data.touch_state.frame_owed = true;
         // Every down a client gets passes here, at once or from the hold-back.
         data.touch_state
             .record_down_serial(event.slot, event.serial);
-        <WlSurface as TouchTarget<DriftWm>>::down(&self.0, seat, data, event);
+        <WlSurface as TouchTarget<InfiniteCastle>>::down(&self.0, seat, data, event);
     }
 
-    fn up(&self, seat: &Seat<DriftWm>, data: &mut DriftWm, event: &TouchUpEvent) {
+    fn up(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle, event: &TouchUpEvent) {
         data.touch_state.frame_owed = true;
-        <WlSurface as TouchTarget<DriftWm>>::up(&self.0, seat, data, event);
+        <WlSurface as TouchTarget<InfiniteCastle>>::up(&self.0, seat, data, event);
     }
 
-    fn motion(&self, seat: &Seat<DriftWm>, data: &mut DriftWm, event: &TouchMotionEvent) {
+    fn motion(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle, event: &TouchMotionEvent) {
         data.touch_state.frame_owed = true;
-        <WlSurface as TouchTarget<DriftWm>>::motion(&self.0, seat, data, event);
+        <WlSurface as TouchTarget<InfiniteCastle>>::motion(&self.0, seat, data, event);
     }
 
-    fn frame(&self, seat: &Seat<DriftWm>, data: &mut DriftWm, marker: FrameMarker) {
-        <WlSurface as TouchTarget<DriftWm>>::frame(&self.0, seat, data, marker);
+    fn frame(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle, marker: FrameMarker) {
+        <WlSurface as TouchTarget<InfiniteCastle>>::frame(&self.0, seat, data, marker);
     }
 
-    fn cancel(&self, seat: &Seat<DriftWm>, data: &mut DriftWm, marker: FrameMarker) {
-        <WlSurface as TouchTarget<DriftWm>>::cancel(&self.0, seat, data, marker);
+    fn cancel(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle, marker: FrameMarker) {
+        <WlSurface as TouchTarget<InfiniteCastle>>::cancel(&self.0, seat, data, marker);
     }
 
     fn shape(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         event: &smithay::input::touch::ShapeEvent,
     ) {
         data.touch_state.frame_owed = true;
-        <WlSurface as TouchTarget<DriftWm>>::shape(&self.0, seat, data, event);
+        <WlSurface as TouchTarget<InfiniteCastle>>::shape(&self.0, seat, data, event);
     }
 
     fn orientation(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         event: &smithay::input::touch::OrientationEvent,
     ) {
         data.touch_state.frame_owed = true;
-        <WlSurface as TouchTarget<DriftWm>>::orientation(&self.0, seat, data, event);
+        <WlSurface as TouchTarget<InfiniteCastle>>::orientation(&self.0, seat, data, event);
     }
 
-    fn last_frame(&self, seat: &Seat<DriftWm>, data: &mut DriftWm) -> Option<FrameMarker> {
-        <WlSurface as TouchTarget<DriftWm>>::last_frame(&self.0, seat, data)
+    fn last_frame(&self, seat: &Seat<InfiniteCastle>, data: &mut InfiniteCastle) -> Option<FrameMarker> {
+        <WlSurface as TouchTarget<InfiniteCastle>>::last_frame(&self.0, seat, data)
     }
 }
 
-impl TabletToolTarget<DriftWm> for FocusTarget {
+impl TabletToolTarget<InfiniteCastle> for FocusTarget {
     fn proximity_in(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         tool_descriptor: &TabletToolDescriptor,
         tablet: &Tablet,
         serial: Serial,
     ) {
-        <WlSurface as TabletToolTarget<DriftWm>>::proximity_in(
+        <WlSurface as TabletToolTarget<InfiniteCastle>>::proximity_in(
             &self.0,
             seat,
             data,
@@ -347,11 +347,11 @@ impl TabletToolTarget<DriftWm> for FocusTarget {
 
     fn proximity_out(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         tool_descriptor: &TabletToolDescriptor,
     ) {
-        <WlSurface as TabletToolTarget<DriftWm>>::proximity_out(
+        <WlSurface as TabletToolTarget<InfiniteCastle>>::proximity_out(
             &self.0,
             seat,
             data,
@@ -374,32 +374,32 @@ impl TabletToolTarget<DriftWm> for FocusTarget {
 
     fn down(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         tool_descriptor: &TabletToolDescriptor,
         event: &tablet::tool::DownEvent,
     ) {
-        <WlSurface as TabletToolTarget<DriftWm>>::down(&self.0, seat, data, tool_descriptor, event);
+        <WlSurface as TabletToolTarget<InfiniteCastle>>::down(&self.0, seat, data, tool_descriptor, event);
     }
 
     fn up(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         tool_descriptor: &TabletToolDescriptor,
         event: &tablet::tool::UpEvent,
     ) {
-        <WlSurface as TabletToolTarget<DriftWm>>::up(&self.0, seat, data, tool_descriptor, event);
+        <WlSurface as TabletToolTarget<InfiniteCastle>>::up(&self.0, seat, data, tool_descriptor, event);
     }
 
     fn motion(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         tool_descriptor: &TabletToolDescriptor,
         event: &tablet::tool::MotionEvent,
     ) {
-        <WlSurface as TabletToolTarget<DriftWm>>::motion(
+        <WlSurface as TabletToolTarget<InfiniteCastle>>::motion(
             &self.0,
             seat,
             data,
@@ -410,22 +410,22 @@ impl TabletToolTarget<DriftWm> for FocusTarget {
 
     fn axis(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         tool_descriptor: &TabletToolDescriptor,
         frame: tablet::tool::AxisFrame,
     ) {
-        <WlSurface as TabletToolTarget<DriftWm>>::axis(&self.0, seat, data, tool_descriptor, frame);
+        <WlSurface as TabletToolTarget<InfiniteCastle>>::axis(&self.0, seat, data, tool_descriptor, frame);
     }
 
     fn button(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         tool_descriptor: &TabletToolDescriptor,
         event: &tablet::tool::ButtonEvent,
     ) {
-        <WlSurface as TabletToolTarget<DriftWm>>::button(
+        <WlSurface as TabletToolTarget<InfiniteCastle>>::button(
             &self.0,
             seat,
             data,
@@ -436,12 +436,12 @@ impl TabletToolTarget<DriftWm> for FocusTarget {
 
     fn frame(
         &self,
-        seat: &Seat<DriftWm>,
-        data: &mut DriftWm,
+        seat: &Seat<InfiniteCastle>,
+        data: &mut InfiniteCastle,
         tool_descriptor: &TabletToolDescriptor,
         time: InputTime,
     ) {
-        <WlSurface as TabletToolTarget<DriftWm>>::frame(&self.0, seat, data, tool_descriptor, time);
+        <WlSurface as TabletToolTarget<InfiniteCastle>>::frame(&self.0, seat, data, tool_descriptor, time);
     }
 }
 

@@ -10,10 +10,10 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::PermissionsExt;
 
-use crate::state::{DriftWm, HomeReturn, NavZoom, RevealPan, StageWindow, ZoomAnimationAnchor};
-use driftwm::canvas::{self, CanvasLoc};
-use driftwm::config::{Action, Direction, LayoutSwitch, Modifiers, SendEvents, TrackpadState};
-use driftwm::window_ext::WindowExt;
+use crate::state::{InfiniteCastle, HomeReturn, NavZoom, RevealPan, StageWindow, ZoomAnimationAnchor};
+use infinitecastlevm::canvas::{self, CanvasLoc};
+use infinitecastlevm::config::{Action, Direction, LayoutSwitch, Modifiers, SendEvents, TrackpadState};
+use infinitecastlevm::window_ext::WindowExt;
 
 /// Use the focused window as the cone-search origin only when it's fully
 /// inside the viewport (or, too big for that, shown as fully as it fits). Any
@@ -30,7 +30,7 @@ enum NavTarget {
     Anchor(Point<f64, Logical>),
 }
 
-impl DriftWm {
+impl InfiniteCastle {
     /// The cone search shared by `center-nearest` and `focus-nearest`: the
     /// nearest canvas element or `navigation.anchors` point in `dir`, searched
     /// from the focused element when in view, else the viewport center — both
@@ -565,7 +565,7 @@ impl DriftWm {
                     // StageWindow's Hash/Eq are pointer identity — stable despite
                     // interior mutability. Same allow as cluster_snapshot.rs.
                     #[allow(clippy::mutable_key_type)]
-                    let cluster = driftwm::layout::cluster::cluster_of(
+                    let cluster = infinitecastlevm::layout::cluster::cluster_of(
                         &focused,
                         &rects,
                         self.config.snap_gap,

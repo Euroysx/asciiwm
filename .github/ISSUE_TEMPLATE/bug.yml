@@ -10,7 +10,7 @@ body:
   - type: textarea
     attributes:
       label: Output
-      description: "`./setup.sh --check`, the last lines of setup, or `drift doctor`. Remove anything private."
+      description: "`./setup.sh --check`, the last lines of setup, or `castle doctor`. Remove anything private."
       render: text
   - type: input
     attributes:

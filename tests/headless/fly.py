@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Tour, signs, recorder and first run, on a private desktop. Usage: fly.py DRIFTWM"""
+"""Tour, signs, recorder and first run, on a private desktop. Usage: fly.py INFINITECASTLEVM"""
 import json
 import os
 from pathlib import Path
@@ -16,7 +16,7 @@ from rig import Stage, quiet_config
 
 def sample(stage, seconds):
     out, end = [], time.monotonic() + seconds
-    with sp.Popen([stage.root/'driftwm', 'msg', '--json', 'subscribe'], env=stage.env, stdout=sp.PIPE, text=True) as feed:
+    with sp.Popen([stage.root/'infinitecastlevm', 'msg', '--json', 'subscribe'], env=stage.env, stdout=sp.PIPE, text=True) as feed:
         killer = sp.Popen(['sleep', str(seconds)])
         while time.monotonic() < end:
             line = feed.stdout.readline()
@@ -35,10 +35,10 @@ def first_run(tmp, binary, log):
     stage = Stage(tmp, binary, log)
     stage.install(lambda t: t.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false'))
     with stage.up():
-        until(lambda: 'dcanvas-bar' in stage.state()['layers'], 'bar on first run', 15)
-        until(lambda: any(n in ('drift-torii',) for n in stage.state()['layers']), 'moving background on first run', 15)
-        until(lambda: 'dcanvas-dock' in stage.state()['layers'], 'dock on first run', 15)
-        until(lambda: any(w['app_id'] == 'drift-guide' for w in stage.state()['windows']), 'guide on first run', 15)
+        until(lambda: 'castlevm-bar' in stage.state()['layers'], 'bar on first run', 15)
+        until(lambda: any(n in ('castle-torii',) for n in stage.state()['layers']), 'moving background on first run', 15)
+        until(lambda: 'castlevm-dock' in stage.state()['layers'], 'dock on first run', 15)
+        until(lambda: any(w['app_id'] == 'castle-guide' for w in stage.state()['windows']), 'guide on first run', 15)
         time.sleep(1)  # let them finish drawing before the canvas closes
     print('First run: bar, dock, guide and moving background OK')
 
@@ -46,7 +46,7 @@ def first_run(tmp, binary, log):
 def features(tmp, binary, log):
     stage = Stage(tmp, binary, log)
     stage.install(quiet_config)
-    with stage.up() as drift:
+    with stage.up() as castle:
         spots = [(0, 0), (3000, 400), (-2600, -1800), (1200, -2600)]
         for i, (x, y) in enumerate(spots):
             wid = stage.open(f'foot -a demo -T Demo-{i} -w 640x400 sleep 600', 'demo')
@@ -58,13 +58,13 @@ def features(tmp, binary, log):
         # the canvas runs ahead of its apps, and they do not inherit that
         if resource.getrlimit(resource.RLIMIT_NICE)[0] >= 28:
             app = next(w['pid'] for w in home['windows'] if w['app_id'] == 'demo')
-            until(lambda: os.getpriority(os.PRIO_PROCESS, drift.pid) == -8, 'the canvas gets its head start')
+            until(lambda: os.getpriority(os.PRIO_PROCESS, castle.pid) == -8, 'the canvas gets its head start')
             assert os.getpriority(os.PRIO_PROCESS, app) > -8, 'an app inherited the head start'
             print('Priority: canvas ahead, apps normal OK')
 
         # a tour visits every window and comes home without touching them
         before = {w['id']: (w['position'], w['size'], w['is_focused']) for w in home['windows']}
-        tour = sp.Popen([stage.root/'drift', 'tour', '--hold', '.3', '--speed', '1.6'], env=stage.env,
+        tour = sp.Popen([stage.root/'castle', 'tour', '--hold', '.3', '--speed', '1.6'], env=stage.env,
                         stdout=log, stderr=log)
         seen, zooms = set(), []
         while tour.poll() is None:
@@ -84,12 +84,12 @@ def features(tmp, binary, log):
 
         # moving the view yourself ends it, and running it twice stops it
         for end in ('hand', 'again', 'stop'):
-            tour = sp.Popen([stage.root/'drift', 'tour', '--loop'], env=stage.env, stdout=log, stderr=log)
+            tour = sp.Popen([stage.root/'castle', 'tour', '--loop'], env=stage.env, stdout=log, stderr=log)
             until(lambda: abs(stage.state()['zoom']-1) > .1, 'tour takes off')
             if end == 'hand':
                 stage.msg('camera', '500', '9000')
             else:
-                stage.drift(*(['tour'] if end == 'again' else ['tour', 'stop']))
+                stage.castle(*(['tour'] if end == 'again' else ['tour', 'stop']))
             tour.wait(5)
             here = stage.settle()['camera']
             time.sleep(.5)
@@ -101,17 +101,17 @@ def features(tmp, binary, log):
 
         # signs
         def signs():
-            return {w['title'].removeprefix('Drift sign · '): w for w in stage.state()['windows'] if w['app_id'] == 'drift-sign'}
-        stage.drift('sign', 'HOME BASE')
+            return {w['title'].removeprefix('Castle sign · '): w for w in stage.state()['windows'] if w['app_id'] == 'castle-sign'}
+        stage.castle('sign', 'HOME BASE')
         until(lambda: 'HOME BASE' in signs(), 'sign maps', 12)
         until(lambda: signs()['HOME BASE']['position'][1] > 200, 'sign sits above the window')
         assert signs()['HOME BASE']['is_widget']
         stage.msg('camera', '3000', '400')
         stage.settle()
-        stage.drift('sign', 'EAST', '--size', '120')
+        stage.castle('sign', 'EAST', '--size', '120')
         until(lambda: len(signs()) == 2, 'second sign')
         until(lambda: abs(signs()['EAST']['position'][0]-3000) < 2, 'second sign placed')
-        store = stage.home/'.local/state/drift/signs.json'
+        store = stage.home/'.local/state/castle/signs.json'
         time.sleep(1.8)
         stage.msg('move', '--id', str(signs()['EAST']['id']), '3100', '900')
         until(lambda: any(s['x'] == 3100 and s['y'] == 900 for s in json.loads(store.read_text())), 'dragged sign remembered')
@@ -119,32 +119,32 @@ def features(tmp, binary, log):
         assert len(set(pids)) == 1, 'one process should show all signs'
         sp.run(['kill', str(pids[0])], check=True)
         until(lambda: not signs(), 'signs close')
-        stage.drift('sign', '--restore')
+        stage.castle('sign', '--restore')
         until(lambda: len(signs()) == 2 and [round(v) for v in signs()['EAST']['position']] == [3100, 900], 'signs return', 12)
-        route = stage.drift('tour', 'signs', '--dry').stdout.splitlines()
+        route = stage.castle('tour', 'signs', '--dry').stdout.splitlines()
         assert len(route) == 2 and 'HOME BASE' in ' '.join(route), route
-        stage.drift('sign', 'go', 'EAST')
+        stage.castle('sign', 'go', 'EAST')
         st = stage.settle()
         assert abs(st['camera'][0]-3050) < 200 and st['zoom'] < 1, ('sign go', st['camera'], st['zoom'])
-        stage.drift('sign', 'rm', 'EAST')
+        stage.castle('sign', 'rm', 'EAST')
         until(lambda: list(signs()) == ['HOME BASE'], 'one sign removed')
-        stage.drift('sign', 'rm', 'all')
+        stage.castle('sign', 'rm', 'all')
         until(lambda: not signs(), 'all signs removed')
         print('Signs: place, drag, restore, fly to, tour stops and remove OK')
 
         # recorder
         for name in ('film.mp4', 'film.gif'):
             film = tmp/name
-            job = sp.Popen([stage.root/'drift', 'record', film, '--fps', '12', '--width', '480'], env=stage.env,
+            job = sp.Popen([stage.root/'castle', 'record', film, '--fps', '12', '--width', '480'], env=stage.env,
                            stdout=log, stderr=log)
             time.sleep(1.2)
             stage.msg('zoom', '0.3')
             time.sleep(1.5)
-            stage.drift('record')
+            stage.castle('record')
             assert job.wait(30) == 0
             probe = json.loads(sp.check_output(['ffprobe', '-v', 'error', '-show_streams', '-show_format', '-of', 'json', film]))
             assert probe['streams'][0]['width'] == 480 and float(probe['format']['duration']) > 1.5, probe
-            assert not list(tmp.glob('.drift-*')), 'temporary film left behind'
+            assert not list(tmp.glob('.castle-*')), 'temporary film left behind'
             stage.msg('zoom', '1')
         print('Recorder: mp4 and gif, stop by second run OK')
 
@@ -153,7 +153,7 @@ def main():
     binary = Path(sys.argv[1]).resolve()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     for part in (first_run, features):
-        with tempfile.TemporaryDirectory(prefix='drift-fly.', ignore_cleanup_errors=True) as tmp:
+        with tempfile.TemporaryDirectory(prefix='castle-fly.', ignore_cleanup_errors=True) as tmp:
             log = (Path(tmp)/'log').open('w+')
             try:
                 part(Path(tmp), binary, log)

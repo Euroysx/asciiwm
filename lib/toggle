@@ -6,7 +6,7 @@ home=Path.home(); root=Path(__file__).resolve().parent
 if (root/'.standalone').is_file():sys.exit('Use start for a standalone installation')
 runtime=Path(os.environ.get('XDG_RUNTIME_DIR',f'/run/user/{os.getuid()}'))
 os.environ['XDG_RUNTIME_DIR']=str(runtime)
-unit='dcanvas-driftwm.service'; app='local.canvas.DriftCanvas'; name='dcanvas-drift'; ws='special:'+name
+unit='infinitecastlevm.service'; app='io.github.euroysx.InfiniteCastleVM'; name='castlevm-canvas'; ws='special:'+name
 
 def cmd(*a):
     return sp.check_output(a,text=True,timeout=8).strip()
@@ -34,10 +34,10 @@ def switch(target):
     dispatch(f'hl.dsp.workspace.toggle_special("{target}")')
 def toggle():
     sig=session()
-    lock=(runtime/('drift-'+sig+'.lock')).open('w')
+    lock=(runtime/('castle-'+sig+'.lock')).open('w')
     fcntl.flock(lock,fcntl.LOCK_EX)
     if cmd('hyprctl','locked')!='false': return
-    m=monitor(); previous=special(m); state=runtime/('drift-'+sig+'.json')
+    m=monitor(); previous=special(m); state=runtime/('castle-'+sig+'.json')
     def evict(base):
         # A window that landed on the canvas workspace would vanish with it on
         # hide; move everything but the compositor back to the host workspace.
@@ -48,10 +48,10 @@ def toggle():
             if not re.fullmatch('0x[0-9a-fA-F]+',addr): continue
             if c.get('class')==app:
                 if str(c.get('pid'))!=main:
-                    raise RuntimeError('Unmanaged Drift window; refusing to close another session')
+                    raise RuntimeError('Unmanaged Castle window; refusing to close another session')
                 continue
             if c.get('workspace',{}).get('name')==ws:
-                protect = {a.strip().lower() for a in os.environ.get('DRIFT_PROTECT', '').split(',') if a.strip()}
+                protect = {a.strip().lower() for a in os.environ.get('CASTLE_PROTECT', '').split(',') if a.strip()}
                 if any(p == (c.get('class','') or '').lower() or p == (c.get('initialClass','') or '').lower()
                        for p in protect):
                     continue
@@ -72,34 +72,34 @@ def toggle():
         if sp.run(['systemctl','--user','is-active','--quiet',unit]).returncode:
             # Only this cold-start path can promote a staged binary. Never
             # replace the executable of a compositor with clients attached.
-            if (root/'driftwm.next.sha256').exists():
+            if (root/'infinitecastlevm.next.sha256').exists():
                 status=sp.run(['systemctl','--user','is-active',unit],capture_output=True,text=True)
                 if status.stdout.strip() not in ('inactive','failed') or client():
-                    raise RuntimeError('Update deferred: Drift is not stopped')
+                    raise RuntimeError('Update deferred: Castle is not stopped')
                 try:
                     sys.path.insert(0, str(root))
                     from upgrade import promote
                     promote(root)
                 except Exception as exc:
-                    print('Drift update deferred:', exc, file=sys.stderr)
-                    try: sp.Popen(['notify-send','Drift update deferred',str(exc)[:180]], start_new_session=True)
+                    print('Castle update deferred:', exc, file=sys.stderr)
+                    try: sp.Popen(['notify-send','Castle update deferred',str(exc)[:180]], start_new_session=True)
                     except OSError: pass
             cmd('systemd-run','--user','--quiet','--collect','--unit='+unit,'--property=Type=exec',
                 '--property=TimeoutStopSec=5s','--property=PartOf=graphical-session.target',
                 '--property=Restart=on-failure','--property=RestartSec=2s',
                 '--setenv=WAYLAND_DISPLAY='+os.environ['WAYLAND_DISPLAY'],'--working-directory='+str(home),
-                '--setenv=DRIFT_HOST_MHZ='+str(round(m['refreshRate']*1000)),
+                '--setenv=CASTLE_HOST_MHZ='+str(round(m['refreshRate']*1000)),
                 '/usr/bin/env','-u','DISPLAY','-u','WAYLAND_SOCKET','-u','HYPRLAND_INSTANCE_SIGNATURE','-u','XDG_ACTIVATION_TOKEN',
                 # ahead of the apps it draws; reset-on-fork keeps those at normal priority
                 'nice','-n','-8','chrt','--reset-on-fork','--other','0',
-                str(root/'driftwm'),'--backend','winit','--config',str(root/'config.toml'))
+                str(root/'infinitecastlevm'),'--backend','winit','--config',str(root/'config.toml'))
         for _ in range(100):
             time.sleep(.07); c=client()
             if c: break
         if not c: raise RuntimeError('Canvas failed to map. Check journalctl --user -u '+unit)
     main=cmd('systemctl','--user','show',unit,'-p','MainPID','--value')
     if str(c['pid'])!=main:
-        raise RuntimeError('Drift window owner changed; stopped without touching it')
+        raise RuntimeError('Castle window owner changed; stopped without touching it')
     if c['workspace']['name']!=ws:
         addr=c['address']; assert re.fullmatch('0x[0-9a-fA-F]+',addr)
         dispatch(f'hl.dsp.window.move({{workspace="{ws}", follow=false, window="address:{addr}"}})')
@@ -113,11 +113,11 @@ def toggle():
     if special(monitor())!=ws: raise RuntimeError('Hyprland did not show canvas')
     # Showing a special workspace does not always move keyboard focus into it.
     # Without this, typing would land in the app behind the canvas.
-    dispatch('hl.dsp.focus({window="class:local.canvas.DriftCanvas"})')
+    dispatch('hl.dsp.focus({window="class:io.github.euroysx.InfiniteCastleVM"})')
     active=cmd('hyprctl','-j','activewindow')
     if json.loads(active).get('class')!=app: raise RuntimeError('Canvas shown but not focused')
 if __name__=='__main__':
     try: toggle()
     except Exception as e:
-        sp.run(['notify-send','Drift canvas',str(e)[:240]])
+        sp.run(['notify-send','Castle canvas',str(e)[:240]])
         raise

@@ -2,7 +2,7 @@
 from kit import Card, GLib, Gtk, Poll, buttons, clipped, label, row, dl, scrolling, empty
 from gadgets import services
 
-card = Card('services', 'DRIFT   /   READ ONLY', 'Services', dl.WIDGET_SIZES['services'], close_escape=True)
+card = Card('services', 'CASTLE   /   READ ONLY', 'Services', dl.WIDGET_SIZES['services'], close_escape=True)
 mode = 'User'
 current = None
 

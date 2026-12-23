@@ -160,7 +160,7 @@ fn render_capture(
     let result = crate::render::capture_region_to_png(
         f.state(),
         backend.renderer(),
-        driftwm::canvas::CanvasRect::new((region.loc.x, region.loc.y).into(), region.size),
+        infinitecastlevm::canvas::CanvasRect::new((region.loc.x, region.loc.y).into(), region.size),
         scale,
         false,
         None,
@@ -229,7 +229,7 @@ impl Scene {
         // Text rasterizes empty until the background font scan lands, which could
         // otherwise happen between two renders.
         let (fonts_loaded, loaded) = std::sync::mpsc::channel();
-        driftwm::text::warm_fonts(move || {
+        infinitecastlevm::text::warm_fonts(move || {
             let _ = fonts_loaded.send(());
         });
         loaded

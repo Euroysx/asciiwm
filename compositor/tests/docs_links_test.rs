@@ -126,7 +126,7 @@ fn links_of_the_landing_page_into_the_docs_lead_to_a_page_and_a_heading() {
         website.join("index.html").exists(),
         "website/index.html is missing: the website and the docs land together"
     );
-    let link = Regex::new(r#"["'](?:https://docs\.driftwm\.dev/|docs/)([^"'\s]*)["']"#).unwrap();
+    let link = Regex::new(r#"["'](?:https://docs\.infinitecastlevm\.dev/|docs/)([^"'\s]*)["']"#).unwrap();
     let mut checked = 0;
     let mut dead = Vec::new();
     for entry in std::fs::read_dir(&website).expect("read website/") {

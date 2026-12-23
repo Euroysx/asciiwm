@@ -1,8 +1,8 @@
 # Restore after a restart
 
-<!-- description: Bring back the windows, the view and the bookmarks of the last session when driftwm starts. -->
+<!-- description: Bring back the windows, the view and the bookmarks of the last session when infinitecastlevm starts. -->
 
-When driftwm starts, the windows that were open last time come back as
+When infinitecastlevm starts, the windows that were open last time come back as
 [stand-ins](suspend.md): boxes with the app's name, at the same place and size. A click on
 the name, or `Enter`, starts the app there. The view of each monitor and the bookmarks come
 back too.
@@ -52,7 +52,7 @@ restore_windows = "relaunch"
 The stand-ins of windows that were open start their apps by themselves. Those from
 `Mod+Shift+Q` and `suspend_on_close` still wait for a click. Windows of the same app start one after another, different apps
 at the same time, and the view doesn't move. An app that opens no window leaves its
-stand-in, and driftwm tries it again at the next start.
+stand-in, and infinitecastlevm tries it again at the next start.
 
 For some apps this doesn't work well. Give them a rule with `restore_windows = true`, so
 that they wait for a click:
@@ -107,30 +107,30 @@ Saved bookmarks win over those with the same name in the config. With
 
 ## When it is saved
 
-The session is in `~/.local/state/driftwm/session.json`, or below `$XDG_STATE_HOME` if that
-is set to an absolute path. driftwm saves it about a second after a window changes and five
+The session is in `~/.local/state/infinitecastlevm/session.json`, or below `$XDG_STATE_HOME` if that
+is set to an absolute path. infinitecastlevm saves it about a second after a window changes and five
 seconds after the view moves. The `quit` action (`Mod+Ctrl+Shift+Q`) saves what is still
 waiting first. It keeps the last save when a saved window has closed or a window has been
-suspended since that save, so a logout that closes the apps and quits driftwm in the same
-moment keeps them in the session. If driftwm crashes or is ended from outside, at most the
+suspended since that save, so a logout that closes the apps and quits infinitecastlevm in the same
+moment keeps them in the session. If infinitecastlevm crashes or is ended from outside, at most the
 last second of changes is missing, or the last five seconds of moving around.
 
-A power cut in the middle of a save can damage the file. A file that driftwm can't read, or
+A power cut in the middle of a save can damage the file. A file that infinitecastlevm can't read, or
 one from a newer version, is moved aside as `session.json.corrupt.<time>` or
 `session.json.unreadable.<time>`, and the session starts empty. A file from an older version is
 read and converted. The positions and sizes of the windows in it are the numbers that
-`driftwm msg state` shows.
+`infinitecastlevm msg state` shows.
 
-Some session managers stop the apps before driftwm at a logout. With `suspend_on_close`
+Some session managers stop the apps before infinitecastlevm at a logout. With `suspend_on_close`
 those windows then count as suspended, and they wait for a click.
 
 ## In a window on another desktop
 
-driftwm in a window saves nothing, so that it can't overwrite the session of the desktop it
+infinitecastlevm in a window saves nothing, so that it can't overwrite the session of the desktop it
 runs on. `--session-file` gives it a file of its own:
 
 ```bash
-driftwm --backend winit --session-file /tmp/driftwm-test.json
+infinitecastlevm --backend winit --session-file /tmp/infinitecastlevm-test.json
 ```
 
 Its windows come back from that file. The view starts at home every time. Suspending works with

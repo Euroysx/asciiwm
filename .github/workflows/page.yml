@@ -3,7 +3,7 @@ name: live page
 on:
   push:
     branches: [main]
-    paths: [web/**, lib/eye/**, lib/driftlib.py, config/backgrounds/**, docs/media/**, .github/workflows/page.yml]
+    paths: [web/**, lib/eye/**, lib/castlelib.py, config/backgrounds/**, docs/media/**, .github/workflows/page.yml]
   workflow_dispatch:
 
 permissions:

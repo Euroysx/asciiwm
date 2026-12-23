@@ -30,10 +30,10 @@ int main(void) {
     cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
     cairo_set_font_size(cr, 100);
     cairo_text_extents_t e;
-    cairo_text_extents(cr, "DRIFT", &e);
+    cairo_text_extents(cr, "CASTLE", &e);
     int w = ceil(e.width) + 2, h = ceil(e.height) + 2;
     cairo_move_to(cr, 1 - e.x_bearing, 1 - e.y_bearing);
-    cairo_show_text(cr, "DRIFT");
+    cairo_show_text(cr, "CASTLE");
     printf("};\n#define WORD_W %d\n#define WORD_H %d\n", w, h);
     printf("static const double word_box[4] = {%f, %f, %f, %f};\n", e.x_bearing, e.y_bearing, e.width, e.height);
     printf("static const unsigned char baked_word[] = {");

@@ -1,4 +1,4 @@
-<h1 align="center"><img alt="driftwm" src="website/logo.svg" width="500"></h1>
+<h1 align="center"><img alt="infinitecastlevm" src="website/logo.svg" width="500"></h1>
 <p align="center">A trackpad-first infinite canvas Wayland compositor.</p>
 <p align="center">
     <a href="https://github.com/malbiruk/driftwm/blob/main/LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
@@ -11,7 +11,7 @@ https://github.com/user-attachments/assets/155511a6-0a6e-4681-9061-21be1e93e02a
 
 Traditional window managers fit windows to the screen. Stacking ones pile them on top of each other. Tiling ones squeeze them in and spread the rest over workspaces.
 
-`driftwm` does neither: windows lie on an endless canvas, and the screen is a camera over it. Windows keep their own size and stay where you put them. When two come close, they snap together into a group that can be moved, resized and viewed as one.
+`infinitecastlevm` does neither: windows lie on an endless canvas, and the screen is a camera over it. Windows keep their own size and stay where you put them. When two come close, they snap together into a group that can be moved, resized and viewed as one.
 
 It is built around trackpad gestures, but every gesture also has a mouse or keyboard version, and touchscreens have their own. So it works the same on a laptop and at a desk.
 
@@ -27,20 +27,20 @@ Built on [smithay](https://github.com/Smithay/smithay), inspired by
 
 | Distro         | How                                                                                                    |
 | -------------- | ------------------------------------------------------------------------------------------------------ |
-| Arch Linux     | `yay -S driftwm`                                                                                       |
-| NixOS          | `programs.driftwm.enable = true;` with the [module from the flake](docs/nixos.md)                        |
-| Fedora         | `dnf install driftwm` from the [Terra repository](docs/install.md#fedora)                              |
+| Arch Linux     | `yay -S infinitecastlevm`                                                                                       |
+| NixOS          | `programs.infinitecastlevm.enable = true;` with the [module from the flake](docs/nixos.md)                        |
+| Fedora         | `dnf install infinitecastlevm` from the [Terra repository](docs/install.md#fedora)                              |
 | Debian, Ubuntu | [build from source](docs/install.md#debian-and-ubuntu)                                                 |
 | Other distros  | [build from source](docs/install.md#other-distros)                                                     |
 
-driftwm also needs a terminal and a launcher, for example `foot` and `fuzzel`.
+infinitecastlevm also needs a terminal and a launcher, for example `foot` and `fuzzel`.
 [Install](docs/install.md) has the commands for each distro and the other programs that
 the default keys use.
 
 ## Quick start
 
-Choose **driftwm** in the session menu of the login screen. Without a login screen, run
-`driftwm-session` in a text console. To have a quick look first, run `driftwm` in a
+Choose **infinitecastlevm** in the session menu of the login screen. Without a login screen, run
+`infinitecastlevm-session` in a text console. To have a quick look first, run `infinitecastlevm` in a
 terminal: it opens in a window, without the trackpad gestures.
 
 `Mod` is the Super key, or `Alt` in that window.
@@ -57,7 +57,7 @@ terminal: it opens in a window, without the trackpad gestures.
 | Move a window                                | tap with 3 fingers, then swipe with 3 | `Alt` + drag                | `Mod+Shift` + arrow      |
 | Maximize, restore                            |                                       | `Alt` + middle click        | `Mod+M`                  |
 | Close a window                               |                                       |                             | `Mod+Q`                  |
-| Quit driftwm                                 |                                       |                             | `Mod+Ctrl+Shift+Q`       |
+| Quit infinitecastlevm                                 |                                       |                             | `Mod+Ctrl+Shift+Q`       |
 
 [Getting started](docs/getting-started.md) goes through this step by step. It also covers the
 keyboard layout and the screen scale.
@@ -77,7 +77,7 @@ keyboard layout and the screen scale.
 
 ## Documentation
 
-Read it at [docs.driftwm.dev](https://docs.driftwm.dev/), or as Markdown files in [`docs/`](docs/).
+Read it at [docs.infinitecastlevm.dev](https://docs.infinitecastlevm.dev/), or as Markdown files in [`docs/`](docs/).
 
 A ready setup to start from, with a config, scripts and wallpapers, is in [`extras/`](extras/).
 
@@ -87,8 +87,8 @@ A ready setup to start from, with a config, scripts and wallpapers, is in [`extr
 - [Driftmap](https://github.com/rywby-dot/driftwm-minimap): an interactive minimap over the screen
 - [driftwm-settings](https://github.com/wwmaxik/driftwm-settings): a graphical config editor
 - [DriftGlide](https://github.com/wwmaxik/driftglide): a gesture bar, and Circle to Search with Gemini
-- [driftwm-noctalia](https://github.com/youssefvdel/driftwm-noctalia): the Noctalia shell, adapted for driftwm
-- [Just Enough Shell](https://github.com/ORFLEM/just_enough_shell): a small Quickshell desktop shell made for driftwm
+- [driftwm-noctalia](https://github.com/youssefvdel/driftwm-noctalia): the Noctalia shell, adapted for infinitecastlevm
+- [Just Enough Shell](https://github.com/ORFLEM/just_enough_shell): a small Quickshell desktop shell made for infinitecastlevm
 - [Gallery](https://github.com/malbiruk/driftwm/discussions/143): shaders and setups from the community. Share yours
 
 ## Contributing
@@ -109,7 +109,7 @@ Ships worldwide from Tbilisi.
 
 Order via [Telegram](https://t.me/fiyefiyefiye), [Instagram](https://instagram.com/flwrs_in_ur_eyes), or email [2601074@gmail.com](mailto:2601074@gmail.com).
 
-Revenue goes to me as driftwm's primary maintainer.
+Revenue goes to me as infinitecastlevm's primary maintainer.
 
 ## License
 

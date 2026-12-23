@@ -2,7 +2,7 @@
 //! source contributes at most one message; the bar shows the union and clears
 //! per-source as each problem is resolved (config reload, background reload).
 
-use super::DriftWm;
+use super::InfiniteCastle;
 
 /// Collapse config warnings into one line for the error bar (the bar has room
 /// for one; the full list stays in the log): first message, plus `(+N more)`.
@@ -43,7 +43,7 @@ pub enum ErrorSource {
     Outputs,
 }
 
-impl DriftWm {
+impl InfiniteCastle {
     /// Show `message` for `source` in the error bar. No-op (and no redraw) when
     /// that source's message is unchanged.
     pub fn set_error(&mut self, source: ErrorSource, message: impl Into<String>) {

@@ -1,4 +1,4 @@
-//! Off-screen capture of canvas regions to PNG, for `driftwm msg screenshot`.
+//! Off-screen capture of canvas regions to PNG, for `infinitecastlevm msg screenshot`.
 //!
 //! A capture is a virtual viewport — a canvas rectangle rendered at a chosen
 //! DPI, independent of any output's current zoom. Captures larger than the GPU's
@@ -15,7 +15,7 @@ use std::thread::JoinHandle;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Logical, Physical, Scale, Size};
 
-use driftwm::canvas::CanvasRect;
+use infinitecastlevm::canvas::CanvasRect;
 
 use super::canvas_edge::capture_void_elements;
 use super::capture::render_elements_to_rgba;
@@ -49,7 +49,7 @@ pub struct Capture {
 /// `isolate` is `Some`, only that element (client or suspended stand-in) is
 /// composed — see [`compose_capture_elements`].
 pub fn capture_region_to_png(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     region: CanvasRect,
     dpi_scale: f64,
@@ -87,7 +87,7 @@ pub fn capture_region_to_png(
 /// `max_tile` px a side.
 #[cfg(test)]
 pub(crate) fn render_region(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     region: CanvasRect,
     dpi_scale: f64,
@@ -151,7 +151,7 @@ fn band_rows(width: i32, max_tile: i32, max_band_bytes: usize) -> i32 {
 /// full-width RGBA, [`band_rows`] tall. An error from `sink` stops the render.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn render_bands(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     region: CanvasRect,
     dpi_scale: f64,
@@ -287,7 +287,7 @@ impl PngStream {
         let out = wrap(file);
         let (width, height) = (size.w as u32, size.h as u32);
         let worker = std::thread::Builder::new()
-            .name("driftwm-screenshot".into())
+            .name("infinitecastlevm-screenshot".into())
             .spawn(move || encode(out, width, height, received))
             .map_err(|e| stream.error(e))?;
         stream.worker = Some(worker);

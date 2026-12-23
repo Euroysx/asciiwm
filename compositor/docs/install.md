@@ -1,9 +1,9 @@
 # Install
 
-<!-- description: Install driftwm on Arch Linux, Fedora or NixOS, or build it from source on Debian, Ubuntu and others. -->
+<!-- description: Install infinitecastlevm on Arch Linux, Fedora or NixOS, or build it from source on Debian, Ubuntu and others. -->
 
-driftwm draws the windows and takes the input. The terminal, the app launcher, the lock
-screen and the panel are separate programs. So there are two steps: install driftwm, then the
+infinitecastlevm draws the windows and takes the input. The terminal, the app launcher, the lock
+screen and the panel are separate programs. So there are two steps: install infinitecastlevm, then the
 [programs for the default keys](#programs-for-the-default-keys).
 
 | Distro           | How                                              |
@@ -17,10 +17,10 @@ screen and the panel are separate programs. So there are two steps: install drif
 ## Arch Linux
 
 ```bash
-yay -S driftwm
+yay -S infinitecastlevm
 ```
 
-The package `driftwm-git` builds the latest commit instead of the latest release.
+The package `infinitecastlevm-git` builds the latest commit instead of the latest release.
 
 To build from source, install the dependencies, then
 [build and install](#building-and-installing):
@@ -35,25 +35,25 @@ See [NixOS and Home Manager](nixos.md).
 
 ## Fedora
 
-driftwm is in [Terra](https://terrapkg.com), a package repository for Fedora. The Terra project
-makes the package, not driftwm. Add Terra once, then install driftwm:
+infinitecastlevm is in [Terra](https://terrapkg.com), a package repository for Fedora. The Terra project
+makes the package, not infinitecastlevm. Add Terra once, then install infinitecastlevm:
 
 ```bash
 sudo dnf install --nogpgcheck --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' terra-release terra-gpg-keys
-sudo dnf install driftwm
+sudo dnf install infinitecastlevm
 ```
 
 `--nogpgcheck` is only for the package that holds Terra's key. After that, dnf checks every
-package from Terra against that key. A new release of driftwm is usually in Terra on the same
+package from Terra against that key. A new release of infinitecastlevm is usually in Terra on the same
 day, and comes with the other system updates. dnf then prints a warning twice, which
 [does no harm](troubleshooting.md#dnf-prints-failed-to-enqueue-some-jobs).
 
-The package installs only driftwm, so install the
+The package installs only infinitecastlevm, so install the
 [programs for the default keys](#programs-for-the-default-keys) too.
 
 On Silverblue, Kinoite and the other atomic editions, add Terra as
 [Terra's instructions](https://docs.terrapkg.com/usage/installing) say, then run
-`rpm-ostree install driftwm` and restart. Bazzite and Aurora have Terra already, turned off.
+`rpm-ostree install infinitecastlevm` and restart. Bazzite and Aurora have Terra already, turned off.
 
 To build from source instead, install the dependencies, then [build and install](#building-and-installing):
 
@@ -71,7 +71,7 @@ For Debian 13, Ubuntu 24.04, and newer:
 sudo apt install git make gcc pkg-config curl libseat-dev libdisplay-info-dev libinput-dev libudev-dev libgbm-dev libxkbcommon-dev libwayland-dev
 ```
 
-driftwm needs Rust 1.88 or newer:
+infinitecastlevm needs Rust 1.88 or newer:
 
 - **Ubuntu 26.04 and newer:** `sudo apt install cargo`
 - **Ubuntu 24.04:** its `cargo` is too old, so install version 1.91 beside it.
@@ -101,7 +101,7 @@ libgbm (Mesa), libxkbcommon and libwayland. Then
 
 ```bash
 git clone https://github.com/malbiruk/driftwm.git
-cd driftwm
+cd infinitecastlevm
 make build
 sudo make install
 ```
@@ -114,10 +114,10 @@ This builds the latest commit. For the latest
 git checkout $(git describe --tags --abbrev=0)
 ```
 
-`make install` puts driftwm under `/usr/local`, adds it to the session menu of the login
-screen, and puts the reference config at `/etc/driftwm/config.reference.toml`. If the entry
+`make install` puts infinitecastlevm under `/usr/local`, adds it to the session menu of the login
+screen, and puts the reference config at `/etc/infinitecastlevm/config.reference.toml`. If the entry
 is missing from the menu, see
-[Troubleshooting](troubleshooting.md#driftwm-isnt-in-the-session-menu).
+[Troubleshooting](troubleshooting.md#infinitecastlevm-isnt-in-the-session-menu).
 
 The build takes a few minutes.
 
@@ -132,11 +132,11 @@ sudo make install
 ```
 
 To uninstall, run `sudo make uninstall`, with `PREFIX=/usr` if it was installed with it.
-Installing and uninstalling leave `~/.config/driftwm` alone.
+Installing and uninstalling leave `~/.config/infinitecastlevm` alone.
 
 ## Programs for the default keys
 
-driftwm's default keys start these programs. Without a terminal and a launcher nothing can be
+infinitecastlevm's default keys start these programs. Without a terminal and a launcher nothing can be
 opened, so install at least the first two in each command below.
 
 | Program                                | Use                                       |
@@ -149,7 +149,7 @@ opened, so install at least the first two in each command below.
 | `brightnessctl`, `playerctl`           | brightness and media keys                                     |
 | `wpctl`, part of WirePlumber           | volume keys; most distros have it already                     |
 | `xdg-desktop-portal-wlr` and `-gtk`    | [screen sharing](screenshots.md#screen-sharing-and-recording), file dialogs |
-| Adwaita fonts                          | the font of driftwm's own title bars; without them it takes another |
+| Adwaita fonts                          | the font of infinitecastlevm's own title bars; without them it takes another |
 
 ```bash
 # Arch Linux
@@ -170,27 +170,27 @@ cargo install --locked --git https://github.com/Supreeeme/xwayland-satellite
 sudo install ~/.cargo/bin/xwayland-satellite /usr/local/bin/
 ```
 
-driftwm looks for a terminal in this order: `$TERMINAL`, foot, alacritty, ptyxis,
+infinitecastlevm looks for a terminal in this order: `$TERMINAL`, foot, alacritty, ptyxis,
 kitty, wezterm, gnome-terminal, konsole. For a launcher: `$LAUNCHER`, fuzzel,
 wofi, rofi, bemenu-run, wmenu-run, tofi-drun, mew-run. To use another one, [change the key](bindings.md).
 
 A panel, notifications and the rest are on [Bars and shells](desktop.md), for later.
 
-Next: [Getting started](getting-started.md). driftwm also runs in a window, to try it before
+Next: [Getting started](getting-started.md). infinitecastlevm also runs in a window, to try it before
 logging out.
 
 ## Offline build
 
-Every release has a `driftwm-<version>-vendor.tar.xz` with all Rust dependencies,
+Every release has a `infinitecastlevm-<version>-vendor.tar.xz` with all Rust dependencies,
 for a build without network access. From the
 [releases page](https://github.com/malbiruk/driftwm/releases) download that file,
 its `.sha256`, and "Source code (tar.gz)" into one directory, then run there:
 
 ```bash
-sha256sum -c driftwm-<version>-vendor.tar.xz.sha256 &&
-  tar xf driftwm-<version>.tar.gz &&
-  tar xf driftwm-<version>-vendor.tar.xz -C driftwm-<version> &&
-  cd driftwm-<version> &&
+sha256sum -c infinitecastlevm-<version>-vendor.tar.xz.sha256 &&
+  tar xf infinitecastlevm-<version>.tar.gz &&
+  tar xf infinitecastlevm-<version>-vendor.tar.xz -C infinitecastlevm-<version> &&
+  cd infinitecastlevm-<version> &&
   cargo build --offline --locked --release &&
   sudo make install
 ```

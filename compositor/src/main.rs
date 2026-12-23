@@ -15,16 +15,16 @@ mod tests;
 mod xwayland;
 
 use clap::Parser;
-use state::DriftWm;
+use state::InfiniteCastle;
 
 /// A trackpad-first infinite canvas Wayland compositor.
 ///
 /// Without a subcommand it starts the compositor, with the udev backend on a TTY
 /// and the winit one in a window on another desktop. `msg` controls a running
-/// driftwm over its IPC socket.
+/// infinitecastlevm over its IPC socket.
 #[derive(Parser)]
 #[command(
-    name = "driftwm",
+    name = "infinitecastlevm",
     version,
     after_help = concat!("Documentation & source: ", env!("CARGO_PKG_REPOSITORY"))
 )]
@@ -39,7 +39,7 @@ struct Cli {
     /// Check the config and exit
     #[arg(long)]
     check_config: bool,
-    /// Use this session file instead of the default one. With it, driftwm in a
+    /// Use this session file instead of the default one. With it, infinitecastlevm in a
     /// window on another desktop saves and restores the session too, which it
     /// skips otherwise
     #[arg(long, value_name = "PATH")]
@@ -50,10 +50,10 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Sub {
-    /// Send a command to the running driftwm over its IPC socket.
+    /// Send a command to the running infinitecastlevm over its IPC socket.
     ///
-    /// Reaches the driftwm of the session it runs in (`WAYLAND_DISPLAY`).
-    /// `DRIFTWM_SOCKET` names another socket and wins.
+    /// Reaches the infinitecastlevm of the session it runs in (`WAYLAND_DISPLAY`).
+    /// `INFINITECASTLEVM_SOCKET` names another socket and wins.
     ///
     /// Most window commands find their window by part of its `app_id` (upper
     /// and lower case are the same) or by `--id <n>`, the number `state`
@@ -84,11 +84,11 @@ static GLOBAL: tracy_client::ProfiledAllocator<std::alloc::System> =
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
 
-    // `driftwm msg ...` runs as a client and exits — before any backend, event
+    // `infinitecastlevm msg ...` runs as a client and exits — before any backend, event
     // loop, or signal blocking.
     if let Some(Sub::Msg { json, msg }) = &cli.command {
         if let Err(e) = ipc::client::run(msg, *json) {
-            eprintln!("driftwm msg: {e}");
+            eprintln!("infinitecastlevm msg: {e}");
             std::process::exit(1);
         }
         return Ok(());
@@ -118,8 +118,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // --config <path>: override config file (useful for nested/test sessions).
     // Set before --check-config so validation targets the requested file.
     if let Some(path) = &cli.config {
-        driftwm::config::set_config_path(path);
-        let resolved = driftwm::config::config_path();
+        infinitecastlevm::config::set_config_path(path);
+        let resolved = infinitecastlevm::config::config_path();
         // Only directories are rejected outright — `--config <(gen-config)` is
         // a pipe, and read_to_string is happy with it.
         let problem = match std::fs::metadata(&resolved) {
@@ -130,7 +130,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // A file the user named explicitly has to be there. Falling back to
         // built-in defaults would look like the config was silently ignored.
         if let Some(problem) = problem {
-            eprintln!("driftwm: --config {}: {problem}", resolved.display());
+            eprintln!("infinitecastlevm: --config {}: {problem}", resolved.display());
             std::process::exit(1);
         }
     }
@@ -138,10 +138,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if cli.check_config {
         // Printed rather than returned so the TOML parse error keeps its
         // multi-line caret diagram: main's Box<dyn Error> is Debug-formatted.
-        let warnings = match driftwm::config::Config::check_from(&driftwm::config::config_path()) {
+        let warnings = match infinitecastlevm::config::Config::check_from(&infinitecastlevm::config::config_path()) {
             Ok(warnings) => warnings,
             Err(e) => {
-                eprintln!("driftwm: {e}");
+                eprintln!("infinitecastlevm: {e}");
                 std::process::exit(1);
             }
         };
@@ -164,16 +164,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let nested = backend_name != "udev";
 
-    let mut event_loop: smithay::reexports::calloop::EventLoop<DriftWm> =
+    let mut event_loop: smithay::reexports::calloop::EventLoop<InfiniteCastle> =
         smithay::reexports::calloop::EventLoop::try_new()?;
 
-    // signalfd path so SIGTERM from systemd / `pkill driftwm` goes through
+    // signalfd path so SIGTERM from systemd / `pkill infinitecastlevm` goes through
     // the same clean exit as the Quit keybind.
     signals::listen(&event_loop.handle());
 
-    let display = smithay::reexports::wayland_server::Display::<DriftWm>::new()?;
+    let display = smithay::reexports::wayland_server::Display::<InfiniteCastle>::new()?;
 
-    let mut data = DriftWm::new(
+    let mut data = InfiniteCastle::new(
         display.handle(),
         event_loop.handle(),
         event_loop.get_signal(),
@@ -189,7 +189,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // before backend init so udev's connector scan can seed fresh-boot cameras.
     data.session_store.path = match &cli.session_file {
         Some(path) => Some(path.clone()),
-        None if !nested => driftwm::session::default_session_path(),
+        None if !nested => infinitecastlevm::session::default_session_path(),
         None => None,
     };
     data.state_file.dir = state::state_file_dir_for(
@@ -220,7 +220,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     event_loop
         .handle()
-        .insert_source(display_source, |_, display, data: &mut DriftWm| {
+        .insert_source(display_source, |_, display, data: &mut InfiniteCastle| {
             // SAFETY: Display is never dropped while the Generic source is alive.
             unsafe { display.get_mut() }.dispatch_clients(data).ok();
             Ok(smithay::reexports::calloop::PostAction::Continue)
@@ -241,7 +241,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     data.set_session_env(&socket_name);
 
     // The IPC socket name derives from WAYLAND_DISPLAY, so start it now that the
-    // wayland display is known — this lets `driftwm msg` auto-target this instance.
+    // wayland display is known — this lets `infinitecastlevm msg` auto-target this instance.
     match crate::ipc::IpcServer::new(&event_loop.handle(), &socket_name) {
         Ok(server) => data.ipc_server = Some(server),
         Err(e) => tracing::warn!("IPC server failed to start: {e}"),
@@ -296,7 +296,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     listener::listen_wayland(&event_loop.handle(), listening_socket)?;
 
-    data.watch_config(driftwm::config::config_path());
+    data.watch_config(infinitecastlevm::config::config_path());
 
     // Drives the off-screen frame-callback heartbeat when no rendering is
     // happening (#141); see send_frame_callbacks_fallback. Must stay strictly
@@ -304,7 +304,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // throttle` gate never fires.
     event_loop.handle().insert_source(
         smithay::reexports::calloop::timer::Timer::from_duration(std::time::Duration::from_secs(1)),
-        |_, _, data: &mut DriftWm| {
+        |_, _, data: &mut InfiniteCastle| {
             crate::render::send_frame_callbacks_fallback(data);
             smithay::reexports::calloop::timer::TimeoutAction::ToDuration(
                 std::time::Duration::from_secs(1),
@@ -327,7 +327,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         smithay::reexports::calloop::timer::Timer::from_duration(std::time::Duration::from_millis(
             100,
         )),
-        move |_, _, data: &mut DriftWm| {
+        move |_, _, data: &mut InfiniteCastle| {
             data.start_restored_relaunches();
             for cmd in &autostart {
                 tracing::info!("Autostart: {cmd}");
@@ -368,7 +368,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Deliberately no durable session write here: by this point the batch that
     // stopped the loop has already dispatched whatever client disconnects came
     // with it, so a rebuild would serialize a drained stage over a good file
-    // (see `DriftWm::session_store_mark_dirty`).
+    // (see `InfiniteCastle::session_store_mark_dirty`).
     data.remove_state_file();
 
     run_result?;

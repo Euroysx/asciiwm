@@ -11,8 +11,8 @@ use crate::input::actions::{LAUNCHER_FALLBACKS, TERMINAL_FALLBACKS};
 use crate::ipc::protocol::socket_path_in;
 use crate::state::persistence::STATE_FILE_NAME;
 use crate::state::state_file_dir_for;
-use driftwm::config::config_path_in;
-use driftwm::session::default_session_path_in;
+use infinitecastlevm::config::config_path_in;
+use infinitecastlevm::session::default_session_path_in;
 
 fn page(name: &str) -> String {
     collapsed(&read(&repo().join(name)))
@@ -32,7 +32,7 @@ fn rows() -> Vec<Row> {
         Row {
             page: "docs/config-file.md",
             what: "the config file under XDG_CONFIG_HOME",
-            needle: "driftwm/config.toml",
+            needle: "infinitecastlevm/config.toml",
             result: Path::new("$XDG_CONFIG_HOME").join(
                 config_path_in(Some("/xdg"), Some("~"))
                     .strip_prefix("/xdg")
@@ -42,7 +42,7 @@ fn rows() -> Vec<Row> {
         Row {
             page: "docs/config-file.md",
             what: "the config file under the home folder",
-            needle: "driftwm/config.toml",
+            needle: "infinitecastlevm/config.toml",
             result: config_path_in(None, Some("~")),
         },
         Row {
@@ -66,7 +66,7 @@ fn rows() -> Vec<Row> {
         Row {
             page: "docs/ipc-protocol.md",
             what: "the state file",
-            needle: "driftwm/state",
+            needle: "infinitecastlevm/state",
             result: state_file_dir_for("udev", Some(PathBuf::from("$XDG_RUNTIME_DIR")))
                 .expect("a udev instance has a state folder")
                 .join(STATE_FILE_NAME),
@@ -164,7 +164,7 @@ fn a_window_on_another_desktop_has_no_state_file_as_the_page_says() {
     assert!(
         page("docs/ipc-protocol.md").contains("on another desktop doesn't write it"),
         "docs/ipc-protocol.md: the state file is written only by the udev backend \
-         (state_file_dir_for in src/state/persistence.rs): the page must say that a driftwm in a \
+         (state_file_dir_for in src/state/persistence.rs): the page must say that a infinitecastlevm in a \
          window on another desktop \"doesn't write it\""
     );
 }

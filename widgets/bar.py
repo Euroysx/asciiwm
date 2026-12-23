@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Drift status bar: five floating islands over the canvas.
+"""Castle status bar: five floating islands over the canvas.
 
   left    zoom ring and a live radar of the whole canvas (click to fly there)
   tools   apps, widgets, screenshot, record, clipboard, read text, colours, notes, calculator, focus mode
@@ -8,7 +8,7 @@
   right   media, CPU, memory, volume, mic, brightness, battery, background, candle timer, MT5, clock,
           settings, power
 
-State is pushed by `driftwm msg subscribe`, so the radar moves with the camera
+State is pushed by `infinitecastlevm msg subscribe`, so the radar moves with the camera
 and an idle canvas costs nothing. The accent follows the running background and
 the surfaces follow the illogical-impulse palette when that shell is installed.
 """
@@ -35,7 +35,7 @@ if _rest:
 
 WL = Path(os.environ['WAYLAND_DISPLAY']).name
 RUNTIME = Path(os.environ['XDG_RUNTIME_DIR'])
-lock = (RUNTIME / f'drift-bar-{WL}.pid').open('a+')
+lock = (RUNTIME / f'castle-bar-{WL}.pid').open('a+')
 try:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except BlockingIOError:
@@ -57,21 +57,21 @@ from gi.repository import Gtk4LayerShell as LS  # noqa: E402
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Pango  # noqa: E402
 
-import driftlib as dl  # noqa: E402
+import castlelib as dl  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import gadgets  # noqa: E402
 from kit import cairo_rgba, rounded_rect  # noqa: E402
 
-NAME = 'dcanvas.bar'
-SOCK = str(RUNTIME / 'driftwm' / f'ipc-{WL}.sock')
-DRIFTWM, DRIFT, DRIFTW = (str(ROOT / n) for n in ('driftwm', 'drift', 'driftw'))
+NAME = 'castlevm.bar'
+SOCK = str(RUNTIME / 'infinitecastlevm' / f'ipc-{WL}.sock')
+INFINITECASTLEVM, CASTLE, CASTLEW = (str(ROOT / n) for n in ('infinitecastlevm', 'castle', 'castlew'))
 
 SCENES = {layer: (name, accent) for name, (layer, accent) in dl.BACKDROPS.items()}
 STILL = ('still', dl.STILL_ACCENT)
 WARN = '#ff838b'
 SHELL_COLORS = dl.shell_colors()
 MAX_ICONS = 9
-ZEN_MARK = 'drift-zen.json'
+ZEN_MARK = 'castle-zen.json'
 # On a narrow screen the first of these go first; apps, snip, icons, volume, battery, Wi-Fi, clock and power always stay.
 DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'brightness', 'media', 'notes', 'zen', 'weather', 'stats',
               'mic', 'background', 'updates', 'clipboard', 'date', 'radar', 'record', 'candle', 'awake', 'bluetooth',
@@ -113,7 +113,7 @@ window {{ background: transparent; }}
 
 def run(*cmd):
     """Fire and forget, off the main loop; waits so no zombies are left."""
-    env = dict(CHILD_ENV, DRIFTWM_SOCKET=SOCK)
+    env = dict(CHILD_ENV, INFINITECASTLEVM_SOCKET=SOCK)
 
     def work():
         try:
@@ -127,7 +127,7 @@ def run(*cmd):
 def start(*cmd):
     """Like run(), for things that stay open. Returns the process, in a group of its own."""
     try:
-        proc = subprocess.Popen([str(c) for c in cmd], env=dict(CHILD_ENV, DRIFTWM_SOCKET=SOCK), start_new_session=True,
+        proc = subprocess.Popen([str(c) for c in cmd], env=dict(CHILD_ENV, INFINITECASTLEVM_SOCKET=SOCK), start_new_session=True,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         return None
@@ -219,7 +219,7 @@ class Radar(Gtk.DrawingArea):
         self.set_cursor(Gdk.Cursor.new_from_name('pointer'))
         self.set_draw_func(self.draw)
         on_press(self, 1, self.fly)
-        on_press(self, 3, lambda *_: run(DRIFTW, 'toggle', 'map'))
+        on_press(self, 3, lambda *_: run(CASTLEW, 'toggle', 'map'))
         on_scroll(self, bar.zoom_step)
 
     def draw(self, _a, cr, w, h):
@@ -263,7 +263,7 @@ class Radar(Gtk.DrawingArea):
                 self.bar.go(wid)
                 return
         cx, cy = dl.map_to_world(x, y, self.view)
-        run(DRIFTWM, 'msg', 'camera', str(round(cx)), str(round(cy)))
+        run(INFINITECASTLEVM, 'msg', 'camera', str(round(cx)), str(round(cy)))
 
 
 class App(Gtk.Button):
@@ -298,7 +298,7 @@ class Bar:
         self.rings, self.cards, self.menus = [], {}, {}
         self.frame = self.chosen_frame()
 
-        win = self.win = Gtk.Window(title='Drift Bar', decorated=False, resizable=False)
+        win = self.win = Gtk.Window(title='Castle Bar', decorated=False, resizable=False)
         families = {f.get_name() for f in win.get_pango_context().list_families()}
         self.symbols = 'Material Symbols Rounded' in families
         self.theme = Gtk.IconTheme.get_for_display(win.get_display())
@@ -340,7 +340,7 @@ class Bar:
     def left(self):
         self.zoom_ring = Ring(self, size=30)
         self.zoom_button = button(self.zoom_ring, 'Zoom · click for everything / back, scroll to zoom',
-                                  lambda: run(DRIFTWM, 'msg', 'action', 'zoom-to-fit'))
+                                  lambda: run(INFINITECASTLEVM, 'msg', 'action', 'zoom-to-fit'))
         on_scroll(self.zoom_button, self.zoom_step)
         self.radar = Radar(self)
         return self.island(self.zoom_button, self.radar)
@@ -349,9 +349,9 @@ class Bar:
         self.kit = {}
         for name, glyph, word, tip, action in (
                 ('launcher', 'apps', 'APPS', 'Apps · click again to close', lambda: self.menu('launcher', ROOT / 'launch', 'alt+d')),
-                ('picker', 'widgets', 'ADD', 'All widgets · open or hide one', lambda: self.menu('picker', DRIFTW, 'pick')),
+                ('picker', 'widgets', 'ADD', 'All widgets · open or hide one', lambda: self.menu('picker', CASTLEW, 'pick')),
                 ('snip', 'screenshot_region', 'SNIP', 'Screenshot · drag an area, right-click for the whole view',
-                 lambda: start(DRIFT, 'snip')),
+                 lambda: start(CASTLE, 'snip')),
                 ('record', 'videocam', 'REC', '', self.film),
                 ('clipboard', 'content_paste', 'CLIP', 'Clipboard history', None),
                 ('ocr', 'document_scanner', 'TEXT', 'Read text from the screen', None),
@@ -359,18 +359,18 @@ class Bar:
                 ('notes', 'edit_note', 'NOTE', 'Notes', None),
                 ('calc', 'calculate', 'CALC', 'Calculator', None),
                 ('zen', 'filter_center_focus', 'ZEN', 'Focus mode · dim every other window',
-                 lambda: self.act(lambda: subprocess.run([DRIFT, 'zen'], env=dict(CHILD_ENV, DRIFTWM_SOCKET=SOCK), timeout=15,
+                 lambda: self.act(lambda: subprocess.run([CASTLE, 'zen'], env=dict(CHILD_ENV, INFINITECASTLEVM_SOCKET=SOCK), timeout=15,
                                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))):
             text = label('glyph' if self.symbols else 'word', glyph if self.symbols else word)
             self.kit[name] = button(text, tip, action or self.card(name), 'tool')
             if action is None:
                 self.cards[name] = self.kit[name]
-        on_press(self.kit['snip'], 3, lambda *_: run(DRIFT, 'shot', '--copy'))
+        on_press(self.kit['snip'], 3, lambda *_: run(CASTLE, 'shot', '--copy'))
         return self.island(*self.kit.values(), spacing=0)
 
     @staticmethod
     def card(name):
-        return lambda: run(DRIFTW, 'toggle', name)
+        return lambda: run(CASTLEW, 'toggle', name)
 
     def menu(self, name, *cmd):
         """A list that closes when its button is clicked again."""
@@ -384,7 +384,7 @@ class Bar:
         self.menus[name] = start(*cmd)
 
     def film(self):
-        start(DRIFT, 'record')
+        start(CASTLE, 'record')
         GLib.timeout_add(900, lambda: self.wake.set() or False)
 
     def middle(self):
@@ -392,10 +392,10 @@ class Bar:
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
         text.append(self.app_name)
         text.append(self.app_title)
-        self.focus_button = button(text, 'Fit the focused window', lambda: run(DRIFT, 'fit'))
+        self.focus_button = button(text, 'Fit the focused window', lambda: run(CASTLE, 'fit'))
         self.strip = Gtk.Box(spacing=2)
         self.more = button(label('main'), 'Every window · Mission Control',
-                           lambda: run(DRIFTW, 'toggle', 'mission'))
+                           lambda: run(CASTLEW, 'toggle', 'mission'))
         return self.island(self.focus_button, self.strip, self.more)
 
     def connections(self):
@@ -450,7 +450,7 @@ class Bar:
         stats = Gtk.Box(spacing=5)
         stats.append(self.cpu_ring)
         stats.append(self.ram_ring)
-        self.stats = button(stats, '', lambda: run(DRIFTW, 'toggle', 'sysmon'))
+        self.stats = button(stats, '', lambda: run(CASTLEW, 'toggle', 'sysmon'))
         self.vol_ring = Ring(self, 'volume_up', 'VOL')
         self.volume = button(self.vol_ring, '', self.mute)
         on_scroll(self.volume, lambda up: self.act(lambda: dd.change('louder' if up else 'quieter')))
@@ -461,10 +461,10 @@ class Bar:
         self.light = button(self.light_ring, '', self.card('quick'))
         on_scroll(self.light, lambda up: self.act(lambda: dd.change('brighter' if up else 'dimmer')))
         self.bat_ring = Ring(self, 'battery_full', 'BAT')
-        self.battery = button(self.bat_ring, '', lambda: run(DRIFTW, 'toggle', 'thermal'))
+        self.battery = button(self.bat_ring, '', lambda: run(CASTLEW, 'toggle', 'thermal'))
         self.battery.set_visible(False)
         self.swatch = button(Gtk.Box(css_classes=['swatch'], valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER),
-                             '', lambda: run(DRIFT, 'bg', 'cycle'))
+                             '', lambda: run(CASTLE, 'bg', 'cycle'))
         self.frame_ring, self.left_text = Ring(self), label('timer')
         timer = Gtk.Box(spacing=5)
         timer.append(self.frame_ring)
@@ -494,12 +494,12 @@ class Bar:
     def go(self, wid):
         win = next((w for w in self.windows if w['id'] == wid), None)
         if win and win.get('suspended'):
-            run(DRIFTWM, 'msg', 'relaunch', '--id', wid)
+            run(INFINITECASTLEVM, 'msg', 'relaunch', '--id', wid)
         elif win:
-            run(DRIFT, 'fit', '--id', wid)
+            run(CASTLE, 'fit', '--id', wid)
 
     def zoom_step(self, closer):
-        run(DRIFTWM, 'msg', 'action', 'zoom-in' if closer else 'zoom-out')
+        run(INFINITECASTLEVM, 'msg', 'action', 'zoom-in' if closer else 'zoom-out')
 
     def act(self, change):
         def work():
@@ -595,10 +595,10 @@ class Bar:
     # ------------------------------------------------------------ canvas state
     def follow(self):
         """Read pushed snapshots. Only the newest one waiting gets drawn."""
-        env = dict(os.environ, DRIFTWM_SOCKET=SOCK)
+        env = dict(os.environ, INFINITECASTLEVM_SOCKET=SOCK)
         while Path(SOCK).is_socket():
             try:
-                self.stream = subprocess.Popen([DRIFTWM, 'msg', '--json', 'subscribe'], env=env, text=True,
+                self.stream = subprocess.Popen([INFINITECASTLEVM, 'msg', '--json', 'subscribe'], env=env, text=True,
                                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                                stderr=subprocess.DEVNULL)
                 for line in self.stream.stdout:
@@ -626,7 +626,7 @@ class Bar:
     def show(self, st):
         self.st = st
         self.windows = sorted((w for w in st.get('windows', []) if not w.get('is_widget') and w.get('size')
-                               and not (w.get('app_id') or '').startswith('drift-')), key=lambda w: w['id'])
+                               and not (w.get('app_id') or '').startswith('castle-')), key=lambda w: w['id'])
         zoom = dl.zoom(st)
         # Log scale: each scroll step turns the ring by the same amount.
         self.zoom_ring.update(math.log(max(zoom, .03)/.03) / math.log(1/.03))
@@ -640,10 +640,10 @@ class Bar:
 
         open_now = {w.get('app_id') for w in st.get('windows', [])} | set(st.get('layers', []))
         for card, b in self.cards.items():
-            lit(b, 'drift-' + card in open_now)
+            lit(b, 'castle-' + card in open_now)
         self.want(radar=True, title=True, stats=True, apps=True, background=True, date=True)
         focused = next((w for w in self.windows if w.get('is_focused')), None)
-        name = (focused.get('app_id') or 'Window') if focused else 'Drift'
+        name = (focused.get('app_id') or 'Window') if focused else 'Castle'
         self.app_name.set_text(name.removesuffix('.exe').rsplit('.', 1)[-1])
         self.app_title.set_text(' '.join((focused.get('title') or name).split()) if focused else 'Canvas')
 
@@ -690,7 +690,7 @@ class Bar:
     # ------------------------------------------------------------ connections
     def refresh_stores(self):
         """Keep weather and the update count current, but only once their card has been used."""
-        folder, now = dl.drift_state(), time.time()
+        folder, now = dl.castle_state(), time.time()
         known = dl.read_json(folder / 'weather.json', {}) or {}
         if known.get('place') and 'weather' not in self.hidden and now - known.get('time', 0) > 1800:
             data = dd.forecast(known['place'])
@@ -722,8 +722,8 @@ class Bar:
             now, total = time.monotonic(), dd.traffic()
             speed = tuple(max(0, a-b)/(now-last[0]) for a, b in zip(total, last[1])) if last else (0, 0)
             last = now, total
-            known = dl.read_json(dl.drift_state() / 'weather.json', {}) or {}
-            waiting = (dl.read_json(dl.drift_state() / 'updates.json', {}) or {}).get('rows') or []
+            known = dl.read_json(dl.castle_state() / 'weather.json', {}) or {}
+            waiting = (dl.read_json(dl.castle_state() / 'updates.json', {}) or {}).get('rows') or []
             GLib.idle_add(self.link_show, wifi, bt, cable, speed, known, waiting, bool(dd.awake_pid()),
                           mt5)
             turn += 1
@@ -801,7 +801,7 @@ class Bar:
             self.light.set_tooltip_text(f'Brightness {light}% · scroll to change, click for more')
         lit(self.kit['record'], filming, 'hot')
         self.kit['record'].set_tooltip_text('Recording · click to stop and save' if filming else
-                                            'Record the canvas · saved in Videos/Drift, no sound')
+                                            'Record the canvas · saved in Videos/Castle, no sound')
         lit(self.kit['zen'], zen)
         if self.cpu and cpu and cpu[1] > self.cpu[1]:
             busy = 1 - (cpu[0]-self.cpu[0]) / (cpu[1]-self.cpu[1])
@@ -847,9 +847,9 @@ class Bar:
             self.link_wake.set()
 
     def remember(self):
-        """After Drift restarts, bring widgets and the Alt+1-4 places back; then keep both on record."""
+        """After Castle restarts, bring widgets and the Alt+1-4 places back; then keep both on record."""
         try:
-            marker = RUNTIME / 'drift' / f'session-{dl._peer_pid(Path(SOCK))}'
+            marker = RUNTIME / 'castle' / f'session-{dl._peer_pid(Path(SOCK))}'
         except OSError:
             return
         saved = dl.read_json(dl.session_path(), {})
@@ -872,7 +872,7 @@ class Bar:
             time.sleep(4)
 
     def reopen(self, saved):
-        env = dict(CHILD_ENV, DRIFTWM_SOCKET=SOCK)
+        env = dict(CHILD_ENV, INFINITECASTLEVM_SOCKET=SOCK)
         for name, at in (saved.get('places') or {}).items():
             if isinstance(at, list) and len(at) == 2:
                 dl.canvas_msg('bookmark', str(name), str(at[0]), str(at[1]))
@@ -880,7 +880,7 @@ class Bar:
             if name != 'hud' and name not in dl.WIDGET_NAMES:
                 continue
             try:
-                subprocess.run([DRIFTW, 'open', name], env=env, timeout=15, stdin=subprocess.DEVNULL,
+                subprocess.run([CASTLEW, 'open', name], env=env, timeout=15, stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except (OSError, subprocess.SubprocessError):
                 continue
@@ -919,5 +919,5 @@ if __name__ == '__main__':
     GLib.set_prgname(NAME)
     Gtk.init()
     if not LS.is_supported():
-        sys.exit('Drift bar needs gtk4-layer-shell')
+        sys.exit('Castle bar needs gtk4-layer-shell')
     Bar().run()

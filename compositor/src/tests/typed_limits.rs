@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 
 use smithay::utils::{Logical, Point};
 
-use driftwm::canvas::{CanvasLoc, CanvasPos, camera_for_center, canvas_to_screen};
-use driftwm::config::Action;
-use driftwm::desktop_entry::DesktopEntryCache;
-use driftwm::session::{self, Origin, SessionEntry, SessionEnvelope, SessionOutput};
+use infinitecastlevm::canvas::{CanvasLoc, CanvasPos, camera_for_center, canvas_to_screen};
+use infinitecastlevm::config::Action;
+use infinitecastlevm::desktop_entry::DesktopEntryCache;
+use infinitecastlevm::session::{self, Origin, SessionEntry, SessionEnvelope, SessionOutput};
 
 use super::input_backend::{FakeDevice, pointer_relative_motion, pointer_to};
 use super::real::TempDir;

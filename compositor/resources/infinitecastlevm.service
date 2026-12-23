@@ -1,5 +1,5 @@
 [Unit]
-Description=driftwm, a trackpad-first infinite canvas Wayland compositor
+Description=infinitecastlevm, a trackpad-first infinite canvas Wayland compositor
 # A package update that restarts user units would close every app.
 RefuseManualStop=yes
 BindsTo=graphical-session.target
@@ -15,4 +15,4 @@ Slice=session.slice
 Type=notify
 NotifyAccess=main
 UnsetEnvironment=WAYLAND_DISPLAY DISPLAY WAYLAND_SOCKET
-ExecStart=driftwm --backend udev
+ExecStart=infinitecastlevm --backend udev

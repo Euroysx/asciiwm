@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 
-use driftwm::config::{Action, Config};
+use infinitecastlevm::config::{Action, Config};
 
 use super::{
     Fixture, PositionOfI32, adopt_last_configure, config, map_top_panel, map_window, park_view,

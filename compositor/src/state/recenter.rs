@@ -17,9 +17,9 @@ use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Logical, Point, Size};
 use smithay::wayland::seat::WaylandFocus;
 
-use super::{DriftWm, PendingRecenter, StageWindow};
-use driftwm::canvas::CanvasLoc;
-use driftwm::window_ext::WindowExt;
+use super::{InfiniteCastle, PendingRecenter, StageWindow};
+use infinitecastlevm::canvas::CanvasLoc;
+use infinitecastlevm::window_ext::WindowExt;
 
 /// Where a window the user moved goes when the client answers a recenter it
 /// still owes.
@@ -31,7 +31,7 @@ pub(crate) enum Settle {
     Centre(Point<f64, Logical>),
 }
 
-impl DriftWm {
+impl InfiniteCastle {
     /// The user moved `element`, which already stands where it went: its fill
     /// ends, an owed recenter is re-aimed as `settle` says, and the cached snap
     /// rect and session follow.
@@ -168,7 +168,7 @@ impl DriftWm {
 
         // The rule point is the visual center outright — only the Y-up flip —
         // unless the fence stopped the window short of it.
-        let center = if loc == driftwm::canvas::rule_to_content(x, y, size, chrome) {
+        let center = if loc == infinitecastlevm::canvas::rule_to_content(x, y, size, chrome) {
             Point::from((x as f64, -(y as f64)))
         } else {
             super::visual_frame_center(loc, size, f64::from(chrome.bar))

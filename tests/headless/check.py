@@ -69,7 +69,7 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
     for path in (rt, root, home):
         path.mkdir(mode=0o700)
     env = dict(PATH='/usr/bin:/bin', HOME=str(home), TMPDIR=str(tmp),
-               XDG_RUNTIME_DIR=str(rt), DRIFT_ROOT=str(root), WLR_BACKENDS='headless',
+               XDG_RUNTIME_DIR=str(rt), CASTLE_ROOT=str(root), WLR_BACKENDS='headless',
                WLR_LIBINPUT_NO_DEVICES='1', WLR_RENDERER='pixman', WLR_HEADLESS_OUTPUTS='1',
                XDG_SESSION_TYPE='wayland', LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='2',
                GTK_A11Y='none', LANG='C.UTF-8')
@@ -131,7 +131,7 @@ esac""",
 *geocoding*) echo '{"results": [{"name": "Testville", "admin1": "Nowhere", "latitude": 1, "longitude": 2}]}';;
 *forecast*) echo '{"current": {"temperature_2m": 20, "apparent_temperature": 18, "weather_code": 61, "wind_speed_10m": 10, "relative_humidity_2m": 60, "is_day": 1}, "daily": {"time": ["2026-01-01", "2026-01-02"], "weather_code": [61, 0], "temperature_2m_max": [21, 25], "temperature_2m_min": [10, 12], "precipitation_probability_max": [80, 0]}}';;
 esac""",
-            'systemd-inhibit': 'while [ "${1#--}" != "$1" ]; do shift; done; exec sh -c \'"$@"; :\' --who=Drift "$@"',
+            'systemd-inhibit': 'while [ "${1#--}" != "$1" ]; do shift; done; exec sh -c \'"$@"; :\' --who=Castle "$@"',
             'checkupdates': "echo 'linux-lts 6.18.1-1 -> 6.18.2-1'; echo 'nano 8.6-1 -> 8.7-1'",
             'yay': "echo stub",
             'brightnessctl': """case "$*" in
@@ -157,10 +157,10 @@ esac"""}.items():
     for mode, output in [('client-header', 'seat.h'), ('private-code', 'seat.c')]:
         run('wayland-scanner', mode, HERE/'seat.xml', output)
     run('cc', '-I.', HERE/'drag.c', 'seat.c', '-lwayland-client', '-o', 'drag')
-    shutil.copy2(binary, root/'driftwm')
+    shutil.copy2(binary, root/'infinitecastlevm')
     if (binary.parent/'xwayland-satellite').is_file():
         shutil.copy2(binary.parent/'xwayland-satellite', root/'xwayland-satellite')
-    (root/'.drift-setup-owner').write_text(str(root)+'\n')
+    (root/'.castle-setup-owner').write_text(str(root)+'\n')
     run(REPO/'install.sh', '--no-hypr', timeout=120)  # it compiles the background renderer
     config = root/'config.toml'
     text = re.sub(r'(?ms)^autostart = \[.*?\]$', 'autostart = []', config.read_text())
@@ -182,7 +182,7 @@ esac"""}.items():
     swayconf = tmp/'sway.conf'
     swayconf.write_text('output HEADLESS-1 mode 1440x944\nseat seat0 fallback true\n'
                         'xwayland disable\ndefault_border none\nfocus_follows_mouse no\n'
-                        'for_window [app_id="[.]DriftCanvas$"] floating enable, '
+                        'for_window [app_id="[.]InfiniteCastleVM$"] floating enable, '
                         'resize set width 1440 px height 900 px, move position 0 px 44 px\n')
     with child(['sway', '-c', swayconf], env, log) as sway:
         outer = rt/'wayland-1'
@@ -195,26 +195,26 @@ esac"""}.items():
                 verify_peer(sock, sway.pid)
                 run(tmp/'drag', str(sock.fileno()), action, pass_fds=(sock.fileno(),))
 
-        with child([root/'start'], env, log) as drift:
-            ipc = rt/'driftwm/ipc-wayland-2.sock'
-            until(ipc.is_socket, 'private Drift')
+        with child([root/'start'], env, log) as castle:
+            ipc = rt/'infinitecastlevm/ipc-wayland-2.sock'
+            until(ipc.is_socket, 'private Castle')
             with socket.socket(socket.AF_UNIX) as sock:
                 sock.connect(str(ipc))
-                verify_peer(sock, drift.pid)
-            env['DRIFTWM_SOCKET'] = str(ipc)
+                verify_peer(sock, castle.pid)
+            env['INFINITECASTLEVM_SOCKET'] = str(ipc)
 
             def msg(*args):
-                return run(root/'driftwm', 'msg', *args)
+                return run(root/'infinitecastlevm', 'msg', *args)
 
             if jump:
                 def state():
                     return json.loads(msg('--json', 'state'))['Ok']['State']
 
                 def opened():
-                    return 'drift-jump' in state()['layers']
+                    return 'castle-jump' in state()['layers']
 
                 def toggle():
-                    msg('action', 'exec', str(root/'driftw'), 'toggle', 'jump')
+                    msg('action', 'exec', str(root/'castlew'), 'toggle', 'jump')
 
                 time.sleep(.8)
                 drag('enter')
@@ -231,7 +231,7 @@ esac"""}.items():
                 toggle()
                 until(opened, 'jump open')
                 assert any(row.startswith(b'jump ') and b'OPEN' in row
-                           for row in run(root/'driftw', 'list').splitlines())
+                           for row in run(root/'castlew', 'list').splitlines())
                 toggle()
                 until(lambda: not opened(), 'jump close')
                 assert abs(state()['zoom']-.25) < .001 and max(map(abs, state()['camera'])) < .01
@@ -249,16 +249,16 @@ esac"""}.items():
 
                 until(landed, 'exact off-screen duplicate, zoom and centering')
                 print('Jump: OPEN, toggle, no camera change on cancel, click offscreen duplicate OK')
-                msg('action', 'exec', str(root/'driftw'), 'toggle', 'mission')
-                until(lambda: 'drift-mission' in state()['layers'], 'mission open')
+                msg('action', 'exec', str(root/'castlew'), 'toggle', 'mission')
+                until(lambda: 'castle-mission' in state()['layers'], 'mission open')
                 time.sleep(1.0)  # thumbnails load in the background
-                assert 'drift-mission' in state()['layers']
-                msg('action', 'exec', str(root/'driftw'), 'toggle', 'mission')
-                until(lambda: 'drift-mission' not in state()['layers'], 'mission close')
+                assert 'castle-mission' in state()['layers']
+                msg('action', 'exec', str(root/'castlew'), 'toggle', 'mission')
+                until(lambda: 'castle-mission' not in state()['layers'], 'mission close')
                 assert abs(state()['zoom']-1) < .001
                 print('Mission Control: open, thumbnails, close, view unchanged OK')
                 before = {w['id'] for w in state()['windows']}
-                msg('action', 'exec', str(root/'drift'), 'scratchpad', 'terminal')
+                msg('action', 'exec', str(root/'castle'), 'scratchpad', 'terminal')
                 def foot_win():
                     for w in state()['windows']:
                         if (w.get('app_id') or '').lower() == 'foot' and w['id'] not in before:
@@ -266,14 +266,14 @@ esac"""}.items():
                     return None
                 until(foot_win, 'scratchpad launch')
                 sys.path.insert(0, str(root))
-                import driftlib as dl
+                import castlelib as dl
                 pad = foot_win()
 
                 def pad_is(status):
                     return dl.in_view(foot_win()['position'], foot_win()['size'], state()) is status
 
                 def toggle_pad():
-                    msg('action', 'exec', str(root/'drift'), 'scratchpad', 'terminal')
+                    msg('action', 'exec', str(root/'castle'), 'scratchpad', 'terminal')
 
                 until(lambda: pad_is(True), 'scratchpad in view')
                 time.sleep(.5)
@@ -328,13 +328,13 @@ esac"""}.items():
                 until(lambda: next(w for w in state()['windows'] if w['id'] == ids[0])['is_focused'] and
                       abs(state()['zoom']-1) < .001, 'radar click flies to the window')
                 drag(f'menu:{left+126},{top+29}')
-                until(lambda: 'drift-map' in state()['layers'], 'radar right-click opens the map')
-                msg('action', 'exec', str(root/'driftw'), 'toggle', 'map')
-                until(lambda: 'drift-map' not in state()['layers'], 'map closes')
+                until(lambda: 'castle-map' in state()['layers'], 'radar right-click opens the map')
+                msg('action', 'exec', str(root/'castlew'), 'toggle', 'map')
+                until(lambda: 'castle-map' not in state()['layers'], 'map closes')
                 drag(f'click:{gear_x},{top+29}')
-                until(lambda: 'drift-settings' in state()['layers'], 'settings maps')
+                until(lambda: 'castle-settings' in state()['layers'], 'settings maps')
                 drag(f'click:{gear_x},{top+29}')
-                until(lambda: 'drift-settings' not in state()['layers'], 'settings closes')
+                until(lambda: 'castle-settings' not in state()['layers'], 'settings closes')
                 print(f'Bar: up in {took:.1f}s, centred, scroll zoom, radar flight, map and settings clicks OK')
 
                 def islands(count=5):
@@ -397,9 +397,9 @@ esac"""}.items():
                 clear_view()
                 assert islands()[0][0] > 0 and islands()[4][1] < 1439, 'bar outgrew the screen'
                 drag(f'click:{islands()[2][1]-20},{top+29}')
-                until(lambda: 'drift-mission' in state()['layers'], '+N opens Mission Control with 11 windows')
-                msg('action', 'exec', str(root/'driftw'), 'toggle', 'mission')
-                until(lambda: 'drift-mission' not in state()['layers'], 'mission closes again')
+                until(lambda: 'castle-mission' in state()['layers'], '+N opens Mission Control with 11 windows')
+                msg('action', 'exec', str(root/'castlew'), 'toggle', 'mission')
+                until(lambda: 'castle-mission' not in state()['layers'], 'mission closes again')
                 print('Bar: app icons, +N, media and volume clicks OK')
 
                 # Settings: click every control where it really is on screen.
@@ -432,9 +432,9 @@ m.GLib.timeout_add(200, dump)
 s.run()
 """)
                 lib = '/usr/lib/libgtk4-layer-shell.so'
-                panel_env = dict(env, WAYLAND_DISPLAY='wayland-2', XDG_CURRENT_DESKTOP='driftwm',
+                panel_env = dict(env, WAYLAND_DISPLAY='wayland-2', XDG_CURRENT_DESKTOP='infinitecastlevm',
                                  LD_PRELOAD=lib if Path(lib).is_file() else 'libgtk4-layer-shell.so.0')
-                store = home/'.local/state/drift'
+                store = home/'.local/state/castle'
 
                 def kept(name):
                     path = store/f'{name}.json'
@@ -444,7 +444,7 @@ s.run()
                     return any(n.endswith(name) for n in state()['layers'])
 
                 def open_card(name):
-                    return any(w['app_id'] == 'drift-'+name for w in state()['windows'])
+                    return any(w['app_id'] == 'castle-'+name for w in state()['windows'])
 
                 with child(['/usr/bin/python3', '-B', probe], panel_env, log) as panel:
                     until(spots.exists, 'settings layout')
@@ -566,15 +566,15 @@ s.run()
                     until(lambda: kept('panel').get('reopen') is False, 'reopen switch')
                     press('reopen')
                     until(lambda: kept('panel').get('reopen') is True, 'reopen back on')
-                    bad = "import driftlib as d; raise SystemExit(d.tune({('zoom', 'step'): 'fast'}))"
+                    bad = "import castlelib as d; raise SystemExit(d.tune({('zoom', 'step'): 'fast'}))"
                     assert sp.run(['/usr/bin/python3', '-c', bad], env=dict(panel_env, PYTHONPATH=str(root)),
                                   stderr=log).returncode == 0 and config.read_text() == good, 'invalid value was written'
                     page('look', 'bg-torii')
                     press('bg-torii')
                     until(lambda: str(tuned('background', 'path')).endswith('/torii.jpg'), 'thumbnail sets background')
-                    until(lambda: layer('drift-torii'), 'chosen background is moving')
+                    until(lambda: layer('castle-torii'), 'chosen background is moving')
                     press('close')
-                    until(lambda: not layer('drift-settings'), 'close button')
+                    until(lambda: not layer('castle-settings'), 'close button')
                     assert panel.wait(5) == 0
                 print('Settings: five pages, sliders, switches, power, widgets, bar parts, backup and restore OK')
 
@@ -624,7 +624,7 @@ runpy.run_path(script, run_name='__main__')
                                 until(spot, f'{name}: {text} button')
                                 time.sleep(.3)
                                 st, b = state(), spot()
-                                w = next(w for w in st['windows'] if w['app_id'] == 'drift-'+name)
+                                w = next(w for w in st['windows'] if w['app_id'] == 'castle-'+name)
                                 x = 720 + (w['position'][0]-st['camera'][0])*st['zoom'] - w['size'][0]/2 + b[2]
                                 y = 450 - (w['position'][1]-st['camera'][1])*st['zoom'] - w['size'][1]/2 + b[3]
                                 return round(x), round(top+y)
@@ -634,7 +634,7 @@ runpy.run_path(script, run_name='__main__')
                             drag('click:%d,%d' % target())
 
                         def here():
-                            w = next(w for w in state()['windows'] if w['app_id'] == 'drift-'+name)
+                            w = next(w for w in state()['windows'] if w['app_id'] == 'castle-'+name)
                             msg('move', '--id', str(w['id']), '0', '-20000')
                             clear_view()
                         here()
@@ -684,7 +684,7 @@ runpy.run_path(script, run_name='__main__')
                     assert spot_of(trade) == moved, 'a layout moved the trading terminal'
                     assert len(state()['windows']) == count, 'a layout started another copy'
 
-                conf = home/'.config/drift'
+                conf = home/'.config/castle'
                 conf.mkdir(parents=True, exist_ok=True)
                 (conf/'watch.json').write_text(json.dumps([
                     {'name': 'One', 'command': ['touch', str(tmp/'one')]},
@@ -707,10 +707,10 @@ runpy.run_path(script, run_name='__main__')
                     push("C'134,224,209'")
                     until(lambda: pasted() == "C'134,224,209'", 'MQL5 colour copied')
                     push('Pick from the screen')
-                    until(lambda: layer('drift-snip'), 'area picker')
+                    until(lambda: layer('castle-snip'), 'area picker')
                     time.sleep(.3)
                     drag('forward')
-                    until(lambda: not layer('drift-snip') and sum(b[0].startswith("C'") for b in
+                    until(lambda: not layer('castle-snip') and sum(b[0].startswith("C'") for b in
                           json.loads((tmp/'colors.buttons').read_text())) >= 2, 'colours found in the area')
 
                 with card('updates') as (push, _):
@@ -775,10 +775,10 @@ runpy.run_path(script, run_name='__main__')
                 # The same things from the bar, over the plain backdrop it was measured against.
                 config.write_text(good)
                 msg('action', 'reload-config')
-                until(lambda: not layer('drift-torii'), 'moving background stops')
+                until(lambda: not layer('castle-torii'), 'moving background stops')
                 time.sleep(1)
                 clear_view()
-                awake = rt/'drift/awake.pid'
+                awake = rt/'castle/awake.pid'
                 every = islands()
                 assert every[0][0] >= 4 and every[4][1] <= 1436, ('bar outgrew the screen', every)
 
@@ -809,7 +809,7 @@ runpy.run_path(script, run_name='__main__')
                 drag(f'click:{x},{top+29}')
                 until(lambda: not awake.exists() and not Path(f'/proc/{holder}/cmdline').exists(), 'sleep allowed again')
                 for name in ('wifi', 'bluetooth', 'weather', 'updates'):
-                    for w in [w for w in state()['windows'] if w['app_id'].startswith('drift-')]:
+                    for w in [w for w in state()['windows'] if w['app_id'].startswith('castle-')]:
                         msg('close', '--id', str(w['id']))
                     if name != 'bluetooth' or any(Path('/sys/class/bluetooth').glob('hci*')):
                         clear_view()
@@ -818,7 +818,7 @@ runpy.run_path(script, run_name='__main__')
 
                 sys.path.insert(1, str(root/'widgets'))
                 import desktop_data as dd
-                clean = [w['id'] for w in state()['windows'] if w['app_id'].startswith('drift-')]
+                clean = [w['id'] for w in state()['windows'] if w['app_id'].startswith('castle-')]
                 for wid in clean:
                     msg('close', '--id', str(wid))
                 for name in ('clipboard', 'ocr', 'colors', 'notes', 'calc'):
@@ -829,7 +829,7 @@ runpy.run_path(script, run_name='__main__')
                     time.sleep(1)
                     drag(f'click:{x},{top+29}')
                     until(lambda: not open_card(name), name + ' closes from the bar')
-                for name, namespace in (('launcher', 'launcher'), ('picker', 'launcher'), ('snip', 'drift-snip')):
+                for name, namespace in (('launcher', 'launcher'), ('picker', 'launcher'), ('snip', 'castle-snip')):
                     only(name)
                     x = middle(islands(3)[1])
                     drag(f'click:{x},{top+29}')
@@ -843,16 +843,16 @@ runpy.run_path(script, run_name='__main__')
                 only('record')
                 x = middle(islands(3)[1])
                 drag(f'click:{x},{top+29}')
-                lock = rt/'drift/record.lock'
+                lock = rt/'castle/record.lock'
                 until(lambda: lock.exists() and lock.read_text().strip(), 'recording starts')
                 time.sleep(3)
                 drag(f'click:{x},{top+29}')
-                until(lambda: [p for p in (home/'Videos/Drift').glob('drift-*.mp4') if p.stat().st_size > 1000], 'film saved', 30)
+                until(lambda: [p for p in (home/'Videos/Castle').glob('castle-*.mp4') if p.stat().st_size > 1000], 'film saved', 30)
                 only('zen')
                 x = middle(islands(3)[1])
                 for want in (True, False):
                     drag(f'click:{x},{top+29}')
-                    until(lambda: (rt/'drift-zen.json').exists() is want, 'focus mode')
+                    until(lambda: (rt/'castle-zen.json').exists() is want, 'focus mode')
                     time.sleep(1)
                 print('Bar tools: apps, widgets, screenshot, record, clipboard, text, colours, notes, calculator, focus OK')
 
@@ -882,7 +882,7 @@ runpy.run_path(script, run_name='__main__')
                     until(lambda: dd.terminal_running(prefix), 'terminal seen')
                     assert not dd.terminal_running(home/'.wine-other'), 'another prefix counted'
                     sleeper.terminate()
-                for marker in rt.glob('drift-bar-*.pid'):
+                for marker in rt.glob('castle-bar-*.pid'):
                     os.kill(int(marker.read_text()), 15)
                 until(lambda: not layer('-bar'), 'bar gone for a restart')
                 msg('action', 'exec', str(root/'launch'), '--bar')
@@ -897,7 +897,7 @@ runpy.run_path(script, run_name='__main__')
                 only('power')
                 drag(f'click:{islands(2)[1][1]-20},{top+29}')
                 until(lambda: open_card('power'), 'power card opens from the bar')
-                msg('close', '--id', str(next(w['id'] for w in state()['windows'] if w['app_id'] == 'drift-power')))
+                msg('close', '--id', str(next(w['id'] for w in state()['windows'] if w['app_id'] == 'castle-power')))
                 until(lambda: not open_card('power'), 'power card closed')
                 assert shutil.which('systemctl', path=env['PATH']) == str(fake/'systemctl')
                 assert shutil.which('loginctl', path=env['PATH']) == str(fake/'loginctl')
@@ -915,32 +915,32 @@ runpy.run_path(script, run_name='__main__')
 
                 # A new compositor has no marker file. Widgets and Alt+1-4 places must come back.
                 msg('bookmark', '2', '1234', '567')
-                msg('action', 'exec', str(root/'driftw'), 'open', 'todo')
+                msg('action', 'exec', str(root/'castlew'), 'open', 'todo')
                 until(lambda: open_card('todo'), 'todo')
                 time.sleep(.8)
-                todo = next(w['id'] for w in state()['windows'] if w['app_id'] == 'drift-todo')
+                todo = next(w['id'] for w in state()['windows'] if w['app_id'] == 'castle-todo')
                 msg('move', '--id', str(todo), '3210', '-1500')
                 session = store/'session.json'
                 until(lambda: session.exists() and json.loads(session.read_text())['widgets'].get('todo') == [3210, -1500]
                       and json.loads(session.read_text())['places'].get('2') == [1234, 567], 'session recorded', 20)
-                pidfile = next(rt.glob('drift-bar-*.pid'))
+                pidfile = next(rt.glob('castle-bar-*.pid'))
                 os.kill(int(pidfile.read_text()), 15)
                 until(lambda: not layer('-bar'), 'bar gone')
                 msg('close', '--id', str(todo))
                 msg('bookmark', '2', '--delete')
                 until(lambda: not open_card('todo'), 'todo gone')
-                for marker in (rt/'drift').glob('session-*'):
+                for marker in (rt/'castle').glob('session-*'):
                     marker.unlink()
                 msg('action', 'exec', str(root/'launch'), '--bar')
                 until(lambda: open_card('todo') and
-                      spot_of(next(w['id'] for w in state()['windows'] if w['app_id'] == 'drift-todo')) == [3210, -1500],
+                      spot_of(next(w['id'] for w in state()['windows'] if w['app_id'] == 'castle-todo')) == [3210, -1500],
                       'widget returns to its place', 15)
                 assert json.loads(msg('--json', 'bookmark'))['Ok']['Bookmarks'].get('2') == [1234, 567], 'place lost'
                 print('Session: widgets and places return after a restart OK')
                 return
 
             def picking():
-                return 'drift-snip' in json.loads(msg('--json', 'state'))['Ok']['State']['layers']
+                return 'castle-snip' in json.loads(msg('--json', 'state'))['Ok']['State']['layers']
 
             def paste():
                 return [sp.check_output(['wl-paste', '-n', '-t', 'image/png'], timeout=3,
@@ -950,35 +950,35 @@ runpy.run_path(script, run_name='__main__')
             if startup:
                 def desktop():
                     state = json.loads(msg('--json', 'state'))['Ok']['State']
-                    return ('dcanvas-dock' in state['layers'] and
-                            not any(w['app_id'] == 'dcanvas.hud' for w in state['pinned']) and
-                            any(w['app_id'] == 'drift-guide' for w in state['windows']))
+                    return ('castlevm-dock' in state['layers'] and
+                            not any(w['app_id'] == 'castlevm.hud' for w in state['pinned']) and
+                            any(w['app_id'] == 'castle-guide' for w in state['windows']))
                 until(desktop, 'guide and dock without HUD')
-                run(root/'driftw', 'toggle', 'hud')
-                until(lambda: b'dcanvas.hud' in msg('--json', 'state'), 'HUD on')
-                run(root/'driftw', 'toggle', 'dock')
-                assert b'dcanvas.hud' in msg('--json', 'state') and b'dcanvas-dock' not in msg('--json', 'state')
-                run(root/'driftw', 'toggle', 'dock')
-                run(root/'driftw', 'toggle', 'hud')
+                run(root/'castlew', 'toggle', 'hud')
+                until(lambda: b'castlevm.hud' in msg('--json', 'state'), 'HUD on')
+                run(root/'castlew', 'toggle', 'dock')
+                assert b'castlevm.hud' in msg('--json', 'state') and b'castlevm-dock' not in msg('--json', 'state')
+                run(root/'castlew', 'toggle', 'dock')
+                run(root/'castlew', 'toggle', 'hud')
                 until(desktop, 'dock still visible after hiding HUD')
                 print('Independent HUD and dock toggles OK')
-                print(run(root/'drift', 'doctor').decode().strip())
-                run(root/'drift', 'sheet')
-                until(lambda: b'drift-keysheet' in msg('--json', 'state'), 'keyboard sheet')
+                print(run(root/'castle', 'doctor').decode().strip())
+                run(root/'castle', 'sheet')
+                until(lambda: b'castle-keysheet' in msg('--json', 'state'), 'keyboard sheet')
                 if sp.run([root/'start'], env=env, timeout=3, stderr=log).returncode == 0:
                     raise RuntimeError('duplicate startup accepted')
                 for name in ('clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs',
                              'layouts', 'watch', 'colors', 'updates'):
-                    app = ('drift-' + name).encode()
-                    run(root/'driftw', 'open', name)
+                    app = ('castle-' + name).encode()
+                    run(root/'castlew', 'open', name)
                     until(lambda: app in msg('--json', 'state'), name)
-                    run(root/'driftw', 'toggle', name)
+                    run(root/'castlew', 'toggle', name)
                     until(lambda: app not in msg('--json', 'state'), name + ' closed')
                 print('Desktop widgets and tools open and close OK')
-                run(root/'driftw', 'open', 'map')
-                until(lambda: b'drift-map' in msg('--json', 'state'), 'map')
-                run(root/'driftw', 'map', 'off')
-                until(lambda: b'drift-map' not in msg('--json', 'state'), 'map closed')
+                run(root/'castlew', 'open', 'map')
+                until(lambda: b'castle-map' in msg('--json', 'state'), 'map')
+                run(root/'castlew', 'map', 'off')
+                until(lambda: b'castle-map' not in msg('--json', 'state'), 'map closed')
                 print('Guide, dock, keyboard sheet, minimap and duplicate launch guard OK')
                 return
             time.sleep(.9)
@@ -1048,7 +1048,7 @@ runpy.run_path(script, run_name='__main__')
                 for gesture in [action, 'cancel']:
                     out = tmp/f'{i}-{gesture}.png'
                     previous = paste() if gesture == 'cancel' else None
-                    with child([root/'drift', 'snip', '--quiet', out], env, log) as proc:
+                    with child([root/'castle', 'snip', '--quiet', out], env, log) as proc:
                         until(picking, 'picker mapped')
                         time.sleep(.2)
                         drag(gesture)
@@ -1077,13 +1077,13 @@ def release_mounts(scratch):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('binary', type=Path, help='driftwm or driftwm.next, beside xwayland-satellite')
+    parser.add_argument('binary', type=Path, help='infinitecastlevm or infinitecastlevm.next, beside xwayland-satellite')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--hover', action='store_true', help='test keyboard focus with pointer motion only (needs foot)')
     modes.add_argument('--startup', action='store_true', help='test desktop autostart instead of snips')
     modes.add_argument('--jump', action='store_true', help='test Window Jump with duplicate foot windows')
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix='drift-check.') as scratch:
+    with tempfile.TemporaryDirectory(prefix='castle-check.') as scratch:
         with tempfile.TemporaryFile() as log:
             try:
                 exercise(Path(scratch), args.binary.resolve(), log, args.startup, args.hover, args.jump)

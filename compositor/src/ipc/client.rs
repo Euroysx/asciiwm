@@ -1,4 +1,4 @@
-//! The `driftwm msg` client: connect to the running compositor's IPC socket,
+//! The `infinitecastlevm msg` client: connect to the running compositor's IPC socket,
 //! send one request, print the reply. Runs in the same binary but never starts
 //! a compositor.
 
@@ -12,7 +12,7 @@ use super::protocol::{
     StateInfo, WindowSelector, socket_path,
 };
 
-/// `driftwm msg <...>` subcommands. Variants with optional positionals read when
+/// `infinitecastlevm msg <...>` subcommands. Variants with optional positionals read when
 /// omitted and write when given.
 #[derive(clap::Subcommand, Debug)]
 pub enum Msg {
@@ -44,7 +44,7 @@ pub enum Msg {
     ///
     /// With `--json` each line is `{"State":{..}}`: the whole state, like the
     /// `state` reply, but not inside `Ok`. A reader that is too slow misses
-    /// some states and then gets the newest one. driftwm never waits for it.
+    /// some states and then gets the newest one. infinitecastlevm never waits for it.
     Subscribe,
     /// Print the focused window, or focus one by part of its `app_id` or by
     /// `--id`.
@@ -66,7 +66,7 @@ pub enum Msg {
     /// Pinned and fullscreen windows can't be moved: they have a place on the
     /// screen, not on the canvas. A widget can be moved, and a `widget = true`
     /// one only with this command, because it ignores drags and `nudge-window`.
-    /// Its new place lasts until it closes or driftwm exits. On a canvas with a
+    /// Its new place lasts until it closes or infinitecastlevm exits. On a canvas with a
     /// fixed size the frame stops at the border (a `widget = true` one goes
     /// exactly where asked). The reply is the position the window got.
     ///
@@ -82,8 +82,8 @@ pub enum Msg {
     /// Get a window's size, or resize it to `<width> <height>`.
     ///
     /// The size is that of the visible frame, with the title bar and the border
-    /// if driftwm draws them. It stays inside the limits the app sets for its
-    /// content. The reply is the size driftwm asked for, and the app may still
+    /// if infinitecastlevm draws them. It stays inside the limits the app sets for its
+    /// content. The reply is the size infinitecastlevm asked for, and the app may still
     /// pick another one. On a canvas with a fixed size each edge stops at the
     /// border. Pinned, fullscreen and `widget = true` windows can't be resized
     /// (`widget = "movable"` ones can). A window can't be resized either while
@@ -114,7 +114,7 @@ pub enum Msg {
     /// Without a value it prints the opacity the window is drawn with: the one
     /// of a window rule or of an earlier `msg opacity`, else the one in
     /// `[decorations]`, which depends on the focus. A value set here counts
-    /// with and without focus, until the window closes or driftwm exits. A
+    /// with and without focus, until the window closes or infinitecastlevm exits. A
     /// value outside 0 to 1 is refused.
     ///
     /// `--json` reply: `{"Ok":{"Opacity":0.85}}`.
@@ -144,7 +144,7 @@ pub enum Msg {
     ///
     /// The same as the `suspend-window` action: the app closes and a stand-in
     /// holds its place. `relaunch`, `Enter` or a click starts the app again. A
-    /// window that driftwm can't start again is closed instead.
+    /// window that infinitecastlevm can't start again is closed instead.
     ///
     /// `--json` reply: `{"Ok":"Ok"}`.
     Suspend {
@@ -307,7 +307,7 @@ pub enum Msg {
         #[arg(long, default_value_t = 1.0, global = true)]
         scale: f64,
         /// Path of the PNG, or `-` for stdout (default:
-        /// `./driftwm-screenshot-<time>.png`).
+        /// `./infinitecastlevm-screenshot-<time>.png`).
         #[arg(short, long, global = true)]
         output: Option<String>,
     },
@@ -323,7 +323,7 @@ pub enum Msg {
     DebugCounters,
 }
 
-/// What `driftwm msg screenshot` captures.
+/// What `infinitecastlevm msg screenshot` captures.
 #[derive(clap::Subcommand, Debug)]
 pub enum ShotTarget {
     /// The focused window, or one by part of its `app_id` or by `--id`.
@@ -386,14 +386,14 @@ pub fn run(msg: &Msg, json: bool) -> Result<(), Box<dyn std::error::Error>> {
         _ => None,
     };
 
-    // A client launched inside a driftwm session inherits its WAYLAND_DISPLAY, so
-    // the derived path targets that instance. DRIFTWM_SOCKET is an explicit
+    // A client launched inside a infinitecastlevm session inherits its WAYLAND_DISPLAY, so
+    // the derived path targets that instance. INFINITECASTLEVM_SOCKET is an explicit
     // override (the server never reads it, so there's no nested-bind footgun).
-    let path = match std::env::var_os("DRIFTWM_SOCKET") {
+    let path = match std::env::var_os("INFINITECASTLEVM_SOCKET") {
         Some(p) => PathBuf::from(p),
         None => {
             let display = std::env::var("WAYLAND_DISPLAY")
-                .map_err(|_| "WAYLAND_DISPLAY is not set — are you in a driftwm session?")?;
+                .map_err(|_| "WAYLAND_DISPLAY is not set — are you in a infinitecastlevm session?")?;
             socket_path(&display)?
         }
     };
@@ -660,7 +660,7 @@ fn resolve_output_path(output: &Option<String>) -> Result<String, String> {
     let raw = match output.as_deref() {
         Some("-") => return Ok(String::new()),
         Some(p) => PathBuf::from(p),
-        None => PathBuf::from(format!("driftwm-screenshot-{secs}.png")),
+        None => PathBuf::from(format!("infinitecastlevm-screenshot-{secs}.png")),
     };
     let abs = if raw.is_absolute() {
         raw
@@ -673,7 +673,7 @@ fn resolve_output_path(output: &Option<String>) -> Result<String, String> {
 }
 
 /// The file `screenshot -o -` has the compositor write before it is relayed to
-/// stdout: created new under `$XDG_RUNTIME_DIR/driftwm/`, a directory only this
+/// stdout: created new under `$XDG_RUNTIME_DIR/infinitecastlevm/`, a directory only this
 /// user can enter, so no one else can plant or read it, and removed when this
 /// drops.
 struct StdoutCapture {
@@ -685,7 +685,7 @@ impl StdoutCapture {
         let runtime = std::env::var_os("XDG_RUNTIME_DIR")
             .filter(|dir| !dir.is_empty())
             .ok_or("XDG_RUNTIME_DIR is not set, so there is nowhere private to capture to")?;
-        let dir = Path::new(&runtime).join("driftwm");
+        let dir = Path::new(&runtime).join("infinitecastlevm");
         std::fs::create_dir_all(&dir)
             .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
         Self::reserve_in(&dir).map_err(|e| format!("cannot reserve a capture file: {e}"))
@@ -905,7 +905,7 @@ mod tests {
     #[test]
     fn a_stdout_capture_file_is_private_and_goes_with_its_guard() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("driftwm-capture-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("infinitecastlevm-capture-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let capture = StdoutCapture::reserve_in(&dir).unwrap();
         let path = capture.path.clone();
@@ -1013,7 +1013,7 @@ mod tests {
         );
     }
 
-    /// A `driftwm msg` command line, parsed the way `main` parses it.
+    /// A `infinitecastlevm msg` command line, parsed the way `main` parses it.
     fn parse_msg(line: &str) -> Result<Msg, clap::Error> {
         use clap::Parser;
         match crate::Cli::try_parse_from(line.split_whitespace())?.command {
@@ -1025,7 +1025,7 @@ mod tests {
     #[test]
     fn relaunch_command_maps_the_label_with_the_command() {
         let msg =
-            parse_msg("driftwm msg relaunch-command --id 5 --label notes -- kitty nvim notes.md")
+            parse_msg("infinitecastlevm msg relaunch-command --id 5 --label notes -- kitty nvim notes.md")
                 .unwrap();
         assert_eq!(
             to_request(&msg).unwrap(),
@@ -1042,8 +1042,8 @@ mod tests {
     #[test]
     fn relaunch_command_refuses_a_label_without_a_command() {
         for line in [
-            "driftwm msg relaunch-command --id 5 --label notes",
-            "driftwm msg relaunch-command --id 5 --label notes --clear",
+            "infinitecastlevm msg relaunch-command --id 5 --label notes",
+            "infinitecastlevm msg relaunch-command --id 5 --label notes --clear",
         ] {
             assert!(parse_msg(line).is_err(), "`{line}` is refused");
         }
@@ -1090,7 +1090,7 @@ mod tests {
     /// past the i32 range reaches the compositor as typed, for it to judge.
     #[test]
     fn canvas_coordinates_parse_past_the_i32_range() {
-        let msg = parse_msg("driftwm msg move 9000000000000001 -9000000000000001").unwrap();
+        let msg = parse_msg("infinitecastlevm msg move 9000000000000001 -9000000000000001").unwrap();
         assert_eq!(
             to_request(&msg).unwrap(),
             Request::Move {

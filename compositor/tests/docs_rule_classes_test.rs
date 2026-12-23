@@ -15,7 +15,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Debug;
 
-use driftwm::config::{AppliedWindowRule, Config, PassList};
+use infinitecastlevm::config::{AppliedWindowRule, Config, PassList};
 use regex::Regex;
 
 mod docs_common;

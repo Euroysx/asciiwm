@@ -5,7 +5,7 @@ import time
 from kit import Card, GLib, Gtk, Poll, buttons, clipped, dl, empty, label, row, scrolling
 from desktop_data import address, known_networks, wifi, wifi_join, wifi_leave, wifi_power
 
-card = Card('wifi', 'DRIFT   /   CONNECTIVITY', 'Wi-Fi', dl.WIDGET_SIZES['wifi'], close_escape=True)
+card = Card('wifi', 'CASTLE   /   CONNECTIVITY', 'Wi-Fi', dl.WIDGET_SIZES['wifi'], close_escape=True)
 net, known, wanted, armed, hold = None, set(), None, 0, 0
 
 head = row(8)

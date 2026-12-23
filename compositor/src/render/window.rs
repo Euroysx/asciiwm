@@ -13,7 +13,7 @@ use smithay::utils::{Logical, Physical, Point, Rectangle, Scale};
 
 use super::chrome::{WindowChrome, barred_inner, push_border_and_shadow, push_title_bar};
 use super::elements::corner_round_rect;
-use super::renderer::DriftRenderer;
+use super::renderer::CastleRenderer;
 use super::{
     OutputRenderElements, WindowRenderAnimation, nudge_run, painted_rect,
     push_corner_clipped_elements, push_plain_elements, zoom_pixel_offset,
@@ -54,7 +54,7 @@ pub(super) struct WindowRun {
 /// crossfade's old picture, which goes above the live content and below the
 /// bar and popups.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn push_window<R: DriftRenderer>(
+pub(super) fn push_window<R: CastleRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
     renderer: &mut R,
     render: &mut RenderCache,
@@ -181,7 +181,7 @@ pub(super) fn push_window<R: DriftRenderer>(
 /// extend outside the parent's geometry (GTK menus, tooltips, autocomplete).
 /// smithay's `Window::render_elements` bundles the popups in, which is why it
 /// only serves a window with no toplevel.
-fn surface_elements<R: DriftRenderer>(
+fn surface_elements<R: CastleRenderer>(
     renderer: &mut R,
     window: &Window,
     loc_phys: Point<i32, Physical>,

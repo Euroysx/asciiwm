@@ -13,9 +13,9 @@ use smithay::wayland::shell::wlr_layer::Layer as WlrLayer;
 use std::rc::Rc;
 
 use crate::decorations::{DecorationHit, DecorationKey};
-use crate::state::{DriftWm, FocusTarget, PickTarget, StageWindow, SuspendedWindow};
-use driftwm::canvas::{CanvasLoc, CanvasPos, ScreenPos, screen_space_focus_loc};
-use driftwm::window_ext::WindowExt;
+use crate::state::{InfiniteCastle, FocusTarget, PickTarget, StageWindow, SuspendedWindow};
+use infinitecastlevm::canvas::{CanvasLoc, CanvasPos, ScreenPos, screen_space_focus_loc};
+use infinitecastlevm::window_ext::WindowExt;
 
 /// What a decoration hit-test landed on: a live client window, or a suspended
 /// window (routed through the same decoration channel — see the suspended hit
@@ -48,7 +48,7 @@ pub(crate) enum PinnedChrome {
     Miss,
 }
 
-impl DriftWm {
+impl InfiniteCastle {
     /// Whether any suspended stand-in is on the stage — gates the per-motion
     /// `decoration_under` scans so a canvas with no stand-ins pays nothing.
     fn any_suspended(&self) -> bool {
@@ -400,7 +400,7 @@ impl DriftWm {
             if self.root_hidden_by_deferred_adopt(&wl_surface) {
                 continue;
             }
-            let rule = driftwm::config::applied_rule(&wl_surface);
+            let rule = infinitecastlevm::config::applied_rule(&wl_surface);
             if let Some(want_widget) = widget_filter {
                 let is_widget = rule.as_ref().is_some_and(|r| r.is_widget());
                 if is_widget != want_widget {
@@ -773,7 +773,7 @@ impl DriftWm {
         zoom: f64,
     ) -> Option<DecorationHit> {
         let (size, bar) = self.band_frame(element);
-        let band = f64::from(driftwm::config::DecorationConfig::RESIZE_BORDER_WIDTH) / zoom;
+        let band = f64::from(infinitecastlevm::config::DecorationConfig::RESIZE_BORDER_WIDTH) / zoom;
         let pick = self.pick_mode_at(zoom);
         // The geometry leads, against a reach no element's ring exceeds, so the
         // rule lookups and the scans run only for a point that may be in one:

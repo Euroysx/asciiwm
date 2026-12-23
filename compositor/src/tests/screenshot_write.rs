@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use smithay::utils::Size;
 
-use driftwm::canvas::CanvasRect;
+use infinitecastlevm::canvas::CanvasRect;
 
 use crate::render::PngStream;
 

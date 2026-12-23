@@ -51,7 +51,7 @@ pub use lifecycle::{
     post_render, refresh_ext_workspaces, refresh_foreign_toplevels, send_dmabuf_feedbacks,
     send_frame_callbacks_fallback, take_presentation_feedback, update_primary_scanout_output,
 };
-pub use renderer::{AsGlesRenderer, DriftRenderer};
+pub use renderer::{AsGlesRenderer, CastleRenderer};
 pub use screenshot::capture_region_to_png;
 #[cfg(test)]
 pub(crate) use screenshot::{MAX_DIM, MAX_TILE, PngStream, render_bands, render_region};
@@ -229,15 +229,15 @@ use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::wlr_layer::Layer as WlrLayer;
 
 use crate::state::StageWindow;
-use driftwm::canvas;
-use driftwm::window_ext::WindowExt;
+use infinitecastlevm::canvas;
+use infinitecastlevm::window_ext::WindowExt;
 
 /// Render elements for a locked session: the lock surface, with the cursor
 /// over it. A lock client's `wl_pointer.set_cursor` arrives as a
 /// `CursorImageStatus` we composite ourselves, exactly as for any other
 /// client — nothing draws a cursor here but us.
-fn compose_lock_frame<R: DriftRenderer>(
-    state: &crate::state::DriftWm,
+fn compose_lock_frame<R: CastleRenderer>(
+    state: &crate::state::InfiniteCastle,
     renderer: &mut R,
     output: &Output,
     cursor_elements: Vec<OutputRenderElements<R>>,
@@ -278,7 +278,7 @@ fn compose_lock_frame<R: DriftRenderer>(
 /// corner that should stay square (e.g. top corners under an SSD title
 /// bar).
 #[allow(clippy::too_many_arguments)]
-fn push_corner_clipped_elements<R: DriftRenderer>(
+fn push_corner_clipped_elements<R: CastleRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
     elems: Vec<WaylandSurfaceRenderElement<R>>,
     shader: &GlesTexProgram,
@@ -319,7 +319,7 @@ fn push_corner_clipped_elements<R: DriftRenderer>(
     }
 }
 
-fn push_plain_elements<R: DriftRenderer>(
+fn push_plain_elements<R: CastleRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
     elems: Vec<WaylandSurfaceRenderElement<R>>,
     zoom: f64,
@@ -342,7 +342,7 @@ fn push_plain_elements<R: DriftRenderer>(
 }
 
 /// Move one placement's whole run by `by` (see [`zoom_pixel_offset`]).
-fn nudge_run<R: DriftRenderer>(run: &mut [OutputRenderElements<R>], by: Point<i32, Physical>) {
+fn nudge_run<R: CastleRenderer>(run: &mut [OutputRenderElements<R>], by: Point<i32, Physical>) {
     if by == Point::default() {
         return;
     }
@@ -374,7 +374,7 @@ fn nudge_run<R: DriftRenderer>(run: &mut [OutputRenderElements<R>], by: Point<i3
 /// regardless of kind (see the render-loc note below), which is what lets a
 /// `window` capture cover pinned and fullscreen windows too.
 pub(crate) fn compose_capture_elements(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     camera: Point<f64, Logical>,
     dpi_scale: f64,
@@ -459,7 +459,7 @@ pub(crate) fn compose_capture_elements(
         let opacity = if isolate.is_some() {
             applied.and_then(|r| r.opacity).unwrap_or(1.0)
         } else {
-            driftwm::config::effective_opacity(
+            infinitecastlevm::config::effective_opacity(
                 applied,
                 &state.config.decorations,
                 is_focused,
@@ -535,14 +535,14 @@ pub(crate) fn compose_capture_elements(
 
 /// Assemble all render elements for a frame. Caller provides cursor elements
 /// (built before taking the renderer).
-pub fn compose_frame<R: DriftRenderer>(
-    state: &mut crate::state::DriftWm,
+pub fn compose_frame<R: CastleRenderer>(
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut R,
     output: &Output,
     cursor_elements: Vec<OutputRenderElements<R>>,
 ) -> Vec<OutputRenderElements<R>>
 // Carried for process_blur_requests, which re-renders elements on R. Satisfied
-// for both concrete renderers by the drift_render_elements! impls.
+// for both concrete renderers by the castle_render_elements! impls.
 where
     OutputRenderElements<R>: smithay::backend::renderer::element::RenderElement<R>,
 {
@@ -915,13 +915,13 @@ where
         // A frozen exit still wears the fullscreen picture over a culled canvas,
         // and an entry ramp is already fullscreen on the stage — neither may dim.
         let fullscreen_exempt = is_fullscreen || state.stage.is_fullscreen(window);
-        let window_blur = driftwm::config::effective_blur(
+        let window_blur = infinitecastlevm::config::effective_blur(
             chrome.applied(),
             &state.config.decorations,
             fullscreen_exempt,
         );
         let wants_blur = blur_enabled && (window_blur || client_blur);
-        let opacity = driftwm::config::effective_opacity(
+        let opacity = infinitecastlevm::config::effective_opacity(
             chrome.applied(),
             &state.config.decorations,
             is_focused,
@@ -1480,8 +1480,8 @@ fn outline_buffer(
 }
 
 /// Thin outlines showing where other monitors' viewports sit on the canvas.
-fn build_output_outline_elements<R: DriftRenderer>(
-    state: &mut crate::state::DriftWm,
+fn build_output_outline_elements<R: CastleRenderer>(
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut R,
     output: &Output,
     camera: Point<f64, Logical>,

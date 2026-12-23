@@ -15,16 +15,16 @@ file. This saves one:
 
 ## Screenshots of the canvas
 
-`driftwm msg screenshot` draws the canvas anew instead of copying the screen. So it can take
+`infinitecastlevm msg screenshot` draws the canvas anew instead of copying the screen. So it can take
 what isn't in view, and in a higher resolution:
 
 ```bash
-driftwm msg screenshot all -o canvas.png               # all windows
-driftwm msg screenshot window -o window.png            # the focused window with its shadow
-driftwm msg screenshot window -o - | wl-copy           # the same, to the clipboard, as Ctrl+Print does
+infinitecastlevm msg screenshot all -o canvas.png               # all windows
+infinitecastlevm msg screenshot window -o window.png            # the focused window with its shadow
+infinitecastlevm msg screenshot window -o - | wl-copy           # the same, to the clipboard, as Ctrl+Print does
 ```
 
-[CLI](cli.md#driftwm-msg-screenshot) lists all it can do. On a
+[CLI](cli.md#infinitecastlevm-msg-screenshot) lists all it can do. On a
 [canvas with a border](canvas.md#a-canvas-with-a-border), a picture of the view, of all
 windows or of a region is black beyond the border, unless `void = false`. The line along the
 border isn't in it.
@@ -34,7 +34,7 @@ border isn't in it.
 Browsers, OBS and chat programs record the screen through a portal, a small service between the
 app and the compositor. It needs:
 
-- `xdg-desktop-portal-wlr`, which driftwm selects by itself,
+- `xdg-desktop-portal-wlr`, which infinitecastlevm selects by itself,
 - `slurp`, to click the monitor to share,
 - a menu program, to choose a window: wofi with every version of the portal, wmenu, rofi and
   bemenu from 0.8.0, mew and fuzzel from 0.8.2.

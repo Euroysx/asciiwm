@@ -26,31 +26,31 @@ def checked(path, config):
 
 
 def stage(root, source):
-    current = root / 'driftwm'
+    current = root / 'infinitecastlevm'
     if not current.is_file() or not (root / 'config.toml').is_file():
         raise RuntimeError('stage requires an existing installation')
     with tempfile.TemporaryDirectory(dir=root) as tmp:
-        candidate = Path(tmp) / 'driftwm.next'
+        candidate = Path(tmp) / 'infinitecastlevm.next'
         shutil.copyfile(source, candidate)
         candidate.chmod(0o700)
         checked(candidate, root / 'config.toml')
-        manifest = Path(tmp) / 'driftwm.next.sha256'
+        manifest = Path(tmp) / 'infinitecastlevm.next.sha256'
         manifest.write_text(digest(current) + ' ' + digest(candidate) + '\n')
         candidate.replace(root / candidate.name)
         manifest.replace(root / manifest.name)
-    print('Drift update staged for the next cold start; no clients closed.')
+    print('Castle update staged for the next cold start; no clients closed.')
 
 
 def promote(root):
-    manifest = root / 'driftwm.next.sha256'
+    manifest = root / 'infinitecastlevm.next.sha256'
     if not manifest.exists():
         return False
-    current, candidate = root / 'driftwm', root / 'driftwm.next'
+    current, candidate = root / 'infinitecastlevm', root / 'infinitecastlevm.next'
     if manifest.read_text().split() != [digest(current), digest(candidate)]:
         raise RuntimeError('stale or incomplete update, keeping the current binary')
     checked(candidate, root / 'config.toml')
     with tempfile.TemporaryDirectory(dir=root) as tmp:
-        backup = Path(tmp) / 'driftwm.previous'
+        backup = Path(tmp) / 'infinitecastlevm.previous'
         os.link(current, backup)
         backup.replace(root / backup.name)
     candidate.replace(current)

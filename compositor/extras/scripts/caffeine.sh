@@ -15,7 +15,7 @@ on() {
     systemd-run --user --quiet --collect --unit="$tag" \
         systemd-inhibit --what=handle-lid-switch --mode=block \
         --who="$tag" --why=caffeine \
-        swayidle -w before-sleep '"$HOME/.config/driftwm/scripts/lock.sh"'
+        swayidle -w before-sleep '"$HOME/.config/infinitecastlevm/scripts/lock.sh"'
 }
 
 off() {
@@ -23,7 +23,7 @@ off() {
     pkill -f "systemd-inhibit.*--who=$tag"
     pgrep -x swayidle >/dev/null && return
     systemd-run --user --quiet --collect --unit=drift-swayidle \
-        "$HOME/.config/driftwm/scripts/idle.sh"
+        "$HOME/.config/infinitecastlevm/scripts/idle.sh"
 }
 
 case "${1:-}" in

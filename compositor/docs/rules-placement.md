@@ -16,9 +16,9 @@ size     = [400, 600]
 
 `position` is the middle of the window in canvas pixels, with y up, and `[0, 0]` is the
 middle of the canvas. To find the numbers, put the window where it should be and read them
-from `driftwm msg state`.
+from `infinitecastlevm msg state`.
 
-`size` is the whole window, with the title bar and border if driftwm draws them. The app gets
+`size` is the whole window, with the title bar and border if infinitecastlevm draws them. The app gets
 the rest: with a title bar of 25 pixels, a border of 2 and `size = [800, 600]` it has 796 by 571.
 So two windows of this size that are 800 apart always touch.
 
@@ -35,7 +35,7 @@ In each `[[window_rules]]` entry:
 
 ### `size`
 
-[width, height] when it opens, with driftwm's title bar and border.
+[width, height] when it opens, with infinitecastlevm's title bar and border.
 
 ### `preserve_aspect_ratio`
 
@@ -44,7 +44,7 @@ In each `[[window_rules]]` entry:
 <!-- /settings -->
 
 `preserve_aspect_ratio` counts for an edge drag, a resize gesture and a resize on the
-touchscreen. It doesn't count for `size`, maximize, fullscreen, `driftwm msg resize`, the keys
+touchscreen. It doesn't count for `size`, maximize, fullscreen, `infinitecastlevm msg resize`, the keys
 `grow-window` and `shrink-window`, and sizes that the app chooses.
 
 ## Focus and fullscreen
@@ -107,10 +107,10 @@ tool.
 - `position` counts from the middle of the monitor, with y up. Without it the window is in
   the middle. A position that is partly off the monitor is moved inside when the window opens.
 - To find the numbers, pin the window with `Mod+T`, drag it to its place, and read them from
-  the list `pinned` of `driftwm msg state`.
+  the list `pinned` of `infinitecastlevm msg state`.
 - `Alt+Tab`, snapping, maximizing, centering and `Mod` + arrow leave it out. Of the
   [screenshots of the canvas](screenshots.md#screenshots-of-the-canvas) only `window` has it. It
-  can still be focused and closed. In a title bar that driftwm draws, a small dot shows that it is
+  can still be focused and closed. In a title bar that infinitecastlevm draws, a small dot shows that it is
   pinned.
 - With `widget = true` it can't be moved, with `widget = "movable"` it can.
 
@@ -138,7 +138,7 @@ A widget is a window that belongs to the canvas, like a note on a wall: a clock,
 list. It is below all other windows, and `Alt+Tab` and `Mod` + arrow leave it out. It can't be
 fullscreen, it is never suspended, and it isn't saved with the session.
 
-With `widget = true` it can't be moved by hand. `driftwm msg move <X> <Y> --id <ID>` still
+With `widget = true` it can't be moved by hand. `infinitecastlevm msg move <X> <Y> --id <ID>` still
 moves it, for example from a script that places icons.
 
 **`widget = "movable"`** can be dragged and resized. It snaps to other widgets, and `Alt+Shift` +
@@ -154,7 +154,7 @@ decoration = "minimal"
 ```
 
 A widget without a title bar moves with `Alt` + drag, and it is resized at its edges. A new place lasts until the widget
-closes or driftwm quits. `driftwm msg move --id <ID>` prints the place, to copy it into the
+closes or infinitecastlevm quits. `infinitecastlevm msg move --id <ID>` prints the place, to copy it into the
 rule.
 
 <!-- settings: window_rules.widget -->
@@ -165,7 +165,7 @@ In each `[[window_rules]]` entry:
 
 A window below all others that `Alt+Tab` and the navigation leave out.
 
-- `true`: can't be moved or resized by hand. `driftwm msg move` still moves it.
+- `true`: can't be moved or resized by hand. `infinitecastlevm msg move` still moves it.
 - `"movable"`: can be moved and resized, and snaps to other widgets.
 - `false`: an ordinary window, the default.
 

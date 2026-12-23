@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use driftwm::layout::snap::SnapState;
+use infinitecastlevm::layout::snap::SnapState;
 use smithay::utils::Point;
 
 use crate::state::StageWindow;

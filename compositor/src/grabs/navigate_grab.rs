@@ -8,9 +8,9 @@ use smithay::{
 };
 
 use crate::input::gestures::direction_from_vector;
-use crate::state::{DriftWm, output_state};
-use driftwm::canvas::{CanvasPos, canvas_to_screen};
-use driftwm::config::{Action, Direction};
+use crate::state::{InfiniteCastle, output_state};
+use infinitecastlevm::canvas::{CanvasPos, canvas_to_screen};
+use infinitecastlevm::config::{Action, Direction};
 
 /// Squared pixel threshold before a direction is chosen (same as 4-finger swipe).
 const THRESHOLD_SQ: f64 = 16.0 * 16.0;
@@ -19,7 +19,7 @@ const THRESHOLD_SQ: f64 = 16.0 * 16.0;
 /// Uses the pan sense: drag right → navigate left, as if the drag pulled the
 /// canvas (negated screen delta, matching the 4-finger swipe).
 pub struct NavigateGrab {
-    pub start_data: GrabStartData<DriftWm>,
+    pub start_data: GrabStartData<InfiniteCastle>,
     last_screen_pos: Point<f64, Logical>,
     cumulative: Point<f64, Logical>,
     fired: bool,
@@ -32,7 +32,7 @@ pub struct NavigateGrab {
 
 impl NavigateGrab {
     pub fn new(
-        start_data: GrabStartData<DriftWm>,
+        start_data: GrabStartData<InfiniteCastle>,
         screen_pos: Point<f64, Logical>,
         output: Output,
         action: fn(Direction) -> Action,
@@ -48,12 +48,12 @@ impl NavigateGrab {
     }
 }
 
-impl PointerGrab<DriftWm> for NavigateGrab {
+impl PointerGrab<InfiniteCastle> for NavigateGrab {
     fn motion(
         &mut self,
-        data: &mut DriftWm,
-        handle: &mut PointerInnerHandle<'_, DriftWm>,
-        _focus: Option<(<DriftWm as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
+        data: &mut InfiniteCastle,
+        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
+        _focus: Option<(<InfiniteCastle as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         let (camera, zoom) = {
@@ -90,8 +90,8 @@ impl PointerGrab<DriftWm> for NavigateGrab {
 
     fn button(
         &mut self,
-        data: &mut DriftWm,
-        handle: &mut PointerInnerHandle<'_, DriftWm>,
+        data: &mut InfiniteCastle,
+        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
         event: &ButtonEvent,
     ) {
         handle.button(data, event);
@@ -100,7 +100,7 @@ impl PointerGrab<DriftWm> for NavigateGrab {
         }
     }
 
-    fn unset(&mut self, _data: &mut DriftWm) {}
+    fn unset(&mut self, _data: &mut InfiniteCastle) {}
 
     crate::grabs::forward_pointer_grab_methods!();
 }

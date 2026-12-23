@@ -2,7 +2,7 @@
 from kit import Card, GLib, Gtk, buttons, clipped, dl, task, region_image
 from gadgets import copy, recognize
 
-card = Card('ocr', 'DRIFT   /   OFFLINE', 'Screen text · OCR', dl.WIDGET_SIZES['ocr'], close_escape=True)
+card = Card('ocr', 'CASTLE   /   OFFLINE', 'Screen text · OCR', dl.WIDGET_SIZES['ocr'], close_escape=True)
 status = clipped('Select a region, check the text, then copy.', 'small')
 card.body.append(status)
 text = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, left_margin=8, right_margin=8,
@@ -49,7 +49,7 @@ def copy_text():
     if not data:
         return
     task(lambda: copy(('text/plain;charset=utf-8', data)),
-         lambda ok: ready('Copied to Drift' if ok else 'Copy failed'))
+         lambda ok: ready('Copied to Castle' if ok else 'Copy failed'))
 
 
 controls, actions = buttons(('Select region', start), ('Copy text', copy_text))

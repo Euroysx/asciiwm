@@ -12,16 +12,16 @@ use smithay::{
     utils::{Logical, Point, SERIAL_COUNTER},
 };
 
-use driftwm::canvas::{self, CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
-use driftwm::config::{
+use infinitecastlevm::canvas::{self, CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
+use infinitecastlevm::config::{
     BindingContext, ContinuousAction, GestureConfigEntry, GestureTrigger, ThresholdAction,
 };
 
-use crate::state::DriftWm;
+use crate::state::InfiniteCastle;
 
 use super::GestureState;
 
-impl DriftWm {
+impl InfiniteCastle {
     pub fn on_gesture_pinch_begin<I: InputBackend>(&mut self, event: I::GesturePinchBeginEvent) {
         let fingers = event.fingers();
         let time = Event::time(&event);

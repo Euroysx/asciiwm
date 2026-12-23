@@ -1,4 +1,4 @@
-use driftwm::canvas::{
+use infinitecastlevm::canvas::{
     CanvasLoc, MIN_ZOOM_FLOOR, all_windows_bbox, is_point_visible, snap_zoom, visible_canvas_rect,
     zoom_anchor_camera, zoom_to_fit,
 };

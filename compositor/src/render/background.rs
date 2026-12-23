@@ -8,8 +8,8 @@ use smithay::backend::renderer::gles::{
 use smithay::output::Output;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
 
-use driftwm::canvas::CanvasBounds;
-use driftwm::config::BackgroundKind;
+use infinitecastlevm::canvas::CanvasBounds;
+use infinitecastlevm::config::BackgroundKind;
 
 use super::bridge::GlesBridge;
 use super::elements::{OutputRenderElements, TileShaderElement};
@@ -54,7 +54,7 @@ const F32_WHOLE_LIMIT: f64 = 16_777_216.0;
 /// the compositor knows it: the built-in dot grid's, matched by its text with
 /// the two colour constants blanked, so a recoloured copy keeps its period.
 pub(super) fn shader_camera_period(source: &str) -> Option<Size<f64, Logical>> {
-    (without_dot_grid_colors(source) == without_dot_grid_colors(driftwm::config::DEFAULT_SHADER))
+    (without_dot_grid_colors(source) == without_dot_grid_colors(infinitecastlevm::config::DEFAULT_SHADER))
         .then(|| Size::from((DOT_GRID_PERIOD, DOT_GRID_PERIOD)))
 }
 
@@ -120,7 +120,7 @@ pub(super) fn shader_canvas_rect(bounds: Option<CanvasBounds>) -> [f32; 4] {
 /// The `u_canvas_rect` the live background gets: the canvas's while its shader
 /// reads it, zeros otherwise, so any other shader never pays for the box round
 /// the windows.
-pub(super) fn background_canvas_rect(state: &crate::state::DriftWm) -> [f32; 4] {
+pub(super) fn background_canvas_rect(state: &crate::state::InfiniteCastle) -> [f32; 4] {
     if state.render.background_uses_canvas {
         shader_canvas_rect(state.canvas_bounds())
     } else {
@@ -206,7 +206,7 @@ impl BackgroundElement {
     }
 
     /// The render element for this frame, z-ordered as the canvas background.
-    pub fn render_element<R: super::renderer::DriftRenderer>(
+    pub fn render_element<R: super::renderer::CastleRenderer>(
         &self,
         zoom: f64,
     ) -> Option<OutputRenderElements<R>> {
@@ -307,7 +307,7 @@ impl BackgroundElement {
 /// Reads `output`'s view velocity but never samples it: this also runs for a
 /// re-created element mid-frame, which must not count as a frame of its own.
 pub fn update_background_element(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     output: &Output,
     cur_camera: Point<f64, Logical>,
     cur_zoom: f64,
@@ -397,7 +397,7 @@ pub fn update_background_element(
 /// against the view the previous frame drew. Once per composed frame and from
 /// nowhere else — a capture must never move an output's sample.
 pub fn prepare_background_frame(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     output: &Output,
     now: Instant,
 ) -> (bool, bool, bool) {
@@ -419,7 +419,7 @@ pub fn prepare_background_frame(
 /// Called at startup and on config reload (lazy re-init).
 /// On failure, falls back to `DEFAULT_SHADER` — never leaves background uninitialized.
 pub fn init_background(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     initial_size: Size<i32, Logical>,
     output_name: &str,
@@ -487,7 +487,7 @@ pub fn init_background(
 /// `type = "none"`: cache a [`BgKind::None`] sentinel so the lazy re-init stops
 /// re-firing. Reset shader-mode flags so a prior animated bg stops forcing
 /// per-frame redraws.
-fn init_none_bg(state: &mut crate::state::DriftWm, output_name: &str) {
+fn init_none_bg(state: &mut crate::state::InfiniteCastle, output_name: &str) {
     state.render.background_is_animated = false;
     state.render.background_uses_camera = false;
     state.render.background_uses_zoom = false;
@@ -511,7 +511,7 @@ fn is_tiff_path(path: &str) -> bool {
 }
 
 fn tile_chunks_or_shader_fallback(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     initial_size: Size<i32, Logical>,
     output_name: &str,
@@ -530,7 +530,7 @@ fn tile_chunks_or_shader_fallback(
 /// Tiles load lazily — first ~5-10 frames after init/reload render blank
 /// until the budget fills the visible set (no coarser-LOD fallback cold).
 fn init_tile_chunks_bg(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     path: &str,
     output_name: &str,
@@ -597,7 +597,7 @@ enum ShaderBakeOutcome {
 /// `cache_shader` dispatch for a `Shader` background. Failed and ineligible
 /// both fall through to `init_shader_bg` so the screen is never blank.
 fn shader_chunks_or_live(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     initial_size: Size<i32, Logical>,
     output_name: &str,
@@ -614,7 +614,7 @@ fn shader_chunks_or_live(
 }
 
 fn try_init_shader_chunks(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     output_name: &str,
     path: &str,
@@ -700,7 +700,7 @@ fn try_init_shader_chunks(
 /// report the image error (the image is what the user asked for). Always
 /// returns a verdict (the image is loaded fresh per call, never cached).
 fn texture_or_shader_fallback(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     initial_size: Size<i32, Logical>,
     output_name: &str,
@@ -725,7 +725,7 @@ enum TextureBgMode {
 /// `Ok` on success. On failure the caller falls back to shader mode; the error
 /// string is surfaced on the error bar.
 fn try_init_texture_bg(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     initial_size: Size<i32, Logical>,
     output_name: &str,
@@ -823,7 +823,7 @@ fn try_init_texture_bg(
 /// back to the dot grid — not the user's source, which samples an unbound `tex`
 /// and would just draw black.
 fn textured_shader_or_fallback(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     initial_size: Size<i32, Logical>,
     output_name: &str,
@@ -842,7 +842,7 @@ fn textured_shader_or_fallback(
 /// Compiled per output (no shared program slot), so it always returns a fresh
 /// verdict — never the cache-hit `None` (see the top of [`init_background`]).
 fn try_init_textured_shader_bg(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     initial_size: Size<i32, Logical>,
     output_name: &str,
@@ -943,7 +943,7 @@ fn load_image_to_texture(
 /// stands); otherwise `Ok`/`Err` for a user shader that read+compiled or
 /// failed. The built-in default shader always yields `Ok`.
 fn init_shader_bg(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     initial_size: Size<i32, Logical>,
     output_name: &str,
@@ -961,10 +961,10 @@ fn init_shader_bg(
                 Err(e) => {
                     tracing::error!("Failed to read shader {path}: {e}, using default");
                     err = Some(format!("background shader '{path}': {e}"));
-                    driftwm::config::DEFAULT_SHADER.to_string()
+                    infinitecastlevm::config::DEFAULT_SHADER.to_string()
                 }
             },
-            _ => driftwm::config::DEFAULT_SHADER.to_string(),
+            _ => infinitecastlevm::config::DEFAULT_SHADER.to_string(),
         };
 
         // The flags describe the shader that draws, which after a compile
@@ -976,9 +976,9 @@ fn init_shader_bg(
                     tracing::error!("Failed to compile shader: {e}, using default");
                     err.get_or_insert_with(|| format!("{SHADER_COMPILE_ERROR}{e}"));
                     let fallback = renderer
-                        .compile_custom_pixel_shader(driftwm::config::DEFAULT_SHADER, BG_UNIFORMS)
+                        .compile_custom_pixel_shader(infinitecastlevm::config::DEFAULT_SHADER, BG_UNIFORMS)
                         .expect("Default shader must compile");
-                    (fallback, driftwm::config::DEFAULT_SHADER)
+                    (fallback, infinitecastlevm::config::DEFAULT_SHADER)
                 }
             };
 
@@ -1032,7 +1032,7 @@ fn init_shader_bg(
 /// silently compiling a tex-sampling shader with no texture bound. Otherwise
 /// take the normal cached/live shader path.
 fn shader_no_texture_dispatch(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     initial_size: Size<i32, Logical>,
     output_name: &str,
@@ -1060,7 +1060,7 @@ fn shader_no_texture_dispatch(
 /// fallback when a `texture` shader can't be honored. Mirrors the cross-output
 /// shader caching in [`init_shader_bg`].
 fn init_default_shader_bg(
-    state: &mut crate::state::DriftWm,
+    state: &mut crate::state::InfiniteCastle,
     renderer: &mut GlesRenderer,
     initial_size: Size<i32, Logical>,
     output_name: &str,
@@ -1068,7 +1068,7 @@ fn init_default_shader_bg(
     let shader = if let Some(ref cached) = state.render.background_shader {
         cached.clone()
     } else {
-        let src = driftwm::config::DEFAULT_SHADER;
+        let src = infinitecastlevm::config::DEFAULT_SHADER;
         let compiled = renderer
             .compile_custom_pixel_shader(src, BG_UNIFORMS)
             .expect("Default shader must compile");
@@ -1560,7 +1560,7 @@ mod tests {
     /// through `mod(u_camera, DOT_SPACING)`.
     #[test]
     fn the_dot_grid_period_is_its_glsl_spacing() {
-        let src = driftwm::config::DEFAULT_SHADER;
+        let src = infinitecastlevm::config::DEFAULT_SHADER;
         assert!(
             src.contains(&format!("const float DOT_SPACING = {DOT_GRID_PERIOD:.1};")),
             "DOT_SPACING in dot_grid.glsl is DOT_GRID_PERIOD"
@@ -1594,7 +1594,7 @@ mod tests {
     #[test]
     fn a_recoloured_dot_grid_keeps_its_period() {
         let black = include_str!("../../extras/wallpapers/dot_grid.glsl");
-        assert_ne!(black, driftwm::config::DEFAULT_SHADER);
+        assert_ne!(black, infinitecastlevm::config::DEFAULT_SHADER);
         assert_eq!(
             shader_camera_period(black),
             Some(Size::from((DOT_GRID_PERIOD, DOT_GRID_PERIOD)))
@@ -1612,7 +1612,7 @@ mod tests {
 
     #[test]
     fn a_custom_shader_has_no_known_period() {
-        let custom = driftwm::config::DEFAULT_SHADER.replace("80.0", "64.0");
+        let custom = infinitecastlevm::config::DEFAULT_SHADER.replace("80.0", "64.0");
         assert_eq!(shader_camera_period(&custom), None);
         assert_eq!(shader_camera_period("void main() {}"), None);
     }

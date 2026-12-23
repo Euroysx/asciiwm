@@ -1,4 +1,4 @@
 {
-    "idleInhibitCommand": "~/.config/driftwm/scripts/caffeine.sh",
-    "lockCommand": "~/.config/driftwm/scripts/lock.sh"
+    "idleInhibitCommand": "~/.config/infinitecastlevm/scripts/caffeine.sh",
+    "lockCommand": "~/.config/infinitecastlevm/scripts/lock.sh"
 }

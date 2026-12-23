@@ -3,13 +3,13 @@ use std::time::Instant;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use driftwm::canvas::{CanvasBounds, Chrome, inward, is_finite_point};
-use driftwm::config::{CanvasSize, FocusPlacement};
-use driftwm::stage::StageElement;
+use infinitecastlevm::canvas::{CanvasBounds, Chrome, inward, is_finite_point};
+use infinitecastlevm::config::{CanvasSize, FocusPlacement};
+use infinitecastlevm::stage::StageElement;
 
-use super::{DriftWm, OutputState, StageWindow, output_logical_size, output_state};
+use super::{InfiniteCastle, OutputState, StageWindow, output_logical_size, output_state};
 
-impl DriftWm {
+impl InfiniteCastle {
     // Per-output field accessors. Getters fall back to a sensible default
     // when no output exists; setters silently no-op. Hotplug/lid-close races
     // briefly leave the compositor with zero outputs — must not panic then.
@@ -360,7 +360,7 @@ impl DriftWm {
         // The zoom tick steers by the anchor and clears `camera_target`, so
         // while one is armed it alone says where the camera lands.
         let camera = match os.zoom_animation_anchor {
-            Some(anchor) => driftwm::canvas::zoom_anchor_camera(anchor.canvas, anchor.screen, zoom),
+            Some(anchor) => infinitecastlevm::canvas::zoom_anchor_camera(anchor.canvas, anchor.screen, zoom),
             None => os.camera_target.unwrap_or(os.camera),
         };
         (camera, zoom)
@@ -400,7 +400,7 @@ impl DriftWm {
         let Some(loc) = self.stage.position_of(window) else {
             return false;
         };
-        driftwm::canvas::visible_fraction(
+        infinitecastlevm::canvas::visible_fraction(
             loc,
             StageElement::size(window),
             camera,
@@ -420,7 +420,7 @@ impl DriftWm {
             return false;
         };
         let os = output_state(output);
-        driftwm::canvas::visible_fraction(
+        infinitecastlevm::canvas::visible_fraction(
             loc,
             StageElement::size(window),
             os.camera,

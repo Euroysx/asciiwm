@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Drift: your Linux desktop on an infinite canvas</title>
-<meta name="description" content="Move your mouse over the backgrounds of Drift, live in your browser. They are the same C code the desktop runs.">
-<meta property="og:title" content="Drift: your Linux desktop on an infinite canvas">
+<title>Castle: your Linux desktop on an infinite canvas</title>
+<meta name="description" content="Move your mouse over the backgrounds of Castle, live in your browser. They are the same C code the desktop runs.">
+<meta property="og:title" content="Castle: your Linux desktop on an infinite canvas">
 <meta property="og:description" content="Backgrounds made of letters that follow your mouse. Try them live.">
 <meta property="og:image" content="https://euroysx.github.io/infinitecastlevm/media/social.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -21,12 +21,12 @@
   <canvas id="live" role="img" aria-label="A background drawn from characters that follows the pointer"></canvas>
   <div class="caption">
     <div>
-      <h1>Drift puts your Linux desktop on an infinite canvas.</h1>
+      <h1>Castle puts your Linux desktop on an infinite canvas.</h1>
       <p id="hint">This is <b id="name" aria-live="polite">letters</b>, one of its backgrounds, running live. Move your mouse over it.</p>
     </div>
     <div class="controls">
       <button type="button" id="next">Next background <kbd>B</kbd></button>
-      <a class="main" href="https://github.com/Euroysx/driftvm-dotfile">Get it on GitHub</a>
+      <a class="main" href="https://github.com/Euroysx/infinitecastlevm">Get it on GitHub</a>
     </div>
   </div>
 </header>
@@ -53,19 +53,19 @@
 
   <section>
     <h2>Install</h2>
-    <p>Drift runs as a window of the Wayland desktop you already use. It lives in one folder, needs no root to run, and leaves your config alone. Tested on Arch and CachyOS; the <a href="https://github.com/Euroysx/driftvm-dotfile#install">README</a> lists the packages it needs first.</p>
+    <p>Castle runs as a window of the Wayland desktop you already use. It lives in one folder, needs no root to run, and leaves your config alone. Tested on Arch and CachyOS; the <a href="https://github.com/Euroysx/infinitecastlevm#install">README</a> lists the packages it needs first.</p>
     <div class="code">
-<pre id="install">git clone https://github.com/Euroysx/driftvm-dotfile
-cd driftvm-dotfile
+<pre id="install">git clone https://github.com/Euroysx/infinitecastlevm
+cd infinitecastlevm
 ./setup.sh
-~/.local/share/drift-canvas/start</pre>
+~/.local/share/infinitecastlevm/start</pre>
       <button type="button" id="copy">Copy</button>
     </div>
   </section>
 </main>
 
 <footer>
-  <p>The canvas is <a href="https://github.com/malbiruk/driftwm">DriftWM</a> by Klim Kostiuk and contributors. The backgrounds above are <a href="https://github.com/Euroysx/driftvm-dotfile/tree/main/lib/eye">plain C</a>, compiled to WebAssembly for this page. GPL-3.0-or-later.</p>
+  <p>The canvas is <a href="https://github.com/malbiruk/driftwm">InfiniteCastleVM</a> by Klim Kostiuk and contributors. The backgrounds above are <a href="https://github.com/Euroysx/infinitecastlevm/tree/main/lib/eye">plain C</a>, compiled to WebAssembly for this page. GPL-3.0-or-later.</p>
 </footer>
 </body>
 </html>

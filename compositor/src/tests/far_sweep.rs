@@ -9,9 +9,9 @@
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Size};
 
-use driftwm::canvas::{CanvasLoc, MIN_ZOOM_FLOOR};
-use driftwm::config::{Action, Direction};
-use driftwm::window_ext::WindowExt;
+use infinitecastlevm::canvas::{CanvasLoc, MIN_ZOOM_FLOOR};
+use infinitecastlevm::config::{Action, Direction};
+use infinitecastlevm::window_ext::WindowExt;
 
 use crate::state::{StageWindow, output_state};
 

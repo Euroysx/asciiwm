@@ -7,7 +7,7 @@
 //! bookkeeping rather than tablet-v2 wire traffic.
 //!
 //! The per-device output resolver is shared with touch
-//! (`DriftWm::touch_output_for_device`); the fake reports no libinput device,
+//! (`InfiniteCastle::touch_output_for_device`); the fake reports no libinput device,
 //! so resolution falls through to the config override or the first output.
 
 use smithay::input::pointer::CursorImageStatus;
@@ -17,8 +17,8 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_protocols::xdg::shell::client::xdg_toplevel::ResizeEdge;
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
-use driftwm::canvas::CanvasLoc;
-use driftwm::config::{Action, BTN_LEFT, BTN_RIGHT, Direction};
+use infinitecastlevm::canvas::CanvasLoc;
+use infinitecastlevm::config::{Action, BTN_LEFT, BTN_RIGHT, Direction};
 
 use crate::state::StageWindow;
 
@@ -130,7 +130,7 @@ fn pen_motion_records_what_it_delivered() {
     let screen = {
         let camera = f.state().camera();
         let zoom = f.state().zoom();
-        driftwm::canvas::canvas_to_screen(driftwm::canvas::CanvasPos(at), camera, zoom).0
+        infinitecastlevm::canvas::canvas_to_screen(infinitecastlevm::canvas::CanvasPos(at), camera, zoom).0
     };
     let (focus, origin) = f
         .state()

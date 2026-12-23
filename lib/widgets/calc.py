@@ -3,7 +3,7 @@
 from kit import Card, GLib, Gtk, Pango, dl, label
 from extra_models import calculate
 
-card = Card('calc', 'DRIFT   /   NUMBERS', 'Calculator', dl.WIDGET_SIZES['calc'], close_escape=True)
+card = Card('calc', 'CASTLE   /   NUMBERS', 'Calculator', dl.WIDGET_SIZES['calc'], close_escape=True)
 entry = Gtk.Entry(max_length=120, placeholder_text='(120 + 30) × 15%', xalign=1.0)
 card.body.append(entry)
 answer = label('0', 'mid', xalign=1)

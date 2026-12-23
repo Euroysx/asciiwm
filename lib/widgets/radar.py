@@ -3,7 +3,7 @@
 from kit import Card, GLib, Gtk, Poll, dl, label, clipped
 from desktop_data import matches
 
-card = Card('radar', 'DRIFT   /   NAVIGATION', 'Window radar', dl.WIDGET_SIZES['radar'], close_escape=True)
+card = Card('radar', 'CASTLE   /   NAVIGATION', 'Window radar', dl.WIDGET_SIZES['radar'], close_escape=True)
 search = Gtk.Entry(placeholder_text='Search app, title or #id')
 status = label('Reading canvas…', 'small')
 scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)

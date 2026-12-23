@@ -6,8 +6,8 @@
 //! Two 1920x1080 outputs side by side, the view on the first at canvas
 //! (1000, 1000); window "a" is 800x600 at (1300, 1300).
 
-use driftwm::config::{Action, BTN_LEFT, Direction};
-use driftwm::layout::snap::SnapRect;
+use infinitecastlevm::config::{Action, BTN_LEFT, Direction};
+use infinitecastlevm::layout::snap::SnapRect;
 use smithay::desktop::Window;
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};

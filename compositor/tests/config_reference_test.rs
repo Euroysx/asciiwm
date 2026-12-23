@@ -6,7 +6,7 @@
 //! `dev/docs/reference-config-format.md`) must yield TOML that parses to exactly
 //! `Config::from_toml("")`.
 
-use driftwm::config::{
+use infinitecastlevm::config::{
     ACTION_NAMES, AdaptivePanAction, AdaptivePanType, Config, ContinuousAction, GestureTrigger,
     MouseAction,
 };

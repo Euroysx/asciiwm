@@ -2,7 +2,7 @@
 from kit import Card, GLib, Gtk, Poll, dl, label, row
 from desktop_data import gpu, sensors
 
-card = Card('thermal', 'DRIFT   /   HARDWARE', 'Thermals & power', dl.WIDGET_SIZES['thermal'], close_escape=True)
+card = Card('thermal', 'CASTLE   /   HARDWARE', 'Thermals & power', dl.WIDGET_SIZES['thermal'], close_escape=True)
 
 
 def line(name):

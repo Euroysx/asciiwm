@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use driftwm::config::{ACTION_NAMES, Config};
+use infinitecastlevm::config::{ACTION_NAMES, Config};
 use regex::Regex;
 
 mod docs_common;
@@ -156,12 +156,12 @@ fn names_in_backticks_exist() {
         "flake.lock",
         "flake.nix",
         "hardware.graphics.package",
-        "programs.driftwm.package",
+        "programs.infinitecastlevm.package",
         "u_camera_velocity.x",
-        "driftwm.service",
+        "infinitecastlevm.service",
     ];
     const PROGRAMS: &[&str] = &[
-        "driftwm-",
+        "infinitecastlevm-",
         "wl-",
         "wlr-",
         "ext-",
@@ -2194,7 +2194,7 @@ fn sentence(note: &str) -> String {
 
 /// The note with a capital first, unless it starts with a value, a name or a unit.
 fn capital(note: &str) -> String {
-    const AS_WRITTEN: &[&str] = &["true", "false", "driftwm", "xwayland", "px", "mm", "ms"];
+    const AS_WRITTEN: &[&str] = &["true", "false", "infinitecastlevm", "xwayland", "px", "mm", "ms"];
     let word = note
         .split([' ', ',', ':', ';', '-', '/'])
         .next()

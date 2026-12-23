@@ -2,12 +2,12 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use crate::surface_tree::focus_belongs_to_window;
-use driftwm::canvas::{
+use infinitecastlevm::canvas::{
     CanvasPos, ScreenPos, canvas_to_screen, closest_point_on_rect, grid_step, leading_edge_camera,
     minimal_reveal_camera, screen_to_canvas,
 };
-use driftwm::layout::snap::SnapRect;
-use driftwm::window_ext::WindowExt;
+use infinitecastlevm::layout::snap::SnapRect;
+use infinitecastlevm::window_ext::WindowExt;
 use smithay::{
     desktop::Window,
     output::Output,
@@ -21,7 +21,7 @@ use smithay::{
 };
 
 use super::{
-    DriftWm, PendingClickNavigate, PendingPick, PickTarget, StageWindow, ZoomAnimationAnchor,
+    InfiniteCastle, PendingClickNavigate, PendingPick, PickTarget, StageWindow, ZoomAnimationAnchor,
     output_state,
 };
 
@@ -97,7 +97,7 @@ impl NavZoom {
     }
 }
 
-/// How [`DriftWm::reveal_element`] pans to a target that isn't fully on
+/// How [`InfiniteCastle::reveal_element`] pans to a target that isn't fully on
 /// screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RevealPan {
@@ -119,7 +119,7 @@ pub(crate) enum MinimalPan {
     LeadingEdge { horizontal: bool, forward: bool },
 }
 
-impl DriftWm {
+impl InfiniteCastle {
     /// Navigate the active output's viewport to a window: raise, focus, animate
     /// the camera until the window sits on the `focus_placement` point (the
     /// usable-area center by default).
@@ -499,7 +499,7 @@ impl DriftWm {
         ));
         self.click_navigate_timer = self
             .loop_handle
-            .insert_source(timer, move |_, _, data: &mut DriftWm| {
+            .insert_source(timer, move |_, _, data: &mut InfiniteCastle| {
                 data.click_navigate_timer = None;
                 data.fire_click_navigate(&window);
                 TimeoutAction::Drop
@@ -630,7 +630,7 @@ impl DriftWm {
         // The close button's way: a plain request, not marked as a real
         // close, so `suspend_on_close` and an app's own "save changes?" act
         // as usual.
-        if pending.button == driftwm::config::BTN_MIDDLE {
+        if pending.button == infinitecastlevm::config::BTN_MIDDLE {
             match pending.target {
                 PickTarget::Client(window) => {
                     if window.alive() {
@@ -786,7 +786,7 @@ impl DriftWm {
             return floor;
         }
         let viewport = self.get_usable_area().size;
-        driftwm::canvas::dynamic_min_zoom(
+        infinitecastlevm::canvas::dynamic_min_zoom(
             self.stage
                 .windows()
                 .filter(|w| self.is_canvas_window(*w))
@@ -836,7 +836,7 @@ impl DriftWm {
     pub(crate) fn enters_focus_history(&self, window: &StageWindow) -> bool {
         !window
             .wl_surface()
-            .and_then(|s| driftwm::config::applied_rule(&s))
+            .and_then(|s| infinitecastlevm::config::applied_rule(&s))
             .is_some_and(|r| r.is_widget())
             && !self.is_pinned(window)
             && !window.is_modal()
@@ -1074,7 +1074,7 @@ impl DriftWm {
         }
         // Members may traverse through a suspended stand-in, so a client on the
         // far side of a stand-in it was snapped to still resolves as related.
-        let mut related = driftwm::layout::cluster::cluster_of(of, &rects, self.config.snap_gap);
+        let mut related = infinitecastlevm::layout::cluster::cluster_of(of, &rects, self.config.snap_gap);
         related.extend(
             rects
                 .into_iter()

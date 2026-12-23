@@ -5,7 +5,7 @@
 use smithay::input::keyboard::xkb;
 use smithay::utils::SERIAL_COUNTER;
 
-use driftwm::config::{BTN_LEFT, KeyboardLayout};
+use infinitecastlevm::config::{BTN_LEFT, KeyboardLayout};
 
 use super::client::{ClientId, KeyboardEvent};
 use super::input_backend::{FakeDevice, key_press, key_release, press, release};

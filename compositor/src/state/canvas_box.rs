@@ -10,13 +10,13 @@ use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 use smithay::wayland::compositor::with_states;
 
-use driftwm::canvas::{CanvasBounds, CanvasLoc};
-use driftwm::config::CanvasSize;
-use driftwm::stage::StageElement;
-use driftwm::window_ext::WindowExt;
+use infinitecastlevm::canvas::{CanvasBounds, CanvasLoc};
+use infinitecastlevm::config::CanvasSize;
+use infinitecastlevm::stage::StageElement;
+use infinitecastlevm::window_ext::WindowExt;
 
 use super::fence::frame_of;
-use super::{DriftWm, StageWindow, output_state};
+use super::{InfiniteCastle, StageWindow, output_state};
 use crate::grabs::{ResizeState, TouchGestureGrab};
 use crate::input::gestures::GestureState;
 
@@ -32,7 +32,7 @@ pub struct CanvasBoxes {
     last_min: Option<Size<i32, Logical>>,
 }
 
-impl DriftWm {
+impl InfiniteCastle {
     /// The box round the canvas windows, each with `[snap] gap` beyond its
     /// frame as if the border were a neighbour, and the anchors, which get no
     /// margin. `connecting` is a monitor not in the registry yet, counted at

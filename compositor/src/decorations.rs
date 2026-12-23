@@ -3,7 +3,7 @@ use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::utils::{Logical, Point, Rectangle, Size, Transform};
 
-use driftwm::config::{DecorationConfig, TitleAlign};
+use infinitecastlevm::config::{DecorationConfig, TitleAlign};
 
 /// Per-window SSD decoration state.
 pub struct WindowDecoration {
@@ -88,7 +88,7 @@ impl WindowDecoration {
             title: String::new(),
             pinned: false,
             corner_radius,
-            fonts_ready: driftwm::text::fonts_ready(),
+            fonts_ready: infinitecastlevm::text::fonts_ready(),
         }
     }
 
@@ -111,7 +111,7 @@ impl WindowDecoration {
         config: &DecorationConfig,
     ) -> bool {
         let scale = bounded_scale(width, scale, floor, texture_limit);
-        let fonts_ready = driftwm::text::fonts_ready();
+        let fonts_ready = infinitecastlevm::text::fonts_ready();
         if width == self.width
             && focused == self.focused
             && pinned == self.pinned
@@ -415,14 +415,14 @@ pub fn render_title_bar(
         // absorb an oversized font.
         let font_px = (config.font_size as f32 * PT_TO_PX * s as f32).max(1.0);
         let (text, text_w) =
-            driftwm::text::fit_text(title, &config.font, font_px, config.font_weight, available);
+            infinitecastlevm::text::fit_text(title, &config.font, font_px, config.font_weight, available);
         let origin_x = match config.title_align {
             TitleAlign::Left => left_pad,
             // Centered in the full bar, clamped clear of the close button and
             // the left padding (long titles end up left-aligned + ellipsized).
             TitleAlign::Center => ((w - text_w) / 2).min(right_limit - text_w).max(left_pad),
         };
-        driftwm::text::rasterize_into(
+        infinitecastlevm::text::rasterize_into(
             &mut pixels,
             w,
             h,
@@ -658,7 +658,7 @@ mod tests {
     fn a_title_bar_too_wide_for_its_scale_is_drawn_at_the_largest_that_fits() {
         // A scan landing between the two updates would redraw the bar.
         let (loaded, scanned) = std::sync::mpsc::channel();
-        driftwm::text::warm_fonts(move || {
+        infinitecastlevm::text::warm_fonts(move || {
             let _ = loaded.send(());
         });
         scanned

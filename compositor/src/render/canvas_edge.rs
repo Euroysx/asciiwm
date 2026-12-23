@@ -8,11 +8,11 @@ use smithay::backend::renderer::utils::CommitCounter;
 use smithay::output::Output;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
 
-use driftwm::canvas::CanvasBounds;
-use driftwm::config::OutputOutlineSettings;
+use infinitecastlevm::canvas::CanvasBounds;
+use infinitecastlevm::config::OutputOutlineSettings;
 
 use super::OutputRenderElements;
-use super::renderer::DriftRenderer;
+use super::renderer::CastleRenderer;
 
 /// The line's strips, then the void's rects, each as top, bottom, left, right:
 /// the order of [`edge_rects`] and of the ids.
@@ -20,8 +20,8 @@ const PIECES: usize = 8;
 
 /// The line elements and the void elements for `output`, drawn from the frame's
 /// `camera` and `zoom`. Both empty while the canvas has no rect.
-pub(super) fn build_canvas_edge_elements<R: DriftRenderer>(
-    state: &mut crate::state::DriftWm,
+pub(super) fn build_canvas_edge_elements<R: CastleRenderer>(
+    state: &mut crate::state::InfiniteCastle,
     output: &Output,
     camera: Point<f64, Logical>,
     zoom: f64,
@@ -73,7 +73,7 @@ pub(super) fn build_canvas_edge_elements<R: DriftRenderer>(
 /// that camera is inexact, and a half pixel rounds the way it rounds for a
 /// window flush with the edge. Empty with no canvas rect or with `void = false`.
 pub(super) fn capture_void_elements(
-    state: &crate::state::DriftWm,
+    state: &crate::state::InfiniteCastle,
     camera: Point<f64, Logical>,
     dpi: f64,
     size: Size<i32, Physical>,

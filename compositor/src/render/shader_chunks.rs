@@ -21,14 +21,14 @@ use smithay::backend::renderer::gles::{
 use smithay::backend::renderer::{Bind, Offscreen, Texture};
 use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Size, Transform};
 
-use driftwm::canvas::rel_i32;
+use infinitecastlevm::canvas::rel_i32;
 
 use super::background::shader_camera;
 use super::bridge::GlesBridge;
 use super::elements::{
     OutputRenderElements, PixelSnapRescaleElement, TileShaderElement, chunk_zoom_offsets,
 };
-use super::renderer::DriftRenderer;
+use super::renderer::CastleRenderer;
 use super::tile_chunks::{ChunkMeta, evict_lru_to_budget, exact_chunk_span, pick_lod};
 
 /// LOD-0 chunk span in canvas units (= LOD-0 image pixels). Matches the TIFF
@@ -36,7 +36,7 @@ use super::tile_chunks::{ChunkMeta, evict_lru_to_budget, exact_chunk_span, pick_
 const BASE_CHUNK_CANVAS: i32 = 1024;
 
 /// Number of LOD levels. LOD k spans `BASE << k` canvas units, so LOD 7 reaches
-/// zoom ≈ 1/128 — past driftwm's practical zoom-out.
+/// zoom ≈ 1/128 — past infinitecastlevm's practical zoom-out.
 const N_LODS: u32 = 8;
 
 /// Fine-refinement bakes per frame. The resident coarse cover (see
@@ -331,7 +331,7 @@ impl ShaderChunkCache {
 
     /// The shader drawn live over `viewport`, as the uncached background draws
     /// it.
-    fn live_element<R: DriftRenderer>(
+    fn live_element<R: CastleRenderer>(
         &mut self,
         viewport: Rectangle<f64, Logical>,
         camera: Point<f64, Logical>,
@@ -383,7 +383,7 @@ impl ShaderChunkCache {
     ///
     /// Where a chunk index or origin over `viewport` would not be exact, the
     /// shader draws live instead.
-    pub fn render_elements<R: DriftRenderer>(
+    pub fn render_elements<R: CastleRenderer>(
         &mut self,
         viewport: Rectangle<f64, Logical>,
         renderer: &mut GlesRenderer,

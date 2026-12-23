@@ -18,13 +18,13 @@ use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Size, Transform};
 use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
 
-use driftwm::canvas::{CanvasLoc, round_loc_and_size};
-use driftwm::stage::ElementId;
+use infinitecastlevm::canvas::{CanvasLoc, round_loc_and_size};
+use infinitecastlevm::stage::ElementId;
 
 use crate::state::SuspendedWindow;
 
 use super::bridge::GlesBridge;
-use super::renderer::DriftRenderer;
+use super::renderer::CastleRenderer;
 use super::{
     OutputRenderElements, TrimmedElement, WindowRenderAnimation, WindowTransformElement,
     painted_rect, shaders,
@@ -334,7 +334,7 @@ impl ResizeCrossfade {
     /// interpolated visual rect exactly as the live content does. `opacity` is
     /// the opacity the window is drawn at — the fade starts from the density
     /// the old picture actually had, not from full.
-    pub fn render_element<R: DriftRenderer>(
+    pub fn render_element<R: CastleRenderer>(
         &self,
         loc: Point<f64, Physical>,
         size: Size<i32, Logical>,
@@ -888,7 +888,7 @@ pub(crate) fn snapshot_screen(
 impl ClosingSnapshot {
     /// The render element for this snapshot on `output`, or `None` if it does
     /// not belong there.
-    fn render_element<R: DriftRenderer>(
+    fn render_element<R: CastleRenderer>(
         &self,
         output_name: &str,
         camera: Point<f64, Logical>,
@@ -955,7 +955,7 @@ impl ClosingSnapshot {
 }
 
 /// Elements for every closing snapshot visible on `output`, top-most first.
-pub(crate) fn render_snapshots_for_output<R: DriftRenderer>(
+pub(crate) fn render_snapshots_for_output<R: CastleRenderer>(
     snapshots: &[ClosingSnapshot],
     output_name: &str,
     visible: Rectangle<f64, Logical>,
@@ -1142,12 +1142,12 @@ mod standin_fade_tests {
             suspended: Rc::new(crate::state::SuspendedWindow::new(
                 crate::state::SuspendedId(1),
                 Size::from((400, 300)),
-                driftwm::desktop_entry::AppIdentity {
+                infinitecastlevm::desktop_entry::AppIdentity {
                     app_id: "a".into(),
                     desktop_id: "a".into(),
                     display_name: "a".into(),
                 },
-                driftwm::session::Origin::Explicit,
+                infinitecastlevm::session::Origin::Explicit,
                 false,
             )),
             loc: CanvasLoc::from((0, 0)),

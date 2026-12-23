@@ -10,11 +10,11 @@ use smithay::{
     utils::SERIAL_COUNTER,
 };
 
-use driftwm::config::{Action, Modifiers};
+use infinitecastlevm::config::{Action, Modifiers};
 
-use crate::state::DriftWm;
+use crate::state::InfiniteCastle;
 
-impl DriftWm {
+impl InfiniteCastle {
     /// Drop the input state that only a release event would otherwise clear,
     /// for the moments where releases stop being delivered: a VT switch, and a
     /// session pause. `held_action` above all — its repeat would go on firing,
@@ -62,7 +62,7 @@ impl DriftWm {
 
         // A virtual keyboard may have left the focused client on its own keymap.
         let seat = self.seat.clone();
-        driftwm::protocols::virtual_keyboard::restore_seat_keymap(self, &seat);
+        infinitecastlevm::protocols::virtual_keyboard::restore_seat_keymap(self, &seat);
 
         // While locked only the VT switch, `spawn-locked` bindings and
         // `switch-layout`, as a tap or as a key binding, are acted on; every

@@ -1,7 +1,7 @@
 #!/usr/bin/python3
-"""Shared plumbing for the Drift canvas: IPC, geometry, scenes, notes, todo.
+"""Shared plumbing for the Castle canvas: IPC, geometry, scenes, notes, todo.
 
-Imported by ``drift`` (the CLI) and by every canvas widget. Standard library
+Imported by ``castle`` (the CLI) and by every canvas widget. Standard library
 only at import time so layout code stays unit-testable without GTK; GTK lives
 in ``widgets/kit.py``.
 """
@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 HOME = Path.home()
-UNIT = 'dcanvas-driftwm.service'
+UNIT = 'infinitecastlevm.service'
 SCENE_VERSION = 1
 WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power')
 # Avoid shadowing the standard library calendar module in the script directory.
@@ -62,7 +62,7 @@ def root() -> Path:
     here = Path(__file__).resolve().parent
     if (here / '.standalone').is_file():
         return here
-    return Path(os.environ.get('DRIFT_ROOT', HOME / '.local/share/driftwm-hypr'))
+    return Path(os.environ.get('CASTLE_ROOT', HOME / '.local/share/infinitecastlevm-hypr'))
 
 
 def runtime() -> Path:
@@ -74,8 +74,8 @@ def state_home() -> Path:
     return Path(os.environ.get('XDG_STATE_HOME', HOME / '.local/state'))
 
 
-def drift_state() -> Path:
-    p = state_home() / 'drift'
+def castle_state() -> Path:
+    p = state_home() / 'castle'
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -135,7 +135,7 @@ def ipc_socket(refresh: bool = False) -> str | None:
     global _socket_cache
     if _socket_cache and not refresh and Path(_socket_cache).is_socket():
         return _socket_cache
-    d = runtime() / 'driftwm'
+    d = runtime() / 'infinitecastlevm'
     if not d.is_dir():
         return None
     cands = [s for s in d.glob('ipc-*.sock') if s.is_socket()]
@@ -146,7 +146,7 @@ def ipc_socket(refresh: bool = False) -> str | None:
             try:
                 pid = _peer_pid(candidate)
                 if (candidate.stat().st_uid == os.getuid()
-                        and Path(f'/proc/{pid}/exe').resolve() == root()/'driftwm'):
+                        and Path(f'/proc/{pid}/exe').resolve() == root()/'infinitecastlevm'):
                     matches.append(candidate)
             except OSError:
                 continue
@@ -186,11 +186,11 @@ def canvas_env() -> dict:
 def canvas_msg(*args, timeout=5) -> str | None:
     """Send one IPC command; returns stdout on success, None on failure."""
     sock = ipc_socket()
-    if not sock or not (root() / 'driftwm').is_file():
+    if not sock or not (root() / 'infinitecastlevm').is_file():
         return None
     e = canvas_env()
-    e['DRIFTWM_SOCKET'] = sock
-    r = _run(root() / 'driftwm', 'msg', *args, timeout=timeout, env=e)
+    e['INFINITECASTLEVM_SOCKET'] = sock
+    r = _run(root() / 'infinitecastlevm', 'msg', *args, timeout=timeout, env=e)
     return r.stdout if r.returncode == 0 else None
 
 
@@ -415,7 +415,7 @@ SCRATCHPADS = {
 
 
 def scratch_path() -> Path:
-    return runtime() / 'drift' / 'scratchpads.json'
+    return runtime() / 'castle' / 'scratchpads.json'
 
 
 def scratch_window(name: str, st: dict) -> dict | None:
@@ -462,39 +462,39 @@ def tuck_spot(w: dict, st: dict, home=None) -> tuple[float, float]:
 
 
 
-# Moving backgrounds: name -> (layer namespace, accent). The eye renders as drift-vermilion.
+# Moving backgrounds: name -> (layer namespace, accent). The eye renders as castle-vermilion.
 BACKDROPS = {
-    'eye': ('drift-vermilion', '#ff8a7a'), 'skull': ('drift-skull', '#ffa45c'), 'ink': ('drift-ink', '#ff7d8f'),
-    'matrix': ('drift-matrix', '#6fe88a'), 'torii': ('drift-torii', '#ff7a55'),
-    'peaks': ('drift-peaks', '#9fc0ff'), 'knot': ('drift-knot', '#d59bff'),
-    'blackhole': ('drift-blackhole', '#ffa060'), 'whale': ('drift-whale', '#7fc4ff'),
-    'wheat': ('drift-wheat', '#f2b84b'), 'forest': ('drift-forest', '#ffbe5c'),
-    'swarm': ('drift-swarm', '#ff9468'), 'city': ('drift-city', '#b9a1ff'),
-    'dragon': ('drift-dragon', '#4fe0a8'), 'kraken': ('drift-kraken', '#ff6f8c'),
-    'spider': ('drift-spider', '#ff9f4a'), 'dungeon': ('drift-dungeon', '#e39a62'),
-    'lighthouse': ('drift-lighthouse', '#ffe0a0'), 'gears': ('drift-gears', '#e2b04a'),
-    'harp': ('drift-harp', '#c98bff'), 'letters': ('drift-letters', '#5fd8d0'),
-    'ufo': ('drift-ufo', '#6df0a4'), 'sakura': ('drift-sakura', '#ff9fc4'),
-    'owl': ('drift-owl', '#f0a848'), 'astronaut': ('drift-astronaut', '#7fbaff'),
-    'tornado': ('drift-tornado', '#b7c98a'), 'fireworks': ('drift-fireworks', '#ff7fd0'),
-    'silk': ('drift-silk', '#ff5f78'), 'train': ('drift-train', '#ffc46a'),
-    'kaiju': ('drift-kaiju', '#7fe0ff'),
-    'bamboo': ('drift-bamboo', '#7fdc6a'),
-    'puppet': ('drift-puppet', '#ff6670'),
-    'snowglobe': ('drift-snowglobe', '#a9d4ff'),
-    'pyramids': ('drift-pyramids', '#f0b860'),
-    'dandelion': ('drift-dandelion', '#e8dcc0'),
-    'carousel': ('drift-carousel', '#ff7a80'),
-    'koi': ('drift-koi', '#ff8f4a'),
-    'plasma': ('drift-plasma', '#bd79ff'),
-    'frost': ('drift-frost', '#a1ddff'),
-    'fox': ('drift-fox', '#ff742a'),
-    'pinball': ('drift-pinball', '#ff51ad'),
-    'vinyl': ('drift-vinyl', '#ff8a5c'),
-    'jelly': ('drift-jelly', '#b385ff'),
-    'kaleido': ('drift-kaleido', '#e2af48'),
-    'highway': ('drift-highway', '#ff439d'),
-    'bloom': ('drift-bloom', '#ff78b0'),
+    'eye': ('castle-vermilion', '#ff8a7a'), 'skull': ('castle-skull', '#ffa45c'), 'ink': ('castle-ink', '#ff7d8f'),
+    'matrix': ('castle-matrix', '#6fe88a'), 'torii': ('castle-torii', '#ff7a55'),
+    'peaks': ('castle-peaks', '#9fc0ff'), 'knot': ('castle-knot', '#d59bff'),
+    'blackhole': ('castle-blackhole', '#ffa060'), 'whale': ('castle-whale', '#7fc4ff'),
+    'wheat': ('castle-wheat', '#f2b84b'), 'forest': ('castle-forest', '#ffbe5c'),
+    'swarm': ('castle-swarm', '#ff9468'), 'city': ('castle-city', '#b9a1ff'),
+    'dragon': ('castle-dragon', '#4fe0a8'), 'kraken': ('castle-kraken', '#ff6f8c'),
+    'spider': ('castle-spider', '#ff9f4a'), 'dungeon': ('castle-dungeon', '#e39a62'),
+    'lighthouse': ('castle-lighthouse', '#ffe0a0'), 'gears': ('castle-gears', '#e2b04a'),
+    'harp': ('castle-harp', '#c98bff'), 'letters': ('castle-letters', '#5fd8d0'),
+    'ufo': ('castle-ufo', '#6df0a4'), 'sakura': ('castle-sakura', '#ff9fc4'),
+    'owl': ('castle-owl', '#f0a848'), 'astronaut': ('castle-astronaut', '#7fbaff'),
+    'tornado': ('castle-tornado', '#b7c98a'), 'fireworks': ('castle-fireworks', '#ff7fd0'),
+    'silk': ('castle-silk', '#ff5f78'), 'train': ('castle-train', '#ffc46a'),
+    'kaiju': ('castle-kaiju', '#7fe0ff'),
+    'bamboo': ('castle-bamboo', '#7fdc6a'),
+    'puppet': ('castle-puppet', '#ff6670'),
+    'snowglobe': ('castle-snowglobe', '#a9d4ff'),
+    'pyramids': ('castle-pyramids', '#f0b860'),
+    'dandelion': ('castle-dandelion', '#e8dcc0'),
+    'carousel': ('castle-carousel', '#ff7a80'),
+    'koi': ('castle-koi', '#ff8f4a'),
+    'plasma': ('castle-plasma', '#bd79ff'),
+    'frost': ('castle-frost', '#a1ddff'),
+    'fox': ('castle-fox', '#ff742a'),
+    'pinball': ('castle-pinball', '#ff51ad'),
+    'vinyl': ('castle-vinyl', '#ff8a5c'),
+    'jelly': ('castle-jelly', '#b385ff'),
+    'kaleido': ('castle-kaleido', '#e2af48'),
+    'highway': ('castle-highway', '#ff439d'),
+    'bloom': ('castle-bloom', '#ff78b0'),
 }
 STILL_ACCENT = '#86e0d1'
 
@@ -532,7 +532,7 @@ def tune(changes: dict) -> bool:
             candidate = Path(tmp) / 'config.toml'
             candidate.write_text(text)
             candidate.chmod(path.stat().st_mode & 0o777)
-            check = sp.run([str(root() / 'driftwm'), '--config', str(candidate), '--check-config'],
+            check = sp.run([str(root() / 'infinitecastlevm'), '--config', str(candidate), '--check-config'],
                                    capture_output=True, timeout=8)
             if check.returncode or path.read_text() != original:
                 return False
@@ -614,7 +614,7 @@ def set_config_value(text: str, table: str, key: str, value) -> str:
 
 # ------------------------------------------------------------------ preferences and session
 def prefs_path() -> Path:
-    return drift_state() / 'panel.json'
+    return castle_state() / 'panel.json'
 
 
 def prefs() -> dict:
@@ -646,7 +646,7 @@ def bar_hidden() -> set:
 
 
 def session_path() -> Path:
-    return drift_state() / 'session.json'
+    return castle_state() / 'session.json'
 
 
 def session_widgets(st: dict) -> dict:
@@ -654,7 +654,7 @@ def session_widgets(st: dict) -> dict:
     found = {}
     for w in st.get('windows', []) + st.get('pinned', []):
         app = w.get('app_id') or ''
-        name = app.removeprefix('drift-') if app.startswith('drift-') else ''
+        name = app.removeprefix('castle-') if app.startswith('castle-') else ''
         if name in WIDGET_NAMES and w.get('position'):
             found[name] = [round(v) for v in w['position'][:2]]
         elif app.endswith('.hud'):
@@ -665,13 +665,13 @@ def session_widgets(st: dict) -> dict:
 # ------------------------------------------------------------------ places and layouts
 def places() -> dict:
     """Saved views: {name: {'camera': [x, y], 'zoom': z}}."""
-    got = read_json(drift_state() / 'places.json', {})
+    got = read_json(castle_state() / 'places.json', {})
     return {n: p for n, p in got.items() if isinstance(p, dict) and len(p.get('camera', [])) == 2
             and p.get('zoom', 0) > 0} if isinstance(got, dict) else {}
 
 
 def save_places(items: dict) -> None:
-    write_json(drift_state() / 'places.json', items)
+    write_json(castle_state() / 'places.json', items)
 
 
 # ------------------------------------------------------------------ signs
@@ -679,7 +679,7 @@ SIGN_COLOURS = ('#86e0d1', '#ffc27a', '#8fb8ff', '#ff8fa3', '#b9a1ff', '#9be08a'
 
 
 def signs_path() -> Path:
-    return drift_state() / 'signs.json'
+    return castle_state() / 'signs.json'
 
 
 def signs() -> list[dict]:
@@ -702,7 +702,7 @@ def save_signs(items: list[dict]) -> None:
 
 def sign_spot(st: dict, size: int) -> tuple[int, int]:
     """Above the windows in view, as their heading; the view centre when there are none."""
-    seen = [w for w in windows(st) if w.get('app_id') != 'drift-sign' and in_view(w['position'], w['size'], st)]
+    seen = [w for w in windows(st) if w.get('app_id') != 'castle-sign' and in_view(w['position'], w['size'], st)]
     if not seen:
         return tuple(map(round, camera(st)))
     x0, _, x1, y1 = bbox(seen)
@@ -710,15 +710,15 @@ def sign_spot(st: dict, size: int) -> tuple[int, int]:
 
 
 def hands_off(w: dict) -> bool:
-    """Windows no tool may move, resize or start: Windows programs and DRIFT_PROTECT."""
+    """Windows no tool may move, resize or start: Windows programs and CASTLE_PROTECT."""
     app = (w.get('app_id') or '').lower()
-    listed = {a.strip().lower() for a in os.environ.get('DRIFT_PROTECT', '').split(',') if a.strip()}
+    listed = {a.strip().lower() for a in os.environ.get('CASTLE_PROTECT', '').split(',') if a.strip()}
     return app.endswith('.exe') or app in listed
 
 
 def is_app(w: dict) -> bool:
     app = w.get('app_id') or ''
-    return bool(app) and not w.get('is_widget') and not app.startswith('drift-')
+    return bool(app) and not w.get('is_widget') and not app.startswith('castle-')
 
 
 def match_layout(wanted: list, live: list) -> list:
@@ -741,13 +741,13 @@ def match_layout(wanted: list, live: list) -> list:
 # ------------------------------------------------------------------ settings backups
 def backups() -> list:
     """Newest first."""
-    return sorted((drift_state() / 'backups').glob('*.toml'), reverse=True)
+    return sorted((castle_state() / 'backups').glob('*.toml'), reverse=True)
 
 
 def backup_config(keep: int = 10) -> Path | None:
     try:
         text = (root() / 'config.toml').read_text()
-        folder = drift_state() / 'backups'
+        folder = castle_state() / 'backups'
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         old = backups()
         if old and old[0].read_text() == text:
@@ -770,7 +770,7 @@ def restore_config(path: Path) -> bool:
             candidate = Path(tmp) / 'config.toml'
             candidate.write_text(text)
             candidate.chmod(live.stat().st_mode & 0o777)
-            if sp.run([str(root() / 'driftwm'), '--config', str(candidate), '--check-config'],
+            if sp.run([str(root() / 'infinitecastlevm'), '--config', str(candidate), '--check-config'],
                       capture_output=True, timeout=8).returncode:
                 return False
             candidate.replace(live)
@@ -782,7 +782,7 @@ def restore_config(path: Path) -> bool:
 
 # ------------------------------------------------------------------ scenes
 def scenes_dir() -> Path:
-    p = drift_state() / 'scenes'
+    p = castle_state() / 'scenes'
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -896,7 +896,7 @@ def match_scene(saved: list[dict], current: list[dict]) -> tuple[list[tuple[dict
 
 # ------------------------------------------------------------------ notes and todo
 def notes_path() -> Path:
-    return drift_state() / 'notes.json'
+    return castle_state() / 'notes.json'
 
 
 def load_notes() -> list[dict]:
@@ -937,7 +937,7 @@ def add_note(text: str) -> dict:
 
 
 def todo_path() -> Path:
-    return drift_state() / 'todo.json'
+    return castle_state() / 'todo.json'
 
 
 def load_todo() -> list[dict]:
@@ -962,7 +962,7 @@ def add_todo(text: str) -> dict:
 def widget_pid_path(name: str) -> Path:
     import hashlib
     namespace = hashlib.sha256(os.fsencode(root())).hexdigest()[:16]
-    d = runtime() / 'drift' / namespace
+    d = runtime() / 'castle' / namespace
     d.mkdir(parents=True, exist_ok=True)
     return d / f'{name}.pid'
 
@@ -996,7 +996,7 @@ def clear_pid(name: str) -> None:
 
 
 def widget_running(name: str, st: dict | None = None) -> dict | None:
-    app = f'drift-{name}'
+    app = f'castle-{name}'
     live = st or state() or {}
     for w in live.get('windows', []) + live.get('pinned', []):
         if (w.get('app_id') or '') == app:

@@ -3,8 +3,8 @@
 from kit import Card, GLib, Gtk, buttons, cairo_rgba, clipped, dl, label, region_image, rounded_rect, row, task
 from gadgets import FORMATS, colour_text, copy, palette
 
-card = Card('colors', 'DRIFT   /   DESIGN', 'Colours', dl.WIDGET_SIZES['colors'], close_escape=True)
-STORE = dl.drift_state() / 'colors.json'
+card = Card('colors', 'CASTLE   /   DESIGN', 'Colours', dl.WIDGET_SIZES['colors'], close_escape=True)
+STORE = dl.castle_state() / 'colors.json'
 saved = dl.read_json(STORE, {}) or {}
 style = saved.get('style') if saved.get('style') in FORMATS else 'HEX'
 recent = [c for c in saved.get('recent', []) if isinstance(c, str) and len(c) == 7][:18]

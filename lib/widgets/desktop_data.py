@@ -83,7 +83,7 @@ def players():
     # The desktop and the nested compositor may use separate activation buses.
     rt = Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))
     buses = []
-    for path in [rt/'bus', *rt.glob('*-drift-*.bus')]:
+    for path in [rt/'bus', *rt.glob('*-castle-*.bus')]:
         try:
             if path.is_socket() and path.stat().st_uid == os.getuid():
                 buses.append('unix:path=' + str(path))
@@ -199,7 +199,7 @@ def gpu():
 def matches(windows, query):
     q = query.casefold().strip()
     return [w for w in sorted(windows, key=lambda w: w['id'])
-            if w.get('app_id') != 'drift-radar' and not w.get('is_widget') and
+            if w.get('app_id') != 'castle-radar' and not w.get('is_widget') and
             q in f"{w.get('app_id','')} {w.get('title','')} #{w['id']}".casefold()]
 
 
@@ -352,11 +352,11 @@ def bt_pair(mac):
 
 
 # ------------------------------------------------------------------ keep awake
-AWAKE = ('systemd-inhibit', '--what=idle:sleep', '--who=Drift', '--why=Keep awake')
+AWAKE = ('systemd-inhibit', '--what=idle:sleep', '--who=Castle', '--why=Keep awake')
 
 
 def awake_file():
-    return Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))/'drift'/'awake.pid'
+    return Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))/'castle'/'awake.pid'
 
 
 def awake_pid():
@@ -366,11 +366,11 @@ def awake_pid():
         argv = (Path('/proc')/str(pid)/'cmdline').read_bytes().decode(errors='replace').split('\0')
     except OSError:
         return None
-    return pid if pid and '--who=Drift' in argv else None
+    return pid if pid and '--who=Castle' in argv else None
 
 
 def keep_awake(on, owner=None):
-    """Hold off the idle lock, screen-off and suspend until switched off or `owner` (Drift's pid) ends."""
+    """Hold off the idle lock, screen-off and suspend until switched off or `owner` (Castle's pid) ends."""
     import signal
     pid = awake_pid()
     if on and not pid:
@@ -483,8 +483,8 @@ def terminal_running(prefix=None, proc=Path('/proc')):
 
 
 def recording():
-    """Is `drift record` filming? Read only: taking its lock could look like a second start."""
-    pid = number(Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))/'drift/record.lock')
+    """Is `castle record` filming? Read only: taking its lock could look like a second start."""
+    pid = number(Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))/'castle/record.lock')
     try:
         return bool(pid) and b'record.py' in (Path('/proc')/str(pid)/'cmdline').read_bytes()
     except OSError:
