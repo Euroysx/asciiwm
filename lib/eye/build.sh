@@ -14,7 +14,7 @@ wayland-scanner client-header "$here/layer.xml" "$t/layer.h"
 wayland-scanner private-code "$here/layer.xml" "$t/layer.c"
 wayland-scanner private-code "$xdg" "$t/shell.c"
 read -ra flags <<< "$(pkg-config --cflags --libs wayland-client cairo json-c)"
-cc -O3 -Wall -fno-math-errno -I"$t" "$here/eye.c" "$t/layer.c" "$t/shell.c" "${flags[@]}" -lm -o "$t/eye-render"
+cc -O2 -Wall -fno-math-errno -I"$t" "$here/eye.c" "$t/layer.c" "$t/shell.c" "${flags[@]}" -lm -o "$t/eye-render"
 if ! cmp -s "$t/eye-render" "$root/eye-render"; then
   chmod 755 "$t/eye-render"
   mv -f "$t/eye-render" "$root/eye-render"

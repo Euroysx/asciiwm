@@ -98,7 +98,9 @@ class Updates(unittest.TestCase):
                      'dragon.jpg', 'kraken.jpg', 'spider.jpg', 'dungeon.jpg', 'lighthouse.jpg', 'gears.jpg',
                      'harp.jpg', 'letters.jpg',
                      'ufo.jpg', 'sakura.jpg', 'owl.jpg', 'astronaut.jpg', 'tornado.jpg', 'fireworks.jpg',
-                     'silk.jpg', 'train.jpg'):
+                     'silk.jpg', 'train.jpg',
+                     'kaiju.jpg', 'bamboo.jpg', 'puppet.jpg', 'snowglobe.jpg', 'pyramids.jpg',
+                     'dandelion.jpg', 'carousel.jpg', 'koi.jpg'):
             (folder / name).touch()
         renderer = self.root / 'eye-render'
         renderer.touch(mode=0o755)
@@ -110,13 +112,14 @@ class Updates(unittest.TestCase):
             for preset in ('skull', 'ink', 'matrix', 'torii', 'peaks', 'knot',
                            'blackhole', 'whale', 'wheat', 'forest', 'swarm', 'city',
                            'dragon', 'kraken', 'spider', 'dungeon', 'lighthouse', 'gears', 'harp', 'letters',
-                           'ufo', 'sakura', 'owl', 'astronaut', 'tornado', 'fireworks', 'silk', 'train'):
+                           'ufo', 'sakura', 'owl', 'astronaut', 'tornado', 'fireworks', 'silk', 'train',
+                           'kaiju', 'bamboo', 'puppet', 'snowglobe', 'pyramids', 'dandelion', 'carousel', 'koi'):
                 self.assertEqual(bg(['drift', 'bg', 'cycle']), 0)
                 self.assertIn(preset + '.jpg', self.config.read_text())
-            self.assertEqual(dispatch.call_count, 29)
+            self.assertEqual(dispatch.call_count, 37)
             self.assertEqual(bg(['drift', 'bg', 'cycle']), 0)
             self.assertIn('eye.jpg', self.config.read_text())
-        self.assertEqual(dispatch.call_count, 30)
+        self.assertEqual(dispatch.call_count, 38)
         dispatch.assert_called_with('action', 'exec', str(self.root / 'eye-start'))
 
     def test_background_never_restarts(self):

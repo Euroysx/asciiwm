@@ -96,7 +96,7 @@ esac"""}.items():
         env['PATH'] = f'{fake}:' + env['PATH']
 
     def run(*args, **kw):
-        return sp.check_output(args, env=env, cwd=tmp, timeout=12, **kw)
+        return sp.check_output(args, env=env, cwd=tmp, timeout=kw.pop('timeout', 12), **kw)
 
     for mode, output in [('client-header', 'seat.h'), ('private-code', 'seat.c')]:
         run('wayland-scanner', mode, HERE/'seat.xml', output)
@@ -105,7 +105,7 @@ esac"""}.items():
     if (binary.parent/'xwayland-satellite').is_file():
         shutil.copy2(binary.parent/'xwayland-satellite', root/'xwayland-satellite')
     (root/'.drift-setup-owner').write_text(str(root)+'\n')
-    run(REPO/'install.sh', '--no-hypr')
+    run(REPO/'install.sh', '--no-hypr', timeout=90)  # compiles the backgrounds
     config = root/'config.toml'
     text = re.sub(r'(?ms)^autostart = \[.*?\]$', 'autostart = []', config.read_text())
     text = text.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')

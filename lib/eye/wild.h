@@ -131,7 +131,7 @@ static void whale(bool first) {
     alive |= whale_v > 0;
     float turnby = atan2f(dy, dx) - whale_a;
     turnby = atan2f(sinf(turnby), cosf(turnby));
-    float most = whale_v / (L * .17f);
+    float most = whale_v / (L * .115f); // tighter than `rest`, or it could circle for ever
     whale_a += fmaxf(-most, fminf(most, turnby * .16f));
     whale_t += whale_v / L * 11;
     spine0[0] = P(spine0[0].x + cosf(whale_a) * whale_v, spine0[0].y + sinf(whale_a) * whale_v);
