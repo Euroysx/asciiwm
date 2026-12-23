@@ -1,0 +1,32 @@
+#!/usr/bin/python3
+"""Activate only on the compositor that launched us, never on the host."""
+import os
+from pathlib import Path
+import time
+import tomllib
+
+root = Path(__file__).resolve().parent
+os.chdir(root)
+bg = tomllib.loads((root / 'config.toml').read_text()).get('background', {})
+asset = Path(bg.get('path', ''))
+if (bg.get('type') != 'wallpaper' or asset.parent != root / 'backgrounds' or
+        asset.name not in ('eye.jpg', 'dragon.jpg', 'singularity.jpg', 'storm.jpg', 'koi.jpg',
+                        'phoenix.jpg', 'aurora.jpg', 'galaxy.jpg', 'mandala.jpg', 'ember.jpg')):
+    raise SystemExit(0)
+if not os.access(root / 'eye-render', os.X_OK):
+    raise SystemExit('Background: still image only; native renderer not built')
+if os.environ.get('XDG_CURRENT_DESKTOP') != 'driftwm':
+    raise SystemExit('Background: must be launched inside Drift')
+os.environ['DRIFT_ROOT'] = str(root)
+import driftlib as dl
+
+# At cold start the IPC socket may appear just after autostart runs.
+for attempt in range(24):
+    sock = dl.ipc_socket(refresh=True)
+    if sock and dl.display_name() == os.environ.get('WAYLAND_DISPLAY'):
+        pid = dl._peer_pid(Path(sock))
+        if Path(f'/proc/{pid}/exe').resolve() == root / 'driftwm':
+            os.environ['DRIFTWM_SOCKET'] = sock
+            os.execl(root / 'eye-render', 'eye-render', str(asset))
+    time.sleep(0.1)
+raise SystemExit('Background: no matching Drift instance; keeping still image')

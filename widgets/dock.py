@@ -90,6 +90,7 @@ APPS = [
     ('CODE', 'alt+v', ''),
     ('EDITOR', 'alt+m', ''),
     ('SNIP', 'snip', 'accent'),
+    ('WIDGETS', 'widgets', 'accent'),
     ('LAUNCH', 'alt+d', 'accent'),
 ]
 
@@ -100,6 +101,8 @@ def run(token):
     command = ([str(ROOT / 'driftwm'), 'msg', 'action', 'exec', str(ROOT / 'drift'), 'snip']
                if token == 'snip' else [LAUNCH, token])
     env = dict(os.environ)
+    if token == 'widgets':
+        command = [str(ROOT / 'driftw'), 'pick']
     if token == 'snip':
         env['DRIFTWM_SOCKET'] = str(Path(env['XDG_RUNTIME_DIR']) / 'driftwm' / ('ipc-' + env['WAYLAND_DISPLAY'] + '.sock'))
     subprocess.Popen(command, start_new_session=True, env=env,

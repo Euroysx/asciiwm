@@ -39,9 +39,10 @@ put_tpl "$here/config/driftwm.toml" "$root/config.toml" 644
 put "$here/config/atlas.glsl"       "$root/atlas.glsl"  644
 put_tpl "$here/config/fuzzel.ini"   "$root/fuzzel.ini"  644
 
-# Background shaders: compared one by one so a re-install only writes changes.
+# Background shaders and wallpapers: compared one by one so a re-install only writes changes.
 mkdir -p "$root/backgrounds"
-for f in "$here"/config/backgrounds/*.glsl; do
+for f in "$here"/config/backgrounds/*.{glsl,jpg}; do
+  [[ -e $f ]] || continue
   put "$f" "$root/backgrounds/$(basename "$f")" 644
 done
 for f in launch toggle rollback; do put "$here/lib/$f" "$root/$f" 700; done
@@ -51,6 +52,8 @@ done
 mkdir -p "$root/widgets"
 for f in hud.py dock.py; do put "$here/widgets/$f" "$root/widgets/$f" 755; done
 # The CLI is also reachable inside the canvas (widgets re-exec it over IPC).
+put "$here/lib/eye/eye-start" "$root/eye-start" 755
+bash "$here/lib/eye/build.sh" "$root"
 put "$here/bin/drift"  "$root/drift"  755
 put "$here/bin/driftw" "$root/driftw" 755
 # Canvas widgets (clock, sessions, sysmon, focus, notes, todo, map) + the kit.

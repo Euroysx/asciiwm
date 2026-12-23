@@ -49,7 +49,7 @@ def verify_peer(sock, pid):
         raise RuntimeError('Wrong display owner; refusing test')
 
 
-def exercise(tmp, binary, log, startup=False, hover=False):
+def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
     rt, root, home = tmp/'run', tmp/'prefix', tmp/'home'
     for path in (rt, root, home):
         path.mkdir(mode=0o700)
@@ -110,6 +110,51 @@ def exercise(tmp, binary, log, startup=False, hover=False):
             def msg(*args):
                 return run(root/'driftwm', 'msg', *args)
 
+            if jump:
+                def state():
+                    return json.loads(msg('--json', 'state'))['Ok']['State']
+
+                def opened():
+                    return 'drift-jump' in state()['layers']
+
+                def toggle():
+                    msg('action', 'exec', str(root/'driftw'), 'toggle', 'jump')
+
+                time.sleep(.8)
+                drag('enter')
+                for i in range(3):
+                    msg('action', 'exec', f'foot -a demo -T Demo-{i} -w 620x380 sleep 45')
+                    until(lambda: len(state()['windows']) == i+1, 'duplicate test apps')
+                ids = sorted(w['id'] for w in state()['windows'])
+                for i, wid in enumerate(ids):
+                    msg('move', '--id', str(wid), str(6000+i*2400), '800')
+                msg('zoom', '0.25')
+                until(lambda: abs(state()['zoom']-.25) < .001, 'zoom out')
+                msg('camera', '0', '0')
+                until(lambda: max(map(abs, state()['camera'])) < .01, 'camera at origin')
+                toggle()
+                until(opened, 'jump open')
+                assert any(row.startswith(b'jump ') and b'OPEN' in row
+                           for row in run(root/'driftw', 'list').splitlines())
+                toggle()
+                until(lambda: not opened(), 'jump close')
+                assert abs(state()['zoom']-.25) < .001 and max(map(abs, state()['camera'])) < .01
+                toggle()
+                until(opened, 'jump reopen')
+                time.sleep(.8)
+                drag('jump-middle')
+                until(lambda: not opened(), 'tile click')
+
+                def landed():
+                    st = state()
+                    w = next(w for w in st['windows'] if w['id'] == ids[1])
+                    return (w['is_focused'] and abs(st['zoom']-1) < .001 and
+                            all(abs(a-b) < 1 for a, b in zip(st['camera'], w['position'])))
+
+                until(landed, 'exact off-screen duplicate, zoom and centering')
+                print('Jump: OPEN, toggle, no camera change on cancel, click offscreen duplicate OK')
+                return
+
             def picking():
                 return 'drift-snip' in json.loads(msg('--json', 'state'))['Ok']['State']['layers']
 
@@ -122,19 +167,34 @@ def exercise(tmp, binary, log, startup=False, hover=False):
                 def desktop():
                     state = json.loads(msg('--json', 'state'))['Ok']['State']
                     return ('dcanvas-dock' in state['layers'] and
-                            any(w['app_id'] == 'dcanvas.hud' for w in state['pinned']) and
+                            not any(w['app_id'] == 'dcanvas.hud' for w in state['pinned']) and
                             any(w['app_id'] == 'drift-guide' for w in state['windows']))
-                until(desktop, 'guide, HUD and dock')
+                until(desktop, 'guide and dock without HUD')
+                run(root/'driftw', 'toggle', 'hud')
+                until(lambda: b'dcanvas.hud' in msg('--json', 'state'), 'HUD on')
+                run(root/'driftw', 'toggle', 'dock')
+                assert b'dcanvas.hud' in msg('--json', 'state') and b'dcanvas-dock' not in msg('--json', 'state')
+                run(root/'driftw', 'toggle', 'dock')
+                run(root/'driftw', 'toggle', 'hud')
+                until(desktop, 'dock still visible after hiding HUD')
+                print('Independent HUD and dock toggles OK')
                 print(run(root/'drift', 'doctor').decode().strip())
                 run(root/'drift', 'sheet')
                 until(lambda: b'drift-keysheet' in msg('--json', 'state'), 'keyboard sheet')
                 if sp.run([root/'start'], env=env, timeout=3, stderr=log).returncode == 0:
                     raise RuntimeError('duplicate startup accepted')
+                for name in ('clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world'):
+                    app = ('drift-' + name).encode()
+                    run(root/'driftw', 'open', name)
+                    until(lambda: app in msg('--json', 'state'), name)
+                    run(root/'driftw', 'toggle', name)
+                    until(lambda: app not in msg('--json', 'state'), name + ' closed')
+                print('Desktop widgets and tools open and close OK')
                 run(root/'driftw', 'open', 'map')
                 until(lambda: b'drift-map' in msg('--json', 'state'), 'map')
                 run(root/'driftw', 'map', 'off')
                 until(lambda: b'drift-map' not in msg('--json', 'state'), 'map closed')
-                print('Guide, HUD, dock, keyboard sheet, minimap and duplicate launch guard OK')
+                print('Guide, dock, keyboard sheet, minimap and duplicate launch guard OK')
                 return
             time.sleep(.9)
             if hover:
@@ -228,11 +288,12 @@ if __name__ == '__main__':
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--hover', action='store_true', help='test keyboard focus with pointer motion only (needs foot)')
     modes.add_argument('--startup', action='store_true', help='test desktop autostart instead of snips')
+    modes.add_argument('--jump', action='store_true', help='test Window Jump with duplicate foot windows')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='drift-check.') as scratch:
         with tempfile.TemporaryFile() as log:
             try:
-                exercise(Path(scratch), args.binary.resolve(), log, args.startup, args.hover)
+                exercise(Path(scratch), args.binary.resolve(), log, args.startup, args.hover, args.jump)
             except Exception:
                 log.seek(0)
                 print(log.read()[-1200:].decode(errors='replace'))

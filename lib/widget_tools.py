@@ -94,7 +94,8 @@ def _log(name: str) -> Path:
 
 def _spawn(name: str) -> int:
     """Start the widget process (call only inside the canvas). Returns its pid."""
-    script = ROOT / 'widgets' / f'{name}.py'
+    # Do not shadow Python's calendar module on the widget import path.
+    script = ROOT / 'widgets' / dl.WIDGET_SCRIPTS[name]
     if not script.is_file():
         return 0
     log = _log(name).open('a')
@@ -104,8 +105,8 @@ def _spawn(name: str) -> int:
     env.setdefault('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
     p = sp.Popen([PY, str(script)], start_new_session=True, env=env,
                  stdin=sp.DEVNULL, stdout=log, stderr=log, close_fds=True)
-    if name == 'map':
-        dl.write_pid('map', p.pid)
+    if name == 'map':  # jump publishes its own PID only after acquiring the lock
+        dl.write_pid(name, p.pid)
     return p.pid
 
 
@@ -115,7 +116,7 @@ def _wait_window(name: str, timeout: float = 6.0) -> dict | None:
         w = dl.widget_running(name)
         if w:
             return w
-        if name == 'map':
+        if name in LAYERS:
             return None
         time.sleep(0.1)
     return None
@@ -131,15 +132,37 @@ def _place(name: str, wid: int, st: dict) -> None:
     dl.canvas_msg('move', '--id', str(wid), str(int(x)), str(int(y)))
 
 
+# These are managed by `drift widgets`, not by the normal GTK card launcher.
+OVERLAYS = {'hud': 'Small clock · pinned HUD', 'dock': 'Dock · app shortcuts'}
+LAYERS = ('map', 'jump')
+ALL_NAMES = (*dl.WIDGET_NAMES, *OVERLAYS)
+
+
+def _overlay(name, action):
+    return sp.run([str(ROOT / 'drift'), 'widgets', action, name], timeout=12).returncode
+
+
+def wait_layer(name):
+    for _ in range(35):
+        if is_open(name, dl.state() or {}):
+            print(f'{name} on')
+            return 0
+        time.sleep(.06)
+    print(f'{name} did not map — see {_log(name)}', file=sys.stderr)
+    return 1
+
+
 def open_widget(name: str) -> int:
+    if name in OVERLAYS:
+        return _overlay(name, 'on')
     if name not in dl.WIDGET_NAMES:
-        print(f'unknown widget: {name} (try: {", ".join(dl.WIDGET_NAMES)})', file=sys.stderr)
+        print(f'unknown widget: {name} (try: {", ".join(ALL_NAMES)})', file=sys.stderr)
         return 2
     st = dl.state() or {}
-    if name == 'map':
-        pid = dl.read_pid('map')
-        if pid and dl.pid_alive(pid):
-            print(f'map is already on (pid {pid})')
+    if name in LAYERS:
+        pid = dl.read_pid(name)
+        if pid and dl.pid_alive(pid) and is_open(name, st):
+            print(f'{name} is already on (pid {pid})')
             return 0
     else:
         w = dl.widget_running(name, st)
@@ -158,9 +181,8 @@ def open_widget(name: str) -> int:
         if not pid:
             print(f'widget script missing: {name}', file=sys.stderr)
             return 1
-        if name == 'map':
-            print(f'map on (pid {pid})')
-            return 0
+        if name in LAYERS:
+            return wait_layer(name)
         w = _wait_window(name)
         if not w:
             print(f'{name} did not map — see {_log(name)}', file=sys.stderr)
@@ -172,11 +194,8 @@ def open_widget(name: str) -> int:
         print('canvas is not available', file=sys.stderr)
         return 1
     dl.canvas_msg('action', 'exec', str(ROOT / 'driftw'), 'open', name)
-    if name == 'map':
-        time.sleep(0.6)
-        pid = dl.read_pid('map')
-        print(f'map on (pid {pid})' if pid else 'map did not start')
-        return 0 if pid else 1
+    if name in LAYERS:
+        return wait_layer(name)
     w = _wait_window(name)
     if w:
         print(f'{name} open #{w["id"]}')
@@ -186,11 +205,13 @@ def open_widget(name: str) -> int:
 
 
 def close_widget(name: str) -> int:
-    if name == 'map':
-        return map_cmd(['off'])
+    if name in OVERLAYS:
+        return _overlay(name, 'off')
+    if name in LAYERS:
+        return layer_cmd(name, ['off'])
     st = dl.state() or {}
     closed = 0
-    for w in st.get('windows', []):
+    for w in st.get('windows', []) + st.get('pinned', []):
         if (w.get('app_id') or '') == f'drift-{name}':
             closed += dl.close_window(w)
     dl.clear_pid(name)
@@ -198,56 +219,143 @@ def close_widget(name: str) -> int:
     return 0
 
 
+WIDGET_TITLES = {
+    'clipboard': 'Clipboard · history and favorites',
+    'ocr': 'OCR · copy text from screen',
+    'pin': 'Pin screenshot · floating reference',
+    'shelf': 'File shelf · drag and drop',
+    'network': 'Network · ping and packet loss',
+    'mixer': 'Mixer · per-app audio',
+    'services': 'Services · systemd and Docker',
+    'quick': 'Quick controls · volume, mic, brightness',
+    'media': 'Media · Spotify and playback',
+    'jump': 'Window Jump · overview and previews (Alt+J)',
+    'radar': 'Window radar · search and jump',
+    'thermal': 'Thermals · GPU, VRAM, CPU, battery',
+    'calendar': 'Calendar · days until a date', 'calc': 'Calculator · arithmetic and percentages',
+    'stopwatch': 'Stopwatch · lap splits', 'world': 'World clocks · compare times',
+    'clock': 'Clock and date · canvas card', 'sessions': 'Market sessions', 'sysmon': 'System monitor',
+    'focus': 'Focus timer', 'notes': 'Notes', 'todo': 'Todo', 'map': 'Minimap',
+}
+
+
+def is_open(name, st):
+    if name in LAYERS:
+        return 'drift-' + name in st.get('layers', [])
+    if name == 'dock' and 'dcanvas-dock' in st.get('layers', []):
+        return True
+    if name in OVERLAYS:
+        return any(w.get('app_id') == 'dcanvas.' + name for w in st.get('pinned', []))
+    return bool(dl.widget_running(name, st))
+
+
+def picker_rows(st):
+    titles = {**OVERLAYS, **WIDGET_TITLES}
+    active = {n for n in titles if is_open(n, st)}
+    names = sorted(titles, key=lambda n: n not in active)
+    rows = [('● OPEN   ' if n in active else '○        ') + titles[n] for n in names]
+    return names, rows
+
+
+def toggle_widget(name):
+    if name not in ALL_NAMES:
+        print('unknown widget:', name, file=sys.stderr)
+        return 2
+    if name in OVERLAYS:
+        return _overlay(name, 'toggle')
+    if name in LAYERS:
+        return layer_cmd(name, ['toggle'])
+    return close_widget(name) if dl.widget_running(name) else open_widget(name)
+
+
+def widget_menu():
+    """Pick an index in a fixed list, never interpret free-form picker input."""
+    if not in_canvas():
+        if not ensure_canvas():
+            return 1
+        return int(dl.canvas_msg('action', 'exec', str(ROOT/'driftw'), 'pick') is None)
+    st = dl.state()
+    if not st:
+        return 1
+    names, rows = picker_rows(st)
+    try:
+        pick = sp.run(['fuzzel', '--dmenu', '--index', '--config=/dev/null', '--prompt=Widgets  ',
+                       '--width=54', f'--lines={min(15, len(names))}', '--font=monospace:size=11',
+                       '--background-color=141b2aff', '--text-color=edf2ffff', '--selection-color=263c4fff',
+                       '--input-color=edf2ffff', '--prompt-color=86e0d1ff', '--selection-text-color=9ff0e2ff', '--border-color=52877fff', '--border-radius=16'],
+                      input='\n'.join(rows) + '\n', text=True, stdout=sp.PIPE, timeout=120)
+    except (OSError, sp.TimeoutExpired) as exc:
+        print('Widget picker:', exc, file=sys.stderr)
+        return 1
+    if pick.returncode:
+        return 0 if pick.returncode == 2 else 1
+    index = pick.stdout.strip()
+    if index not in {str(i) for i in range(len(names))}:
+        return 2
+    # Keep the identity from the displayed list; re-check before toggling.
+    return toggle_widget(names[int(index)])
+
+
 def list_widgets() -> int:
     st = dl.state() or {}
-    running = {w.get('app_id') or '': w for w in st.get('windows', [])}
-    print(f'{"widget":<10} {"state":<12} {"size":<9} note')
-    for name in dl.WIDGET_NAMES:
-        size = dl.WIDGET_SIZES.get(name, (0, 0))
-        if name == 'map':
-            pid = dl.read_pid('map')
-            state = f'pid {pid}' if pid and dl.pid_alive(pid) else '—'
-            print(f'{name:<10} {state:<12} {size[0]}x{size[1]:<5} layer-shell')
-            continue
-        w = running.get(f'drift-{name}')
-        state = f'#{w["id"]}' if w else '—'
-        note = 'display' if name in ('clock', 'sessions', 'sysmon') else 'interactive'
-        print(f'{name:<10} {state:<12} {size[0]}x{size[1]:<5} {note}')
+    running = {w.get('app_id'): w for w in st.get('windows', []) + st.get('pinned', [])}
+    print(f'{"widget":<10} {"state":<16} {"size":<10} note')
+    for name in ALL_NAMES:
+        app = ('dcanvas.' if name in OVERLAYS else 'drift-') + name
+        win = running.get(app, {})
+        size = win.get('size') or dl.WIDGET_SIZES.get(name)
+        dims = f'{size[0]}x{size[1]}' if size else '—'
+        status = '—'
+        if is_open(name, st):
+            status = 'OPEN'
+            if 'id' in win:
+                status += f' #{win["id"]}'
+            elif name in LAYERS and (pid := dl.read_pid(name)):
+                status += f' pid {pid}'
+        note = ('layer-shell' if name in (*LAYERS, 'dock') else
+                'interactive' if name in dl.INTERACTIVE else 'display')
+        print(f'{name:<10} {status:<16} {dims:<10} {OVERLAYS.get(name, note)}')
     return 0
 
 
 def map_cmd(argv) -> int:
+    return layer_cmd('map', argv)
+
+
+def layer_cmd(name, argv) -> int:
     sub = argv[0] if argv else 'toggle'
-    pid = dl.read_pid('map')
+    pid = dl.read_pid(name)
     alive = pid and dl.pid_alive(pid)
+    if alive and name == 'jump' and not is_open(name, dl.state() or {}):
+        alive = False
     if sub == 'status':
-        print(f'map running (pid {pid})' if alive else 'map off')
+        print(f'{name} running (pid {pid})' if alive else f'{name} off')
         return 0
     if sub in ('off', 'close') or (alive and sub == 'toggle'):
         if not alive:
-            print('map is not running')
+            print(f'{name} is not running')
             return 0
         # Do not signal an unrelated process if a PID file survived a crash.
         try:
             fd = os.pidfd_open(pid)
             try:
                 args = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
-                if os.fsencode(ROOT/'widgets/map.py') not in args[1:3]:
-                    print('Not our map process; refusing to signal it', file=sys.stderr)
+                if os.fsencode(ROOT/'widgets'/dl.WIDGET_SCRIPTS[name]) not in args[1:3]:
+                    print(f'Not our {name} process; refusing to signal it', file=sys.stderr)
                     return 1
                 signal.pidfd_send_signal(fd, signal.SIGTERM)
             finally:
                 os.close(fd)
         except ProcessLookupError:
             pass
-        if dl.read_pid('map') == pid:
-            dl.clear_pid('map')
-        print('map off')
+        if dl.read_pid(name) == pid:
+            dl.clear_pid(name)
+        print(f'{name} off')
         return 0
     if alive:
-        print('map is already on')
+        print(f'{name} is already on')
         return 0
-    return open_widget('map')
+    return open_widget(name)
 
 
 # ---------------------------------------------------------------- window picker / zoom
@@ -324,12 +432,15 @@ def palette(argv) -> int:
         return 1
     driftw = str(ROOT / 'driftw')
     rows = [
+        *((f'{driftw} open {name}', 'Widget   ' + WIDGET_TITLES[name])
+          for name in WIDGET_TITLES if name in dl.INTERACTIVE and name not in ('notes', 'todo', 'focus')),
         (f'{driftw} open clock', 'Widget   Clock and date'),
         (f'{driftw} open sessions', 'Widget   Market sessions'),
         (f'{driftw} open sysmon', 'Widget   System monitor'),
         (f'{driftw} open focus', 'Widget   Focus timer'),
         (f'{driftw} open notes', 'Widget   Notes'),
         (f'{driftw} open todo', 'Widget   Todo'),
+        (f'{driftw} toggle jump', 'Canvas   Window Jump'),
         (f'{driftw} map toggle', 'Canvas   Minimap'),
         (f'{driftw} zoom overview', 'Canvas   Overview 25%'),
         (f'{driftw} zoom fit', 'Canvas   Fit every window'),
@@ -485,15 +596,15 @@ def windows(argv) -> int:
 
 def completions(argv) -> int:
     shell = argv[0] if argv else 'bash'
-    cmds = ('open close restart list map note todo switch zoom palette scene windows completions')
-    names = ' '.join(dl.WIDGET_NAMES)
+    cmds = ('open close restart toggle pick list map note todo switch zoom palette scene windows completions')
+    names = ' '.join(ALL_NAMES)
     if shell == 'bash':
         print(f'''_driftw() {{
     local cur prev
     cur="${{COMP_WORDS[COMP_CWORD]}}"
     prev="${{COMP_WORDS[COMP_CWORD-1]}}"
     case "$prev" in
-        open|close|restart) COMPREPLY=($(compgen -W "{names}" -- "$cur")); return ;;
+        open|close|restart|toggle) COMPREPLY=($(compgen -W "{names}" -- "$cur")); return ;;
         map) COMPREPLY=($(compgen -W "on off toggle status" -- "$cur")); return ;;
         todo) COMPREPLY=($(compgen -W "list add done undone rm clear open" -- "$cur")); return ;;
         zoom) COMPREPLY=($(compgen -W "in out fit overview map reset 25% 10% 50% 100%" -- "$cur")); return ;;
@@ -509,7 +620,7 @@ _driftw() {{
     cmds=({cmds})
     _arguments '1:command:({cmds})' '*::arg:->args'
     case $words[2] in
-        open|close|restart) _values widget {names} ;;
+        open|close|restart|toggle) _values widget {names} ;;
         map) _values action on off toggle status ;;
     esac
 }}
@@ -519,7 +630,7 @@ _driftw "$@"''')
         for c in cmds.split():
             print(f'complete -c driftw -n "__fish_use_subcommand" -a {c}')
         for w in names.split():
-            print(f'complete -c driftw -n "__fish_seen_subcommand_from open close restart" -a {w}')
+            print(f'complete -c driftw -n "__fish_seen_subcommand_from open close restart toggle" -a {w}')
         return 0
     print('usage: driftw completions bash|zsh|fish', file=sys.stderr)
     return 2
@@ -528,6 +639,8 @@ _driftw "$@"''')
 HELP = '''driftw — canvas widgets and quick tools
 
   list                     deployed widgets and whether they run
+  pick                     open the widget picker (Alt+Shift+I)
+  toggle NAME              open or close one widget
   open NAME                start or focus a widget on the canvas
   close NAME               close one
   restart NAME             close, then start again
@@ -541,7 +654,7 @@ HELP = '''driftw — canvas widgets and quick tools
   windows [--json]         every window with its frame
   completions bash|zsh|fish
 
-widgets: clock, sessions, sysmon, focus, notes, todo, map
+widgets: ''' + ', '.join(ALL_NAMES) + '''
 '''
 
 
@@ -550,6 +663,10 @@ def main(argv) -> int:
         print(HELP)
         return 0 if argv else 2
     cmd, args = argv[0], argv[1:]
+    if cmd == 'pick':
+        return widget_menu()
+    if cmd == 'toggle':
+        return toggle_widget(args[0]) if args else 2
     if cmd == 'open':
         return open_widget(args[0]) if args else 2
     if cmd == 'close':
