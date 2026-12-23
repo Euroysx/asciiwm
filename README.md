@@ -31,7 +31,7 @@ AsciiWm is a Wayland compositor that runs as an ordinary window of your desktop 
 
 ![Six scenes reacting to a moving mouse: an owl, a dragon, a skull, the word ASCII, an eye and a lighthouse](docs/media/mouse.webp)
 
-There are 52. Each one is drawn live from characters: the owl and the skull look at the pointer, the dragon hunts it, the word breaks apart where you cut through it. They go to sleep when you stop.
+There are 55. Each one is drawn live from characters: the owl and the skull look at the pointer, the dragon hunts it, the word breaks apart where you cut through it. Most go to sleep when you stop.
 
 ### Change the scene, keep your work
 

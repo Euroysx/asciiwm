@@ -20,7 +20,8 @@ if (bg.get('type') != 'wallpaper' or asset.parent != root / 'backgrounds' or
                        'dandelion.jpg', 'carousel.jpg', 'koi.jpg',
                        'plasma.jpg', 'frost.jpg', 'fox.jpg', 'pinball.jpg',
                        'vinyl.jpg', 'jelly.jpg', 'kaleido.jpg', 'highway.jpg', 'bloom.jpg', 'castle.jpg',
-                       'shrine.jpg', 'titan.jpg', 'wave.jpg', 'phoenix.jpg', 'hourglass.jpg')):
+                       'shrine.jpg', 'titan.jpg', 'wave.jpg', 'phoenix.jpg', 'hourglass.jpg',
+                       'hollow.jpg', 'thunder.jpg', 'clash.jpg')):
     raise SystemExit(0)
 if not os.access(root / 'eye-render', os.X_OK):
     raise SystemExit('Background: still image only; native renderer not built')

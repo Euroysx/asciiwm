@@ -501,6 +501,9 @@ BACKDROPS = {
     'wave': ('awm-wave', '#7fb4d8'),
     'phoenix': ('awm-phoenix', '#ffa030'),
     'hourglass': ('awm-hourglass', '#e0a050'),
+    'hollow': ('awm-hollow', '#a56bff'),
+    'thunder': ('awm-thunder', '#ffd23a'),
+    'clash': ('awm-clash', '#5fc8ff'),
 }
 STILL_ACCENT = '#86e0d1'
 
