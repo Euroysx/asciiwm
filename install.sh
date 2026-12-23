@@ -16,6 +16,10 @@ for f in infinitecastlevm; do
 done
 
 mkdir -p "$root"/{bin,desktop/applications,profiles}
+# Notes, places and settings from before the new name. Copied once; the old ones stay.
+for base in "${XDG_STATE_HOME:-$HOME/.local/state}" "${XDG_CONFIG_HOME:-$HOME/.config}"; do
+  if [[ -d $base/drift && ! -e $base/castle ]]; then cp -a -- "$base/drift" "$base/castle"; say "copy  ${base#"$HOME"/}/drift to castle"; fi
+done
 : > "$root/.infinitecastlevm-install"     # marks a self-contained prefix install
 chmod 700 "$root" "$root/profiles"
 

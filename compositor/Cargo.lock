@@ -464,42 +464,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
-name = "infinitecastlevm"
-version = "0.24.0"
-dependencies = [
- "bytemuck",
- "calloop",
- "calloop-wayland-source",
- "clap",
- "cosmic-text",
- "drm-ffi",
- "freedesktop-desktop-entry",
- "image",
- "inotify",
- "insta",
- "libc",
- "libdisplay-info",
- "png",
- "proptest",
- "regex",
- "sd-notify",
- "serde",
- "serde_json",
- "smithay",
- "smithay-drm-extras",
- "tiff",
- "toml 0.8.23",
- "tracing",
- "tracing-subscriber",
- "tracy-client",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-misc",
- "wayland-protocols-wlr",
- "xcursor",
-]
-
-[[package]]
 name = "drm"
 version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -893,6 +857,42 @@ dependencies = [
  "hashbrown 0.17.0",
  "serde",
  "serde_core",
+]
+
+[[package]]
+name = "infinitecastlevm"
+version = "1.0.0"
+dependencies = [
+ "bytemuck",
+ "calloop",
+ "calloop-wayland-source",
+ "clap",
+ "cosmic-text",
+ "drm-ffi",
+ "freedesktop-desktop-entry",
+ "image",
+ "inotify",
+ "insta",
+ "libc",
+ "libdisplay-info",
+ "png",
+ "proptest",
+ "regex",
+ "sd-notify",
+ "serde",
+ "serde_json",
+ "smithay",
+ "smithay-drm-extras",
+ "tiff",
+ "toml 0.8.23",
+ "tracing",
+ "tracing-subscriber",
+ "tracy-client",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-misc",
+ "wayland-protocols-wlr",
+ "xcursor",
 ]
 
 [[package]]

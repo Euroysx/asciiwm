@@ -29,17 +29,14 @@ warn(){ printf '\033[33m[!]\033[0m %s\n' "$*"; }
 die(){ printf '\033[31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
 have(){ command -v "$1" >/dev/null 2>&1; }
 
-# sha256 of the upstream files this dotfile is built against
+# The compositor's own source is in compositor/. Only the Rust libraries it uses are
+# downloaded, as one archive that is checked against this sum and built offline.
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/compositor/Cargo.toml" | head -n1)
 VENDOR_SHA=0250f82eebb0ab16c76046a3186519fd5dd909a68740d1926067383c01e1eff1
-UPSTREAM=malbiruk/driftwm
-TAG=v0.24.0
-COMMIT=e4b705c27e03e0cab47a99dfeadfd37bc7b79fa4
-
-SOURCE_SHA=3f1ae829b00b86f66b322572ab11aa6d2912258a27eb76b4b4fe0ebf0ca02dca
-PATCHES=(nested.patch flight.patch)
+VENDOR_URL=https://github.com/Euroysx/infinitecastlevm/releases/download/libraries-1/infinitecastlevm-vendor.tar.xz
 # A system update can leave a compositor that no longer starts (a library got a
 # new number), and a new release of this repo wants a new one: both rebuild.
-current(){ [[ $("$root/infinitecastlevm" --version 2>/dev/null) == "infinitecastlevm ${TAG#v}" ]]; }
+current(){ [[ $("$root/infinitecastlevm" --version 2>/dev/null) == "infinitecastlevm $VERSION" ]]; }
 if ((do_hypr)); then
   (( !prefix )) || die '--prefix and --hypr are mutually exclusive'
   root=$base/infinitecastlevm-hypr
@@ -84,7 +81,7 @@ fi
 say 'checking dependencies'
 for tool in python3 sha256sum cmp realpath flock; do have "$tool" || die "missing $tool"; done
 if [[ $mode != skip ]] && { [[ $mode == rebuild ]] || ! current; }; then
-  for tool in curl bsdtar patch cc pkg-config; do have "$tool" || die "missing $tool (see README.md)"; done
+  for tool in curl bsdtar patch cc pkg-config find; do have "$tool" || die "missing $tool (see README.md)"; done
   pkg-config --print-errors --exists libdisplay-info gbm libseat libudev libinput xkbcommon || die 'Install missing development libraries (README.md)'
   if have cargo; then
     have rustc && rustc --version | python3 -c 'import sys; assert tuple(map(int, sys.stdin.read().split()[1].split(".")[:2])) >= (1,88)' || die 'Install Rust 1.88 or newer'
@@ -149,49 +146,22 @@ toolchain_env(){
 
 # ---------------------------------------------------------------- source
 prepare_source(){
-  local src=$1
-  local ver=${TAG#v}
-  local stamp
-  stamp="$COMMIT:$VENDOR_SHA:$(cd "$here/build" && cat "${PATCHES[@]}" host-link.patch pointer-enter.patch | sha256sum | cut -d' ' -f1)"
-  if [[ -f $src/Cargo.toml && -f $src/vendor/smithay/Cargo.toml && -s $src/.nested-patched && $(<"$src/.nested-patched") == "$stamp" ]]; then
-    say "source already prepared"
-    return 0
-  fi
-  if [[ -e $src ]]; then
-    local old
-    old=$(mktemp -d "$cache/prior-source.XXXXXX")
-    mv -T -- "$src" "$old/src"
-    warn "Changed or incomplete source moved to $old/src"
-  fi
-  mkdir -p "$src"
-  if [[ ! -f $src/Cargo.toml ]]; then
-    local tar=$cache/infinitecastlevm-$COMMIT.tar.gz
-    if [[ ! -s $tar ]]; then
-      say "fetching $UPSTREAM @ ${COMMIT:0:8}"
-      curl -fL --retry 3 --progress-bar \
-        "https://codeload.github.com/$UPSTREAM/tar.gz/$COMMIT" -o "$tar" \
-        || die "could not download the source archive"
-    fi
-    printf '%s  %s\n' "$SOURCE_SHA" "$tar" | sha256sum -c - >/dev/null || die 'source archive checksum mismatch'
-    say "unpacking source"
-    bsdtar -xf "$tar" -C "$src" --strip-components=1
-  fi
-  # The tree above is always fresh here, so every patch goes on exactly once.
-  local name
-  for name in "${PATCHES[@]}"; do
-    say "applying $name"
-    ( cd "$src" && patch --batch --forward -p1 --silent < "$here/build/$name" ) || die "$name failed"
-  done
-  local v=$cache/infinitecastlevm-$ver-vendor.tar.xz
+  local src=$1 v=$cache/vendor-${VENDOR_SHA:0:12}.tar.xz
   if [[ ! -s $v ]]; then
-    say "fetching the vendor archive (28 MiB)"
-    curl -fL --retry 3 --progress-bar \
-      "https://github.com/$UPSTREAM/releases/download/$TAG/infinitecastlevm-$ver-vendor.tar.xz" -o "$v" \
-      || die "could not download the vendor archive"
+    say "fetching the Rust libraries (28 MiB)"
+    curl -fL --retry 3 --progress-bar "$VENDOR_URL" -o "$v.part" || die "could not download the Rust libraries"
+    mv -f "$v.part" "$v"
   fi
-  printf '%s  %s\n' "$VENDOR_SHA" "$v" | sha256sum -c - >/dev/null || die "vendor checksum mismatch"
-  bsdtar -xf "$v" -C "$src"
-  printf '%s\n' "$stamp" > "$src/.nested-patched"
+  printf '%s  %s\n' "$VENDOR_SHA" "$v" | sha256sum -c - >/dev/null || die "checksum mismatch: $v"
+  mkdir -p "$src"
+  # Fresh source every time, but keep the libraries and what is already compiled.
+  find "$src" -mindepth 1 -maxdepth 1 ! -name vendor ! -name .cargo ! -name target ! -name .vendored -exec rm -rf -- {} +
+  cp -a "$here/compositor/." "$src/"
+  if [[ ! -s $src/.vendored || $(<"$src/.vendored") != "$VENDOR_SHA" ]]; then
+    rm -rf -- "$src/vendor" "$src/.cargo"
+    bsdtar -xf "$v" -C "$src"
+    printf '%s\n' "$VENDOR_SHA" > "$src/.vendored"
+  fi
 }
 
 build_infinitecastlevm(){

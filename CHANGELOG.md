@@ -7,7 +7,15 @@
 
 ## 1.0.0
 
-First tagged release.
+First release as **InfiniteCastleVM**. Until now this was DriftVM Dotfile, a set of tools around a downloaded DriftWM. It is now one project with its own compositor.
+
+**Changed names**
+- The compositor is `infinitecastlevm`, and its source is in `compositor/`.
+- `drift` is now `castle`, and `driftw` is now `castlew`.
+- `DRIFT_*` settings are now `CASTLE_*`. App IDs `drift-*` are now `castle-*`.
+- It installs in `~/.local/share/infinitecastlevm`. An older install is left alone; its notes, places and settings are copied over the first time.
+
+The rest of this list uses the old names.
 
 **New**
 - `drift tour` (Alt + T): the camera flies through your saved places, signs or windows, then gives you back your view and keyboard focus.

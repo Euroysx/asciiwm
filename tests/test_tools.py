@@ -77,7 +77,7 @@ class Stored(unittest.TestCase):
 class Tools(unittest.TestCase):
     def test_desktop_and_windows_programs_cannot_be_ended(self):
         for comm, argv in (('main', ['C:\\Program Files\\MT5\\terminal64.exe']), ('metaeditor64.ex', ['x']),
-                           ('infinitecastlevm', ['infinitecastlevm']), ('Hyprland', ['Hyprland']), ('wineserver', ['wineserver'])):
+                           ('infinitecastlev', ['infinitecastlevm']), ('Hyprland', ['Hyprland']), ('wineserver', ['wineserver'])):
             self.assertTrue(gadgets.kept(comm, argv), comm)
         self.assertFalse(gadgets.kept('firefox', ['/usr/bin/firefox']))
 

@@ -10,8 +10,8 @@ journalctl --user -u infinitecastlevm.service -b
 
 If `infinitecastlevm` was started by hand, the log is in that terminal.
 
-Questions go to [Discussions](https://github.com/malbiruk/driftwm/discussions), bugs to
-[Issues](https://github.com/malbiruk/driftwm/issues).
+Questions go to [Issues](https://github.com/Euroysx/infinitecastlevm/issues), bugs to
+[Issues](https://github.com/Euroysx/infinitecastlevm/issues).
 
 ## Install and start
 
@@ -35,7 +35,7 @@ Only the pointer spins for a moment. No terminal or launcher is installed, or `$
 `$LAUNCHER` names one that isn't there.
 
 `Mod+Ctrl+Shift+Q` quits, and after a login to the old desktop they can be
-[installed](install.md#programs-for-the-default-keys). `Ctrl+Alt+F3` instead opens a text
+[installed](install.md). `Ctrl+Alt+F3` instead opens a text
 console to log in and install them. `Ctrl+Alt+F1` or `Ctrl+Alt+F2` goes back, depending on the
 distro.
 
@@ -112,7 +112,7 @@ the bookmarks to the characters the keys type:
 ### Print, volume or brightness keys do nothing
 
 The program behind the key is missing, see
-[the list](install.md#programs-for-the-default-keys).
+[the list](install.md).
 
 ### `Alt` + drag doesn't work in Blender or GIMP
 
@@ -161,7 +161,7 @@ A wrong `mode` can do that, or `gpus = "render"` with a monitor on the other gra
 ### An X11 app doesn't start
 
 `xwayland-satellite` wasn't there when infinitecastlevm started.
-[Install it](install.md#programs-for-the-default-keys), then log out and in.
+[Install it](install.md), then log out and in.
 
 ### Screen sharing shows no monitors or windows
 

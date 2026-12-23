@@ -1,9 +1,15 @@
-Drift dotfile: installer, tools, cards and scenes for a nested DriftWM canvas
+InfiniteCastleVM: an infinite canvas compositor that runs as a window of your desktop
 Copyright (C) 2026 Euroysx
 
-The compositor it builds, and the patches in build/, are based on
-driftwm — a trackpad-first infinite canvas Wayland compositor
-Copyright (C) 2026 Klim Kostiuk
+The compositor in compositor/ is a modified version of
+driftwm - a trackpad-first infinite canvas Wayland compositor
+Copyright (C) 2026 Klim Kostiuk and contributors
+https://github.com/malbiruk/driftwm
+
+It was forked from version 0.24.0 (commit e4b705c27e03e0cab47a99dfeadfd37bc7b79fa4)
+in December 2026. It was renamed, and changed to run inside another desktop and to
+fly the camera differently. The git history of this repository shows every change:
+the unmodified source was imported first.
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by

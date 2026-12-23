@@ -96,8 +96,8 @@ shortcuts at home. [flotsam](https://github.com/malbiruk/flotsam), an island at 
 screen with a control center and notifications, comes with it if wanted.
 
 ```bash
-git clone https://github.com/malbiruk/driftwm.git
-cd infinitecastlevm/extras
+git clone https://github.com/Euroysx/infinitecastlevm
+cd infinitecastlevm/compositor/extras
 ./install.sh
 ```
 
