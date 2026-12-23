@@ -13,7 +13,7 @@
 
 *Real apps, one take: filmed with `drift record --tour`.*
 
-**[Play with the backgrounds in your browser](https://euroysx.github.io/driftvm-dotfile/)**
+**[Play with the backgrounds in your browser](https://euroysx.github.io/infinitecastlevm/)**
 
 </div>
 
@@ -27,7 +27,7 @@ Drift runs the [DriftWM](https://github.com/malbiruk/driftwm) compositor as an o
 
 ## Scenes made of letters that watch your mouse
 
-**[Try them in your browser](https://euroysx.github.io/driftvm-dotfile/)**: the same C code, compiled for the web, following your own mouse.
+**[Try them in your browser](https://euroysx.github.io/infinitecastlevm/)**: the same C code, compiled for the web, following your own mouse.
 
 ![Six scenes reacting to a moving mouse: an owl, a dragon, a skull, the word Drift, an eye and a lighthouse](docs/media/mouse.webp)
 

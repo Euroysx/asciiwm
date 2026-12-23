@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The scenes run in a browser: the [live page](https://euroysx.github.io/driftvm-dotfile/) compiles `lib/eye` to WebAssembly.
+- The scenes run in a browser: the [live page](https://euroysx.github.io/infinitecastlevm/) compiles `lib/eye` to WebAssembly.
 - Films of the scenes following a mouse, and changing behind open apps.
 
 ## 1.0.0
