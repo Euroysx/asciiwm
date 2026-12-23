@@ -149,6 +149,10 @@ esac"""}.items():
     text = text.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')
     if 'autostart = []' not in text or '[xwayland]\nenabled = false' not in text:
         raise RuntimeError('Unsupported config template')
+    if jump:  # the bar is measured against a backdrop that keeps still
+        text, plain = re.subn(r'type = "wallpaper"\npath = "[^"]*torii.jpg"', 'type = "default"', text)
+        if not plain:
+            raise RuntimeError('Unsupported background in the config template')
     if startup:
         text = config.read_text().replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')
     if hover:
