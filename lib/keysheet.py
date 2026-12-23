@@ -189,6 +189,8 @@ def describe(action):
         return ('window', 'Widget picker · open or close a card')
     if a.endswith('/drift widgets toggle'):
         return ('window', 'Show or hide the pinned widgets')
+    if a.endswith('/driftw toggle mission'):
+        return ('window', 'Mission Control · all windows with previews, Esc to cancel')
     if a.endswith('/driftw toggle jump'):
         return ('window', 'Window Jump · letter or click to fit, Esc to cancel')
     if a.endswith('/drift fit'):
