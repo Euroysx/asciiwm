@@ -2,7 +2,7 @@
 
 <!-- description: Window rules to copy: drop-down terminal, games, picture-in-picture, clocks and pictures on the canvas. -->
 
-Rules to copy into the config. `infinitecastlevm msg state` shows the `app_id` and `title` of an open
+Rules to copy into the config. `infinitycastlewm msg state` shows the `app_id` and `title` of an open
 window, and [How they work](window-rules.md) explains the rest.
 
 ## Terminal
@@ -20,7 +20,7 @@ blur    = true
 
 ```toml
 [keybindings]
-"mod+grave" = "spawn infinitecastlevm-summon dropdown-term foot --app-id dropdown-term"
+"mod+grave" = "spawn infinitycastlewm-summon dropdown-term foot --app-id dropdown-term"
 
 [[window_rules]]
 app_id           = "dropdown-term"
@@ -32,12 +32,12 @@ size             = [1000, 400]
 The first press starts the terminal, pinned to the screen. The next one sends it to the middle
 of the canvas, where it is an ordinary window, and the one after that brings it back.
 
-The script is [`extras/scripts/infinitecastlevm-summon`](../extras/scripts/infinitecastlevm-summon) and needs
+The script is [`extras/scripts/infinitycastlewm-summon`](../extras/scripts/infinitycastlewm-summon) and needs
 python3. Copy it to a folder on the `PATH`, or write its full path in the binding.
 `--home X Y` sets another point on the canvas. The script is a few calls of
-[`infinitecastlevm msg`](ipc.md), so it is a start for others like it.
+[`infinitycastlewm msg`](ipc.md), so it is a start for others like it.
 
-`extras/install.sh` puts it into `~/.config/infinitecastlevm/scripts/`, but together with a whole
+`extras/install.sh` puts it into `~/.config/infinitycastlewm/scripts/`, but together with a whole
 [example setup](desktop.md#the-setup-in-extras) that also installs its own config and
 fuzzel theme. A file with the same name moves to a `.bak` first.
 
@@ -53,7 +53,7 @@ pass_keys = true
 
 ### Only some keys
 
-`Mod+Q` and the other keys of infinitecastlevm keep working:
+`Mod+Q` and the other keys of infinitycastlewm keep working:
 
 ```toml
 [[window_rules]]
@@ -139,15 +139,15 @@ widget   = true
 
 ### Pictures and text
 
-[`extras/scripts/infinitecastlevm-decal`](../extras/scripts/infinitecastlevm-decal) shows a PNG or SVG as a
+[`extras/scripts/infinitycastlewm-decal`](../extras/scripts/infinitycastlewm-decal) shows a PNG or SVG as a
 window without a frame: a list of keys, a logo, a name for a part of the canvas. The
 background shows through where the picture is transparent. The script needs python-gobject and
 gtk4. Each run opens one picture, and the rule finds it by its title:
 
 ```toml
 autostart = [
-    "infinitecastlevm-decal ~/decals/shortcuts.svg --title shortcuts",
-    "infinitecastlevm-decal ~/decals/logo.png      --title logo",
+    "infinitycastlewm-decal ~/decals/shortcuts.svg --title shortcuts",
+    "infinitycastlewm-decal ~/decals/logo.png      --title logo",
 ]
 
 [[window_rules]]

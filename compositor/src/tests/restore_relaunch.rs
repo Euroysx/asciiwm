@@ -4,10 +4,10 @@
 
 use std::time::{Duration, Instant};
 
-use infinitecastlevm::config::{Action, Config, RestoreWindows};
-use infinitecastlevm::session::{self, Origin, SessionEntry, SessionEnvelope};
-use infinitecastlevm::stage::ElementId;
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::config::{Action, Config, RestoreWindows};
+use infinitycastlewm::session::{self, Origin, SessionEntry, SessionEnvelope};
+use infinitycastlewm::stage::ElementId;
+use infinitycastlewm::window_ext::WindowExt;
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 

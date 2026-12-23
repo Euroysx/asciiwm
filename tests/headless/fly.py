@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Tour, signs, recorder and first run, on a private desktop. Usage: fly.py INFINITECASTLEVM"""
+"""Tour, signs, recorder and first run, on a private desktop. Usage: fly.py INFINITYCASTLEWM"""
 import json
 import os
 from pathlib import Path
@@ -16,7 +16,7 @@ from rig import Stage, quiet_config
 
 def sample(stage, seconds):
     out, end = [], time.monotonic() + seconds
-    with sp.Popen([stage.root/'infinitecastlevm', 'msg', '--json', 'subscribe'], env=stage.env, stdout=sp.PIPE, text=True) as feed:
+    with sp.Popen([stage.root/'infinitycastlewm', 'msg', '--json', 'subscribe'], env=stage.env, stdout=sp.PIPE, text=True) as feed:
         killer = sp.Popen(['sleep', str(seconds)])
         while time.monotonic() < end:
             line = feed.stdout.readline()
@@ -35,9 +35,9 @@ def first_run(tmp, binary, log):
     stage = Stage(tmp, binary, log)
     stage.install(lambda t: t.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false'))
     with stage.up():
-        until(lambda: 'castlevm-bar' in stage.state()['layers'], 'bar on first run', 15)
+        until(lambda: 'castlewm-bar' in stage.state()['layers'], 'bar on first run', 15)
         until(lambda: any(n in ('castle-torii',) for n in stage.state()['layers']), 'moving background on first run', 15)
-        until(lambda: 'castlevm-dock' in stage.state()['layers'], 'dock on first run', 15)
+        until(lambda: 'castlewm-dock' in stage.state()['layers'], 'dock on first run', 15)
         until(lambda: any(w['app_id'] == 'castle-guide' for w in stage.state()['windows']), 'guide on first run', 15)
         time.sleep(1)  # let them finish drawing before the canvas closes
     print('First run: bar, dock, guide and moving background OK')

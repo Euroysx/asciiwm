@@ -5,7 +5,7 @@ from pathlib import Path
 root=Path(__file__).resolve().parent
 p=Path.home()/'.config/hypr/custom/keybinds.lua'; link=Path.home()/'.local/bin/castle-toggle'
 block=(root/'binding.lua').read_bytes(); before=(root/'keybinds.lua.before').read_bytes()
-unit='infinitecastlevm.service'; os.environ.setdefault('XDG_RUNTIME_DIR','/run/user/'+str(os.getuid()))
+unit='infinitycastlewm.service'; os.environ.setdefault('XDG_RUNTIME_DIR','/run/user/'+str(os.getuid()))
 if not os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
     instances=json.loads(sp.check_output(['hyprctl','-j','instances']))
     if len(instances)==1: os.environ['HYPRLAND_INSTANCE_SIGNATURE']=instances[0]['instance']
@@ -27,10 +27,10 @@ if sys.argv[1:]==['--sync']:
     old=p.read_bytes()
     # Bring Hyprland's copy back to exactly before + the current binding.lua:
     # the same bytes --install writes, so --check keeps passing.
-    BEGIN=b'-- BEGIN infinitecastlevm'
+    BEGIN=b'-- BEGIN infinitycastlewm'
     i=old.find(BEGIN)
     head=old if i<0 else old[:i]
-    if (old.count(BEGIN)!=1 or not old.rstrip(b'\n').endswith(b'-- END infinitecastlevm')
+    if (old.count(BEGIN)!=1 or not old.rstrip(b'\n').endswith(b'-- END infinitycastlewm')
             or head.rstrip(b'\n')!=before.rstrip(b'\n')):
         sys.exit('Keybinds have unrelated edits; refusing --sync')
     new=before+block
@@ -58,7 +58,7 @@ if link.is_symlink() and link.resolve()!=root/'toggle': sys.exit('Launcher chang
 print('Restores byte-for-byte backup:',new==before)
 if sys.argv[1:]==['--check']: sys.exit()
 if sp.run(['systemctl','--user','is-active','--quiet',unit]).returncode==0:
-    if Path('/proc/'+sp.check_output(['systemctl','--user','show','-p','MainPID','--value',unit],text=True).strip()+'/exe').resolve()!=root/'infinitecastlevm': sys.exit('Unexpected unit; stopped')
+    if Path('/proc/'+sp.check_output(['systemctl','--user','show','-p','MainPID','--value',unit],text=True).strip()+'/exe').resolve()!=root/'infinitycastlewm': sys.exit('Unexpected unit; stopped')
     sp.run(['systemctl','--user','stop',unit],check=True)
 update(old,new)
 if link.is_symlink(): link.unlink()

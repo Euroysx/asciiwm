@@ -7,7 +7,7 @@
 //! bookkeeping rather than tablet-v2 wire traffic.
 //!
 //! The per-device output resolver is shared with touch
-//! (`InfiniteCastle::touch_output_for_device`); the fake reports no libinput device,
+//! (`InfinityCastle::touch_output_for_device`); the fake reports no libinput device,
 //! so resolution falls through to the config override or the first output.
 
 use smithay::input::pointer::CursorImageStatus;
@@ -17,8 +17,8 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_protocols::xdg::shell::client::xdg_toplevel::ResizeEdge;
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
-use infinitecastlevm::canvas::CanvasLoc;
-use infinitecastlevm::config::{Action, BTN_LEFT, BTN_RIGHT, Direction};
+use infinitycastlewm::canvas::CanvasLoc;
+use infinitycastlewm::config::{Action, BTN_LEFT, BTN_RIGHT, Direction};
 
 use crate::state::StageWindow;
 
@@ -130,7 +130,7 @@ fn pen_motion_records_what_it_delivered() {
     let screen = {
         let camera = f.state().camera();
         let zoom = f.state().zoom();
-        infinitecastlevm::canvas::canvas_to_screen(infinitecastlevm::canvas::CanvasPos(at), camera, zoom).0
+        infinitycastlewm::canvas::canvas_to_screen(infinitycastlewm::canvas::CanvasPos(at), camera, zoom).0
     };
     let (focus, origin) = f
         .state()

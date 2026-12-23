@@ -2,7 +2,7 @@
 //! the compositor's: the client under the pointer sees neither the press nor
 //! the release.
 
-use infinitecastlevm::config::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE};
+use infinitycastlewm::config::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE};
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point};
 use wayland_client::protocol::wl_surface::WlSurface;

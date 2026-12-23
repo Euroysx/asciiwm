@@ -1,5 +1,5 @@
 //! User-facing coordinate boundaries speak the *visual frame* (content plus
-//! SSD title bar and border — see [`infinitecastlevm::canvas::Chrome`]), not the
+//! SSD title bar and border — see [`infinitycastlewm::canvas::Chrome`]), not the
 //! content rect the compositor stores internally. Every scenario here uses a
 //! server-decorated and/or bordered config: on the CSD/borderless default the
 //! frame and the content coincide, so a config without either carries no
@@ -14,8 +14,8 @@ use crate::input::DecoTarget;
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Reply, Request, Response, WindowSelector};
 use crate::state::{NavZoom, StageWindow};
-use infinitecastlevm::config::{Action, BTN_LEFT};
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::config::{Action, BTN_LEFT};
+use infinitycastlewm::window_ext::WindowExt;
 
 use super::input_backend::{
     FakeDevice, key_press, key_release, pointer_to, press, release, touch_down, touch_motion,
@@ -231,7 +231,7 @@ decoration = "server"
 #[test]
 fn a_window_screenshot_frames_its_chrome_unless_it_is_fullscreen() {
     use crate::ipc::protocol::ScreenshotTarget;
-    use infinitecastlevm::canvas::CanvasRect;
+    use infinitycastlewm::canvas::CanvasRect;
 
     let mut f = Fixture::with_config(config(
         r#"
@@ -255,7 +255,7 @@ decoration = "server"
     let target = ScreenshotTarget::Window { window: None };
 
     let loc = f.state().stage.position_of_i32(&window).unwrap();
-    let reach = 4 + infinitecastlevm::config::DecorationConfig::SHADOW_RADIUS.ceil() as i32;
+    let reach = 4 + infinitycastlewm::config::DecorationConfig::SHADOW_RADIUS.ceil() as i32;
     let (region, _) = crate::ipc::resolve_screenshot_region(&target, f.state()).unwrap();
     assert_eq!(
         region,

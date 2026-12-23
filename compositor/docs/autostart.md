@@ -1,6 +1,6 @@
 # Starting programs
 
-<!-- description: Start programs together with infinitecastlevm, skip autostart entries and set environment variables. -->
+<!-- description: Start programs together with infinitycastlewm, skip autostart entries and set environment variables. -->
 
 ```toml
 autostart = [
@@ -21,7 +21,7 @@ At the top of the file, before any section:
 
 Default: `[]`
 
-Commands that run when infinitecastlevm starts, each through `sh -c`. With systemd, a session started from the login screen or with `infinitecastlevm-session` also starts the programs in `/etc/xdg/autostart` and `~/.config/autostart`, except those with `Hidden=true`.
+Commands that run when infinitycastlewm starts, each through `sh -c`. With systemd, a session started from the login screen or with `infinitycastlewm-session` also starts the programs in `/etc/xdg/autostart` and `~/.config/autostart`, except those with `Hidden=true`.
 
 **Example:**
 
@@ -53,14 +53,14 @@ systemctl --user daemon-reload
 
 ## Environment variables
 
-Programs started by infinitecastlevm, from `autostart`, a key or the launcher, get the variables from
+Programs started by infinitycastlewm, from `autostart`, a key or the launcher, get the variables from
 `[env]`.
 
 <!-- settings: env -->
 
 In `[env]`:
 
-Environment variables for every program that infinitecastlevm starts. They win over the ones infinitecastlevm sets itself: `MOZ_ENABLE_WAYLAND`, `QT_QPA_PLATFORM`, `SDL_VIDEODRIVER`, `GDK_BACKEND` and `ELECTRON_OZONE_PLATFORM_HINT`.
+Environment variables for every program that infinitycastlewm starts. They win over the ones infinitycastlewm sets itself: `MOZ_ENABLE_WAYLAND`, `QT_QPA_PLATFORM`, `SDL_VIDEODRIVER`, `GDK_BACKEND` and `ELECTRON_OZONE_PLATFORM_HINT`.
 
 **Example:**
 

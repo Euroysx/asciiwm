@@ -7,8 +7,8 @@ use smithay::utils::{Logical, Point, Size};
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_protocols::xdg::shell::client::xdg_positioner::ConstraintAdjustment;
 
-use infinitecastlevm::canvas::CanvasLoc;
-use infinitecastlevm::config::BTN_LEFT;
+use infinitycastlewm::canvas::CanvasLoc;
+use infinitycastlewm::config::BTN_LEFT;
 
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, ScreenshotTarget, WindowSelector};

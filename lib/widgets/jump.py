@@ -48,9 +48,9 @@ def thumbnail(w, sock, longest=300):
     # Only explicit requests use the compositor capture API. Never write a file.
     scale = min(1, longest / max(1, *(w.get('size') or (300, 160))))
     try:
-        result = sp.run([dl.root()/'infinitecastlevm', 'msg', 'screenshot', '--scale', str(scale),
+        result = sp.run([dl.root()/'infinitycastlewm', 'msg', 'screenshot', '--scale', str(scale),
                          '-o', '-', 'window', '--id', str(w['id'])],
-                        env=dict(dl.canvas_env(), INFINITECASTLEVM_SOCKET=sock), timeout=2,
+                        env=dict(dl.canvas_env(), INFINITYCASTLEWM_SOCKET=sock), timeout=2,
                         stdout=sp.PIPE, stderr=sp.DEVNULL)
         if not result.returncode and result.stdout.startswith(b'\x89PNG'):
             return result.stdout

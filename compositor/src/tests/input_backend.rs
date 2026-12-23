@@ -1,5 +1,5 @@
 //! A synthetic [`InputBackend`] so scenarios can drive input through the real
-//! [`InfiniteCastle::process_input_event`](crate::state::InfiniteCastle::process_input_event)
+//! [`InfinityCastle::process_input_event`](crate::state::InfinityCastle::process_input_event)
 //! rather than the sub-handlers it dispatches to. Every sub-handler is generic
 //! over the backend, so reaching one from a test needs an `InputBackend` impl
 //! either way; entering at the top costs nothing extra and lets what runs ahead
@@ -14,7 +14,7 @@ use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use infinitecastlevm::canvas::{CanvasPos, canvas_to_screen};
+use infinitycastlewm::canvas::{CanvasPos, canvas_to_screen};
 use smithay::backend::input::{
     AbsolutePositionEvent, Axis, AxisRelativeDirection, AxisSource, ButtonState, Device,
     DeviceCapability, Event, GestureBeginEvent, GestureEndEvent, GesturePinchBeginEvent,
@@ -340,7 +340,7 @@ impl TouchUpEvent<FakeInput> for FakeTouchUpEvent {}
 /// A hardware-level touch cancel for one finger, e.g. a palm libinput stops
 /// tracking. `on_touch_cancel` releases the seat slot of the finger it names,
 /// then still ends the whole sequence through
-/// [`InfiniteCastle::cancel_touch_sequence`](crate::state::InfiniteCastle::cancel_touch_sequence).
+/// [`InfinityCastle::cancel_touch_sequence`](crate::state::InfinityCastle::cancel_touch_sequence).
 pub struct FakeTouchCancelEvent {
     device: FakeDevice,
     slot: TouchSlot,
@@ -717,7 +717,7 @@ fn assert_on_viewport(f: &mut Fixture, screen: Point<f64, Logical>) {
 /// `canvas`, given the active output's camera and zoom.
 ///
 /// Touch resolves its output from the *device* instead
-/// (`InfiniteCastle::touch_output_for_device`), so with more than one output this can
+/// (`InfinityCastle::touch_output_for_device`), so with more than one output this can
 /// answer for the wrong viewport: a multi-output touch scenario either keeps
 /// the outputs' cameras and sizes identical or reports screen positions
 /// directly ([`touch_down_screen_at`]). This is also the inverse of the mapping

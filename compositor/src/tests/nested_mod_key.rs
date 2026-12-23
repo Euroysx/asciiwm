@@ -2,12 +2,12 @@
 //! the host takes most Super combos itself. A `mod_key` in the config wins on
 //! either backend, and a live reload keeps the same default.
 
-use infinitecastlevm::config::{BTN_LEFT, BTN_MIDDLE, Config};
+use infinitycastlewm::config::{BTN_LEFT, BTN_MIDDLE, Config};
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point};
 
 use crate::grabs::{MoveGrab, PanGrab};
-use crate::state::{InfiniteCastle, capture_spawns, take_captured_spawns};
+use crate::state::{InfinityCastle, capture_spawns, take_captured_spawns};
 
 use super::input_backend::{FakeDevice, key_press, key_release, pointer_to, press, release};
 use super::{Fixture, PositionOfI32, map_window, window_by_app_id};
@@ -85,7 +85,7 @@ fn pans_with(f: &mut Fixture, modifier: u32) -> bool {
     panning
 }
 
-fn grab_is<G: smithay::input::pointer::PointerGrab<InfiniteCastle>>(f: &mut Fixture) -> bool {
+fn grab_is<G: smithay::input::pointer::PointerGrab<InfinityCastle>>(f: &mut Fixture) -> bool {
     f.state()
         .seat
         .get_pointer()

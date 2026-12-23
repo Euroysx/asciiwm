@@ -9,7 +9,7 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::window_ext::WindowExt;
 use smithay::wayland::seat::WaylandFocus;
 
 use super::Fixture;

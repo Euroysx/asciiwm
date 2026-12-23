@@ -18,8 +18,8 @@ use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Size, Transform};
 use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
 
-use infinitecastlevm::canvas::{CanvasLoc, round_loc_and_size};
-use infinitecastlevm::stage::ElementId;
+use infinitycastlewm::canvas::{CanvasLoc, round_loc_and_size};
+use infinitycastlewm::stage::ElementId;
 
 use crate::state::SuspendedWindow;
 
@@ -1142,12 +1142,12 @@ mod standin_fade_tests {
             suspended: Rc::new(crate::state::SuspendedWindow::new(
                 crate::state::SuspendedId(1),
                 Size::from((400, 300)),
-                infinitecastlevm::desktop_entry::AppIdentity {
+                infinitycastlewm::desktop_entry::AppIdentity {
                     app_id: "a".into(),
                     desktop_id: "a".into(),
                     display_name: "a".into(),
                 },
-                infinitecastlevm::session::Origin::Explicit,
+                infinitycastlewm::session::Origin::Explicit,
                 false,
             )),
             loc: CanvasLoc::from((0, 0)),

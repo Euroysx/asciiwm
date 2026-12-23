@@ -15,15 +15,15 @@ use smithay::{
     utils::{Logical, Point, SERIAL_COUNTER, Size},
 };
 
-use infinitecastlevm::canvas::{self, CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
-use infinitecastlevm::config::ContinuousAction;
+use infinitycastlewm::canvas::{self, CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
+use infinitycastlewm::config::ContinuousAction;
 
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::window_ext::WindowExt;
 
 use crate::decorations::DecorationHit;
 use crate::input::DecoTarget;
 use crate::input::touch::HeldTouchEvent;
-use crate::state::{InfiniteCastle, FocusTarget, StageWindow, output_state};
+use crate::state::{InfinityCastle, FocusTarget, StageWindow, output_state};
 
 use super::touch_recognizer::{Decision, TapOutcome, TouchInput, TouchKind, TouchRecognizer};
 
@@ -124,7 +124,7 @@ struct SlotDown {
 /// the first touch-down; tracks all slots and unsets itself when the last finger
 /// lifts. Parallel to `PanGrab`.
 pub struct TouchGestureGrab {
-    start_data: TouchGrabStartData<InfiniteCastle>,
+    start_data: TouchGrabStartData<InfinityCastle>,
     output: Output,
     /// Keyed by slot; the recognizer owns geometry (screen positions), so this
     /// holds only the per-slot [`SlotDown`] state for app forwarding and the
@@ -146,7 +146,7 @@ impl TouchGestureGrab {
     /// `heading_zoom`: the zoom `output`'s view was heading to as the first
     /// finger landed, read before a touch on empty canvas cancels a flight.
     pub fn new(
-        start_data: TouchGrabStartData<InfiniteCastle>,
+        start_data: TouchGrabStartData<InfinityCastle>,
         output: Output,
         device_mm: Option<(f64, f64)>,
         heading_zoom: f64,
@@ -177,7 +177,7 @@ impl TouchGestureGrab {
     /// Camera and zoom of the output `slot`'s touchscreen maps to: its canvas
     /// location was produced through that output's camera, which can differ
     /// from this grab's.
-    fn slot_camera_zoom(&self, data: &InfiniteCastle, slot: TouchSlot) -> (Point<f64, Logical>, f64) {
+    fn slot_camera_zoom(&self, data: &InfinityCastle, slot: TouchSlot) -> (Point<f64, Logical>, f64) {
         let output = data
             .touch_state
             .output_of_seat_slot(slot)
@@ -192,8 +192,8 @@ impl TouchGestureGrab {
     fn start_window_grab(
         &mut self,
         action: ContinuousAction,
-        data: &mut InfiniteCastle,
-        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
+        data: &mut InfinityCastle,
+        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
         event: &MotionEvent,
     ) -> bool {
         match action {
@@ -212,8 +212,8 @@ impl TouchGestureGrab {
     /// (the hold variant). Returns false (and keeps panning) if there's no window.
     fn try_start_move(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
+        data: &mut InfinityCastle,
+        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
         event: &MotionEvent,
         cluster: bool,
     ) -> bool {
@@ -266,8 +266,8 @@ impl TouchGestureGrab {
     /// resizable under the landing point.
     fn try_start_resize(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
+        data: &mut InfinityCastle,
+        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
         event: &MotionEvent,
         snapped: bool,
     ) -> bool {
@@ -339,7 +339,7 @@ impl TouchGestureGrab {
     /// Deliver the withheld events in order through the inner handle — inside
     /// grab dispatch the public `TouchHandle` would re-enter the grab and
     /// panic, and the inner handle forwards without re-processing.
-    fn flush_holdback_inner(&self, data: &mut InfiniteCastle, handle: &mut TouchInnerHandle<'_, InfiniteCastle>) {
+    fn flush_holdback_inner(&self, data: &mut InfinityCastle, handle: &mut TouchInnerHandle<'_, InfinityCastle>) {
         let Some(buffer) = data.touch_state.holdback.take() else {
             return;
         };
@@ -399,7 +399,7 @@ impl TouchGestureGrab {
     /// Apply the recognizer's continuous-pan decision: scale the raw screen
     /// centroid delta by `touch_speed` and the live zoom (inverted, like the
     /// trackpad swipe), then drive the camera.
-    fn apply_pan(&self, data: &mut InfiniteCastle, delta: Point<f64, Logical>, time: u32) {
+    fn apply_pan(&self, data: &mut InfinityCastle, delta: Point<f64, Logical>, time: u32) {
         let zoom = output_state(&self.output).zoom;
         let pan = Point::from((
             -delta.x * data.config.touch_speed / zoom,
@@ -411,7 +411,7 @@ impl TouchGestureGrab {
     /// Apply the recognizer's zoom decision: turn the spread ratio into a new zoom
     /// via `zoom_touch_speed`, clamp it, and re-anchor the camera at the screen
     /// anchor so the point under the fingers stays put.
-    fn apply_zoom(&mut self, data: &mut InfiniteCastle, scale: f64, anchor: Point<f64, Logical>) {
+    fn apply_zoom(&mut self, data: &mut InfinityCastle, scale: f64, anchor: Point<f64, Logical>) {
         // Fullscreen locks the camera and zoom (see `set_camera_on`); a pinch
         // that started before the fullscreen just goes inert.
         if data.is_output_fullscreen(&self.output) {
@@ -454,7 +454,7 @@ impl TouchGestureGrab {
     /// last 3-finger tap, then fire (or defer) the resolved action.
     fn apply_tap(
         &self,
-        data: &mut InfiniteCastle,
+        data: &mut InfinityCastle,
         focus_at: Point<f64, Logical>,
         set_last_tap: Option<u32>,
         outcome: TapOutcome,
@@ -503,12 +503,12 @@ impl TouchGestureGrab {
     }
 }
 
-impl TouchGrab<InfiniteCastle> for TouchGestureGrab {
+impl TouchGrab<InfinityCastle> for TouchGestureGrab {
     fn down(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
-        focus: Option<(<InfiniteCastle as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
+        data: &mut InfinityCastle,
+        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
+        focus: Option<(<InfinityCastle as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
         event: &DownEvent,
     ) {
         if data.touch_state.replaying_holdback {
@@ -620,8 +620,8 @@ impl TouchGrab<InfiniteCastle> for TouchGestureGrab {
 
     fn up(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
+        data: &mut InfinityCastle,
+        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
         event: &UpEvent,
     ) {
         if data.touch_state.replaying_holdback {
@@ -680,9 +680,9 @@ impl TouchGrab<InfiniteCastle> for TouchGestureGrab {
 
     fn motion(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
-        _focus: Option<(<InfiniteCastle as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
+        data: &mut InfinityCastle,
+        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
+        _focus: Option<(<InfinityCastle as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         if data.touch_state.replaying_holdback {
@@ -744,19 +744,19 @@ impl TouchGrab<InfiniteCastle> for TouchGestureGrab {
         }
     }
 
-    fn frame(&mut self, data: &mut InfiniteCastle, handle: &mut TouchInnerHandle<'_, InfiniteCastle>) {
+    fn frame(&mut self, data: &mut InfinityCastle, handle: &mut TouchInnerHandle<'_, InfinityCastle>) {
         handle.frame(data);
     }
 
-    fn cancel(&mut self, data: &mut InfiniteCastle, handle: &mut TouchInnerHandle<'_, InfiniteCastle>) {
+    fn cancel(&mut self, data: &mut InfinityCastle, handle: &mut TouchInnerHandle<'_, InfinityCastle>) {
         handle.cancel(data);
         handle.unset_grab(self, data);
     }
 
     fn shape(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
+        data: &mut InfinityCastle,
+        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
         event: &ShapeEvent,
     ) {
         handle.shape(data, event);
@@ -764,18 +764,18 @@ impl TouchGrab<InfiniteCastle> for TouchGestureGrab {
 
     fn orientation(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut TouchInnerHandle<'_, InfiniteCastle>,
+        data: &mut InfinityCastle,
+        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
         event: &OrientationEvent,
     ) {
         handle.orientation(data, event);
     }
 
-    fn start_data(&self) -> &TouchGrabStartData<InfiniteCastle> {
+    fn start_data(&self) -> &TouchGrabStartData<InfinityCastle> {
         &self.start_data
     }
 
-    fn unset(&mut self, data: &mut InfiniteCastle) {
+    fn unset(&mut self, data: &mut InfinityCastle) {
         // Normally the buffer is already flushed (lift) or discarded (claim)
         // by now; this catches a grab torn down mid-hold, e.g. on a dead
         // start-data surface, so a stale timer can't replay into the next

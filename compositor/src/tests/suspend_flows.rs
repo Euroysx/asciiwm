@@ -6,10 +6,10 @@
 
 use std::time::{Duration, Instant};
 
-use infinitecastlevm::config::{Action, Config};
-use infinitecastlevm::desktop_entry::{AppIdentity, DesktopEntryCache};
-use infinitecastlevm::layout::snap::SnapRect;
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::config::{Action, Config};
+use infinitycastlewm::desktop_entry::{AppIdentity, DesktopEntryCache};
+use infinitycastlewm::layout::snap::SnapRect;
+use infinitycastlewm::window_ext::WindowExt;
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Point, SERIAL_COUNTER, Size};
 
@@ -856,7 +856,7 @@ fn suspend_on_close_compositor_closes_do_not_convert() {
     }
     // Taskbar (foreign-toplevel) close.
     {
-        use infinitecastlevm::protocols::foreign_toplevel::ForeignToplevelHandler;
+        use infinitycastlewm::protocols::foreign_toplevel::ForeignToplevelHandler;
         let tmp = TempDir::new();
         let mut f = Fixture::with_config(config_with("[session]\nsuspend_on_close = true"));
         f.add_output(1, (1920, 1080));
@@ -1233,17 +1233,17 @@ fn suspend_clears_fill_state_through_adoption() {
     f.state().stage.set_fill(
         &target,
         Size::from((100, 100)),
-        infinitecastlevm::stage::FillSaved {
-            pre_fill_position: infinitecastlevm::canvas::CanvasLoc::from((10, 10)),
+        infinitycastlewm::stage::FillSaved {
+            pre_fill_position: infinitycastlewm::canvas::CanvasLoc::from((10, 10)),
             filled_size: Size::from((400, 300)),
-            viewport_bounds: infinitecastlevm::layout::snap::SnapRect {
+            viewport_bounds: infinitycastlewm::layout::snap::SnapRect {
                 x_low: 0.0,
                 x_high: 1920.0,
                 y_low: 0.0,
                 y_high: 1080.0,
             },
             viewport_output: output,
-            filled_at: infinitecastlevm::canvas::CanvasLoc::from((loc.x, loc.y)),
+            filled_at: infinitycastlewm::canvas::CanvasLoc::from((loc.x, loc.y)),
         },
     );
     assert!(f.state().stage.is_fill(&target));

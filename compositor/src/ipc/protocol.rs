@@ -1,8 +1,8 @@
-//! Shared IPC protocol types for the compositor and the `infinitecastlevm msg` client.
+//! Shared IPC protocol types for the compositor and the `infinitycastlewm msg` client.
 //!
 //! The transport is line-delimited JSON over a Unix socket: one `Request` per
 //! line, one `Reply` per line. Keeping it JSON means the socket is debuggable
-//! with `socat` and usable from any scripting language, not just `infinitecastlevm msg`.
+//! with `socat` and usable from any scripting language, not just `infinitycastlewm msg`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -389,7 +389,7 @@ pub enum WindowMode {
 /// border — with `position` its center, Y-up.
 ///
 /// Shared by the IPC [`Response::State`] payload and the
-/// `$XDG_RUNTIME_DIR/infinitecastlevm/state` file so the two representations can't drift.
+/// `$XDG_RUNTIME_DIR/infinitycastlewm/state` file so the two representations can't drift.
 /// `id` is the compositor-session-stable window handle, usable as
 /// [`WindowSelector::Id`] to target this window.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -460,12 +460,12 @@ pub struct CanvasLayerInfo {
 }
 
 /// Path to the IPC socket for a given `WAYLAND_DISPLAY` name:
-/// `$XDG_RUNTIME_DIR/infinitecastlevm/ipc-<wayland_display>.sock`. With no
+/// `$XDG_RUNTIME_DIR/infinitycastlewm/ipc-<wayland_display>.sock`. With no
 /// `XDG_RUNTIME_DIR` there is no private directory to put it in, so this is an
 /// error rather than a fallback into a shared one.
 ///
 /// Deriving the name from the wayland display lets each compositor instance own
-/// a distinct socket and lets `infinitecastlevm msg` auto-target the session it runs in.
+/// a distinct socket and lets `infinitycastlewm msg` auto-target the session it runs in.
 pub fn socket_path(wayland_display: &str) -> Result<PathBuf, String> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .filter(|dir| !dir.is_empty())
@@ -476,7 +476,7 @@ pub fn socket_path(wayland_display: &str) -> Result<PathBuf, String> {
 /// [`socket_path`] under an explicit runtime directory.
 pub fn socket_path_in(runtime_dir: &Path, wayland_display: &str) -> PathBuf {
     runtime_dir
-        .join("infinitecastlevm")
+        .join("infinitycastlewm")
         .join(format!("ipc-{wayland_display}.sock"))
 }
 
@@ -1087,7 +1087,7 @@ mod tests {
 
     /// A reply from a compositor without the `layout`/`layout_short`/`outputs`
     /// fields still parses — that's what their `#[serde(default)]`s are for
-    /// (a newer `infinitecastlevm msg` against an older compositor).
+    /// (a newer `infinitycastlewm msg` against an older compositor).
     #[test]
     fn state_reply_without_new_fields_parses() {
         let old = r#"{"Ok":{"State":{"camera":[0.0,0.0],"zoom":1.0,"windows":[
@@ -1118,7 +1118,7 @@ mod tests {
     fn socket_path_uses_wayland_display() {
         assert_eq!(
             socket_path_in(Path::new("/run/user/1000"), "wayland-1"),
-            PathBuf::from("/run/user/1000/infinitecastlevm/ipc-wayland-1.sock")
+            PathBuf::from("/run/user/1000/infinitycastlewm/ipc-wayland-1.sock")
         );
     }
 }

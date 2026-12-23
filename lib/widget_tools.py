@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 HOME = Path.home()
-ROOT = Path(os.environ.get('CASTLE_ROOT', HOME / '.local/share/infinitecastlevm-hypr'))
+ROOT = Path(os.environ.get('CASTLE_ROOT', HOME / '.local/share/infinitycastlewm-hypr'))
 for _p in (ROOT, Path(__file__).resolve().parent):
     if (_p / 'castlelib.py').is_file():
         sys.path.insert(0, str(_p))
@@ -40,7 +40,7 @@ def _run(*cmd, timeout=8, env=None):
 
 
 def in_canvas() -> bool:
-    return (os.environ.get('XDG_CURRENT_DESKTOP') == 'infinitecastlevm' and
+    return (os.environ.get('XDG_CURRENT_DESKTOP') == 'infinitycastlewm' and
             os.environ.get('WAYLAND_DISPLAY') == dl.display_name())
 
 
@@ -65,7 +65,7 @@ def canvas_shown() -> bool:
         mons = json.loads(r.stdout)
     except ValueError:
         return False
-    return any((m.get('specialWorkspace') or {}).get('name') == 'special:castlevm-canvas'
+    return any((m.get('specialWorkspace') or {}).get('name') == 'special:castlewm-canvas'
                for m in mons)
 
 
@@ -259,10 +259,10 @@ WIDGET_TITLES = {
 def is_open(name, st):
     if name in LAYERS:
         return 'castle-' + name in st.get('layers', [])
-    if name == 'dock' and 'castlevm-dock' in st.get('layers', []):
+    if name == 'dock' and 'castlewm-dock' in st.get('layers', []):
         return True
     if name in OVERLAYS:
-        return any(w.get('app_id') == 'castlevm.' + name for w in st.get('pinned', []))
+        return any(w.get('app_id') == 'castlewm.' + name for w in st.get('pinned', []))
     return bool(dl.widget_running(name, st))
 
 
@@ -318,7 +318,7 @@ def list_widgets() -> int:
     running = {w.get('app_id'): w for w in st.get('windows', []) + st.get('pinned', [])}
     print(f'{"widget":<10} {"state":<16} {"size":<10} note')
     for name in ALL_NAMES:
-        app = ('castlevm.' if name in OVERLAYS else 'castle-') + name
+        app = ('castlewm.' if name in OVERLAYS else 'castle-') + name
         win = running.get(app, {})
         size = win.get('size') or dl.WIDGET_SIZES.get(name)
         dims = f'{size[0]}x{size[1]}' if size else '—'

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Rebuild docs/media from a private demo desktop: tools/media.sh /path/to/infinitecastlevm
+# Rebuild docs/media from a private demo desktop: tools/media.sh /path/to/infinitycastlewm
 # Needs sway, foot, mpv, grim, ffmpeg, ImageMagick, cc and wayland-scanner.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

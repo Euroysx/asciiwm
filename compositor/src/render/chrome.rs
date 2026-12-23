@@ -7,8 +7,8 @@
 //! the two gates — fullscreen, and how the window's frame covers the output's
 //! usable area — in one pure function is what stops them drifting.
 
-use infinitecastlevm::canvas::Coverage;
-use infinitecastlevm::config::{AppliedWindowRule, DecorationConfig, DecorationMode};
+use infinitycastlewm::canvas::Coverage;
+use infinitycastlewm::config::{AppliedWindowRule, DecorationConfig, DecorationMode};
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::memory::{
     MemoryRenderBuffer, MemoryRenderBufferRenderElement,
@@ -77,15 +77,15 @@ impl DrawnChrome {
         config: &DecorationConfig,
         ssd_bar: bool,
     ) -> Self {
-        let mode = infinitecastlevm::config::effective_decoration_mode(
+        let mode = infinitycastlewm::config::effective_decoration_mode(
             applied.and_then(|r| r.decoration.as_ref()),
             &config.default_mode,
         );
         Self {
             ssd_bar,
-            border_width: infinitecastlevm::config::effective_border_width(applied, mode, config),
-            corner_radius: infinitecastlevm::config::effective_corner_radius(applied, mode, config),
-            shadow: infinitecastlevm::config::effective_shadow_enabled(applied, mode, config),
+            border_width: infinitycastlewm::config::effective_border_width(applied, mode, config),
+            corner_radius: infinitycastlewm::config::effective_corner_radius(applied, mode, config),
+            shadow: infinitycastlewm::config::effective_shadow_enabled(applied, mode, config),
         }
     }
 
@@ -381,7 +381,7 @@ impl WindowChrome {
         ssd_bar: bool,
         fullscreen: bool,
     ) -> Self {
-        let mode = infinitecastlevm::config::effective_decoration_mode(
+        let mode = infinitycastlewm::config::effective_decoration_mode(
             applied.as_ref().and_then(|r| r.decoration.as_ref()),
             &config.default_mode,
         );
@@ -392,8 +392,8 @@ impl WindowChrome {
             frame,
             drawn: frame,
             bare: matches!(mode, DecorationMode::None),
-            border_color: infinitecastlevm::config::effective_border_color(applied.as_ref(), config),
-            border_color_focused: infinitecastlevm::config::effective_border_color_focused(
+            border_color: infinitycastlewm::config::effective_border_color(applied.as_ref(), config),
+            border_color_focused: infinitycastlewm::config::effective_border_color_focused(
                 applied.as_ref(),
                 config,
             ),
@@ -407,14 +407,14 @@ impl WindowChrome {
     /// A client window's chrome. `fullscreen` is the pass's own reading of it:
     /// stage membership for a capture, the chrome ramp for a live frame.
     pub(crate) fn resolve(
-        state: &crate::state::InfiniteCastle,
+        state: &crate::state::InfinityCastle,
         surface: &WlSurface,
         fullscreen: bool,
     ) -> Self {
         let key = DecorationKey::Surface(surface.id());
         let ssd_bar = state.decorations.contains_key(&key);
         Self::new(
-            infinitecastlevm::config::applied_rule(surface),
+            infinitycastlewm::config::applied_rule(surface),
             key,
             &state.config.decorations,
             ssd_bar,
@@ -458,7 +458,7 @@ impl WindowChrome {
         // them; in range four steps stay below the floor. A pin is placed
         // in screen px and carries none of it.
         let noise = frame_camera.map_or(0.0, |c| {
-            4.0 * zoom * infinitecastlevm::canvas::grid_step(c.x.abs().max(c.y.abs()))
+            4.0 * zoom * infinitycastlewm::canvas::grid_step(c.x.abs().max(c.y.abs()))
         });
         let frame = Rectangle::new(
             Point::from(((origin.x - bw) * zoom, (origin.y - bar - bw) * zoom)),
@@ -467,7 +467,7 @@ impl WindowChrome {
                 (content.h as f64 + bar + 2.0 * bw) * zoom,
             )),
         );
-        infinitecastlevm::canvas::coverage(frame, usable, noise)
+        infinitycastlewm::canvas::coverage(frame, usable, noise)
     }
 
     /// Re-decide what is drawn against how the window's frame covers its
@@ -518,8 +518,8 @@ mod tests {
     use super::{DrawnChrome, WindowChrome};
     use crate::decorations::DecorationKey;
     use crate::state::SuspendedId;
-    use infinitecastlevm::canvas::Coverage;
-    use infinitecastlevm::config::{AppliedWindowRule, DecorationConfig, DecorationMode};
+    use infinitycastlewm::canvas::Coverage;
+    use infinitycastlewm::config::{AppliedWindowRule, DecorationConfig, DecorationMode};
     use smithay::utils::{Logical, Rectangle};
 
     fn configured() -> DrawnChrome {

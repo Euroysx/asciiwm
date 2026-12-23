@@ -15,9 +15,9 @@ Run the tests:
 
 ```sh
 /usr/bin/python3 -m unittest discover -s tests
-/usr/bin/python3 tests/headless/fly.py /tmp/castle-try/infinitecastlevm            # tour, signs, recorder
-/usr/bin/python3 tests/headless/soak.py /tmp/castle-try/infinitecastlevm           # leaks and crashes over many rounds
-/usr/bin/python3 tests/headless/check.py --jump /tmp/castle-try/infinitecastlevm   # bar, settings, cards
+/usr/bin/python3 tests/headless/fly.py /tmp/castle-try/infinitycastlewm            # tour, signs, recorder
+/usr/bin/python3 tests/headless/soak.py /tmp/castle-try/infinitycastlewm           # leaks and crashes over many rounds
+/usr/bin/python3 tests/headless/check.py --jump /tmp/castle-try/infinitycastlewm   # bar, settings, cards
 ```
 
 The headless ones start a private desktop with its own home and a virtual mouse. They never click on yours.
@@ -30,7 +30,7 @@ The headless ones start a private desktop with its own home and a virtual mouse.
 | `lib/tour.py`, `lib/record.py` | the camera path and the recorder |
 | `lib/widgets/` | one file per card; `kit.py` draws the frame |
 | `lib/eye/` | the scenes, in C |
-| `web/` | the same scenes as a [web page](https://euroysx.github.io/infinitecastlevm/): `web/build.sh OUTDIR` |
+| `web/` | the same scenes as a [web page](https://euroysx.github.io/infinitycastlewm/): `web/build.sh OUTDIR` |
 | `tools/media.sh` | films every picture in the README on a private desktop |
 | `widgets/bar.py` | the status bar |
 | `compositor/` | the compositor, in Rust |

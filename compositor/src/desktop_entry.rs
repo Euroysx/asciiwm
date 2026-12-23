@@ -361,7 +361,7 @@ mod tests {
             static COUNTER: AtomicUsize = AtomicUsize::new(0);
             let n = COUNTER.fetch_add(1, Ordering::Relaxed);
             let path = std::env::temp_dir().join(format!(
-                "infinitecastlevm-desktop-entry-test-{}-{n}",
+                "infinitycastlewm-desktop-entry-test-{}-{n}",
                 std::process::id()
             ));
             std::fs::create_dir_all(&path).unwrap();

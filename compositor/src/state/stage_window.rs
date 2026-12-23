@@ -16,10 +16,10 @@ use smithay::utils::{IsAlive, Logical, Rectangle, Size};
 use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
-use infinitecastlevm::desktop_entry::AppIdentity;
-use infinitecastlevm::session::Origin;
-use infinitecastlevm::stage::StageElement;
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::desktop_entry::AppIdentity;
+use infinitycastlewm::session::Origin;
+use infinitycastlewm::stage::StageElement;
+use infinitycastlewm::window_ext::WindowExt;
 
 /// Durable session-record key for a suspended window. Distinct from the
 /// per-process stage `ElementId`: this one survives compositor restarts.
@@ -28,7 +28,7 @@ pub struct SuspendedId(pub u64);
 
 /// Compositor-drawn body + centered label, cached across frames so the damage
 /// tracker sees stable element ids. Lives on the `Rc<SuspendedWindow>` (interior
-/// mutability) so the render pass can refresh it without a `&mut InfiniteCastle`
+/// mutability) so the render pass can refresh it without a `&mut InfinityCastle`
 /// borrow while the stage iterator is live.
 #[derive(Debug, Default)]
 pub struct SuspendedChrome {

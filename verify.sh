@@ -14,7 +14,7 @@ if [[ -z ${WAYLAND_DISPLAY:-} ]]; then
   [[ -n $wl ]] && export WAYLAND_DISPLAY=$wl
 fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-root=${CASTLE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/infinitecastlevm}
+root=${CASTLE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/infinitycastlewm}
 export PATH="$root:$HOME/.local/bin:$PATH"
 fail=0
 GREEN=$'\033[32m ok \033[0m'; RED=$'\033[31mfail\033[0m'
@@ -26,8 +26,8 @@ pass(){ if [[ $2 == 0 ]]; then ok "$1" "$3"; else no "$1" "$3"; fi; }
 subst(){ local t; t=$(mktemp)
   python3 "$here/lib/render_config.py" "$1" "$root" >"$t" || { rm -f "$t"; return 1; }
   printf '%s' "$t"; }
-for pair in config/infinitecastlevm.toml:config.toml config/atlas.glsl:atlas.glsl \
-            config/fuzzel.ini:fuzzel.ini hypr/99-infinitecastlevm.lua:binding.lua \
+for pair in config/infinitycastlewm.toml:config.toml config/atlas.glsl:atlas.glsl \
+            config/fuzzel.ini:fuzzel.ini hypr/99-infinitycastlewm.lua:binding.lua \
             lib/eye/eye-start:eye-start lib/launch:launch lib/toggle:toggle lib/rollback:rollback \
             lib/keysheet.py:keysheet.py lib/panel.py:panel.py \
             lib/castlelib.py:castlelib.py lib/widget_tools.py:widget_tools.py \
@@ -50,7 +50,7 @@ for f in "$here"/lib/widgets/*.py; do
   cmp -s "$f" "$root/widgets/$name"; pass "widgets/$name" $? "matches repo"
 done
 prefix=0
-if [[ $root != "${XDG_DATA_HOME:-$HOME/.local/share}/infinitecastlevm-hypr" ]]; then prefix=1; fi
+if [[ $root != "${XDG_DATA_HOME:-$HOME/.local/share}/infinitycastlewm-hypr" ]]; then prefix=1; fi
 if ((!prefix)); then
 for exe in castle castlew; do
   cmp -s "$here/bin/$exe" "$HOME/.local/bin/$exe"; pass "bin/$exe" $? "installed"
@@ -58,20 +58,20 @@ done
 fi
 
 # 2 - binaries
-if [[ -x $root/infinitecastlevm ]]; then ok infinitecastlevm "$("$root/infinitecastlevm" --version 2>&1)"; else no infinitecastlevm "missing"; fi
+if [[ -x $root/infinitycastlewm ]]; then ok infinitycastlewm "$("$root/infinitycastlewm" --version 2>&1)"; else no infinitycastlewm "missing"; fi
 if [[ -x $root/xwayland-satellite ]]; then ok xwayland-satellite "present (X11 apps)"
 else ok xwayland-satellite "not installed: Wayland only"; fi
 
 # 2b - the deployed config must not contain a path glued to its directory
-if grep -qE 'infinitecastlevm-hypr[a-zA-Z]' "$root/config.toml"; then
+if grep -qE 'infinitycastlewm-hypr[a-zA-Z]' "$root/config.toml"; then
   no "config paths" "a __CASTLE_ROOT__ substitution lost its slash"
 else
   ok "config paths" "every templated path has its slash"
 fi
 
 # 3 - config and Hyprland
-"$root/infinitecastlevm" --config "$root/config.toml" --check-config >/dev/null 2>&1
-pass "infinitecastlevm config" $? "--check-config"
+"$root/infinitycastlewm" --config "$root/config.toml" --check-config >/dev/null 2>&1
+pass "infinitycastlewm config" $? "--check-config"
 if ((prefix)); then
   cmp -s "$here/lib/start" "$root/start" && [[ -x $root/start ]] && [[ -f $root/.standalone ]]
   pass "standalone launcher" $? "installed"
@@ -80,7 +80,7 @@ if ((prefix)) || [[ ${1:-} == --no-hypr ]]; then
   if ((fail)); then echo "$fail check(s) failed"; exit 1; fi
   echo "all file checks passed (no host wiring checked)"; exit 0
 fi
-grep -q 'BEGIN infinitecastlevm'  "$HOME/.config/hypr/custom/keybinds.lua" 2>/dev/null
+grep -q 'BEGIN infinitycastlewm'  "$HOME/.config/hypr/custom/keybinds.lua" 2>/dev/null
 pass "hyprland block" $? "installed in custom/keybinds.lua"
 # A busy compositor can drop one call; retry before declaring Hyprland absent.
 hypr_ok=0
@@ -99,11 +99,11 @@ else
 fi
 
 # 4 - runtime, only when the canvas is up
-if systemctl --user is-active --quiet infinitecastlevm.service 2>/dev/null; then
+if systemctl --user is-active --quiet infinitycastlewm.service 2>/dev/null; then
   ok "canvas unit" "running"
   sock=$(PYTHONPATH="$root" python3 -c 'import castlelib; print(castlelib.ipc_socket() or "")')
   [[ -n $sock && -S $sock ]]; pass "ipc socket" $? "${sock:-none}"
-  n=$(journalctl --user -b -u infinitecastlevm.service -o cat --no-pager 2>/dev/null | grep -c ' ERROR ')
+  n=$(journalctl --user -b -u infinitycastlewm.service -o cat --no-pager 2>/dev/null | grep -c ' ERROR ')
   [[ $n == 0 ]]; pass journal $? "$n ERROR lines"
 else
   ok "canvas unit" "stopped (Ctrl + Super + D starts it)"

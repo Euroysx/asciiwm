@@ -17,9 +17,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use infinitecastlevm::config::{Config, RestoreWindows};
-use infinitecastlevm::desktop_entry::DesktopEntryCache;
-use infinitecastlevm::session::{self, Origin, SessionEntry, SessionEnvelope, SessionOutput};
+use infinitycastlewm::config::{Config, RestoreWindows};
+use infinitycastlewm::desktop_entry::DesktopEntryCache;
+use infinitycastlewm::session::{self, Origin, SessionEntry, SessionEnvelope, SessionOutput};
 use smithay::utils::{Point, Rectangle, SERIAL_COUNTER, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
@@ -131,7 +131,7 @@ fn entry(id: u64, app: &str, origin: Origin) -> SessionEntry {
 }
 
 /// A flush records live windows (`restore_windows = true`), then a fresh
-/// `InfiniteCastle` materializes them in z-order at their exact rects with `Quit`
+/// `InfinityCastle` materializes them in z-order at their exact rects with `Quit`
 /// origin.
 #[test]
 fn quit_serialize_round_trip() {
@@ -522,8 +522,8 @@ fn a_stand_in_past_the_cap_is_saved_at_the_cap() {
     let saved = session::read(&path);
     assert_eq!(saved.entries[0].size, [cap, cap]);
     let body = chrome.content_size(Size::from((cap, cap)));
-    let (x, y) = infinitecastlevm::canvas::content_to_rule(
-        infinitecastlevm::canvas::CanvasLoc::from((100, 100)),
+    let (x, y) = infinitycastlewm::canvas::content_to_rule(
+        infinitycastlewm::canvas::CanvasLoc::from((100, 100)),
         body,
         chrome,
     );
@@ -1299,7 +1299,7 @@ fn center_seed_restores_the_framed_viewport() {
     let logical = Size::from((1920, 1080));
     let camera = Point::from((-1234.0, -5678.0));
     let zoom = 0.75;
-    let (x, y) = infinitecastlevm::canvas::viewport_center(camera, zoom, logical);
+    let (x, y) = infinitycastlewm::canvas::viewport_center(camera, zoom, logical);
 
     let saved = HashMap::from([(
         "HEADLESS-1".to_string(),
@@ -1495,7 +1495,7 @@ fn v2_session_entry_round_trips_unchanged() {
 }
 
 /// A version this build doesn't recognize (too new, or garbled) is
-/// quarantined at the `InfiniteCastle::load_session` boundary, not just at the
+/// quarantined at the `InfinityCastle::load_session` boundary, not just at the
 /// lower-level `session::read` the lib-crate unit tests already cover:
 /// nothing materializes, and the bad file is renamed aside rather than
 /// silently misread.
@@ -2222,7 +2222,7 @@ fn create_and_dismiss_arm_the_debounce() {
 
     // Suspend → convert.
     f.state()
-        .execute_action(&infinitecastlevm::config::Action::SuspendWindow);
+        .execute_action(&infinitycastlewm::config::Action::SuspendWindow);
     f.client(id).window(&surface).destroy();
     f.roundtrip(id);
     f.dispatch();
@@ -2500,8 +2500,8 @@ fn a_debounce_armed_before_a_kill_flushes_without_the_killed_window() {
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&beta, serial);
     f.state()
-        .execute_action(&infinitecastlevm::config::Action::NudgeWindow(
-            infinitecastlevm::config::Direction::Right,
+        .execute_action(&infinitycastlewm::config::Action::NudgeWindow(
+            infinitycastlewm::config::Direction::Right,
         ));
     assert!(
         f.state().session_store_dirty(),
@@ -2541,7 +2541,7 @@ fn a_view_moved_just_before_quit_comes_back_at_the_next_start() {
             "precondition: the move left a write pending"
         );
 
-        f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+        f.state().execute_action(&infinitycastlewm::config::Action::Quit);
     }
     assert_eq!(saved_view(&path, "HEADLESS-1"), Some(VIEW_B));
 
@@ -2582,7 +2582,7 @@ fn quit_after_recorded_windows_died_keeps_the_file() {
         "precondition: the teardown left a write pending"
     );
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     assert_eq!(
         session::read(&path).entries,
@@ -2614,8 +2614,8 @@ fn a_window_moved_just_before_quit_is_restored_where_it_was_left() {
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&alpha, serial);
     f.state()
-        .execute_action(&infinitecastlevm::config::Action::NudgeWindow(
-            infinitecastlevm::config::Direction::Right,
+        .execute_action(&infinitycastlewm::config::Action::NudgeWindow(
+            infinitycastlewm::config::Direction::Right,
         ));
     let moved = f.state().stage.position_of_i32(&alpha).unwrap().x - x_before;
     assert!(
@@ -2623,7 +2623,7 @@ fn a_window_moved_just_before_quit_is_restored_where_it_was_left() {
         "precondition: the nudge moved the window and left a write pending"
     );
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     let saved = session::read(&path).entries;
     assert_eq!(saved[0].position, [before[0] + i64::from(moved), before[1]]);
@@ -2641,7 +2641,7 @@ fn a_pan_in_the_same_iteration_as_quit_is_saved() {
     f.state().session_store_write_now();
 
     park(&out, VIEW_B);
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     assert_eq!(saved_view(&path, "HEADLESS-1"), Some(VIEW_B));
 }
@@ -2686,7 +2686,7 @@ fn quit_after_a_suspend_on_close_conversion_keeps_the_file() {
         "precondition: the conversion left a write pending"
     );
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     assert_eq!(session::read(&path).entries, before.entries);
 
@@ -2741,7 +2741,7 @@ fn a_relaunched_window_killed_before_the_first_write_keeps_its_record() {
         "precondition: the close left a write pending"
     );
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     assert_eq!(session::read(&path).entries, before.entries);
 }
@@ -2790,7 +2790,7 @@ fn a_restored_stand_in_replaced_by_another_before_the_first_write_keeps_its_reco
         "precondition: a new stand-in took the slot, a write pending"
     );
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     assert_eq!(
         session::read(&path).entries,
@@ -2823,7 +2823,7 @@ fn quit_with_nothing_pending_writes_nothing() {
         "precondition: nothing is pending"
     );
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     assert!(!path.exists());
 }
@@ -2858,7 +2858,7 @@ fn quit_from_fullscreen_saves_the_windowed_rect() {
     // A Quit that left fullscreen first would keep the file, not write it.
     std::fs::remove_file(&path).unwrap();
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     let saved = session::read(&path).entries;
     let saved = saved.first().expect("Quit wrote the session");
@@ -2898,7 +2898,7 @@ fn quit_right_after_leaving_fullscreen_keeps_the_file() {
         "precondition: out of fullscreen, still at the screen size, a pan pending"
     );
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     assert_eq!(
         session::read(&path).entries,
@@ -2934,7 +2934,7 @@ fn a_size_settled_after_leaving_fullscreen_is_saved_by_quit() {
     f.client(a).window(&surface).unset_fullscreen();
     ack_with_size(&mut f, a, &surface, (500, 350));
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     assert_eq!(session::read(&path).entries[0].size, [500, 350]);
 }
@@ -2978,7 +2978,7 @@ fn an_adopted_window_that_never_settled_does_not_stop_the_save() {
         "precondition: adopted, its settle still owed, a write pending"
     );
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     let saved = session::read(&path).entries;
     assert_eq!(
@@ -3026,7 +3026,7 @@ fn closes_that_leave_stand_ins_behind_keep_the_file() {
         "precondition: both converted to stand-ins, a write pending"
     );
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     assert_eq!(
         session::read(&path).entries,
@@ -3064,8 +3064,8 @@ fn a_never_saved_window_closing_before_quit_does_not_stop_the_save() {
     f.state()
         .raise_and_focus(&alpha, SERIAL_COUNTER.next_serial());
     f.state()
-        .execute_action(&infinitecastlevm::config::Action::NudgeWindow(
-            infinitecastlevm::config::Direction::Right,
+        .execute_action(&infinitycastlewm::config::Action::NudgeWindow(
+            infinitycastlewm::config::Direction::Right,
         ));
     let moved = f.state().stage.position_of_i32(&alpha).unwrap().x - x_before;
     f.kill_client(b);
@@ -3075,7 +3075,7 @@ fn a_never_saved_window_closing_before_quit_does_not_stop_the_save() {
         "precondition: alpha moved and beta left the stage"
     );
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     let saved = session::read(&path).entries;
     assert_eq!(
@@ -3130,7 +3130,7 @@ fn quit_from_fullscreen_opens_the_next_start_on_the_view_from_before_it() {
             reply.is_ok() && f.state().session_store_dirty(),
             "precondition: a bookmark set from a script left a write pending"
         );
-        f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+        f.state().execute_action(&infinitycastlewm::config::Action::Quit);
         assert_eq!(saved_view(&path, "HEADLESS-1"), Some(VIEW_B), "Quit");
     }
 
@@ -3165,7 +3165,7 @@ fn a_pan_beside_a_fullscreen_output_is_saved_with_both_views() {
         "precondition: HEADLESS-1 is parked by the fullscreen, the pan is pending"
     );
 
-    f.state().execute_action(&infinitecastlevm::config::Action::Quit);
+    f.state().execute_action(&infinitycastlewm::config::Action::Quit);
 
     assert_eq!(
         (
@@ -3225,7 +3225,7 @@ fn a_pin_is_saved_in_the_same_place_while_another_window_is_fullscreen() {
     f.state()
         .raise_and_focus(&alpha, SERIAL_COUNTER.next_serial());
     f.state()
-        .execute_action(&infinitecastlevm::config::Action::TogglePinToScreen);
+        .execute_action(&infinitycastlewm::config::Action::TogglePinToScreen);
     f.state().session_store_write_now();
     let pinned_at = |path: &std::path::Path| {
         session::read(path)
@@ -3317,7 +3317,7 @@ fn csd_flag_round_trips_through_session() {
         f.state().raise_and_focus(&window, serial);
         let surface = f.client(id).state.windows[0].surface.clone();
         f.state()
-            .execute_action(&infinitecastlevm::config::Action::SuspendWindow);
+            .execute_action(&infinitycastlewm::config::Action::SuspendWindow);
         f.client(id).window(&surface).destroy();
         f.roundtrip(id);
         f.dispatch();
@@ -3651,7 +3651,7 @@ fn restore_windows_false_rule_still_saves_an_explicit_stand_in() {
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&window, serial);
     f.state()
-        .execute_action(&infinitecastlevm::config::Action::SuspendWindow);
+        .execute_action(&infinitycastlewm::config::Action::SuspendWindow);
     f.client(id).window(&surface).destroy();
     f.roundtrip(id);
     f.dispatch();

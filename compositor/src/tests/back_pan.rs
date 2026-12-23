@@ -15,8 +15,8 @@ use super::{
 use crate::decorations::DecorationHit;
 use crate::grabs::{AdaptivePanGrab, MoveGrab, NavigateGrab, PanGrab, ResizeGrab};
 use crate::input::DecoTarget;
-use crate::state::{InfiniteCastle, FocusTarget, StageWindow};
-use infinitecastlevm::config::{
+use crate::state::{InfinityCastle, FocusTarget, StageWindow};
+use infinitycastlewm::config::{
     BTN_BACK, BTN_EXTRA, BTN_FORWARD, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE,
 };
 use smithay::backend::input::{ButtonState, InputEvent};
@@ -100,7 +100,7 @@ fn client_buttons(f: &mut Fixture, id: ClientId) -> Vec<(u32, u32)> {
     f.client(id).state.pointer_buttons.clone()
 }
 
-fn grab_is<G: smithay::input::pointer::PointerGrab<InfiniteCastle>>(f: &mut Fixture) -> bool {
+fn grab_is<G: smithay::input::pointer::PointerGrab<InfinityCastle>>(f: &mut Fixture) -> bool {
     f.state()
         .seat
         .get_pointer()

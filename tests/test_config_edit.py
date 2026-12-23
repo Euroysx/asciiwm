@@ -76,8 +76,8 @@ class SetConfigValue(unittest.TestCase):
 class RenderCarryOver(unittest.TestCase):
     def setUp(self):
         self.root = pathlib.Path(tempfile.mkdtemp(prefix='castle-render-'))
-        self.template = ROOT / 'config' / 'infinitecastlevm.toml'
-        self.src = self.root / 'infinitecastlevm.toml'
+        self.template = ROOT / 'config' / 'infinitycastlewm.toml'
+        self.src = self.root / 'infinitycastlewm.toml'
         self.src.write_text(self.template.read_text())
 
     def tuned_install(self):

@@ -4,9 +4,9 @@ pub mod layer_shell;
 pub mod xdg_shell;
 
 use crate::decorations::DecorationKey;
-use crate::state::{InfiniteCastle, FocusIntent, FocusTarget};
+use crate::state::{InfinityCastle, FocusIntent, FocusTarget};
 use crate::surface_tree::focus_belongs_to_toplevel;
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::window_ext::WindowExt;
 use smithay::wayland::seat::WaylandFocus;
 use smithay::{
     backend::input::InputTime,
@@ -56,9 +56,9 @@ use smithay::{
     },
 };
 
-smithay::delegate_dispatch2!(InfiniteCastle);
+smithay::delegate_dispatch2!(InfinityCastle);
 
-impl SeatHandler for InfiniteCastle {
+impl SeatHandler for InfinityCastle {
     type KeyboardFocus = FocusTarget;
     type PointerFocus = FocusTarget;
     type TouchFocus = FocusTarget;
@@ -134,17 +134,17 @@ impl SeatHandler for InfiniteCastle {
     }
 }
 
-impl SelectionHandler for InfiniteCastle {
+impl SelectionHandler for InfinityCastle {
     type SelectionUserData = ();
 }
 
-impl DataDeviceHandler for InfiniteCastle {
+impl DataDeviceHandler for InfinityCastle {
     fn data_device_state(&mut self) -> &mut DataDeviceState {
         &mut self.data_device_state
     }
 }
 
-impl WaylandDndGrabHandler for InfiniteCastle {
+impl WaylandDndGrabHandler for InfinityCastle {
     fn dnd_requested<S: dnd::Source>(
         &mut self,
         source: S,
@@ -196,7 +196,7 @@ impl WaylandDndGrabHandler for InfiniteCastle {
         });
     }
 }
-impl dnd::DndGrabHandler for InfiniteCastle {
+impl dnd::DndGrabHandler for InfinityCastle {
     fn dropped(
         &mut self,
         _target: Option<dnd::DndTarget<'_, Self>>,
@@ -212,11 +212,11 @@ impl dnd::DndGrabHandler for InfiniteCastle {
     }
 }
 
-impl OutputHandler for InfiniteCastle {
+impl OutputHandler for InfinityCastle {
     fn output_bound(&mut self, output: smithay::output::Output, wl_output: WlOutput) {
         // A retired global can still be bound for a few seconds.
         if self.output_is_live(&output) {
-            infinitecastlevm::protocols::foreign_toplevel::send_output_enter(
+            infinitycastlewm::protocols::foreign_toplevel::send_output_enter(
                 &mut self.foreign_toplevel_state,
                 &wl_output,
             );
@@ -224,7 +224,7 @@ impl OutputHandler for InfiniteCastle {
     }
 }
 
-impl TabletSeatHandler for InfiniteCastle {
+impl TabletSeatHandler for InfinityCastle {
     type ToolFocus = FocusTarget;
 
     fn tablet_tool_image(
@@ -242,7 +242,7 @@ impl TabletSeatHandler for InfiniteCastle {
     }
 }
 
-impl DmabufHandler for InfiniteCastle {
+impl DmabufHandler for InfinityCastle {
     fn dmabuf_state(&mut self) -> &mut DmabufState {
         &mut self.dmabuf_state
     }
@@ -278,11 +278,11 @@ impl DmabufHandler for InfiniteCastle {
                 dmabuf.set_node(udev.primary_render_node);
             }
         }
-        let _ = notifier.successful::<InfiniteCastle>();
+        let _ = notifier.successful::<InfinityCastle>();
     }
 }
 
-impl FractionalScaleHandler for InfiniteCastle {
+impl FractionalScaleHandler for InfinityCastle {
     fn new_fractional_scale(&mut self, surface: WlSurface) {
         let scale = self
             .active_output()
@@ -334,7 +334,7 @@ fn prune_activation_tokens(state: &mut XdgActivationState) {
     }
 }
 
-impl XdgActivationHandler for InfiniteCastle {
+impl XdgActivationHandler for InfinityCastle {
     fn activation_state(&mut self) -> &mut XdgActivationState {
         &mut self.xdg_activation_state
     }
@@ -448,25 +448,25 @@ impl XdgActivationHandler for InfiniteCastle {
     }
 }
 
-impl PrimarySelectionHandler for InfiniteCastle {
+impl PrimarySelectionHandler for InfinityCastle {
     fn primary_selection_state(&mut self) -> &mut PrimarySelectionState {
         &mut self.primary_selection_state
     }
 }
 
-impl DataControlHandler for InfiniteCastle {
+impl DataControlHandler for InfinityCastle {
     fn data_control_state(&mut self) -> &mut DataControlState {
         &mut self.data_control_state
     }
 }
 
-impl ExtDataControlHandler for InfiniteCastle {
+impl ExtDataControlHandler for InfinityCastle {
     fn data_control_state(&mut self) -> &mut ExtDataControlState {
         &mut self.ext_data_control_state
     }
 }
 
-impl PointerConstraintsHandler for InfiniteCastle {
+impl PointerConstraintsHandler for InfinityCastle {
     fn new_constraint(&mut self, surface: &WlSurface, pointer: &PointerHandle<Self>) {
         // Constraints arm against pointer focus, so a re-created oneshot
         // constraint needs it current — but only when it is actually stale. The
@@ -524,7 +524,7 @@ impl PointerConstraintsHandler for InfiniteCastle {
     }
 }
 
-impl KeyboardShortcutsInhibitHandler for InfiniteCastle {
+impl KeyboardShortcutsInhibitHandler for InfinityCastle {
     fn keyboard_shortcuts_inhibit_state(
         &mut self,
     ) -> &mut smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState {
@@ -550,7 +550,7 @@ impl KeyboardShortcutsInhibitHandler for InfiniteCastle {
     fn inhibitor_destroyed(&mut self, _inhibitor: KeyboardShortcutsInhibitor) {}
 }
 
-impl SecurityContextHandler for InfiniteCastle {
+impl SecurityContextHandler for InfinityCastle {
     fn context_created(&mut self, source: SecurityContextListenerSource, context: SecurityContext) {
         let result = self
             .loop_handle
@@ -573,10 +573,10 @@ impl SecurityContextHandler for InfiniteCastle {
 
 // Replaces smithay's virtual-keyboard delegate so OSK key presses run through
 // compositor bindings first (see `protocols::virtual_keyboard`).
-impl infinitecastlevm::protocols::virtual_keyboard::VirtualKeyboardBindingHandler for InfiniteCastle {
+impl infinitycastlewm::protocols::virtual_keyboard::VirtualKeyboardBindingHandler for InfinityCastle {
     fn virtual_keyboard_bindings(
         &mut self,
-    ) -> &mut infinitecastlevm::protocols::virtual_keyboard::VirtualKeyboardBindings {
+    ) -> &mut infinitycastlewm::protocols::virtual_keyboard::VirtualKeyboardBindings {
         &mut self.virtual_kb_bindings
     }
 
@@ -611,7 +611,7 @@ impl infinitecastlevm::protocols::virtual_keyboard::VirtualKeyboardBindingHandle
     }
 }
 
-impl InputMethodHandler for InfiniteCastle {
+impl InputMethodHandler for InfinityCastle {
     fn new_popup(&mut self, surface: PopupSurface) {
         if let Err(err) = self
             .popups
@@ -642,9 +642,9 @@ impl InputMethodHandler for InfiniteCastle {
     }
 }
 
-impl smithay::wayland::text_input::TextInputActivation for InfiniteCastle {}
+impl smithay::wayland::text_input::TextInputActivation for InfinityCastle {}
 
-impl IdleInhibitHandler for InfiniteCastle {
+impl IdleInhibitHandler for InfinityCastle {
     fn inhibit(&mut self, surface: WlSurface) {
         self.idle_inhibiting_surfaces.insert(surface);
     }
@@ -653,7 +653,7 @@ impl IdleInhibitHandler for InfiniteCastle {
     }
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// Drop dead inhibitors and tell idle-notifier whether any *visible*
     /// inhibitor surface is scanning out. Hidden inhibitors don't count —
     /// otherwise a backgrounded browser tab would keep the screen awake.
@@ -674,7 +674,7 @@ impl InfiniteCastle {
 
 use smithay::wayland::idle_notify::{IdleNotifierHandler, IdleNotifierState};
 
-impl IdleNotifierHandler for InfiniteCastle {
+impl IdleNotifierHandler for InfinityCastle {
     fn idle_notifier_state(&mut self) -> &mut IdleNotifierState<Self> {
         &mut self.idle_notifier_state
     }
@@ -682,7 +682,7 @@ impl IdleNotifierHandler for InfiniteCastle {
 
 use smithay::wayland::xdg_foreign::{XdgForeignHandler, XdgForeignState};
 
-impl XdgForeignHandler for InfiniteCastle {
+impl XdgForeignHandler for InfinityCastle {
     fn xdg_foreign_state(&mut self) -> &mut XdgForeignState {
         &mut self.xdg_foreign_state
     }
@@ -690,7 +690,7 @@ impl XdgForeignHandler for InfiniteCastle {
 
 use smithay::wayland::shell::xdg::dialog::XdgDialogHandler;
 
-impl XdgDialogHandler for InfiniteCastle {
+impl XdgDialogHandler for InfinityCastle {
     fn dialog_hint_changed(
         &mut self,
         toplevel: ToplevelSurface,
@@ -734,9 +734,9 @@ impl XdgDialogHandler for InfiniteCastle {
 use smithay::wayland::shell::xdg::ToplevelSurface;
 use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
 
-use infinitecastlevm::window_ext::{decoration_mode_to_kde, decoration_mode_to_wire};
+use infinitycastlewm::window_ext::{decoration_mode_to_kde, decoration_mode_to_wire};
 
-impl XdgDecorationHandler for InfiniteCastle {
+impl XdgDecorationHandler for InfinityCastle {
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
         // Advertise the global default mode. Per-window rules override this in the
         // commit handler once app_id is known.
@@ -767,24 +767,24 @@ impl XdgDecorationHandler for InfiniteCastle {
             toplevel.send_configure();
         }
 
-        // Decide whether this client gets a infinitecastlevm title bar:
+        // Decide whether this client gets a infinitycastlewm title bar:
         //   - Explicit rule decoration → only `Server` gets a bar.
         //   - No explicit rule → defer to default_mode, but fall back to
         //     creating a bar when default is `Client` and the client itself
         //     asked for SSD (Alacritty / no-CSD apps need *some* chrome).
         let wl_surface = toplevel.wl_surface().clone();
-        let applied = infinitecastlevm::config::applied_rule(&wl_surface);
+        let applied = infinitycastlewm::config::applied_rule(&wl_surface);
         let rule_explicit = applied
             .as_ref()
             .and_then(|a| a.decoration.as_ref())
             .cloned();
         let create_titlebar = match rule_explicit {
-            Some(infinitecastlevm::config::DecorationMode::Server) => true,
+            Some(infinitycastlewm::config::DecorationMode::Server) => true,
             Some(_) => false,
             None => matches!(
                 (&mode, &self.config.decorations.default_mode),
-                (Mode::ServerSide, infinitecastlevm::config::DecorationMode::Client)
-                    | (_, infinitecastlevm::config::DecorationMode::Server)
+                (Mode::ServerSide, infinitycastlewm::config::DecorationMode::Client)
+                    | (_, infinitycastlewm::config::DecorationMode::Server)
             ),
         };
 
@@ -837,7 +837,7 @@ impl XdgDecorationHandler for InfiniteCastle {
 use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration;
 use smithay::wayland::shell::kde::decoration::{KdeDecorationHandler, KdeDecorationState};
 
-impl KdeDecorationHandler for InfiniteCastle {
+impl KdeDecorationHandler for InfinityCastle {
     fn kde_decoration_state(&self) -> &KdeDecorationState {
         &self.kde_decoration_state
     }
@@ -848,9 +848,9 @@ impl KdeDecorationHandler for InfiniteCastle {
     }
 }
 
-use infinitecastlevm::protocols::foreign_toplevel::{ForeignToplevelHandler, ForeignToplevelManagerState};
+use infinitycastlewm::protocols::foreign_toplevel::{ForeignToplevelHandler, ForeignToplevelManagerState};
 
-impl ForeignToplevelHandler for InfiniteCastle {
+impl ForeignToplevelHandler for InfinityCastle {
     fn foreign_toplevel_manager_state(&mut self) -> &mut ForeignToplevelManagerState {
         &mut self.foreign_toplevel_state
     }
@@ -923,11 +923,11 @@ impl ForeignToplevelHandler for InfiniteCastle {
     }
 }
 
-infinitecastlevm::delegate_foreign_toplevel!(InfiniteCastle);
+infinitycastlewm::delegate_foreign_toplevel!(InfinityCastle);
 
-use infinitecastlevm::protocols::ext_workspace::{ExtWorkspaceHandler, ExtWorkspaceManagerState};
+use infinitycastlewm::protocols::ext_workspace::{ExtWorkspaceHandler, ExtWorkspaceManagerState};
 
-impl ExtWorkspaceHandler for InfiniteCastle {
+impl ExtWorkspaceHandler for InfinityCastle {
     fn ext_workspace_state(&mut self) -> &mut ExtWorkspaceManagerState {
         &mut self.ext_workspace_state
     }
@@ -944,7 +944,7 @@ impl ExtWorkspaceHandler for InfiniteCastle {
     }
 
     fn workspace_activate(&mut self, name: String) {
-        self.execute_action(&infinitecastlevm::config::Action::GoToBookmark(name));
+        self.execute_action(&infinitycastlewm::config::Action::GoToBookmark(name));
     }
 
     fn workspace_create(&mut self, name: String) {
@@ -954,7 +954,7 @@ impl ExtWorkspaceHandler for InfiniteCastle {
         }
         // Capture the focused viewport center under this name — set-bookmark
         // semantics (overwrites an existing bookmark; registry keys are unique).
-        self.execute_action(&infinitecastlevm::config::Action::SetBookmark(name));
+        self.execute_action(&infinitycastlewm::config::Action::SetBookmark(name));
         // The registry change reaches clients only through the per-frame
         // refresh, so poke a render (nothing else self-schedules one at idle).
         self.mark_all_dirty();
@@ -968,9 +968,9 @@ impl ExtWorkspaceHandler for InfiniteCastle {
     }
 }
 
-infinitecastlevm::delegate_ext_workspace!(InfiniteCastle);
+infinitycastlewm::delegate_ext_workspace!(InfinityCastle);
 
-impl smithay::wayland::foreign_toplevel_list::ForeignToplevelListHandler for InfiniteCastle {
+impl smithay::wayland::foreign_toplevel_list::ForeignToplevelListHandler for InfinityCastle {
     fn foreign_toplevel_list_state(
         &mut self,
     ) -> &mut smithay::wayland::foreign_toplevel_list::ForeignToplevelListState {
@@ -978,9 +978,9 @@ impl smithay::wayland::foreign_toplevel_list::ForeignToplevelListHandler for Inf
     }
 }
 
-use infinitecastlevm::protocols::screencopy::{Screencopy, ScreencopyHandler, ScreencopyManagerState};
+use infinitycastlewm::protocols::screencopy::{Screencopy, ScreencopyHandler, ScreencopyManagerState};
 
-impl ScreencopyHandler for InfiniteCastle {
+impl ScreencopyHandler for InfinityCastle {
     fn frame(&mut self, screencopy: Screencopy) {
         // Dropping it sends `failed`: its output may have gone after the client
         // asked for the frame.
@@ -1015,11 +1015,11 @@ impl ScreencopyHandler for InfiniteCastle {
     }
 }
 
-infinitecastlevm::delegate_screencopy!(InfiniteCastle);
+infinitycastlewm::delegate_screencopy!(InfinityCastle);
 
-use infinitecastlevm::protocols::output_power::{OutputPowerHandler, OutputPowerState};
+use infinitycastlewm::protocols::output_power::{OutputPowerHandler, OutputPowerState};
 
-impl OutputPowerHandler for InfiniteCastle {
+impl OutputPowerHandler for InfinityCastle {
     fn output_power_state(&mut self) -> &mut OutputPowerState {
         &mut self.output_power_state
     }
@@ -1065,7 +1065,7 @@ impl OutputPowerHandler for InfiniteCastle {
     }
 }
 
-infinitecastlevm::delegate_output_power!(InfiniteCastle);
+infinitycastlewm::delegate_output_power!(InfinityCastle);
 
 use smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle;
 use smithay::wayland::image_capture_source::{
@@ -1073,11 +1073,11 @@ use smithay::wayland::image_capture_source::{
     OutputCaptureSourceState, ToplevelCaptureSourceHandler, ToplevelCaptureSourceState,
 };
 
-impl ImageCaptureSourceHandler for InfiniteCastle {
+impl ImageCaptureSourceHandler for InfinityCastle {
     fn source_destroyed(&mut self, _source: ImageCaptureSource) {}
 }
 
-impl OutputCaptureSourceHandler for InfiniteCastle {
+impl OutputCaptureSourceHandler for InfinityCastle {
     fn output_capture_source_state(&mut self) -> &mut OutputCaptureSourceState {
         &mut self.output_capture_source_state
     }
@@ -1088,12 +1088,12 @@ impl OutputCaptureSourceHandler for InfiniteCastle {
         output: &smithay::output::Output,
     ) {
         source.user_data().insert_if_missing(|| {
-            infinitecastlevm::protocols::image_capture_source::SourceKind::Output(output.clone())
+            infinitycastlewm::protocols::image_capture_source::SourceKind::Output(output.clone())
         });
     }
 }
 
-impl ToplevelCaptureSourceHandler for InfiniteCastle {
+impl ToplevelCaptureSourceHandler for InfinityCastle {
     fn toplevel_capture_source_state(&mut self) -> &mut ToplevelCaptureSourceState {
         &mut self.toplevel_capture_source_state
     }
@@ -1103,7 +1103,7 @@ impl ToplevelCaptureSourceHandler for InfiniteCastle {
         source: ImageCaptureSource,
         toplevel: ForeignToplevelHandle,
     ) {
-        let kind = match infinitecastlevm::protocols::foreign_toplevel::surface_for_ext_handle(&toplevel) {
+        let kind = match infinitycastlewm::protocols::foreign_toplevel::surface_for_ext_handle(&toplevel) {
             Some(surface) => {
                 let initial_size = self
                     .stage
@@ -1114,22 +1114,22 @@ impl ToplevelCaptureSourceHandler for InfiniteCastle {
                         smithay::utils::Size::from((geo.w.max(1), geo.h.max(1)))
                     })
                     .unwrap_or_else(|| (1, 1).into());
-                infinitecastlevm::protocols::image_capture_source::SourceKind::Toplevel {
+                infinitycastlewm::protocols::image_capture_source::SourceKind::Toplevel {
                     surface,
                     initial_size,
                 }
             }
-            None => infinitecastlevm::protocols::image_capture_source::SourceKind::Destroyed,
+            None => infinitycastlewm::protocols::image_capture_source::SourceKind::Destroyed,
         };
         source.user_data().insert_if_missing(|| kind);
     }
 }
 
-use infinitecastlevm::protocols::image_copy_capture::{
+use infinitycastlewm::protocols::image_copy_capture::{
     ImageCopyCaptureHandler, ImageCopyCaptureState, PendingCapture,
 };
 
-impl ImageCopyCaptureHandler for InfiniteCastle {
+impl ImageCopyCaptureHandler for InfinityCastle {
     fn image_copy_capture_state(&mut self) -> &mut ImageCopyCaptureState {
         &mut self.image_copy_capture_state
     }
@@ -1139,7 +1139,7 @@ impl ImageCopyCaptureHandler for InfiniteCastle {
         self.pending_captures.push(capture);
     }
 
-    fn wake_capture(&mut self, kind: &infinitecastlevm::protocols::image_copy_capture::PendingCaptureKind) {
+    fn wake_capture(&mut self, kind: &infinitycastlewm::protocols::image_copy_capture::PendingCaptureKind) {
         wake_capture_output(self, kind);
     }
 
@@ -1157,10 +1157,10 @@ impl ImageCopyCaptureHandler for InfiniteCastle {
 /// capture pass; a toplevel capture drains from any output's pass, so the
 /// active output suffices.
 fn wake_capture_output(
-    data: &mut InfiniteCastle,
-    kind: &infinitecastlevm::protocols::image_copy_capture::PendingCaptureKind,
+    data: &mut InfinityCastle,
+    kind: &infinitycastlewm::protocols::image_copy_capture::PendingCaptureKind,
 ) {
-    use infinitecastlevm::protocols::image_copy_capture::PendingCaptureKind;
+    use infinitycastlewm::protocols::image_copy_capture::PendingCaptureKind;
     match kind {
         PendingCaptureKind::Output(output) => {
             data.redraws_needed.insert(output.clone());
@@ -1182,13 +1182,13 @@ fn wake_capture_output(
     }
 }
 
-infinitecastlevm::delegate_image_copy_capture!(InfiniteCastle);
+infinitycastlewm::delegate_image_copy_capture!(InfinityCastle);
 
-use infinitecastlevm::protocols::output_management::{
+use infinitycastlewm::protocols::output_management::{
     OutputManagementHandler, OutputManagementState, RequestedHeadConfig,
 };
 
-impl OutputManagementHandler for InfiniteCastle {
+impl OutputManagementHandler for InfinityCastle {
     fn output_management_state(&mut self) -> &mut OutputManagementState {
         &mut self.output_management_state
     }
@@ -1403,7 +1403,7 @@ impl OutputManagementHandler for InfiniteCastle {
     }
 }
 
-infinitecastlevm::delegate_output_management!(InfiniteCastle);
+infinitycastlewm::delegate_output_management!(InfinityCastle);
 
 use crate::state::SessionLock;
 use smithay::wayland::session_lock::{
@@ -1418,7 +1418,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// state shape alone — `ext_session_lock_surface_v1` has no destroy seam a
 /// handler could hook.
 pub(crate) struct LockRoleMarker {
-    /// infinitecastlevm answered this role's creation with a configure. Rules out a role
+    /// infinitycastlewm answered this role's creation with a configure. Rules out a role
     /// `new_surface` returned early on: that one stays live and unconfigured
     /// forever, and must keep getting smithay's real error on a live proxy.
     pub configured: AtomicBool,
@@ -1430,7 +1430,7 @@ pub(crate) struct LockRoleMarker {
 
 impl LockRoleMarker {
     /// The role on this surface is gone, read from state shape alone: for a
-    /// role infinitecastlevm configured, a configure in flight or an ack is always
+    /// role infinitycastlewm configured, a configure in flight or an ack is always
     /// there, and smithay's `destroyed` clears both.
     pub(crate) fn role_destroyed(&self, attributes: &LockSurfaceAttributes) -> bool {
         self.orphaned.load(Ordering::Relaxed)
@@ -1450,7 +1450,7 @@ pub(crate) fn send_lock_preferred_scale(surface: &LockSurface, output: &smithay:
     });
 }
 
-impl SessionLockHandler for InfiniteCastle {
+impl SessionLockHandler for InfinityCastle {
     fn lock_state(&mut self) -> &mut SessionLockManagerState {
         &mut self.session_lock_manager_state
     }
@@ -1649,8 +1649,8 @@ impl SessionLockHandler for InfiniteCastle {
         // still parks them mid-lock — the gate there stops the pointer hand-off,
         // not the camera move. The cursor still lands where it appears on
         // screen, since `unlock` reads the camera as it is then.
-        let screen_pos = infinitecastlevm::canvas::canvas_to_screen(
-            infinitecastlevm::canvas::CanvasPos(pointer.current_location()),
+        let screen_pos = infinitycastlewm::canvas::canvas_to_screen(
+            infinitycastlewm::canvas::CanvasPos(pointer.current_location()),
             self.camera(),
             self.zoom(),
         )
@@ -1696,8 +1696,8 @@ impl SessionLockHandler for InfiniteCastle {
         // Undo the canvas→screen conversion `lock` established, before anything
         // hit-tests with the stored location again.
         let pointer = self.seat.get_pointer().unwrap();
-        let canvas_pos = infinitecastlevm::canvas::screen_to_canvas(
-            infinitecastlevm::canvas::ScreenPos(pointer.current_location()),
+        let canvas_pos = infinitycastlewm::canvas::screen_to_canvas(
+            infinitycastlewm::canvas::ScreenPos(pointer.current_location()),
             self.camera(),
             self.zoom(),
         )
@@ -1780,9 +1780,9 @@ impl SessionLockHandler for InfiniteCastle {
     }
 }
 
-use infinitecastlevm::protocols::gamma_control::{GammaControlHandler, GammaControlManagerState};
+use infinitycastlewm::protocols::gamma_control::{GammaControlHandler, GammaControlManagerState};
 
-impl GammaControlHandler for InfiniteCastle {
+impl GammaControlHandler for InfinityCastle {
     fn gamma_control_manager_state(&mut self) -> &mut GammaControlManagerState {
         &mut self.gamma_control_manager_state
     }
@@ -1807,4 +1807,4 @@ impl GammaControlHandler for InfiniteCastle {
     }
 }
 
-infinitecastlevm::delegate_gamma_control!(InfiniteCastle);
+infinitycastlewm::delegate_gamma_control!(InfinityCastle);

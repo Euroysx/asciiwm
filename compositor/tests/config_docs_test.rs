@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use infinitecastlevm::config::{ACTION_NAMES, Config};
+use infinitycastlewm::config::{ACTION_NAMES, Config};
 use regex::Regex;
 
 mod docs_common;
@@ -156,12 +156,12 @@ fn names_in_backticks_exist() {
         "flake.lock",
         "flake.nix",
         "hardware.graphics.package",
-        "programs.infinitecastlevm.package",
+        "programs.infinitycastlewm.package",
         "u_camera_velocity.x",
-        "infinitecastlevm.service",
+        "infinitycastlewm.service",
     ];
     const PROGRAMS: &[&str] = &[
-        "infinitecastlevm-",
+        "infinitycastlewm-",
         "wl-",
         "wlr-",
         "ext-",
@@ -1109,9 +1109,9 @@ impl Block {
 /// Text of the reference that a page tells in its own words, with the checksum of the
 /// text that the page was last compared with.
 const RETOLD: &[(&str, &str, u32)] = &[
-    ("session.text", "session.md", 0x3c420a05),
+    ("session.text", "session.md", 0xf86b927a),
     ("navigation.edge_pan.text", "navigation.md", 0x6807a5dc),
-    ("background.text", "background.md", 0xa54f3693),
+    ("background.text", "background.md", 0x8ab2d6b9),
     ("keybindings.text", "bindings.md", 0x8a5b27f4),
     ("mouse.text", "bindings.md", 0x22185ce4),
     ("mouse.anywhere.text", "bindings.md", 0x5385701b),
@@ -1120,8 +1120,8 @@ const RETOLD: &[(&str, &str, u32)] = &[
     ("gestures.anywhere.text", "bindings.md", 0x84ebce6b),
     ("touch.text", "bindings.md", 0x0c3416c3),
     ("touch.anywhere.text", "bindings.md", 0xf4edbb33),
-    ("outputs.text", "monitors.md", 0x79329d0d),
-    ("window_rules.text", "window-rules.md", 0xcb8441aa),
+    ("outputs.text", "monitors.md", 0xffe38ac8),
+    ("window_rules.text", "window-rules.md", 0x2a7b6ed5),
 ];
 
 /// 32-bit FNV-1a: std promises no stable hash.
@@ -2194,7 +2194,7 @@ fn sentence(note: &str) -> String {
 
 /// The note with a capital first, unless it starts with a value, a name or a unit.
 fn capital(note: &str) -> String {
-    const AS_WRITTEN: &[&str] = &["true", "false", "infinitecastlevm", "xwayland", "px", "mm", "ms"];
+    const AS_WRITTEN: &[&str] = &["true", "false", "infinitycastlewm", "xwayland", "px", "mm", "ms"];
     let word = note
         .split([' ', ',', ':', ';', '-', '/'])
         .next()

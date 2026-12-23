@@ -4,7 +4,7 @@
 mod system_keyboard;
 
 use crate::input::PointerDevices;
-use infinitecastlevm::protocols::virtual_keyboard::VirtualKeyboardManagerState;
+use infinitycastlewm::protocols::virtual_keyboard::VirtualKeyboardManagerState;
 use smithay::{
     desktop::{PopupManager, Space},
     input::{
@@ -54,7 +54,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Instant;
 
 use super::{
-    CursorState, InfiniteCastle, ErrorSource, PointerOver, RenderCache, SessionLock, StateFileBaseline,
+    CursorState, InfinityCastle, ErrorSource, PointerOver, RenderCache, SessionLock, StateFileBaseline,
     TapTracker, client_is_unrestricted,
 };
 
@@ -62,7 +62,7 @@ use super::{
 /// for up to two seconds, and must run before SIGCHLD is ignored, after which
 /// the child could not be waited on. A late or broken answer is a warning only
 /// for a config that leaves the layout to the system.
-fn ask_system(config: &infinitecastlevm::config::Config) -> Option<infinitecastlevm::config::KeyboardLayout> {
+fn ask_system(config: &infinitycastlewm::config::Config) -> Option<infinitycastlewm::config::KeyboardLayout> {
     let args = [
         "--system",
         "--json=short",
@@ -72,7 +72,7 @@ fn ask_system(config: &infinitecastlevm::config::Config) -> Option<infinitecastl
         "org.freedesktop.locale1",
     ]
     .into_iter()
-    .chain(infinitecastlevm::config::LOCALE1_PROPERTIES)
+    .chain(infinitycastlewm::config::LOCALE1_PROPERTIES)
     .collect::<Vec<_>>();
     system_keyboard::query(
         "busctl",
@@ -85,7 +85,7 @@ fn ask_system(config: &infinitecastlevm::config::Config) -> Option<infinitecastl
 /// `layout` as the seat keyboard takes it; a bad keymap for a NUL in a field,
 /// on which xkbcommon's wrapper panics.
 pub(super) fn xkb_config(
-    layout: &infinitecastlevm::config::KeyboardLayout,
+    layout: &infinitycastlewm::config::KeyboardLayout,
 ) -> Result<XkbConfig<'_>, smithay::input::keyboard::Error> {
     if layout.contains_nul() {
         return Err(smithay::input::keyboard::Error::BadKeymap);
@@ -99,14 +99,14 @@ pub(super) fn xkb_config(
     })
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     pub fn new(
         dh: DisplayHandle,
-        loop_handle: LoopHandle<'static, InfiniteCastle>,
+        loop_handle: LoopHandle<'static, InfinityCastle>,
         loop_signal: LoopSignal,
         nested: bool,
     ) -> Self {
-        let config = infinitecastlevm::config::Config::load_collect(nested);
+        let config = infinitycastlewm::config::Config::load_collect(nested);
         // Asked even for a config with its own layout: a reload may drop it.
         let system_keyboard = ask_system(&config.0);
         Self::new_with_config(
@@ -125,10 +125,10 @@ impl InfiniteCastle {
     /// so a live session's real config file never touches a test.
     pub fn new_with_config(
         dh: DisplayHandle,
-        loop_handle: LoopHandle<'static, InfiniteCastle>,
+        loop_handle: LoopHandle<'static, InfinityCastle>,
         loop_signal: LoopSignal,
-        config: (infinitecastlevm::config::Config, Vec<String>),
-        system_keyboard: Option<infinitecastlevm::config::KeyboardLayout>,
+        config: (infinitycastlewm::config::Config, Vec<String>),
+        system_keyboard: Option<infinitycastlewm::config::KeyboardLayout>,
         nested: bool,
     ) -> Self {
         // Scan system fonts off-thread so the first SSD title bar doesn't block
@@ -138,11 +138,11 @@ impl InfiniteCastle {
         // until some unrelated frame.
         let (font_ping, font_ping_source) = make_ping().expect("create font-ready ping");
         loop_handle
-            .insert_source(font_ping_source, |_, _, data: &mut InfiniteCastle| {
+            .insert_source(font_ping_source, |_, _, data: &mut InfinityCastle| {
                 data.mark_all_dirty();
             })
             .expect("insert font-ready ping source");
-        infinitecastlevm::text::warm_fonts(move || font_ping.ping());
+        infinitycastlewm::text::warm_fonts(move || font_ping.ping());
 
         let compositor_state = CompositorState::new_v6::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new_with_capabilities::<Self>(
@@ -199,7 +199,7 @@ impl InfiniteCastle {
         let layer_shell_state =
             WlrLayerShellState::new_with_filter::<Self, _>(&dh, client_is_unrestricted);
         let foreign_toplevel_state =
-            infinitecastlevm::protocols::foreign_toplevel::ForeignToplevelManagerState::new::<Self, _>(
+            infinitycastlewm::protocols::foreign_toplevel::ForeignToplevelManagerState::new::<Self, _>(
                 &dh,
                 client_is_unrestricted,
             );
@@ -207,11 +207,11 @@ impl InfiniteCastle {
             smithay::wayland::foreign_toplevel_list::ForeignToplevelListState::new_with_filter::<
                 Self,
             >(&dh, client_is_unrestricted);
-        let ext_workspace_state = infinitecastlevm::protocols::ext_workspace::ExtWorkspaceManagerState::new::<
+        let ext_workspace_state = infinitycastlewm::protocols::ext_workspace::ExtWorkspaceManagerState::new::<
             Self,
             _,
         >(&dh, client_is_unrestricted);
-        let screencopy_state = infinitecastlevm::protocols::screencopy::ScreencopyManagerState::new::<Self, _>(
+        let screencopy_state = infinitycastlewm::protocols::screencopy::ScreencopyManagerState::new::<Self, _>(
             &dh,
             client_is_unrestricted,
         );
@@ -228,16 +228,16 @@ impl InfiniteCastle {
                 _,
             >(&dh, client_is_unrestricted);
         let image_copy_capture_state =
-            infinitecastlevm::protocols::image_copy_capture::ImageCopyCaptureState::new::<Self, _>(
+            infinitycastlewm::protocols::image_copy_capture::ImageCopyCaptureState::new::<Self, _>(
                 &dh,
                 client_is_unrestricted,
             );
         let output_management_state =
-            infinitecastlevm::protocols::output_management::OutputManagementState::new::<Self, _>(
+            infinitycastlewm::protocols::output_management::OutputManagementState::new::<Self, _>(
                 &dh,
                 client_is_unrestricted,
             );
-        let output_power_state = infinitecastlevm::protocols::output_power::OutputPowerState::new::<Self, _>(
+        let output_power_state = infinitycastlewm::protocols::output_power::OutputPowerState::new::<Self, _>(
             &dh,
             client_is_unrestricted,
         );
@@ -245,7 +245,7 @@ impl InfiniteCastle {
             SessionLockManagerState::new::<Self, _>(&dh, client_is_unrestricted);
         let tablet_state = smithay::wayland::tablet_manager::TabletManagerState::new::<Self>(&dh);
         let gamma_control_manager_state =
-            infinitecastlevm::protocols::gamma_control::GammaControlManagerState::new::<Self, _>(
+            infinitycastlewm::protocols::gamma_control::GammaControlManagerState::new::<Self, _>(
                 &dh,
                 client_is_unrestricted,
             );
@@ -260,7 +260,7 @@ impl InfiniteCastle {
 
         let (mut config, config_errors) = config;
         let kde_default_mode =
-            infinitecastlevm::window_ext::decoration_mode_to_kde_manager(&config.decorations.default_mode);
+            infinitycastlewm::window_ext::decoration_mode_to_kde_manager(&config.decorations.default_mode);
         let kde_decoration_state = KdeDecorationState::new::<Self>(&dh, kde_default_mode);
         let mut init_errors: BTreeMap<ErrorSource, String> = BTreeMap::new();
         if let Some(msg) = super::errors::summarize_config_errors(&config_errors) {
@@ -336,7 +336,7 @@ impl InfiniteCastle {
             display_handle: dh,
             loop_handle,
             loop_signal,
-            stage: infinitecastlevm::stage::Stage::new(),
+            stage: infinitycastlewm::stage::Stage::new(),
             space: Space::default(),
             popups: PopupManager::default(),
             compositor_state,
@@ -503,7 +503,7 @@ impl InfiniteCastle {
             unsent_buttons: HashSet::new(),
             click_navigate_timer: None,
             sharp_timer: None,
-            texture_limit: infinitecastlevm::sharp_zoom::DEFAULT_TEXTURE_LIMIT,
+            texture_limit: infinitycastlewm::sharp_zoom::DEFAULT_TEXTURE_LIMIT,
             errors: init_errors,
             cursor_edge_pan: edge_pan_cursor,
             touch_state: crate::input::touch::TouchState::new(),

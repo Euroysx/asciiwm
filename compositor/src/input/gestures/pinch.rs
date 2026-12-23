@@ -12,16 +12,16 @@ use smithay::{
     utils::{Logical, Point, SERIAL_COUNTER},
 };
 
-use infinitecastlevm::canvas::{self, CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
-use infinitecastlevm::config::{
+use infinitycastlewm::canvas::{self, CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
+use infinitycastlewm::config::{
     BindingContext, ContinuousAction, GestureConfigEntry, GestureTrigger, ThresholdAction,
 };
 
-use crate::state::InfiniteCastle;
+use crate::state::InfinityCastle;
 
 use super::GestureState;
 
-impl InfiniteCastle {
+impl InfinityCastle {
     pub fn on_gesture_pinch_begin<I: InputBackend>(&mut self, event: I::GesturePinchBeginEvent) {
         let fingers = event.fingers();
         let time = Event::time(&event);

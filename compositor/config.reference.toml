@@ -1,17 +1,17 @@
-# # infinitecastlevm configuration
+# # infinitycastlewm configuration
 
 # # Every built-in default, documented. A "# key = value" line is a default:
 # # uncomment it to change it. Lines starting "# #" are descriptions and
 # # examples, never active config.
 # #
-# # Copy this file to `~/.config/infinitecastlevm/config.toml` and keep only the lines you
+# # Copy this file to `~/.config/infinitycastlewm/config.toml` and keep only the lines you
 # # change; anything missing uses the default. For bindings, `= "none"` removes
-# # a default. Validate with: infinitecastlevm --check-config
+# # a default. Validate with: infinitycastlewm --check-config
 
 # ## General
 # # The key that "mod" stands for in bindings: "super", "alt" or "mod3" (which some
 # # key has to be in the keymap first). Without this line it is Super, or Alt when
-# # infinitecastlevm runs in a window on another desktop, because that desktop keeps most Super
+# # infinitycastlewm runs in a window on another desktop, because that desktop keeps most Super
 # # keys for itself. When it is Alt, a binding that names both "mod" and "alt" is skipped.
 # mod_key = "super"
 
@@ -42,8 +42,8 @@
 # #              stays
 # window_placement = "auto"
 
-# # Commands that run when infinitecastlevm starts, each through `sh -c`. With systemd, a session
-# # started from the login screen or with `infinitecastlevm-session` also starts the programs in
+# # Commands that run when infinitycastlewm starts, each through `sh -c`. With systemd, a session
+# # started from the login screen or with `infinitycastlewm-session` also starts the programs in
 # # `/etc/xdg/autostart` and `~/.config/autostart`, except those with `Hidden=true`.
 # autostart = []
 # # Example:
@@ -51,7 +51,7 @@
 
 [session]
 # # What comes back at the next start. Windows suspended by hand or by `suspend_on_close`
-# # always do. The session is saved in `~/.local/state/infinitecastlevm/session.json`.
+# # always do. The session is saved in `~/.local/state/infinitycastlewm/session.json`.
 
 # # Suspend a window when the app closes it, with the × in its title bar or from inside
 # # the app. The action `close-window`, `msg close` and the close button of a taskbar still
@@ -72,17 +72,17 @@
 # restore_bookmarks = true
 
 [env]
-# # Environment variables for every program that infinitecastlevm starts. They win over the ones
-# # infinitecastlevm sets itself: `MOZ_ENABLE_WAYLAND`, `QT_QPA_PLATFORM`, `SDL_VIDEODRIVER`,
+# # Environment variables for every program that infinitycastlewm starts. They win over the ones
+# # infinitycastlewm sets itself: `MOZ_ENABLE_WAYLAND`, `QT_QPA_PLATFORM`, `SDL_VIDEODRIVER`,
 # # `GDK_BACKEND` and `ELECTRON_OZONE_PLATFORM_HINT`.
 # # Example:
 # # QT_WAYLAND_DISABLE_WINDOWDECORATION = "1"
 # # MOZ_ENABLE_WAYLAND = "1"
 
 [input.keyboard]
-# # With none of `layout`, `variant`, `options` and `model` set, infinitecastlevm uses the keyboard
+# # With none of `layout`, `variant`, `options` and `model` set, infinitycastlewm uses the keyboard
 # # settings of the system, the ones `localectl status` shows, and a US layout if there are
-# # none. They are read once, when infinitecastlevm starts. With any of the four set, only the config
+# # none. They are read once, when infinitycastlewm starts. With any of the four set, only the config
 # # counts: `options = "caps:escape"` alone means a US layout.
 # #
 # # A layout switch on Alt+Shift, Ctrl+Shift, Ctrl+Alt or Ctrl+Super that comes from the
@@ -146,7 +146,7 @@
 
 # enable = true               # whether the touchscreen is on
 # map_to_output = "none"      # the monitor a touch goes to, by connector name. With
-                              # "none", or if it isn't connected, infinitecastlevm picks one.
+                              # "none", or if it isn't connected, infinitycastlewm picks one.
                               # An entry in `[[input.touch.devices]]` wins over this
 # # Example:
 # # map_to_output = "DP-2"
@@ -158,7 +158,7 @@
 # # Supported fields:
 # #   name — name of the device, as `libinput list-devices` prints it. `*` stands for
 # #          any text, `/regex/` is a regular expression, upper and lower case matter
-# #   map_to_output — connector name of its monitor. With "none", infinitecastlevm picks one,
+# #   map_to_output — connector name of its monitor. With "none", infinitycastlewm picks one,
 # #          whatever `[input.touch]` says
 # #
 # # Example: two touchscreens, two outputs
@@ -172,14 +172,14 @@
 
 [input.tablet]
 # # The monitor that drawing tablets go to, by connector name. With "none", or if it
-# # isn't connected, infinitecastlevm picks one: the monitor libinput names for the tablet, one
+# # isn't connected, infinitycastlewm picks one: the monitor libinput names for the tablet, one
 # # of the same size, or the built-in screen.
 # map_to_output = "none"
 
 [cursor]
-# theme = "none"             # pointer theme, e.g. "Adwaita". With "none", infinitecastlevm uses
+# theme = "none"             # pointer theme, e.g. "Adwaita". With "none", infinitycastlewm uses
                              # the theme named "default" and apps use `XCURSOR_THEME`
-# size = 0                   # pointer size, e.g. 32. With 0, infinitecastlevm uses 24 and apps
+# size = 0                   # pointer size, e.g. 32. With 0, infinitycastlewm uses 24 and apps
                              # use `XCURSOR_SIZE`
 # inactive_opacity = 0.5     # the pointer also shows on other monitors that look at the
                              # same part of the canvas. How visible it is there, from
@@ -319,14 +319,14 @@
 # centers = false              # the middles line up too
 
 [decorations]
-# bg_color = "#ffffff"           # background of infinitecastlevm's own title bar
+# bg_color = "#ffffff"           # background of infinitycastlewm's own title bar
 # fg_color = "#333333"           # its title and its ×
 # corner_radius = 10             # how round the corners are, in pixels. They are square while
                                  # the window covers the whole screen beside the panels
 # shadow = true                  # windows have a shadow, except while one covers the whole
                                  # screen beside the panels
 
-# title_bar_height = 25          # height of infinitecastlevm's own title bar, in pixels
+# title_bar_height = 25          # height of infinitycastlewm's own title bar, in pixels
 # font = "Adwaita Sans"          # font of its title, any that is installed. The default is in the
                                  # package adwaita-fonts
 # font_size = 11                 # in points
@@ -336,12 +336,12 @@
                                  # starts at the left
 
 # # Who draws the title bar of a window without a rule:
-# #   "client"  — the app. One that asks infinitecastlevm for a title bar, such as Alacritty, gets
-# #               infinitecastlevm's own
-# #   "minimal" — nobody. infinitecastlevm draws the shadow, the round corners and the border
+# #   "client"  — the app. One that asks infinitycastlewm for a title bar, such as Alacritty, gets
+# #               infinitycastlewm's own
+# #   "minimal" — nobody. infinitycastlewm draws the shadow, the round corners and the border
 # #   "none"    — nobody, and there is no shadow, corner or border either, also if a rule
 # #               sets them
-# # "server", infinitecastlevm's own title bar, is for single windows, with a window rule. Many apps
+# # "server", infinitycastlewm's own title bar, is for single windows, with a window rule. Many apps
 # # draw their own anyway, and the window would have two.
 # #
 # # A GTK app without a header bar hides its title bar with "minimal" and "none". It gets
@@ -356,7 +356,7 @@
                                     # where the focus is
 
 # # How opaque windows without the focus are, from 0.0 to 1.0. The window rule `opacity` and
-# # `infinitecastlevm msg opacity` win over it. Fullscreen windows and widgets stay opaque. With an
+# # `infinitycastlewm msg opacity` win over it. Fullscreen windows and widgets stay opaque. With an
 # # animated background, every transparent window costs the GPU more.
 # opacity = 1.0
 # opacity_focused = 1.0          # the same for the focused window
@@ -416,11 +416,11 @@
 
 # # Example: an animated shader
 # # type = "shader"
-# # path = "/usr/local/share/infinitecastlevm/wallpapers/animated/fast_smoke.glsl"
+# # path = "/usr/local/share/infinitycastlewm/wallpapers/animated/fast_smoke.glsl"
 # #
 # # Example: a shader with an image
 # # type = "shader"
-# # path = "/usr/local/share/infinitecastlevm/wallpapers/textured/ripple.glsl"
+# # path = "/usr/local/share/infinitycastlewm/wallpapers/textured/ripple.glsl"
 # # texture = "~/Pictures/photo.jpg"
 # #
 # # Example: an image, repeated or over the whole screen
@@ -501,11 +501,11 @@
 # # Other actions:
 # #   send-cursor-to-output <dir> — move the pointer to the monitor in that direction
 # #   toggle-cursor-pan       — turn the edge pan of the pointer on or off, see `[navigation.edge_pan]`
-# #   set-trackpad on|off|toggle — turn every trackpad on or off, until infinitecastlevm quits
+# #   set-trackpad on|off|toggle — turn every trackpad on or off, until infinitycastlewm quits
 # #   switch-layout <target>  — change the keyboard layout: next, prev, or its number, where 0 is the first. As a key
 # #                             or a tap it also works while the screen is locked
 # #   reload-config           — read the config file again
-# #   quit                    — quit infinitecastlevm
+# #   quit                    — quit infinitycastlewm
 # #   none                    — remove this binding
 # #
 # # Directions: up, down, left, right, up-left, up-right, down-left, down-right.
@@ -520,8 +520,8 @@
 # "mod+l" = "spawn swaylock -f -c 000000 -kl"  # lock the screen
 # "Print" = "spawn grim - | wl-copy"  # copy the screen to the clipboard
 # "shift+Print" = "spawn grim -g \"$(slurp -d)\" - | wl-copy"  # copy a region to the clipboard
-# "ctrl+Print" = "spawn infinitecastlevm msg screenshot window -o - | wl-copy"  # copy the focused window with its shadow, without what is behind it
-# "mod+ctrl+shift+q" = "quit"      # quit infinitecastlevm
+# "ctrl+Print" = "spawn infinitycastlewm msg screenshot window -o - | wl-copy"  # copy the focused window with its shadow, without what is behind it
+# "mod+ctrl+shift+q" = "quit"      # quit infinitycastlewm
 # # Windows:
 # "mod+q" = "close-window"         # close the focused window
 # "mod+shift+q" = "suspend-window" # suspend it: the app closes and leaves a stand-in
@@ -597,7 +597,7 @@
 [mouse]
 # # Resize a window by its edge or corner. The place to grab reaches a bit past the edge.
 # # With `false`, it is gone, and a click there goes to what is drawn there. A border that
-# # infinitecastlevm draws belongs to its window either way.
+# # infinitycastlewm draws belongs to its window either way.
 # resize_on_border = true
 
 # # A drag of an edge moves the neighbors in the cluster along with it, as
@@ -789,7 +789,7 @@
 # # "1-finger-swipe" = "adaptive-pan center 800"
 
 [xwayland]
-# # X11 apps run through the program `xwayland-satellite`, which infinitecastlevm starts. Without it
+# # X11 apps run through the program `xwayland-satellite`, which infinitycastlewm starts. Without it
 # # they don't run, and the log says so.
 # enabled = true
 # path    = "xwayland-satellite"  # the program, as a name on `$PATH` or a full path
@@ -810,9 +810,9 @@
 
 # wait_for_frame_completion = false  # show a frame only when the GPU has finished it. Try it when
                                      # the picture flickers or looks broken. Where the driver
-                                     # needs it, infinitecastlevm does it anyway
+                                     # needs it, infinitycastlewm does it anyway
 # disable_direct_scanout = false     # never hand the picture of a fullscreen app straight to the
-                                     # monitor. Try it when fullscreen apps flicker or infinitecastlevm
+                                     # monitor. Try it when fullscreen apps flicker or infinitycastlewm
                                      # crashes
 # disable_hardware_cursor = false    # draw the pointer into the frame. Helps when the pointer
                                      # stutters on NVIDIA
@@ -829,17 +829,17 @@
 
 # ## Outputs
 # # One entry for each monitor. A monitor with no `scale` gets one from its size and
-# # resolution, in steps of 0.25. When infinitecastlevm runs in a window, only `position`,
+# # resolution, in steps of 0.25. When infinitycastlewm runs in a window, only `position`,
 # # `focus_placement`, `outer_gap` and the hot corners count.
 # #
 # # Supported fields:
-# #   name            — name of the connector, such as "DP-1". `infinitecastlevm msg state` lists them. "*" is for
+# #   name            — name of the connector, such as "DP-1". `infinitycastlewm msg state` lists them. "*" is for
 # #                     every monitor without an entry of its own. The two are not added together
 # #   scale           — size of everything on the monitor. 1.5 is 150% (default: from the size and resolution of the monitor)
 # #   mode            — resolution and refresh rate (default: "preferred")
 # #                       "preferred" — what the monitor asks for. The safe choice
 # #                       "max" — the highest resolution, then the highest refresh rate
-# #                       "1920x1080" — a resolution that the monitor lists. infinitecastlevm starts with "preferred"
+# #                       "1920x1080" — a resolution that the monitor lists. infinitycastlewm starts with "preferred"
 # #                       if it isn't listed
 # #                       "2560x1440@144" — also one that the monitor doesn't list. Some monitors stay black with it
 # #   position        — "auto", from left to right, or [x, y], where the monitor is in the layout of all monitors.
@@ -891,7 +891,7 @@
 # # `preserve_aspect_ratio` stay on, and `pass_keys` and `pass_mouse` are added together.
 # # docs/window-rules.md has the details, and docs/rules-examples.md has more examples.
 # #
-# # `infinitecastlevm msg state` lists the `app_id` and the title of every open window. Layer surfaces, such as panels and
+# # `infinitycastlewm msg state` lists the `app_id` and the title of every open window. Layer surfaces, such as panels and
 # # notifications, match by their namespace, written as `app_id`.
 # #
 # # Supported fields:
@@ -899,14 +899,14 @@
 # #   title                 — title of the window when it opens
 # #   position              — [x, y], the middle of the window in canvas pixels, with y up. For a window pinned to
 # #                           the screen, from the middle of the monitor
-# #   size                  — [width, height] when it opens, with infinitecastlevm's title bar and border
+# #   size                  — [width, height] when it opens, with infinitycastlewm's title bar and border
 # #   fullscreen            — `true` opens the window fullscreen
 # #   focus_on_open         — `false` opens it without the focus, and the view stays. A dialog takes the focus
 # #                           only when its parent window has it (default: true)
 # #   output                — monitor for fullscreen, and the first one it is pinned to, by connector name
 # #   pinned_to_screen      — `true` pins the window to the screen. `toggle-pin-to-screen` unpins it
 # #   widget                — a window below all others that `Alt+Tab` and the navigation leave out
-# #                             true — can't be moved or resized by hand. `infinitecastlevm msg move` still moves it
+# #                             true — can't be moved or resized by hand. `infinitycastlewm msg move` still moves it
 # #                             "movable" — can be moved and resized, and snaps to other widgets
 # #                             false — an ordinary window, the default
 # #   preserve_aspect_ratio — `true` keeps the proportions when it is resized by hand
@@ -914,7 +914,7 @@
 # #                           ignore it
 # #   decoration            — who draws the title bar (default: `default_mode` of `[decorations]`)
 # #                             "client" — the app
-# #                             "server" — infinitecastlevm
+# #                             "server" — infinitycastlewm
 # #                             "minimal" — nobody. Shadow, corners and border stay
 # #                             "none" — nobody, and no shadow, corners or border, also if a rule sets them
 # #   opacity               — from 0.0 to 1.0. It stays the same with and without the focus (default:
@@ -926,11 +926,11 @@
 # #   border_color_focused  — "#rrggbb" or "#rrggbbaa", with the focus
 # #   corner_radius         — in pixels. Not with the decoration "none"
 # #   shadow                — `true` or `false`. Not with the decoration "none"
-# #   pass_keys             — key bindings that go to the app instead of infinitecastlevm
+# #   pass_keys             — key bindings that go to the app instead of infinitycastlewm
 # #                             true — all of them
 # #                             ["mod+return", "mod+f"] — only these
 # #                             false — none, the default
-# #   pass_mouse            — mouse bindings that go to the app instead of infinitecastlevm
+# #   pass_mouse            — mouse bindings that go to the app instead of infinitycastlewm
 # #                             true — all of them, over this window
 # #                             ["alt+left", "alt+right"] — only these
 # #                             false — none, the default

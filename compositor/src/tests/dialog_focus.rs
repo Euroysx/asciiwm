@@ -2,7 +2,7 @@
 //! takes it only when its parent is the window the user is working in, and
 //! gives it back to that window when it closes.
 
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::window_ext::WindowExt;
 use smithay::utils::{Point, SERIAL_COUNTER};
 use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};

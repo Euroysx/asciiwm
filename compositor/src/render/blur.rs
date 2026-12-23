@@ -1122,7 +1122,7 @@ fn mask_region_complement(
 /// crop the window region, run Kawase blur passes, and insert the result.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn process_blur_requests<R: CastleRenderer>(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     renderer: &mut R,
     output: &Output,
     output_scale: f64,

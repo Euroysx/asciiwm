@@ -6,7 +6,7 @@
 //! `dev/docs/reference-config-format.md`) must yield TOML that parses to exactly
 //! `Config::from_toml("")`.
 
-use infinitecastlevm::config::{
+use infinitycastlewm::config::{
     ACTION_NAMES, AdaptivePanAction, AdaptivePanType, Config, ContinuousAction, GestureTrigger,
     MouseAction,
 };

@@ -50,7 +50,7 @@ def short(app: str, n: int = 11) -> str:
 
 class Map:
     def __init__(self):
-        if os.environ.get('XDG_CURRENT_DESKTOP') != 'infinitecastlevm':
+        if os.environ.get('XDG_CURRENT_DESKTOP') != 'infinitycastlewm':
             sys.exit('castle-map: start this inside Castle')
         self.st = dl.state() or {}
         self.hover = None

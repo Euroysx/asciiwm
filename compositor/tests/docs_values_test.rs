@@ -23,7 +23,7 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use infinitecastlevm::config::{
+use infinitycastlewm::config::{
     ACTION_NAMES, AccelProfile, Action, BackgroundKind, CanvasSize, Config, DecorationMode,
     Direction, FocusPlacement, FontWeight, GpuScope, LayoutSwitch, ModKey, OutputMode,
     OutputPosition, PassKeys, PassList, PassMouse, RenderGpu, RestoreWindows, TitleAlign,

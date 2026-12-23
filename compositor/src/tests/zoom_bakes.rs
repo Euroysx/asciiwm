@@ -8,7 +8,7 @@
 use smithay::utils::{Point, Rectangle, Size};
 use wayland_client::protocol::wl_surface::WlSurface;
 
-use infinitecastlevm::canvas::CanvasRect;
+use infinitycastlewm::canvas::CanvasRect;
 
 use crate::state::StageWindow;
 use crate::state::window_animation::{AnimSpace, ContentPolicy, GeometryRole};
@@ -466,7 +466,7 @@ fn a_pinned_window_bakes_at_its_output_scale_at_any_zoom() {
     for zoom in [4.0, 0.5] {
         let (mut f, output, window) = window_on_a_scaled_output(2.0);
         set_view(&output, zoom);
-        let site = infinitecastlevm::stage::PinnedSite {
+        let site = infinitycastlewm::stage::PinnedSite {
             output: output.name(),
             screen_pos: Point::from((100, 100)),
         };
@@ -552,7 +552,7 @@ fn a_sharp_window_pinned_bakes_at_its_output_scale() {
     let surface = sharp_zoom::centred(&mut f, id, "app");
     sharp_zoom::rest_at(&mut f, &output, id, 2.0);
     let window = window_by_app_id(&mut f, "app").unwrap();
-    let site = infinitecastlevm::stage::PinnedSite {
+    let site = infinitycastlewm::stage::PinnedSite {
         output: output.name(),
         screen_pos: Point::from((100, 100)),
     };

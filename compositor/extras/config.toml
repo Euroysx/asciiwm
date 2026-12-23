@@ -1,15 +1,15 @@
-# infinitecastlevm example setup, installed by extras/install.sh.
+# infinitycastlewm example setup, installed by extras/install.sh.
 #
 # Only what differs from the built-in defaults is here: config.reference.toml
-# lists every option, and `infinitecastlevm --check-config` checks your edits.
+# lists every option, and `infinitycastlewm --check-config` checks your edits.
 
 autostart = [
     # flotsam, when its own service is off. Does nothing if it isn't installed.
     "systemctl --user -q is-enabled flotsam.service || flotsam",
-    "~/.config/infinitecastlevm/scripts/battery_notify.sh", # low-battery alert
-    "~/.config/infinitecastlevm/scripts/idle.sh",           # lock before sleep
+    "~/.config/infinitycastlewm/scripts/battery_notify.sh", # low-battery alert
+    "~/.config/infinitycastlewm/scripts/idle.sh",           # lock before sleep
     # The sheet of shortcuts at home. Delete this line once you know them.
-    "~/.config/infinitecastlevm/scripts/infinitecastlevm-decal ~/.config/infinitecastlevm/shortcuts.svg --title infinitecastlevm-shortcuts",
+    "~/.config/infinitycastlewm/scripts/infinitycastlewm-decal ~/.config/infinitycastlewm/shortcuts.svg --title infinitycastlewm-shortcuts",
 ]
 
 # The window under the pointer gets the focus, without a click.
@@ -17,13 +17,13 @@ focus_follows_mouse = true
 
 [background]
 type = "tile"
-path = "~/.config/infinitecastlevm/wallpapers/seaside.jpg"
+path = "~/.config/infinitycastlewm/wallpapers/seaside.jpg"
 mirror_tile = true   # hides the seams between the copies
 # In place of the lines above, for
 # - a shader:
 #     type = "shader"
-#     path = "~/.config/infinitecastlevm/wallpapers/static/dark_sea.glsl"
-# - infinitecastlevm's own dot grid:
+#     path = "~/.config/infinitycastlewm/wallpapers/static/dark_sea.glsl"
+# - infinitycastlewm's own dot grid:
 #     type = "default"
 
 # For more than one keyboard layout:
@@ -34,8 +34,8 @@ mirror_tile = true   # hides the seams between the copies
 
 [keybindings]
 # One search over open windows, suspended windows and apps.
-"mod+d" = "exec ~/.config/infinitecastlevm/scripts/spotlight.sh"
-"mod+l" = "spawn ~/.config/infinitecastlevm/scripts/lock.sh"
+"mod+d" = "exec ~/.config/infinitycastlewm/scripts/spotlight.sh"
+"mod+l" = "spawn ~/.config/infinitycastlewm/scripts/lock.sh"
 # flotsam's panels; without it these keys do nothing.
 "mod+e" = "spawn flotsam toggleControlCenter"
 "mod+n" = "spawn flotsam toggleNotificationCenter"
@@ -46,14 +46,14 @@ mirror_tile = true   # hides the seams between the copies
 
 # The sheet of shortcuts.
 [[window_rules]]
-title = "infinitecastlevm-shortcuts"
+title = "infinitycastlewm-shortcuts"
 widget = true
 decoration = "none"
 position = [0, 0]
 size = [720, 520]
 
 # Apps that live at home (mod+a), left and right of the sheet. If they are open
-# when you log out, they start again at the next login. `infinitecastlevm msg state`
+# when you log out, they start again at the next login. `infinitycastlewm msg state`
 # lists the app ids of your open windows.
 # [[window_rules]]
 # app_id = "your-notes-app"

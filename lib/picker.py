@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Fuzzel picker for the canvas: window switcher and command palette.
 
-Runs *inside* infinitecastlevm (launch widget:... / action exec), so fuzzel maps on the
+Runs *inside* infinitycastlewm (launch widget:... / action exec), so fuzzel maps on the
 canvas. The list is written by ``castle switch`` / ``castle palette``.
 """
 import os
@@ -42,7 +42,7 @@ if mode == 'windows':
         wid = int(head)
     except ValueError:
         sys.exit('picker: bad selection')
-    sp.run([str(root / 'infinitecastlevm'), 'msg', 'focus', '--id', str(wid)], check=False)
+    sp.run([str(root / 'infinitycastlewm'), 'msg', 'focus', '--id', str(wid)], check=False)
 else:
     env = dict(os.environ)
     env['PATH'] = str(root) + ':' + env.get('PATH', '/usr/bin')

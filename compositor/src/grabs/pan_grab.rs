@@ -7,8 +7,8 @@ use smithay::{
     utils::{Logical, Point, SERIAL_COUNTER},
 };
 
-use crate::state::{InfiniteCastle, output_logical_size, output_state};
-use infinitecastlevm::canvas::{CanvasPos, ScreenPos, canvas_to_screen, grid_step, screen_to_canvas};
+use crate::state::{InfinityCastle, output_logical_size, output_state};
+use infinitycastlewm::canvas::{CanvasPos, ScreenPos, canvas_to_screen, grid_step, screen_to_canvas};
 
 /// Max squared screen-pixel distance for a press-release to count as a
 /// "click" (deselect) rather than a "drag" (pan). 5px → 25.
@@ -22,7 +22,7 @@ const WARP_NOISE: f64 = 1e-6;
 /// Super+left-click or left-click on empty canvas; accumulates momentum so
 /// the viewport coasts on release.
 pub struct PanGrab {
-    pub start_data: GrabStartData<InfiniteCastle>,
+    pub start_data: GrabStartData<InfinityCastle>,
     pub(crate) pan: PanGrabState,
 }
 
@@ -43,8 +43,8 @@ pub(crate) struct PanGrabState {
 impl PanGrabState {
     pub(super) fn update_motion(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
+        data: &mut InfinityCastle,
+        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
         event: &MotionEvent,
     ) -> Point<f64, Logical> {
         // If input routing crossed to another output mid-pan, event.location is
@@ -137,7 +137,7 @@ impl PanGrabState {
         }
     }
 
-    pub(super) fn clear_focus_if_click(&self, data: &mut InfiniteCastle) {
+    pub(super) fn clear_focus_if_click(&self, data: &mut InfinityCastle) {
         // Click-without-drag on empty canvas → unfocus. Must run BEFORE
         // unset_grab — unset() holds the pointer mutex and the seat
         // access would deadlock there.
@@ -161,12 +161,12 @@ impl PanGrabState {
     }
 }
 
-impl PointerGrab<InfiniteCastle> for PanGrab {
+impl PointerGrab<InfinityCastle> for PanGrab {
     fn motion(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
-        _focus: Option<(<InfiniteCastle as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
+        data: &mut InfinityCastle,
+        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
+        _focus: Option<(<InfinityCastle as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         self.pan.update_motion(data, handle, event);
@@ -174,8 +174,8 @@ impl PointerGrab<InfiniteCastle> for PanGrab {
 
     fn button(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
+        data: &mut InfinityCastle,
+        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
         event: &ButtonEvent,
     ) {
         handle.button(data, event);
@@ -189,7 +189,7 @@ impl PointerGrab<InfiniteCastle> for PanGrab {
         }
     }
 
-    fn unset(&mut self, _data: &mut InfiniteCastle) {
+    fn unset(&mut self, _data: &mut InfinityCastle) {
         self.pan.stop_if_held();
     }
 

@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use infinitecastlevm::config::RenderGpu;
+use infinitycastlewm::config::RenderGpu;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GpuKind {

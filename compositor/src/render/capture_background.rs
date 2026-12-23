@@ -21,8 +21,8 @@ use smithay::backend::renderer::gles::{
 };
 use smithay::utils::{Buffer, Logical, Point, Rectangle, Size};
 
-use infinitecastlevm::canvas::{CanvasRect, rel_i32};
-use infinitecastlevm::config::BackgroundKind;
+use infinitycastlewm::canvas::{CanvasRect, rel_i32};
+use infinitycastlewm::config::BackgroundKind;
 
 use super::OutputRenderElements;
 use super::background::{shader_camera, shader_canvas_rect, tile_camera_period};
@@ -80,7 +80,7 @@ impl CaptureBackground {
     /// Build the background for a capture of `region`. `include` is false for the
     /// `window` target (isolated on transparency) → always `None`.
     pub(crate) fn prepare(
-        state: &mut crate::state::InfiniteCastle,
+        state: &mut crate::state::InfinityCastle,
         renderer: &mut GlesRenderer,
         region: CanvasRect,
         include: bool,
@@ -241,7 +241,7 @@ impl CaptureBackground {
     }
 }
 
-fn shader_bg(state: &crate::state::InfiniteCastle) -> CaptureBackground {
+fn shader_bg(state: &crate::state::InfinityCastle) -> CaptureBackground {
     match state.render.background_shader.clone() {
         Some(shader) => CaptureBackground::Shader {
             shader,
@@ -253,7 +253,7 @@ fn shader_bg(state: &crate::state::InfiniteCastle) -> CaptureBackground {
 }
 
 fn image_tile_bg(
-    state: &crate::state::InfiniteCastle,
+    state: &crate::state::InfinityCastle,
     renderer: &mut GlesRenderer,
     path: &str,
 ) -> Option<CaptureBackground> {
@@ -273,7 +273,7 @@ fn image_tile_bg(
 }
 
 fn wallpaper_bg(
-    state: &crate::state::InfiniteCastle,
+    state: &crate::state::InfinityCastle,
     renderer: &mut GlesRenderer,
     path: &str,
     region: CanvasRect,
@@ -293,7 +293,7 @@ fn wallpaper_bg(
 /// The wallpaper's canvas footprint: the viewport rect of the output the capture
 /// region sits on (wallpaper is screen-fixed and fills that output), falling back
 /// to the active output.
-fn wallpaper_dest(state: &crate::state::InfiniteCastle, region: CanvasRect) -> Option<CanvasRect> {
+fn wallpaper_dest(state: &crate::state::InfinityCastle, region: CanvasRect) -> Option<CanvasRect> {
     let center = region.loc + Point::from((region.size.w / 2, region.size.h / 2));
     let output = state
         .space
@@ -309,7 +309,7 @@ fn wallpaper_dest(state: &crate::state::InfiniteCastle, region: CanvasRect) -> O
 }
 
 fn textured_shader_bg(
-    state: &crate::state::InfiniteCastle,
+    state: &crate::state::InfinityCastle,
     renderer: &mut GlesRenderer,
     path: &str,
     texture_path: &str,
@@ -330,7 +330,7 @@ fn textured_shader_bg(
 /// canvas extent (so it lands exactly where the live chunked path would, just
 /// lower-res).
 fn tiff_tile_bg(
-    state: &crate::state::InfiniteCastle,
+    state: &crate::state::InfinityCastle,
     renderer: &mut GlesRenderer,
     path: &str,
 ) -> Option<CaptureBackground> {

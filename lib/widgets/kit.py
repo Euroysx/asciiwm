@@ -3,7 +3,7 @@
 
 One visual language: dark navy card, teal brand line, rounded 18px corners,
 Google Sans Flex where available. Every widget is an undecorated toplevel so
-infinitecastlevm can treat it as a canvas object.
+infinitycastlewm can treat it as a canvas object.
 """
 import os
 import sys
@@ -100,7 +100,7 @@ def _init_css():
 
 def guard(name: str):
     """A widget is only meaningful inside the nested compositor."""
-    if os.environ.get('XDG_CURRENT_DESKTOP') != 'infinitecastlevm' and not os.environ.get('CASTLE_WIDGET_ALLOW_HOST'):
+    if os.environ.get('XDG_CURRENT_DESKTOP') != 'infinitycastlewm' and not os.environ.get('CASTLE_WIDGET_ALLOW_HOST'):
         sys.exit(f'castle-{name}: start this inside Castle (castlew open {name})')
 
 

@@ -3,7 +3,7 @@
 //! changes, though it never commits in between. Logs are compared whole, in
 //! 120ths of a scale.
 
-use infinitecastlevm::protocols::output_management::{OutputManagementHandler, RequestedHeadConfig};
+use infinitycastlewm::protocols::output_management::{OutputManagementHandler, RequestedHeadConfig};
 use smithay::output::Output;
 use wayland_client::protocol::wl_surface::WlSurface as ClientSurface;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;

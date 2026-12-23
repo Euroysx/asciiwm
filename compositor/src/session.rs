@@ -7,7 +7,7 @@
 //! state and materializes it back into suspended windows lives in the bin crate
 //! (`state/session_store.rs`).
 //!
-//! Path: `$XDG_STATE_HOME/infinitecastlevm/session.json` (`~/.local/state/infinitecastlevm/`).
+//! Path: `$XDG_STATE_HOME/infinitycastlewm/session.json` (`~/.local/state/infinitycastlewm/`).
 //! Distinct from the runtime tmpfs state file, which is wiped on logout.
 
 use std::path::{Path, PathBuf};
@@ -111,8 +111,8 @@ impl SessionEnvelope {
     }
 }
 
-/// `$XDG_STATE_HOME/infinitecastlevm/session.json`, falling back to
-/// `$HOME/.local/state/infinitecastlevm/session.json`. `None` when neither is set.
+/// `$XDG_STATE_HOME/infinitycastlewm/session.json`, falling back to
+/// `$HOME/.local/state/infinitycastlewm/session.json`. `None` when neither is set.
 pub fn default_session_path() -> Option<PathBuf> {
     default_session_path_in(
         std::env::var_os("XDG_STATE_HOME")
@@ -132,7 +132,7 @@ pub fn default_session_path_in(
         .filter(|p| p.is_absolute())
         .map(PathBuf::from)
         .or_else(|| home.map(|h| h.join(".local/state")))?;
-    Some(state_home.join("infinitecastlevm").join("session.json"))
+    Some(state_home.join("infinitycastlewm").join("session.json"))
 }
 
 /// Read and parse the session file. An unparseable file (or a version outside
@@ -253,7 +253,7 @@ mod tests {
             static COUNTER: AtomicUsize = AtomicUsize::new(0);
             let n = COUNTER.fetch_add(1, Ordering::Relaxed);
             let path = std::env::temp_dir()
-                .join(format!("infinitecastlevm-session-test-{}-{n}", std::process::id()));
+                .join(format!("infinitycastlewm-session-test-{}-{n}", std::process::id()));
             std::fs::create_dir_all(&path).unwrap();
             Self { path }
         }

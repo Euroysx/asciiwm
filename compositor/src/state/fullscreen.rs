@@ -6,13 +6,13 @@ use smithay::{
 };
 
 use super::window_animation::{AnimSpace, ContentPolicy, GeometryRole};
-use super::{InfiniteCastle, FocusTarget, StageWindow};
+use super::{InfinityCastle, FocusTarget, StageWindow};
 use crate::input::constraint::{deactivate_constraint, find_constraint};
 use crate::surface_tree::focus_belongs_to_toplevel;
-use infinitecastlevm::canvas::CanvasLoc;
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::canvas::CanvasLoc;
+use infinitycastlewm::window_ext::WindowExt;
 
-impl InfiniteCastle {
+impl InfinityCastle {
     pub fn is_fullscreen(&self) -> bool {
         self.active_output()
             .is_some_and(|o| self.is_output_fullscreen(&o))
@@ -67,7 +67,7 @@ impl InfiniteCastle {
             return Some(current);
         }
 
-        infinitecastlevm::config::applied_rule(surface)
+        infinitycastlewm::config::applied_rule(surface)
             .and_then(|r| r.output)
             .and_then(|name| self.space.outputs().find(|o| o.name() == name).cloned())
             .or(client_output)
@@ -92,7 +92,7 @@ impl InfiniteCastle {
         if window
             .wl_surface()
             .as_ref()
-            .and_then(|s| infinitecastlevm::config::applied_rule(s))
+            .and_then(|s| infinitycastlewm::config::applied_rule(s))
             .is_some_and(|r| r.is_widget())
         {
             return;
@@ -573,7 +573,7 @@ impl InfiniteCastle {
             os.zoom = zoom;
             // The view the fullscreen parked is back, at rest: the windows
             // behind are told only what this zoom asks.
-            os.sharp_rest = infinitecastlevm::sharp_zoom::ZoomRest::seeded(zoom);
+            os.sharp_rest = infinitycastlewm::sharp_zoom::ZoomRest::seeded(zoom);
         }
         // The seed's factor is the restored zoom's, which the fullscreen may
         // have entered before any rest saw it. Redrawn as at a rest: not every

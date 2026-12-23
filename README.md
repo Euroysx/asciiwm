@@ -1,10 +1,10 @@
 <div align="center">
 
-# InfiniteCastleVM
+# InfinityCastleWM
 
 **Your Linux desktop on an infinite canvas, inside a window of the desktop you already use.**
 
-[![ci](https://github.com/Euroysx/infinitecastlevm/actions/workflows/ci.yml/badge.svg)](https://github.com/Euroysx/infinitecastlevm/actions/workflows/ci.yml)
+[![ci](https://github.com/Euroysx/infinitycastlewm/actions/workflows/ci.yml/badge.svg)](https://github.com/Euroysx/infinitycastlewm/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-86e0d1)](LICENSE)
 [![Arch Linux](https://img.shields.io/badge/tested%20on-Arch%20Linux-8fb8ff)](#install)
 [![No root](https://img.shields.io/badge/root-not%20needed-ffc27a)](#install)
@@ -13,21 +13,21 @@
 
 *Real apps, one take: filmed with `castle record --tour`.*
 
-**[Play with the backgrounds in your browser](https://euroysx.github.io/infinitecastlevm/)**
+**[Play with the backgrounds in your browser](https://euroysx.github.io/infinitycastlewm/)**
 
 </div>
 
 Zoom out and see everything you have open. Give each area a name you can read from far away. Press **Alt + T** and the camera flies you through it.
 
-InfiniteCastleVM (**Castle** for short) is a Wayland compositor that runs as an ordinary window of your desktop (tested under Hyprland and Sway), with its own bar, tools, cards and moving scenes. Your own desktop, bar and shortcuts stay exactly as they are.
+InfinityCastleWM (**Castle** for short) is a Wayland compositor that runs as an ordinary window of your desktop (tested under Hyprland and Sway), with its own bar, tools, cards and moving scenes. Your own desktop, bar and shortcuts stay exactly as they are.
 
 - **Nothing to undo.** One folder, no root, no login manager, no edits to your config.
 - **Real windows.** Browsers, terminals, editors and games run natively, not as screenshots.
-- **Not a virtual machine, whatever the name says, and not a sandbox.** Apps run as you, at native speed.
+- **Not a virtual machine and not a sandbox.** Apps run as you, at native speed.
 
 ## Scenes made of letters that watch your mouse
 
-**[Try them in your browser](https://euroysx.github.io/infinitecastlevm/)**: the same C code, compiled for the web, following your own mouse.
+**[Try them in your browser](https://euroysx.github.io/infinitycastlewm/)**: the same C code, compiled for the web, following your own mouse.
 
 ![Six scenes reacting to a moving mouse: an owl, a dragon, a skull, the word Castle, an eye and a lighthouse](docs/media/mouse.webp)
 
@@ -56,10 +56,10 @@ sudo pacman -S --needed base-devel git curl libarchive rust pkgconf util-linux \
   python python-gobject python-cairo gtk4 gtk4-layer-shell dbus wl-clipboard \
   fuzzel foot libnotify ttf-dejavu wayland-protocols json-c grim ffmpeg
 
-git clone https://github.com/Euroysx/infinitecastlevm
-cd infinitecastlevm
+git clone https://github.com/Euroysx/infinitycastlewm
+cd infinitycastlewm
 ./setup.sh
-~/.local/share/infinitecastlevm/start
+~/.local/share/infinitycastlewm/start
 ```
 
 The first run compiles the compositor, so give it a few minutes and 4 GiB of disk. `./setup.sh --check` tells you what is missing without changing anything. For X11 apps add `xorg-xwayland xwayland-satellite`.
@@ -124,7 +124,7 @@ Limits worth knowing: x86-64 only, Wayland hosts only, one canvas at a time, and
 
 ## Other distributions
 
-You need Bash, GNU coreutils, `flock`, a C toolchain, pkg-config, patch, curl, bsdtar, Rust 1.88+ with Cargo, and development packages for libdisplay-info, GBM, seat, udev, libinput, xkbcommon and Wayland. To run it: a Linux with pidfd, system Python 3.11+, GTK 4.12+, PyGObject with Cairo, gtk4-layer-shell with introspection, dbus-daemon, wl-clipboard, foot and fuzzel. A report that it works, or how it fails, is a very welcome [issue](https://github.com/Euroysx/infinitecastlevm/issues).
+You need Bash, GNU coreutils, `flock`, a C toolchain, pkg-config, patch, curl, bsdtar, Rust 1.88+ with Cargo, and development packages for libdisplay-info, GBM, seat, udev, libinput, xkbcommon and Wayland. To run it: a Linux with pidfd, system Python 3.11+, GTK 4.12+, PyGObject with Cairo, gtk4-layer-shell with introspection, dbus-daemon, wl-clipboard, foot and fuzzel. A report that it works, or how it fails, is a very welcome [issue](https://github.com/Euroysx/infinitycastlewm/issues).
 
 ## Contributing
 

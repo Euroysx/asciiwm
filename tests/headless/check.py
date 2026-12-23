@@ -157,7 +157,7 @@ esac"""}.items():
     for mode, output in [('client-header', 'seat.h'), ('private-code', 'seat.c')]:
         run('wayland-scanner', mode, HERE/'seat.xml', output)
     run('cc', '-I.', HERE/'drag.c', 'seat.c', '-lwayland-client', '-o', 'drag')
-    shutil.copy2(binary, root/'infinitecastlevm')
+    shutil.copy2(binary, root/'infinitycastlewm')
     if (binary.parent/'xwayland-satellite').is_file():
         shutil.copy2(binary.parent/'xwayland-satellite', root/'xwayland-satellite')
     (root/'.castle-setup-owner').write_text(str(root)+'\n')
@@ -182,7 +182,7 @@ esac"""}.items():
     swayconf = tmp/'sway.conf'
     swayconf.write_text('output HEADLESS-1 mode 1440x944\nseat seat0 fallback true\n'
                         'xwayland disable\ndefault_border none\nfocus_follows_mouse no\n'
-                        'for_window [app_id="[.]InfiniteCastleVM$"] floating enable, '
+                        'for_window [app_id="[.]InfinityCastleWM$"] floating enable, '
                         'resize set width 1440 px height 900 px, move position 0 px 44 px\n')
     with child(['sway', '-c', swayconf], env, log) as sway:
         outer = rt/'wayland-1'
@@ -196,15 +196,15 @@ esac"""}.items():
                 run(tmp/'drag', str(sock.fileno()), action, pass_fds=(sock.fileno(),))
 
         with child([root/'start'], env, log) as castle:
-            ipc = rt/'infinitecastlevm/ipc-wayland-2.sock'
+            ipc = rt/'infinitycastlewm/ipc-wayland-2.sock'
             until(ipc.is_socket, 'private Castle')
             with socket.socket(socket.AF_UNIX) as sock:
                 sock.connect(str(ipc))
                 verify_peer(sock, castle.pid)
-            env['INFINITECASTLEVM_SOCKET'] = str(ipc)
+            env['INFINITYCASTLEWM_SOCKET'] = str(ipc)
 
             def msg(*args):
-                return run(root/'infinitecastlevm', 'msg', *args)
+                return run(root/'infinitycastlewm', 'msg', *args)
 
             if jump:
                 def state():
@@ -432,7 +432,7 @@ m.GLib.timeout_add(200, dump)
 s.run()
 """)
                 lib = '/usr/lib/libgtk4-layer-shell.so'
-                panel_env = dict(env, WAYLAND_DISPLAY='wayland-2', XDG_CURRENT_DESKTOP='infinitecastlevm',
+                panel_env = dict(env, WAYLAND_DISPLAY='wayland-2', XDG_CURRENT_DESKTOP='infinitycastlewm',
                                  LD_PRELOAD=lib if Path(lib).is_file() else 'libgtk4-layer-shell.so.0')
                 store = home/'.local/state/castle'
 
@@ -950,14 +950,14 @@ runpy.run_path(script, run_name='__main__')
             if startup:
                 def desktop():
                     state = json.loads(msg('--json', 'state'))['Ok']['State']
-                    return ('castlevm-dock' in state['layers'] and
-                            not any(w['app_id'] == 'castlevm.hud' for w in state['pinned']) and
+                    return ('castlewm-dock' in state['layers'] and
+                            not any(w['app_id'] == 'castlewm.hud' for w in state['pinned']) and
                             any(w['app_id'] == 'castle-guide' for w in state['windows']))
                 until(desktop, 'guide and dock without HUD')
                 run(root/'castlew', 'toggle', 'hud')
-                until(lambda: b'castlevm.hud' in msg('--json', 'state'), 'HUD on')
+                until(lambda: b'castlewm.hud' in msg('--json', 'state'), 'HUD on')
                 run(root/'castlew', 'toggle', 'dock')
-                assert b'castlevm.hud' in msg('--json', 'state') and b'castlevm-dock' not in msg('--json', 'state')
+                assert b'castlewm.hud' in msg('--json', 'state') and b'castlewm-dock' not in msg('--json', 'state')
                 run(root/'castlew', 'toggle', 'dock')
                 run(root/'castlew', 'toggle', 'hud')
                 until(desktop, 'dock still visible after hiding HUD')
@@ -1077,7 +1077,7 @@ def release_mounts(scratch):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('binary', type=Path, help='infinitecastlevm or infinitecastlevm.next, beside xwayland-satellite')
+    parser.add_argument('binary', type=Path, help='infinitycastlewm or infinitycastlewm.next, beside xwayland-satellite')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--hover', action='store_true', help='test keyboard focus with pointer motion only (needs foot)')
     modes.add_argument('--startup', action='store_true', help='test desktop autostart instead of snips')

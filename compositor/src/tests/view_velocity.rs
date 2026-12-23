@@ -15,7 +15,7 @@ use smithay::output::{Mode, Output};
 use smithay::utils::{Logical, Physical, Point, Scale, Size};
 use wayland_client::protocol::wl_shm::Format;
 
-use infinitecastlevm::config::{Action, Direction};
+use infinitycastlewm::config::{Action, Direction};
 
 use crate::render::OutputRenderElements;
 use crate::state::output_state;
@@ -727,13 +727,13 @@ fn a_capture_leaves_the_sample_alone() {
         "the output capture shows the output's speed"
     );
 
-    let camera = infinitecastlevm::canvas::CanvasLoc::rounded(output_state(&output).camera);
+    let camera = infinitycastlewm::canvas::CanvasLoc::rounded(output_state(&output).camera);
     let shot = temp.path().join("canvas.png");
     let mut backend = f.state().backend.take().expect("renderer installed");
     let captured = crate::render::capture_region_to_png(
         f.state(),
         backend.renderer(),
-        infinitecastlevm::canvas::CanvasRect::new(camera, (64, 64).into()),
+        infinitycastlewm::canvas::CanvasRect::new(camera, (64, 64).into()),
         1.0,
         true,
         None,

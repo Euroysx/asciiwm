@@ -9,15 +9,15 @@ use smithay::desktop::Window;
 use smithay::utils::{Logical, Size};
 use smithay::wayland::xdg_activation::XdgActivationToken;
 
-use infinitecastlevm::desktop_entry::DesktopEntryCache;
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::desktop_entry::DesktopEntryCache;
+use infinitycastlewm::window_ext::WindowExt;
 
-use crate::state::{InfiniteCastle, SuspendedId};
+use crate::state::{InfinityCastle, SuspendedId};
 
 /// How long the identity fallback (Signal B) keeps matching a token-less new
 /// window to a pending relaunch. Kept tight — token-ignoring clients map
 /// quickly, and a short window shrinks the same-app capture hazard. Start-up
-/// relaunches may outlast it, see [`InfiniteCastle::relaunch_at_startup`].
+/// relaunches may outlast it, see [`InfinityCastle::relaunch_at_startup`].
 pub(crate) const FALLBACK_WINDOW: Duration = Duration::from_secs(5);
 
 /// How long a pending relaunch lives before it is garbage-collected: the token
@@ -71,7 +71,7 @@ pub struct RelaunchPlace {
     fallback: Duration,
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// Relaunch the app behind a suspended window: resolve its `Exec=`, mint a
     /// compositor-owned activation token stamped so the new window can be
     /// matched back, spawn the app with that token in the child env, and record
@@ -429,7 +429,7 @@ thread_local! {
 }
 
 #[cfg(test)]
-impl InfiniteCastle {
+impl InfinityCastle {
     /// The activation-token string minted for a pending relaunch, for a fixture
     /// client to present via `xdg_activation.activate`.
     pub fn pending_relaunch_token_for_test(&self, id: SuspendedId) -> Option<String> {

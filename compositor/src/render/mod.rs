@@ -229,15 +229,15 @@ use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::wlr_layer::Layer as WlrLayer;
 
 use crate::state::StageWindow;
-use infinitecastlevm::canvas;
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::canvas;
+use infinitycastlewm::window_ext::WindowExt;
 
 /// Render elements for a locked session: the lock surface, with the cursor
 /// over it. A lock client's `wl_pointer.set_cursor` arrives as a
 /// `CursorImageStatus` we composite ourselves, exactly as for any other
 /// client — nothing draws a cursor here but us.
 fn compose_lock_frame<R: CastleRenderer>(
-    state: &crate::state::InfiniteCastle,
+    state: &crate::state::InfinityCastle,
     renderer: &mut R,
     output: &Output,
     cursor_elements: Vec<OutputRenderElements<R>>,
@@ -374,7 +374,7 @@ fn nudge_run<R: CastleRenderer>(run: &mut [OutputRenderElements<R>], by: Point<i
 /// regardless of kind (see the render-loc note below), which is what lets a
 /// `window` capture cover pinned and fullscreen windows too.
 pub(crate) fn compose_capture_elements(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     renderer: &mut GlesRenderer,
     camera: Point<f64, Logical>,
     dpi_scale: f64,
@@ -459,7 +459,7 @@ pub(crate) fn compose_capture_elements(
         let opacity = if isolate.is_some() {
             applied.and_then(|r| r.opacity).unwrap_or(1.0)
         } else {
-            infinitecastlevm::config::effective_opacity(
+            infinitycastlewm::config::effective_opacity(
                 applied,
                 &state.config.decorations,
                 is_focused,
@@ -536,7 +536,7 @@ pub(crate) fn compose_capture_elements(
 /// Assemble all render elements for a frame. Caller provides cursor elements
 /// (built before taking the renderer).
 pub fn compose_frame<R: CastleRenderer>(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     renderer: &mut R,
     output: &Output,
     cursor_elements: Vec<OutputRenderElements<R>>,
@@ -915,13 +915,13 @@ where
         // A frozen exit still wears the fullscreen picture over a culled canvas,
         // and an entry ramp is already fullscreen on the stage — neither may dim.
         let fullscreen_exempt = is_fullscreen || state.stage.is_fullscreen(window);
-        let window_blur = infinitecastlevm::config::effective_blur(
+        let window_blur = infinitycastlewm::config::effective_blur(
             chrome.applied(),
             &state.config.decorations,
             fullscreen_exempt,
         );
         let wants_blur = blur_enabled && (window_blur || client_blur);
-        let opacity = infinitecastlevm::config::effective_opacity(
+        let opacity = infinitycastlewm::config::effective_opacity(
             chrome.applied(),
             &state.config.decorations,
             is_focused,
@@ -1481,7 +1481,7 @@ fn outline_buffer(
 
 /// Thin outlines showing where other monitors' viewports sit on the canvas.
 fn build_output_outline_elements<R: CastleRenderer>(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     renderer: &mut R,
     output: &Output,
     camera: Point<f64, Logical>,

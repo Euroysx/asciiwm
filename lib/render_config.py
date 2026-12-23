@@ -37,7 +37,7 @@ def render(source, root, keep=True):
     cache = Path(os.environ.get('XDG_CACHE_HOME', Path.home()/'.cache')) / 'castle'
     text = source.read_text().replace('__CASTLE_ROOT__', str(root)).replace('__CASTLE_CACHE__', str(cache))
     current = root / 'config.toml'
-    if keep and source.name == 'infinitecastlevm.toml' and current.is_file():
+    if keep and source.name == 'infinitycastlewm.toml' and current.is_file():
         old_text = current.read_text()
         for pattern in (BACKGROUND, EFFECTS):
             old = pattern.search(old_text)
@@ -47,7 +47,7 @@ def render(source, root, keep=True):
         if old_speed and CAMERA_SPEED.search(text):
             text = CAMERA_SPEED.sub(lambda _: old_speed.group(), text, count=1)
         text = keep_values(text, old_text)
-    if source.name == 'infinitecastlevm.toml' and not (root / 'xwayland-satellite').is_file():
+    if source.name == 'infinitycastlewm.toml' and not (root / 'xwayland-satellite').is_file():
         text = text.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')
     return text
 

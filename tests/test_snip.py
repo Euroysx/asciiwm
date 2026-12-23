@@ -83,7 +83,7 @@ class Capture(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(snip.dl, 'runtime', return_value=Path(tmp)), \
                 patch.object(snip.dl, 'ipc_socket', return_value='ipc-wayland-8.sock'), \
                 patch.object(snip.dl, '_peer_pid', return_value=123), \
-                patch.object(Path, 'resolve', return_value=snip.ROOT/'infinitecastlevm'), \
+                patch.object(Path, 'resolve', return_value=snip.ROOT/'infinitycastlewm'), \
                 patch.object(snip, 'capture', return_value=b'frame'), \
                 patch.object(snip, 'choose', return_value=''), \
                 patch.object(snip, 'parent_display', return_value='wayland-7'), \

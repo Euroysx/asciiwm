@@ -1,8 +1,8 @@
 //! Exact configure sequences as the client sees them — the desync class where
 //! a toolkit acks one configure while the compositor already believes another.
 
-use infinitecastlevm::canvas::{CanvasLoc, Chrome};
-use infinitecastlevm::config::{Action, BTN_LEFT, Config, DecorationMode, Direction};
+use infinitycastlewm::canvas::{CanvasLoc, Chrome};
+use infinitycastlewm::config::{Action, BTN_LEFT, Config, DecorationMode, Direction};
 use smithay::backend::input::{AxisSource, InputTime};
 use smithay::input::pointer::MotionEvent;
 use smithay::reexports::wayland_server::Resource;
@@ -2274,7 +2274,7 @@ fn a_fill_camera_off_the_integer_grid_still_restores() {
     let saved = f.state().stage.fill_saved(&a).unwrap();
     let stored_w = saved.viewport_bounds.x_high - saved.viewport_bounds.x_low;
     assert!(
-        1920.0 / stored_w > infinitecastlevm::canvas::NATIVE_ZOOM,
+        1920.0 / stored_w > infinitycastlewm::canvas::NATIVE_ZOOM,
         "precondition: the fractional camera pushed the derived zoom past \
          the default `max` — stored width {stored_w}"
     );
@@ -3441,7 +3441,7 @@ fn owe_a_fill_exit_recenter(
 /// sizes used below; an odd one would part company with the settle by the
 /// truncation `map_window_to_rule_point` documents.
 fn rule_point_loc(x: i64, y: i64, size: Size<i32, Logical>, chrome: Chrome) -> CanvasLoc {
-    infinitecastlevm::canvas::rule_to_content(x, y, size, chrome)
+    infinitycastlewm::canvas::rule_to_content(x, y, size, chrome)
 }
 
 /// Ack the outstanding restore configure and then commit a buffer at a size of

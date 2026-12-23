@@ -1,10 +1,10 @@
 #!/bin/bash
-# InfiniteCastleVM. No desktop changes by default. Never run with sudo.
+# InfinityCastleWM. No desktop changes by default. Never run with sudo.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 base=${XDG_DATA_HOME:-$HOME/.local/share}
-root=$base/infinitecastlevm
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/infinitecastlevm-build
+root=$base/infinitycastlewm
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/infinitycastlewm-build
 mode=auto
 do_deploy=1
 do_hypr=0
@@ -33,13 +33,13 @@ have(){ command -v "$1" >/dev/null 2>&1; }
 # downloaded, as one archive that is checked against this sum and built offline.
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/compositor/Cargo.toml" | head -n1)
 VENDOR_SHA=0250f82eebb0ab16c76046a3186519fd5dd909a68740d1926067383c01e1eff1
-VENDOR_URL=https://github.com/Euroysx/infinitecastlevm/releases/download/libraries-1/infinitecastlevm-vendor.tar.xz
+VENDOR_URL=https://github.com/Euroysx/infinitycastlewm/releases/download/libraries-1/infinitycastlewm-vendor.tar.xz
 # A system update can leave a compositor that no longer starts (a library got a
 # new number), and a new release of this repo wants a new one: both rebuild.
-current(){ [[ $("$root/infinitecastlevm" --version 2>/dev/null) == "infinitecastlevm $VERSION" ]]; }
+current(){ [[ $("$root/infinitycastlewm" --version 2>/dev/null) == "infinitycastlewm $VERSION" ]]; }
 if ((do_hypr)); then
   (( !prefix )) || die '--prefix and --hypr are mutually exclusive'
-  root=$base/infinitecastlevm-hypr
+  root=$base/infinitycastlewm-hypr
   [[ $base == "$HOME/.local/share" ]] || die '--hypr needs the standard XDG data location'
   [[ -f $HOME/.config/hypr/custom/keybinds.lua ]] || die 'Missing Lua keybinds; use standalone setup instead'
   for t in hyprctl luac systemctl systemd-run qs slurp hyprshot; do have "$t" || die "missing $t for --hypr"; done
@@ -47,9 +47,9 @@ if ((do_hypr)); then
   [[ -z $(hyprctl configerrors) ]] || die 'Resolve existing Hyprland config errors first'
   systemctl --user show-environment >/dev/null || die 'No systemd user session'
   hyprctl -j layers | grep 'quickshell:bar' >/dev/null || die 'Expected a Quickshell bar'
-  [[ -f $root/.castle-setup-owner ]] || ! grep -q 'BEGIN infinitecastlevm' "$HOME/.config/hypr/custom/keybinds.lua" || die 'Existing Castle binding'
+  [[ -f $root/.castle-setup-owner ]] || ! grep -q 'BEGIN infinitycastlewm' "$HOME/.config/hypr/custom/keybinds.lua" || die 'Existing Castle binding'
 else
-  [[ $(realpath -m "$root") != "$(realpath -m "$base/infinitecastlevm-hypr")" ]] || die 'Reserved Hyprland location'
+  [[ $(realpath -m "$root") != "$(realpath -m "$base/infinitycastlewm-hypr")" ]] || die 'Reserved Hyprland location'
 fi
 if ((do_hypr)); then
   for name in castle castlew; do
@@ -76,7 +76,7 @@ if [[ -e $root/.castle-setup-owner && $(<"$root/.castle-setup-owner") != "$root"
   die 'Setup marker belongs to a different prefix'
 fi
 if [[ -d $root && ! -f $root/.castle-setup-owner && -n $(ls -A "$root") ]]; then
-  die 'Install directory is not empty and does not belong to InfiniteCastleVM. Choose an empty --prefix.'
+  die 'Install directory is not empty and does not belong to InfinityCastleWM. Choose an empty --prefix.'
 fi
 say 'checking dependencies'
 for tool in python3 sha256sum cmp realpath flock; do have "$tool" || die "missing $tool"; done
@@ -92,7 +92,7 @@ if ((do_deploy)); then
   for tool in dbus-daemon wl-copy wl-paste fuzzel foot; do have "$tool" || die "missing $tool (see README.md)"; done
   /usr/bin/python3 -c 'import sys,os,gi,cairo,tomllib; assert sys.version_info >= (3,11); os.close(os.pidfd_open(os.getpid())); gi.require_foreign("cairo"); gi.require_version("Gtk4LayerShell","1.0"); gi.require_version("Gtk","4.0"); from gi.repository import Gtk4LayerShell, Gtk; assert Gtk.get_major_version()==4 and Gtk.get_minor_version()>=12' || die 'Need Linux with pidfd, system Python 3.11+, PyGObject, Cairo, GTK 4.12+ and gtk4-layer-shell with GI bindings'
 fi
-if [[ $mode == skip ]] && ! "$root/infinitecastlevm" --version >/dev/null 2>&1; then die 'No working compositor for --skip-build'; fi
+if [[ $mode == skip ]] && ! "$root/infinitycastlewm" --version >/dev/null 2>&1; then die 'No working compositor for --skip-build'; fi
 if ((preflight_only)); then say 'dependency checks passed (no changes made)'; exit 0; fi
 mkdir -p -m 700 "$cache" "$root"
 exec 9>>"$root/.running"
@@ -164,8 +164,8 @@ prepare_source(){
   fi
 }
 
-build_infinitecastlevm(){
-  local src=$cache/src out=$cache/out/infinitecastlevm
+build_infinitycastlewm(){
+  local src=$cache/src out=$cache/out/infinitycastlewm
   prepare_source "$src"
   toolchain_env
   # Use Cargo's path override on a private copy. Leave the checksum-verified
@@ -182,9 +182,9 @@ build_infinitecastlevm(){
        -j "${CASTLE_BUILD_JOBS:-4}" 2>&1 | tee "$cache/build.log" | tail -12 ) || die "see $cache/build.log"
   rm -rf -- "$shim" "$link"
   mkdir -p "$(dirname "$out")"
-  install -m755 "$src/target/release/infinitecastlevm" "$out"
+  install -m755 "$src/target/release/infinitycastlewm" "$out"
   "$out" --version
-  "$out" --config "$here/config/infinitecastlevm.toml" --check-config
+  "$out" --config "$here/config/infinitycastlewm.toml" --check-config
   say "built: $(sha256sum "$out" | cut -c1-16)…"
 }
 
@@ -216,24 +216,24 @@ install_satellite(){
 # ---------------------------------------------------------------- go
 case $mode in
   skip)
-    [[ -x $root/infinitecastlevm ]] || die "no compositor at $root/infinitecastlevm and --skip-build was given" ;;
+    [[ -x $root/infinitycastlewm ]] || die "no compositor at $root/infinitycastlewm and --skip-build was given" ;;
   *)
     if [[ $mode == auto ]] && current; then
       say "compositor already installed (use --rebuild to rebuild)"
     else
       setup_toolchain
-      build_infinitecastlevm
+      build_infinitycastlewm
       status=inactive
-      if [[ -f $root/infinitecastlevm && $root -ef ${XDG_DATA_HOME:-$HOME/.local/share}/infinitecastlevm-hypr ]]; then
-        status=$(systemctl --user is-active infinitecastlevm.service 2>/dev/null || :)
+      if [[ -f $root/infinitycastlewm && $root -ef ${XDG_DATA_HOME:-$HOME/.local/share}/infinitycastlewm-hypr ]]; then
+        status=$(systemctl --user is-active infinitycastlewm.service 2>/dev/null || :)
       fi
       if [[ $status != inactive && $status != failed ]]; then
         # An unavailable user bus is not proof that the compositor has stopped.
-        python3 "$here/lib/upgrade.py" "$root" "$cache/out/infinitecastlevm"
+        python3 "$here/lib/upgrade.py" "$root" "$cache/out/infinitycastlewm"
       else
-        install -m755 "$cache/out/infinitecastlevm" "$root/infinitecastlevm.new"
-        mv -f "$root/infinitecastlevm.new" "$root/infinitecastlevm"
-        rm -f "$root/infinitecastlevm.next" "$root/infinitecastlevm.next.sha256"
+        install -m755 "$cache/out/infinitycastlewm" "$root/infinitycastlewm.new"
+        mv -f "$root/infinitycastlewm.new" "$root/infinitycastlewm"
+        rm -f "$root/infinitycastlewm.next" "$root/infinitycastlewm.next.sha256"
       fi
     fi ;;
 esac
@@ -250,7 +250,7 @@ if ((do_deploy)); then
 fi
 
 if ((!do_deploy)); then
-  say "Build only: $root/infinitecastlevm"
+  say "Build only: $root/infinitycastlewm"
 elif ((do_hypr)); then
   say 'Installed for Hyprland: Ctrl + Super + D'
 else

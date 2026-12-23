@@ -9,8 +9,8 @@ use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
 
-use infinitecastlevm::canvas::{CanvasPos, canvas_to_screen};
-use infinitecastlevm::config::{Action, BTN_LEFT, BTN_MIDDLE};
+use infinitycastlewm::canvas::{CanvasPos, canvas_to_screen};
+use infinitycastlewm::config::{Action, BTN_LEFT, BTN_MIDDLE};
 
 use super::input_backend::{
     FakeDevice, axis_at, key_press, key_release, pointer_relative_motion_at, pointer_to_screen,

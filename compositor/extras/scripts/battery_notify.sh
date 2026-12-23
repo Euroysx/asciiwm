@@ -4,7 +4,7 @@
 BATTERY_LOW=15
 BATTERY_CRITICAL=5
 COOLDOWN=300
-STATE_DIR="/tmp/infinitecastlevm-battery-notify"
+STATE_DIR="/tmp/infinitycastlewm-battery-notify"
 mkdir -p "$STATE_DIR"
 
 check_cooldown() {

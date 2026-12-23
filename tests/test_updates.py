@@ -19,13 +19,13 @@ class Updates(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.current = self.root / 'infinitecastlevm'
+        self.current = self.root / 'infinitycastlewm'
         self.current.write_bytes(b'old')
         self.config = self.root / 'config.toml'
         self.config.write_text('[background]\ntype = "default"\n\n[bindings]\n')
         self.source = self.root / 'build'
         self.source.write_bytes(b'new')
-        self.candidate = self.root / 'infinitecastlevm.next'
+        self.candidate = self.root / 'infinitycastlewm.next'
         self.cli = runpy.run_path(str(REPO / 'bin/castle'))
         self.mock = patch.object(upgrade.sp, 'run', return_value=Mock(returncode=0))
         self.mock_run = self.mock.start()
@@ -41,7 +41,7 @@ class Updates(unittest.TestCase):
         self.assertTrue(upgrade.promote(self.root))
         self.assertFalse(upgrade.promote(self.root))
         self.assertEqual(self.current.read_bytes(), b'new')
-        self.assertEqual((self.root / 'infinitecastlevm.previous').read_bytes(), b'old')
+        self.assertEqual((self.root / 'infinitycastlewm.previous').read_bytes(), b'old')
         self.assertEqual(self.mock_run.call_count, 2)
 
     def test_corrupt_or_stale_update(self):

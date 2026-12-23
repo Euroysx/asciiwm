@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Run as a child of infinitecastlevm, never redirect the host session's services."""
+"""Run as a child of infinitycastlewm, never redirect the host session's services."""
 from pathlib import Path
 import os,sys,socket,subprocess as sp,fcntl,json,time,struct
 root=Path(__file__).resolve().parent
@@ -8,14 +8,14 @@ def peer(path):
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
         s.settimeout(.3); s.connect(str(path)); return struct.unpack('3i',s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[:2]
 def msg(sock,*a):
-    return sp.check_output([root/'infinitecastlevm','msg',*a],env=dict(os.environ,INFINITECASTLEVM_SOCKET=str(sock)),timeout=3,text=True).strip()
+    return sp.check_output([root/'infinitycastlewm','msg',*a],env=dict(os.environ,INFINITYCASTLEWM_SOCKET=str(sock)),timeout=3,text=True).strip()
 # A host bind may only dispatch a fixed action to the socket owned by our compositor.
 if argv[:1]==['--host']:
     keys={'apps':'alt+d','terminal':'alt+return','files':'alt+e','web':'alt+b','editor':'alt+m','code':'alt+v','close':'alt+q','keys':'alt+slash','guide':'--welcome'}
     k=keys[argv[1]]
-    main=int(sp.check_output(['systemctl','--user','show','infinitecastlevm.service','-p','MainPID','--value']))
-    if main<=0 or Path(f'/proc/{main}/exe').resolve()!=root/'infinitecastlevm': sys.exit('No canvas')
-    for sock in (runtime/'infinitecastlevm').glob('ipc-wayland-*.sock'):
+    main=int(sp.check_output(['systemctl','--user','show','infinitycastlewm.service','-p','MainPID','--value']))
+    if main<=0 or Path(f'/proc/{main}/exe').resolve()!=root/'infinitycastlewm': sys.exit('No canvas')
+    for sock in (runtime/'infinitycastlewm').glob('ipc-wayland-*.sock'):
         try:
             if peer(sock)!=(main,os.getuid()):continue
         except OSError:continue
@@ -23,10 +23,10 @@ if argv[:1]==['--host']:
         else:msg(sock,'action','exec',str(root/'launch'),k)
         sys.exit(0)
     sys.exit('Canvas IPC unavailable')
-if os.getenv('XDG_CURRENT_DESKTOP')!='infinitecastlevm':sys.exit('Not launched in Castle')
-wl=os.environ['WAYLAND_DISPLAY']; ipc=runtime/'infinitecastlevm'/('ipc-'+wl+'.sock')
+if os.getenv('XDG_CURRENT_DESKTOP')!='infinitycastlewm':sys.exit('Not launched in Castle')
+wl=os.environ['WAYLAND_DISPLAY']; ipc=runtime/'infinitycastlewm'/('ipc-'+wl+'.sock')
 pid,uid=peer(ipc)
-if uid!=os.getuid() or Path(f'/proc/{pid}/exe').resolve()!=root/'infinitecastlevm':sys.exit('Wrong compositor')
+if uid!=os.getuid() or Path(f'/proc/{pid}/exe').resolve()!=root/'infinitycastlewm':sys.exit('Wrong compositor')
 # Keep desktop URL handlers and shell commands in the same profile as the guide.
 for name,d,default in [('XDG_DATA_DIRS','desktop','/usr/local/share:/usr/share'),('PATH','bin','/usr/bin')]:
     prefix=str(root/d)
@@ -35,8 +35,8 @@ if Path(sys.argv[0]).parent==root/'bin': argv.insert(0,Path(sys.argv[0]).name)
 if argv[:1]==[str(root/'launch')]:argv.pop(0)
 # Start the private activation bus only after Castle assigned the children's displays.
 # DBusActivatable GNOME/KDE programs then use the inner, not the host display.
-bus=runtime/f'castlevm-canvas-{pid}.bus'; addr='unix:path='+str(bus)
-with (runtime/'castlevm-canvas-bus.lock').open('w') as lock:
+bus=runtime/f'castlewm-canvas-{pid}.bus'; addr='unix:path='+str(bus)
+with (runtime/'castlewm-canvas-bus.lock').open('w') as lock:
     fcntl.flock(lock,fcntl.LOCK_EX)
     if not bus.is_socket():
         e=os.environ.copy(); e.pop('DBUS_SESSION_BUS_ADDRESS',None);e.pop('DBUS_STARTER_ADDRESS',None)
@@ -53,7 +53,7 @@ with (runtime/'castlevm-canvas-bus.lock').open('w') as lock:
         else:sys.exit('Timed out starting private activation bus')
 os.environ['DBUS_SESSION_BUS_ADDRESS']=addr
 os.environ.pop('DBUS_STARTER_ADDRESS',None);os.environ.pop('DBUS_STARTER_BUS_TYPE',None)
-os.environ.pop('INFINITECASTLEVM_SOCKET',None)
+os.environ.pop('INFINITYCASTLEWM_SOCKET',None)
 if not argv:sys.exit('Empty application request')
 def profile(name):
     p=root/'profiles'/name; p.mkdir(mode=0o700,parents=True,exist_ok=True); return str(p)
@@ -150,7 +150,7 @@ def _cascade(sock,before):
                 except Exception: return
                 break
         return
-if (os.getenv('CASTLE_NO_CASCADE')!='1' and os.getenv('XDG_CURRENT_DESKTOP')=='infinitecastlevm'
+if (os.getenv('CASTLE_NO_CASCADE')!='1' and os.getenv('XDG_CURRENT_DESKTOP')=='infinitycastlewm'
         and not (runtime/'castle-no-cascade').exists()):
     try: before={w['id'] for w in json.loads(msg(ipc,'--json','state'))['Ok']['State']['windows']}
     except Exception: before=set()

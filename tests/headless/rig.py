@@ -30,10 +30,10 @@ class Stage:
 
     def inner(self, **more):
         """Environment of a program inside the canvas."""
-        return dict(self.env, WAYLAND_DISPLAY='wayland-2', XDG_CURRENT_DESKTOP='infinitecastlevm', **more)
+        return dict(self.env, WAYLAND_DISPLAY='wayland-2', XDG_CURRENT_DESKTOP='infinitycastlewm', **more)
 
     def msg(self, *args):
-        return self.run(self.root/'infinitecastlevm', 'msg', *args)
+        return self.run(self.root/'infinitycastlewm', 'msg', *args)
 
     def state(self):
         return json.loads(self.msg('--json', 'state'))['Ok']['State']
@@ -48,7 +48,7 @@ class Stage:
         return got
 
     def install(self, config=lambda text: text):
-        shutil.copy2(self.binary, self.root/'infinitecastlevm')
+        shutil.copy2(self.binary, self.root/'infinitycastlewm')
         (self.root/'.castle-setup-owner').write_text(str(self.root) + '\n')
         self.run(REPO/'install.sh', '--no-hypr', timeout=120, stderr=self.log)
         path = self.root/'config.toml'
@@ -59,7 +59,7 @@ class Stage:
         w, h = self.size
         conf = self.tmp/'sway.conf'
         conf.write_text(f'output HEADLESS-1 mode {w}x{h}\nseat seat0 fallback true\nxwayland disable\n'
-                        'default_border none\nfocus_follows_mouse no\nfor_window [app_id="[.]InfiniteCastleVM$"] '
+                        'default_border none\nfocus_follows_mouse no\nfor_window [app_id="[.]InfinityCastleWM$"] '
                         f'floating enable, resize set width {w} px height {h} px, move position 0 px 0 px\n')
         if mhz:
             self.env['CASTLE_HOST_MHZ'] = str(mhz)
@@ -73,12 +73,12 @@ class Stage:
                     verify_peer(sock, sway.pid)
                 self.env['WAYLAND_DISPLAY'] = outer.name
                 with child([self.root/'start'], self.env, self.log) as castle:
-                    ipc = self.rt/'infinitecastlevm/ipc-wayland-2.sock'
+                    ipc = self.rt/'infinitycastlewm/ipc-wayland-2.sock'
                     until(ipc.is_socket, 'private Castle')
                     with socket.socket(socket.AF_UNIX) as sock:
                         sock.connect(str(ipc))
                         verify_peer(sock, castle.pid)
-                    self.env['INFINITECASTLEVM_SOCKET'] = str(ipc)
+                    self.env['INFINITYCASTLEWM_SOCKET'] = str(ipc)
                     until(lambda: self.state()['outputs'], 'canvas output')
                     yield castle
         finally:

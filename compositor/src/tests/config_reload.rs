@@ -250,7 +250,7 @@ fn reload_rejects_an_infinite_output_scale_and_the_pointer_still_moves() {
 
 #[test]
 fn a_zoom_in_after_reloading_a_zero_zoom_step_keeps_the_view_finite() {
-    use infinitecastlevm::config::Action;
+    use infinitycastlewm::config::Action;
     use smithay::utils::Point;
     let mut f = Fixture::with_config(config(""));
     f.add_output(1, (1920, 1080));
@@ -427,10 +427,10 @@ fn assert_applies(f: &mut Fixture, drift: f64, what: &str) {
 #[test]
 fn a_config_made_in_a_missing_folder_applies_and_so_does_its_next_save() {
     let base = TempDir::new();
-    let path = base.path().join("infinitecastlevm/config.toml");
+    let path = base.path().join("infinitycastlewm/config.toml");
     let mut f = watching(&path);
 
-    fs::create_dir(base.path().join("infinitecastlevm")).unwrap();
+    fs::create_dir(base.path().join("infinitycastlewm")).unwrap();
     save(&path, "0.75");
     assert_applies(&mut f, 0.75, "the new config");
 
@@ -456,10 +456,10 @@ fn a_linked_folder_put_in_place_of_a_missing_one_applies_and_so_do_edits_in_it()
     let dotfiles = base.path().join("dotfiles");
     fs::create_dir(&dotfiles).unwrap();
     save(&dotfiles.join("config.toml"), "0.75");
-    let path = base.path().join("infinitecastlevm/config.toml");
+    let path = base.path().join("infinitycastlewm/config.toml");
     let mut f = watching(&path);
 
-    symlink(&dotfiles, base.path().join("infinitecastlevm")).unwrap();
+    symlink(&dotfiles, base.path().join("infinitycastlewm")).unwrap();
     assert_applies(&mut f, 0.75, "the config in the linked folder");
 
     save(&dotfiles.join("config.toml"), "0.125");
@@ -470,7 +470,7 @@ fn a_linked_folder_put_in_place_of_a_missing_one_applies_and_so_do_edits_in_it()
 fn a_config_linked_in_later_applies_and_so_do_edits_of_its_target() {
     let folder = TempDir::new();
     let dotfiles = TempDir::new();
-    let target = dotfiles.path().join("infinitecastlevm.toml");
+    let target = dotfiles.path().join("infinitycastlewm.toml");
     save(&target, "0.75");
     let path = folder.path().join("config.toml");
     let mut f = watching(&path);
@@ -562,7 +562,7 @@ fn an_atomic_save_applies() {
 fn an_edit_of_a_linked_configs_target_applies() {
     let folder = TempDir::new();
     let dotfiles = TempDir::new();
-    let target = dotfiles.path().join("infinitecastlevm.toml");
+    let target = dotfiles.path().join("infinitycastlewm.toml");
     save(&target, "0.25");
     let path = folder.path().join("config.toml");
     symlink(&target, &path).unwrap();
@@ -601,7 +601,7 @@ fn other_files_in_the_folder_do_not_reload() {
 fn a_plain_config_replaced_by_a_link_applies() {
     let folder = TempDir::new();
     let dotfiles = TempDir::new();
-    let target = dotfiles.path().join("infinitecastlevm.toml");
+    let target = dotfiles.path().join("infinitycastlewm.toml");
     save(&target, "0.75");
     let path = folder.path().join("config.toml");
     save(&path, "0.25");
@@ -617,7 +617,7 @@ fn a_plain_config_replaced_by_a_link_applies() {
 fn a_config_hard_linked_in_later_applies() {
     let folder = TempDir::new();
     let dotfiles = TempDir::new();
-    let target = dotfiles.path().join("infinitecastlevm.toml");
+    let target = dotfiles.path().join("infinitycastlewm.toml");
     save(&target, "0.75");
     let path = folder.path().join("config.toml");
     let mut f = watching(&path);
@@ -727,7 +727,7 @@ fn a_new_config_given_its_name_once_written_applies() {
 fn a_linked_configs_target_made_anew_without_a_name_applies() {
     let folder = TempDir::new();
     let dotfiles = TempDir::new();
-    let target = dotfiles.path().join("infinitecastlevm.toml");
+    let target = dotfiles.path().join("infinitycastlewm.toml");
     save(&target, "0.25");
     let path = folder.path().join("config.toml");
     symlink(&target, &path).unwrap();
@@ -745,7 +745,7 @@ fn a_linked_folder_put_in_place_of_a_removed_one_applies_and_so_do_edits_in_it()
     let dotfiles = base.path().join("dotfiles");
     fs::create_dir(&dotfiles).unwrap();
     save(&dotfiles.join("config.toml"), "0.75");
-    let folder = base.path().join("infinitecastlevm");
+    let folder = base.path().join("infinitycastlewm");
     fs::create_dir(&folder).unwrap();
     save(&folder.join("config.toml"), "0.25");
     let mut f = watching(&folder.join("config.toml"));
@@ -763,13 +763,13 @@ fn a_linked_folder_put_in_place_of_a_removed_one_applies_and_so_do_edits_in_it()
 #[test]
 fn a_folder_made_in_place_of_one_renamed_away_applies() {
     let base = TempDir::new();
-    let folder = base.path().join("infinitecastlevm");
+    let folder = base.path().join("infinitycastlewm");
     fs::create_dir(&folder).unwrap();
     let path = folder.join("config.toml");
     save(&path, "0.25");
     let mut f = watching(&path);
 
-    fs::rename(&folder, base.path().join("infinitecastlevm.bak")).unwrap();
+    fs::rename(&folder, base.path().join("infinitycastlewm.bak")).unwrap();
     // Lets the watch see the folder go before another takes its place.
     pump_for(&mut f, Duration::from_millis(50));
     fs::create_dir(&folder).unwrap();

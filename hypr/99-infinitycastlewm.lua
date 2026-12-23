@@ -1,10 +1,10 @@
 
--- BEGIN infinitecastlevm (nested canvas)
-hl.workspace_rule({ workspace = "special:castlevm-canvas", gaps_out = 0, gaps_in = 0 })
+-- BEGIN infinitycastlewm (nested canvas)
+hl.workspace_rule({ workspace = "special:castlewm-canvas", gaps_out = 0, gaps_in = 0 })
 -- float: a tiled canvas would split the screen with any window that lands on
 -- this workspace.
-hl.window_rule({ match = { class = "^io[.]github[.]euroysx[.]InfiniteCastleVM$" },
-    workspace = "special:castlevm-canvas silent", float = true,
+hl.window_rule({ match = { class = "^io[.]github[.]euroysx[.]InfinityCastleWM$" },
+    workspace = "special:castlewm-canvas silent", float = true,
     size = { "(monitor_w)", "(monitor_h-44)" }, move = { "0", "44" },
     border_size = 0, rounding = 0 })
 hl.bind("CTRL + SUPER + D", hl.dsp.exec_cmd("$HOME/.local/bin/castle-toggle"),
@@ -13,10 +13,10 @@ hl.bind("CTRL + SUPER + D", hl.dsp.exec_cmd("$HOME/.local/bin/castle-toggle"),
 do
     local function onCanvas()
         local w = hl.get_active_window()
-        return w and w.class == 'io.github.euroysx.InfiniteCastleVM'
+        return w and w.class == 'io.github.euroysx.InfinityCastleWM'
     end
     local function route(key, action, original, label, release)
-        local inside = hl.dsp.exec_cmd('$HOME/.local/share/infinitecastlevm-hypr/launch --host ' .. action)
+        local inside = hl.dsp.exec_cmd('$HOME/.local/share/infinitycastlewm-hypr/launch --host ' .. action)
         hl.unbind(key)
         hl.bind(key, function()
             if onCanvas() then hl.dispatch(inside) else hl.dispatch(original) end
@@ -25,7 +25,7 @@ do
     -- Keep both Quickshell's normal action and its fallback outside Castle.
     -- The host picker cannot see the nested clipboard or its output geometry.
     local snipKey = 'SUPER + SHIFT + S'
-    local snip = hl.dsp.exec_cmd('$HOME/.local/share/infinitecastlevm-hypr/castle snip')
+    local snip = hl.dsp.exec_cmd('$HOME/.local/share/infinitycastlewm-hypr/castle snip')
     local region = hl.dsp.global('quickshell:regionScreenshot')
     local fallback = hl.dsp.exec_cmd('qs -c $qsConfig ipc call TEST_ALIVE || pidof slurp || hyprshot --freeze --clipboard-only --mode region --silent')
     hl.unbind(snipKey)
@@ -48,4 +48,4 @@ do
     route('SUPER + SUPER_L', 'apps', search, 'Shell: Toggle search', true)
     route('SUPER + SUPER_R', 'apps', search, 'Shell: Toggle search', true)
 end
--- END infinitecastlevm
+-- END infinitycastlewm

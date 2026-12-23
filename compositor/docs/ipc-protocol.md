@@ -1,15 +1,15 @@
 # IPC protocol
 
-<!-- description: The JSON requests, replies and events on the socket of infinitecastlevm, and its state file for panels. -->
+<!-- description: The JSON requests, replies and events on the socket of infinitycastlewm, and its state file for panels. -->
 
-The socket behind [`infinitecastlevm msg`](ipc.md), for programs that talk to infinitecastlevm without it, and the
+The socket behind [`infinitycastlewm msg`](ipc.md), for programs that talk to infinitycastlewm without it, and the
 state file for panels.
 
 ## The socket
 
-It is `$XDG_RUNTIME_DIR/infinitecastlevm/ipc-<WAYLAND_DISPLAY>.sock`. Every running infinitecastlevm has its own, and
-a program inside a session finds that session's. `INFINITECASTLEVM_SOCKET` names another socket for
-`infinitecastlevm msg` to connect to. infinitecastlevm itself always listens on the path above.
+It is `$XDG_RUNTIME_DIR/infinitycastlewm/ipc-<WAYLAND_DISPLAY>.sock`. Every running infinitycastlewm has its own, and
+a program inside a session finds that session's. `INFINITYCASTLEWM_SOCKET` names another socket for
+`infinitycastlewm msg` to connect to. infinitycastlewm itself always listens on the path above.
 
 > [!WARNING]
 > Whoever can write to the socket controls the session: `action` starts any command with `exec`
@@ -20,7 +20,7 @@ Send one JSON request per line. Each gets one line back: `{"Ok": <response>}`, o
 `{"Err": "message"}`, also for a line that isn't a request. The connection stays open for more until the client closes it.
 
 ```bash
-SOCK="$XDG_RUNTIME_DIR/infinitecastlevm/ipc-$WAYLAND_DISPLAY.sock"
+SOCK="$XDG_RUNTIME_DIR/infinitycastlewm/ipc-$WAYLAND_DISPLAY.sock"
 
 echo '"State"'            | socat -t1 - UNIX-CONNECT:"$SOCK"
 echo '{"Camera":[500,300]}' | socat -t1 - UNIX-CONNECT:"$SOCK"
@@ -68,7 +68,7 @@ Limits, beyond which the reply is an `Err`:
 - Bookmarks: 256, with names of up to 256 bytes.
 - `Layout`: needs `short`, so `{"Layout":{}}` is wrong.
 
-infinitecastlevm closes a connection that sends a line of over 1 MiB, or that doesn't read a reply within a
+infinitycastlewm closes a connection that sends a line of over 1 MiB, or that doesn't read a reply within a
 second. It takes up to 1024 connections.
 
 ## Responses
@@ -162,8 +162,8 @@ replies come between the events and start with `Ok` or `Err`, the events with `S
 
 ## State file
 
-For panels that only read, infinitecastlevm also writes `$XDG_RUNTIME_DIR/infinitecastlevm/state`, with one
-`key=value` per line, up to about 10 times per second. A infinitecastlevm in a window on another desktop
+For panels that only read, infinitycastlewm also writes `$XDG_RUNTIME_DIR/infinitycastlewm/state`, with one
+`key=value` per line, up to about 10 times per second. A infinitycastlewm in a window on another desktop
 doesn't write it.
 
 | Key | Value |

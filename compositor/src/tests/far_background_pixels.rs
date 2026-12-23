@@ -13,7 +13,7 @@ use image::{Rgba, RgbaImage};
 use smithay::output::Output;
 use smithay::utils::{Logical, Physical, Point, Scale, Size};
 
-use infinitecastlevm::canvas::CanvasLoc;
+use infinitycastlewm::canvas::CanvasLoc;
 
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, Response, ScreenshotTarget};
@@ -313,7 +313,7 @@ fn a_far_baked_dot_grid_draws_the_frame_at_the_origin() {
     let background = shader_background(
         temp.path(),
         "dot_grid.glsl",
-        infinitecastlevm::config::DEFAULT_SHADER,
+        infinitycastlewm::config::DEFAULT_SHADER,
         true,
     );
     // Whole dot periods and whole coarsest chunks, so the chunks also fall
@@ -362,7 +362,7 @@ fn every_background_composes_at_any_distance() {
             shader_background(
                 temp.path(),
                 "dot_grid.glsl",
-                infinitecastlevm::config::DEFAULT_SHADER,
+                infinitycastlewm::config::DEFAULT_SHADER,
                 true,
             ),
             true,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""infinitecastlevm-decal: render a transparent image as a borderless Wayland window.
+"""infinitycastlewm-decal: render a transparent image as a borderless Wayland window.
 
 Pin transparent PNGs/SVGs to canvas coordinates so they sit on the dot grid,
 below all windows, off alt-tab, and pan with the canvas — hand-drawn shortcut
@@ -8,7 +8,7 @@ sheets, logos, region labels, etc.
 Deps: python-gobject + gtk4  (Arch: `pacman -S python-gobject gtk4`)
 
 Usage:
-    infinitecastlevm-decal PATH [--title NAME]
+    infinitycastlewm-decal PATH [--title NAME]
 
 Each invocation is one decal window. Match it with a `widget = true` window
 rule by `--title`, then launch from `autostart` in config.toml:
@@ -16,8 +16,8 @@ rule by `--title`, then launch from `autostart` in config.toml:
     # config.toml (autostart is a top-level key — keep it above the
     # [[window_rules]] tables, or TOML parses it into the last rule)
     autostart = [
-        "infinitecastlevm-decal ~/decals/shortcuts.svg --title shortcuts",
-        "infinitecastlevm-decal ~/decals/logo.png      --title logo",
+        "infinitycastlewm-decal ~/decals/shortcuts.svg --title shortcuts",
+        "infinitycastlewm-decal ~/decals/logo.png      --title logo",
     ]
 
     [[window_rules]]
@@ -66,7 +66,7 @@ def on_activate(app):
 # NON_UNIQUE so each invocation is its own window (otherwise GTK's
 # single-instance handoff makes the 2nd call activate the 1st and exit).
 app = Gtk.Application(
-    application_id="org.infinitecastlevm.Decal", flags=Gio.ApplicationFlags.NON_UNIQUE
+    application_id="org.infinitycastlewm.Decal", flags=Gio.ApplicationFlags.NON_UNIQUE
 )
 app.connect("activate", on_activate)
 app.run(None)

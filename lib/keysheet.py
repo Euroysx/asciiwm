@@ -18,12 +18,12 @@ def ipc_socket():
     wl = os.environ.get('WAYLAND_DISPLAY', '')
     if not wl:
         return None
-    p = Path(rt) / 'infinitecastlevm' / f'ipc-{wl}.sock'
+    p = Path(rt) / 'infinitycastlewm' / f'ipc-{wl}.sock'
     if p.is_socket():
         return str(p)
     # Wayland display unset or wrong (launched from a shell): fall back to the
     # single running instance, never guess between several.
-    socks = sorted((Path(rt) / 'infinitecastlevm').glob('ipc-wayland-*.sock'))
+    socks = sorted((Path(rt) / 'infinitycastlewm').glob('ipc-wayland-*.sock'))
     ours = [s for s in socks if s.is_socket() and s.stat().st_uid == os.getuid()]
     return str(ours[0]) if len(ours) == 1 else None
 
@@ -67,8 +67,8 @@ def read_bindings():
     if sock:
         try:
             out = subprocess.check_output(
-                [str(root / 'infinitecastlevm'), 'msg', 'bindings'],
-                env=dict(os.environ, INFINITECASTLEVM_SOCKET=sock), timeout=4, text=True)
+                [str(root / 'infinitycastlewm'), 'msg', 'bindings'],
+                env=dict(os.environ, INFINITYCASTLEWM_SOCKET=sock), timeout=4, text=True)
             return parse(out)
         except Exception:
             pass

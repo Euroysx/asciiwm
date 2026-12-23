@@ -6,7 +6,7 @@ from pathlib import Path
 
 HOME = Path.home()
 HERE = Path(__file__).resolve().parent
-ROOT = HERE if (HERE / '.standalone').is_file() else Path(os.environ.get('CASTLE_ROOT', HOME / '.local/share/infinitecastlevm-hypr'))
+ROOT = HERE if (HERE / '.standalone').is_file() else Path(os.environ.get('CASTLE_ROOT', HOME / '.local/share/infinitycastlewm-hypr'))
 if (ROOT / '.standalone').is_file():
     os.environ['CASTLE_ROOT'] = str(ROOT)
 for _p in (ROOT, Path(__file__).resolve().parent.parent / 'lib'):

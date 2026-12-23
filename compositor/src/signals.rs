@@ -20,7 +20,7 @@ use std::mem::MaybeUninit;
 
 use smithay::reexports::calloop;
 
-use crate::state::InfiniteCastle;
+use crate::state::InfinityCastle;
 
 const BLOCKED: &[libc::c_int] = &[libc::SIGINT, libc::SIGTERM, libc::SIGHUP];
 
@@ -38,7 +38,7 @@ pub fn unblock_all() -> io::Result<()> {
     set_sigmask(&empty_sigset()?)
 }
 
-pub fn listen(handle: &calloop::LoopHandle<'static, InfiniteCastle>) {
+pub fn listen(handle: &calloop::LoopHandle<'static, InfinityCastle>) {
     use calloop::signals::{Signal, Signals};
 
     let signals = Signals::new(&[Signal::SIGINT, Signal::SIGTERM, Signal::SIGHUP])

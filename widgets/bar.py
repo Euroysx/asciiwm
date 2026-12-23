@@ -8,7 +8,7 @@
   right   media, CPU, memory, volume, mic, brightness, battery, background, candle timer, MT5, clock,
           settings, power
 
-State is pushed by `infinitecastlevm msg subscribe`, so the radar moves with the camera
+State is pushed by `infinitycastlewm msg subscribe`, so the radar moves with the camera
 and an idle canvas costs nothing. The accent follows the running background and
 the surfaces follow the illogical-impulse palette when that shell is installed.
 """
@@ -62,9 +62,9 @@ import desktop_data as dd  # noqa: E402
 import gadgets  # noqa: E402
 from kit import cairo_rgba, rounded_rect  # noqa: E402
 
-NAME = 'castlevm.bar'
-SOCK = str(RUNTIME / 'infinitecastlevm' / f'ipc-{WL}.sock')
-INFINITECASTLEVM, CASTLE, CASTLEW = (str(ROOT / n) for n in ('infinitecastlevm', 'castle', 'castlew'))
+NAME = 'castlewm.bar'
+SOCK = str(RUNTIME / 'infinitycastlewm' / f'ipc-{WL}.sock')
+INFINITYCASTLEWM, CASTLE, CASTLEW = (str(ROOT / n) for n in ('infinitycastlewm', 'castle', 'castlew'))
 
 SCENES = {layer: (name, accent) for name, (layer, accent) in dl.BACKDROPS.items()}
 STILL = ('still', dl.STILL_ACCENT)
@@ -113,7 +113,7 @@ window {{ background: transparent; }}
 
 def run(*cmd):
     """Fire and forget, off the main loop; waits so no zombies are left."""
-    env = dict(CHILD_ENV, INFINITECASTLEVM_SOCKET=SOCK)
+    env = dict(CHILD_ENV, INFINITYCASTLEWM_SOCKET=SOCK)
 
     def work():
         try:
@@ -127,7 +127,7 @@ def run(*cmd):
 def start(*cmd):
     """Like run(), for things that stay open. Returns the process, in a group of its own."""
     try:
-        proc = subprocess.Popen([str(c) for c in cmd], env=dict(CHILD_ENV, INFINITECASTLEVM_SOCKET=SOCK), start_new_session=True,
+        proc = subprocess.Popen([str(c) for c in cmd], env=dict(CHILD_ENV, INFINITYCASTLEWM_SOCKET=SOCK), start_new_session=True,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         return None
@@ -263,7 +263,7 @@ class Radar(Gtk.DrawingArea):
                 self.bar.go(wid)
                 return
         cx, cy = dl.map_to_world(x, y, self.view)
-        run(INFINITECASTLEVM, 'msg', 'camera', str(round(cx)), str(round(cy)))
+        run(INFINITYCASTLEWM, 'msg', 'camera', str(round(cx)), str(round(cy)))
 
 
 class App(Gtk.Button):
@@ -340,7 +340,7 @@ class Bar:
     def left(self):
         self.zoom_ring = Ring(self, size=30)
         self.zoom_button = button(self.zoom_ring, 'Zoom · click for everything / back, scroll to zoom',
-                                  lambda: run(INFINITECASTLEVM, 'msg', 'action', 'zoom-to-fit'))
+                                  lambda: run(INFINITYCASTLEWM, 'msg', 'action', 'zoom-to-fit'))
         on_scroll(self.zoom_button, self.zoom_step)
         self.radar = Radar(self)
         return self.island(self.zoom_button, self.radar)
@@ -359,7 +359,7 @@ class Bar:
                 ('notes', 'edit_note', 'NOTE', 'Notes', None),
                 ('calc', 'calculate', 'CALC', 'Calculator', None),
                 ('zen', 'filter_center_focus', 'ZEN', 'Focus mode · dim every other window',
-                 lambda: self.act(lambda: subprocess.run([CASTLE, 'zen'], env=dict(CHILD_ENV, INFINITECASTLEVM_SOCKET=SOCK), timeout=15,
+                 lambda: self.act(lambda: subprocess.run([CASTLE, 'zen'], env=dict(CHILD_ENV, INFINITYCASTLEWM_SOCKET=SOCK), timeout=15,
                                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))):
             text = label('glyph' if self.symbols else 'word', glyph if self.symbols else word)
             self.kit[name] = button(text, tip, action or self.card(name), 'tool')
@@ -494,12 +494,12 @@ class Bar:
     def go(self, wid):
         win = next((w for w in self.windows if w['id'] == wid), None)
         if win and win.get('suspended'):
-            run(INFINITECASTLEVM, 'msg', 'relaunch', '--id', wid)
+            run(INFINITYCASTLEWM, 'msg', 'relaunch', '--id', wid)
         elif win:
             run(CASTLE, 'fit', '--id', wid)
 
     def zoom_step(self, closer):
-        run(INFINITECASTLEVM, 'msg', 'action', 'zoom-in' if closer else 'zoom-out')
+        run(INFINITYCASTLEWM, 'msg', 'action', 'zoom-in' if closer else 'zoom-out')
 
     def act(self, change):
         def work():
@@ -595,10 +595,10 @@ class Bar:
     # ------------------------------------------------------------ canvas state
     def follow(self):
         """Read pushed snapshots. Only the newest one waiting gets drawn."""
-        env = dict(os.environ, INFINITECASTLEVM_SOCKET=SOCK)
+        env = dict(os.environ, INFINITYCASTLEWM_SOCKET=SOCK)
         while Path(SOCK).is_socket():
             try:
-                self.stream = subprocess.Popen([INFINITECASTLEVM, 'msg', '--json', 'subscribe'], env=env, text=True,
+                self.stream = subprocess.Popen([INFINITYCASTLEWM, 'msg', '--json', 'subscribe'], env=env, text=True,
                                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                                stderr=subprocess.DEVNULL)
                 for line in self.stream.stdout:
@@ -872,7 +872,7 @@ class Bar:
             time.sleep(4)
 
     def reopen(self, saved):
-        env = dict(CHILD_ENV, INFINITECASTLEVM_SOCKET=SOCK)
+        env = dict(CHILD_ENV, INFINITYCASTLEWM_SOCKET=SOCK)
         for name, at in (saved.get('places') or {}).items():
             if isinstance(at, list) and len(at) == 2:
                 dl.canvas_msg('bookmark', str(name), str(at[0]), str(at[1]))

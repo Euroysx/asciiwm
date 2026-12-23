@@ -8,12 +8,12 @@
 //! applies without remapping the window; the SSD title bar stays with the
 //! compositor whatever the rule says.
 
-use infinitecastlevm::config::{BTN_LEFT, BTN_RIGHT};
+use infinitycastlewm::config::{BTN_LEFT, BTN_RIGHT};
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point};
 
 use crate::grabs::{MoveGrab, PanGrab, ResizeGrab};
-use crate::state::{InfiniteCastle, StageWindow};
+use crate::state::{InfinityCastle, StageWindow};
 
 use super::client::ClientId;
 use super::input_backend::{
@@ -173,7 +173,7 @@ fn center_of(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     ))
 }
 
-fn grab_is<G: smithay::input::pointer::PointerGrab<InfiniteCastle>>(f: &mut Fixture) -> bool {
+fn grab_is<G: smithay::input::pointer::PointerGrab<InfinityCastle>>(f: &mut Fixture) -> bool {
     f.state()
         .seat
         .get_pointer()

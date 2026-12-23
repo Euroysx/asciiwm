@@ -10,10 +10,10 @@ use smithay::desktop::Window;
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
 
-use infinitecastlevm::canvas::{CanvasLoc, Chrome, content_to_rule, rule_to_content};
-use infinitecastlevm::config::{Action, BTN_LEFT, BTN_RIGHT, DecorationMode, Direction};
-use infinitecastlevm::layout::snap::SnapRect;
-use infinitecastlevm::session::{self, Origin, SessionEntry, SessionEnvelope};
+use infinitycastlewm::canvas::{CanvasLoc, Chrome, content_to_rule, rule_to_content};
+use infinitycastlewm::config::{Action, BTN_LEFT, BTN_RIGHT, DecorationMode, Direction};
+use infinitycastlewm::layout::snap::SnapRect;
+use infinitycastlewm::session::{self, Origin, SessionEntry, SessionEnvelope};
 use wayland_client::protocol::wl_surface::WlSurface;
 
 use super::client::ClientId;
@@ -83,7 +83,7 @@ fn position(f: &mut Fixture, window: &Window) -> (f64, f64) {
 /// `element`'s frame on the canvas: content, border and title bar.
 fn frame(f: &mut Fixture, element: &StageWindow) -> SnapRect {
     let loc = f.state().stage.position_of(element).unwrap();
-    let size = infinitecastlevm::stage::StageElement::size(element);
+    let size = infinitycastlewm::stage::StageElement::size(element);
     let Chrome { bar, border } = f.state().element_chrome(element);
     let (bar, border) = (f64::from(bar), f64::from(border));
     SnapRect {
@@ -417,7 +417,7 @@ fn msg_move(f: &mut Fixture, element: &StageWindow, to: (i64, i64)) -> Response 
 /// replies in.
 fn rule_point(f: &mut Fixture, element: &StageWindow) -> Response {
     let loc = f.state().stage.position_of(element).unwrap();
-    let size = infinitecastlevm::stage::StageElement::size(element);
+    let size = infinitycastlewm::stage::StageElement::size(element);
     let chrome = f.state().element_chrome(element);
     let (x, y) = content_to_rule(loc, size, chrome);
     Response::Position { x, y }
@@ -550,7 +550,7 @@ fn auto_placement_offers_no_slot_outside() {
     let (ra, rb) = (window_frame(&mut f, &a), window_frame(&mut f, &b));
     assert!(inside(&rb), "{rb:?}");
     assert!(
-        infinitecastlevm::layout::cluster::adjacent_side(&ra, &rb, f.state().config.snap_gap).is_some(),
+        infinitycastlewm::layout::cluster::adjacent_side(&ra, &rb, f.state().config.snap_gap).is_some(),
         "docked beside a: {ra:?}, {rb:?}"
     );
 }
@@ -582,7 +582,7 @@ fn a_window_opened_over_a_fullscreen_one_tucks_in_on_a_side_inside() {
     let r = window_frame(&mut f, &new);
     assert!(inside(&r), "{r:?}");
     assert!(
-        infinitecastlevm::layout::cluster::adjacent_side(&home, &r, f.state().config.snap_gap).is_some(),
+        infinitycastlewm::layout::cluster::adjacent_side(&home, &r, f.state().config.snap_gap).is_some(),
         "beside the fullscreen window's place: {home:?}, {r:?}"
     );
 }

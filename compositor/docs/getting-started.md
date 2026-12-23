@@ -1,8 +1,8 @@
 # Getting started
 
-<!-- description: The first session in infinitecastlevm: start it, find the way on the canvas and change the first settings. -->
+<!-- description: The first session in infinitycastlewm: start it, find the way on the canvas and change the first settings. -->
 
-The session needs infinitecastlevm, a terminal and a launcher: see [Install](install.md).
+The session needs infinitycastlewm, a terminal and a launcher: see [Install](install.md).
 
 Windows lie on one endless canvas, and the screen is a camera that looks at a part of
 it. There are no workspaces, and a window can't be minimized.
@@ -10,15 +10,15 @@ it. There are no workspaces, and a window can't be minimized.
 `Mod` is the Super key.
 
 > [!TIP]
-> To try it without logging out, run `infinitecastlevm` in a terminal. It opens as a window
+> To try it without logging out, run `infinitycastlewm` in a terminal. It opens as a window
 > on the current desktop, and `Mod` is `Alt` there. Only the mouse and the keyboard work:
 > gestures with 3 or 4 fingers don't reach it. The desktop may also keep keys such
 > as `Alt+Tab` for itself. Nothing in it is saved.
 
 ## 1. Starting
 
-infinitecastlevm starts from the login screen, where **infinitecastlevm** is an entry in the session menu.
-Without a login screen, `infinitecastlevm-session` in a text console starts it.
+infinitycastlewm starts from the login screen, where **infinitycastlewm** is an entry in the session menu.
+Without a login screen, `infinitycastlewm-session` in a text console starts it.
 
 The canvas starts empty, without a panel or a menu.
 
@@ -80,7 +80,7 @@ first. `Mod+Shift+1` saves the current view as bookmark 1.
 ## 5. Locking and quitting
 
 - `Mod+L` locks the screen, if `swaylock` is installed.
-- **`Mod+Ctrl+Shift+Q` quits infinitecastlevm at once, without asking.** The apps end too, so
+- **`Mod+Ctrl+Shift+Q` quits infinitycastlewm at once, without asking.** The apps end too, so
   unsaved work is lost.
 
 At the next start the view comes back. In the place of most windows that were open
@@ -89,19 +89,19 @@ app again there. [Restore after a restart](session.md) describes how to change t
 
 ## A full desktop
 
-infinitecastlevm alone is a bare canvas. [`extras/`](../extras/) in the repository is a setup made for
+infinitycastlewm alone is a bare canvas. [`extras/`](../extras/) in the repository is a setup made for
 it: a config, a lock screen that also locks before sleep, a launcher that finds open and
 suspended windows too, frosted terminals, a photo of the sea as the background, and a sheet of
 shortcuts at home. [flotsam](https://github.com/malbiruk/flotsam), an island at the top of the
 screen with a control center and notifications, comes with it if wanted.
 
 ```bash
-git clone https://github.com/Euroysx/infinitecastlevm
-cd infinitecastlevm/compositor/extras
+git clone https://github.com/Euroysx/infinitycastlewm
+cd infinitycastlewm/compositor/extras
 ./install.sh
 ```
 
-The script copies the files into `~/.config/infinitecastlevm/`, with a launcher theme in
+The script copies the files into `~/.config/infinitycastlewm/`, with a launcher theme in
 `~/.config/fuzzel/` and, when flotsam is installed and has no config yet, one in
 `~/.config/flotsam/`. A file of the same name from before moves to a backup,
 `<file>.<date>.bak`. At the end it lists the programs still missing, with one command that
@@ -113,8 +113,8 @@ programs for the panel and the notifications. [Bars and shells](desktop.md) list
 
 ## First settings
 
-All settings are in one file, `~/.config/infinitecastlevm/config.toml`. At first there is no such
-file, and infinitecastlevm runs on its defaults. The keyboard layout is the system's, and the scale
+All settings are in one file, `~/.config/infinitycastlewm/config.toml`. At first there is no such
+file, and infinitycastlewm runs on its defaults. The keyboard layout is the system's, and the scale
 of each monitor follows its size and resolution. Both can be set by hand:
 
 ```toml
@@ -123,18 +123,18 @@ layout = "us,ru"                    # two layouts
 options = "grp:win_space_toggle"    # Super+Space switches between them
 
 [[outputs]]
-name = "eDP-1"                      # `infinitecastlevm msg state` lists the names
+name = "eDP-1"                      # `infinitycastlewm msg state` lists the names
 scale = 1.5                         # 1.0 is 100%
 ```
 
 Most changes apply on saving the file. `autostart`, `[xwayland]` and the graphics card
 chosen in `[backend]` wait for the next start, and window rules apply to windows opened
 after the save. A mistake in the file shows as a message at the bottom of the screen
-until it is fixed, and `infinitecastlevm --check-config` prints the details.
+until it is fixed, and `infinitycastlewm --check-config` prints the details.
 
 [All settings](config.md) has every option with its default, and
 [How the config works](config-file.md) explains the file. The same list is on the disk as
-`/etc/infinitecastlevm/config.reference.toml`, except on NixOS.
+`/etc/infinitycastlewm/config.reference.toml`, except on NixOS.
 
 Where to go next:
 
@@ -144,5 +144,5 @@ Where to go next:
   sharing, or a complete shell.
 - [Background](background.md): wallpapers and shaders.
 - [Default keys](keys.md): all keys, gestures and mouse buttons.
-  `infinitecastlevm msg bindings` prints the ones in use.
+  `infinitycastlewm msg bindings` prints the ones in use.
 - [Troubleshooting](troubleshooting.md): common problems, and where the log is.

@@ -8,7 +8,7 @@ use smithay::utils::IsAlive;
 use smithay::utils::{Physical, Point, Scale};
 use smithay::wayland::compositor::with_states;
 
-use infinitecastlevm::canvas::{CanvasPos, REL_I32_BOUND, canvas_to_screen};
+use infinitycastlewm::canvas::{CanvasPos, REL_I32_BOUND, canvas_to_screen};
 
 use super::elements::OutputRenderElements;
 use super::renderer::CastleRenderer;
@@ -18,7 +18,7 @@ use super::renderer::CastleRenderer;
 /// is locked. `alpha` dims the pointer cursor only, not a touch drag's icon.
 /// Returns `OutputRenderElements` — either xcursor memory buffers or client surface elements.
 pub fn build_cursor_elements<R: CastleRenderer>(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     renderer: &mut R,
     output: &Output,
     camera: Point<f64, smithay::utils::Logical>,
@@ -35,7 +35,7 @@ pub fn build_cursor_elements<R: CastleRenderer>(
     elements
 }
 
-impl crate::state::InfiniteCastle {
+impl crate::state::InfinityCastle {
     /// Where a touch drag's icon goes on `output` in physical pixels; `None`
     /// off the finger's output.
     pub(crate) fn touch_drag_icon_at(
@@ -68,7 +68,7 @@ impl crate::state::InfiniteCastle {
 
 /// The pointer cursor, and a pointer drag's icon at it.
 fn build_pointer_elements<R: CastleRenderer>(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     renderer: &mut R,
     camera: Point<f64, smithay::utils::Logical>,
     zoom: f64,
@@ -193,7 +193,7 @@ fn dnd_icon_elements<R: CastleRenderer>(
 
 /// Build xcursor memory buffer elements for a named cursor icon.
 fn build_xcursor_elements<R: CastleRenderer>(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     renderer: &mut R,
     physical_pos: Point<f64, Physical>,
     name: &'static str,

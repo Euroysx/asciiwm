@@ -10,7 +10,7 @@ use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size};
 
 use crate::state::{NavZoom, StageWindow};
-use infinitecastlevm::config::{Action, Direction};
+use infinitycastlewm::config::{Action, Direction};
 
 use super::{
     Fixture, PositionOfI32, TICK, adopt_last_configure, config, last_configured, map_top_panel,

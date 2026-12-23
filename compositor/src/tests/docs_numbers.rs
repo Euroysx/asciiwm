@@ -20,10 +20,10 @@ use crate::state::{
     AUTO_PLACE_CLUSTER_THRESHOLD, CAMERA_WRITE_DEBOUNCE, FALLBACK_WINDOW, MARK_TTL,
     MAX_BOOKMARK_NAME, MAX_BOOKMARKS, RELAUNCH_TTL, WRITE_DEBOUNCE, YOUNG_GRACE,
 };
-use infinitecastlevm::canvas::{CAMERA_LIMIT, POSITION_LIMIT, VIEW_VELOCITY_WINDOW, ZOOM_OUT_BEYOND_FIT};
-use infinitecastlevm::config::Config;
-use infinitecastlevm::output_scale::SCALE_STEP;
-use infinitecastlevm::sharp_zoom::SHARP_ZOOM_CAP;
+use infinitycastlewm::canvas::{CAMERA_LIMIT, POSITION_LIMIT, VIEW_VELOCITY_WINDOW, ZOOM_OUT_BEYOND_FIT};
+use infinitycastlewm::config::Config;
+use infinitycastlewm::output_scale::SCALE_STEP;
+use infinitycastlewm::sharp_zoom::SHARP_ZOOM_CAP;
 
 /// What a row compares: a number, or a piece of text.
 #[derive(Debug, PartialEq)]
