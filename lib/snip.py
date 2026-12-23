@@ -12,7 +12,7 @@ import subprocess as sp
 import sys
 import tempfile
 
-import castlelib as dl
+import awmlib as dl
 
 ROOT = Path(__file__).resolve().parent
 
@@ -48,9 +48,9 @@ def picker(data):
     frame = cairo.ImageSurface.create_from_png(io.BytesIO(data))
     size = frame.get_width(), frame.get_height()
     loop = GLib.MainLoop()
-    win = Gtk.Window(decorated=False, title='Castle snip')
+    win = Gtk.Window(decorated=False, title='AsciiWm snip')
     LS.init_for_window(win)
-    LS.set_namespace(win, 'castle-snip')
+    LS.set_namespace(win, 'awm-snip')
     LS.set_layer(win, LS.Layer.OVERLAY)
     LS.set_exclusive_zone(win, -1)
     for edge in (LS.Edge.LEFT, LS.Edge.RIGHT, LS.Edge.TOP, LS.Edge.BOTTOM):
@@ -151,11 +151,11 @@ def parent_display(pid):
 
 
 def recent():
-    """Only default Castle filenames, never clipboard history or arbitrary pictures."""
+    """Only default AsciiWm filenames, never clipboard history or arbitrary pictures."""
     import heapq
     directory = dl.pictures_dir() / 'Screenshots'
-    paths = (p for p in directory.glob('castle-*.png')
-             if re.fullmatch(r'castle-\d{8}-\d{6}-\d{6}\.png', p.name)
+    paths = (p for p in directory.glob('awm-*.png')
+             if re.fullmatch(r'awm-\d{8}-\d{6}-\d{6}\.png', p.name)
              and not p.is_symlink() and p.is_file())
     return heapq.nlargest(5, paths)
 
@@ -166,7 +166,7 @@ def read_png(path):
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
         st = os.fstat(f.fileno())
         if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_size > 96 * 1024**2:
-            raise ValueError('not a local Castle capture')
+            raise ValueError('not a local AsciiWm capture')
         data = f.read(st.st_size)
     if not data.startswith(b'\x89PNG\r\n\x1a\n') or not data.endswith(b'IEND\xaeB`\x82'):
         raise ValueError('incomplete PNG')
@@ -184,9 +184,9 @@ def gallery(paths):
     if not LS.is_supported():
         raise RuntimeError('layer shell unavailable on this display')
     loop = GLib.MainLoop()
-    win = Gtk.Window(decorated=False, title='Castle captures', resizable=False)
+    win = Gtk.Window(decorated=False, title='AsciiWm captures', resizable=False)
     LS.init_for_window(win)
-    LS.set_namespace(win, 'castle-captures')
+    LS.set_namespace(win, 'awm-captures')
     LS.set_layer(win, LS.Layer.OVERLAY)
     LS.set_exclusive_zone(win, -1)
     LS.set_keyboard_mode(win, LS.KeyboardMode.EXCLUSIVE)
@@ -211,7 +211,7 @@ def gallery(paths):
     close.connect('clicked', lambda *_: loop.quit())
     heading.append(close)
     box.append(heading)
-    box.append(Gtk.Label(label='Choose a snip to copy to Castle and the desktop.', xalign=0,
+    box.append(Gtk.Label(label='Choose a snip to copy to AsciiWm and the desktop.', xalign=0,
                          css_classes=['note']))
     valid = set()
 
@@ -237,7 +237,7 @@ def gallery(paths):
             loader.write(data)
             loader.close()
             thumb = Gdk.Texture.new_for_pixbuf(loader.get_pixbuf())
-            stamp = datetime.datetime.strptime(path.name, 'castle-%Y%m%d-%H%M%S-%f.png')
+            stamp = datetime.datetime.strptime(path.name, 'awm-%Y%m%d-%H%M%S-%f.png')
         except (OSError, ValueError, GLib.Error, TypeError):
             continue
         valid.add(i)
@@ -286,7 +286,7 @@ def choose(data, display, paths=None):
 
 def capture(sock, window):
     def msg(*args):
-        p = sp.run([ROOT/'infinitycastlewm', 'msg', *args], env=dict(os.environ, INFINITYCASTLEWM_SOCKET=sock),
+        p = sp.run([ROOT/'asciiwm', 'msg', *args], env=dict(os.environ, ASCIIWM_SOCKET=sock),
                    capture_output=True, timeout=10)
         if p.returncode:
             raise RuntimeError(p.stderr.decode(errors='replace').strip() or 'capture failed')
@@ -339,7 +339,7 @@ def copy(data, display):
 
 def notify(text):
     try:
-        sp.run(['notify-send', '-t', '3000', 'Castle capture', text], timeout=2,
+        sp.run(['notify-send', '-t', '3000', 'AsciiWm capture', text], timeout=2,
                stdout=sp.DEVNULL, stderr=sp.DEVNULL)
     except (OSError, sp.TimeoutExpired):
         pass
@@ -347,7 +347,7 @@ def notify(text):
 
 def main(argv):
     snip = argv[0] == 'snip'
-    parser = argparse.ArgumentParser(prog='castle '+argv[0])
+    parser = argparse.ArgumentParser(prog='awm '+argv[0])
     history = argv[0] == 'captures'
     if history:
         parser.add_argument('action', choices=['list', 'copy'], nargs='?')
@@ -367,7 +367,7 @@ def main(argv):
     if history:
         paths = recent()
         if (args.action == 'copy') != (args.number is not None):
-            parser.error('use castle captures copy NUMBER')
+            parser.error('use awm captures copy NUMBER')
         if args.action == 'list':
             for i, path in enumerate(paths, 1):
                 print(i, path)
@@ -375,11 +375,11 @@ def main(argv):
     sock = dl.ipc_socket()
     inner = dl.display_name() if sock else None
     if not sock or not inner:
-        raise RuntimeError('start Castle first')
+        raise RuntimeError('start AsciiWm first')
     pid = dl._peer_pid(Path(sock))
-    if Path(f'/proc/{pid}/exe').resolve() != ROOT/'infinitycastlewm':
+    if Path(f'/proc/{pid}/exe').resolve() != ROOT/'asciiwm':
         raise RuntimeError('wrong compositor for this installation')
-    with (dl.runtime()/f'castle-snip-{pid}.lock').open('a') as lock:
+    with (dl.runtime()/f'awm-snip-{pid}.lock').open('a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -389,7 +389,7 @@ def main(argv):
             if not number:
                 return 0
             if not 1 <= int(number) <= len(paths):
-                raise ValueError('capture not found; use castle captures list')
+                raise ValueError('capture not found; use awm captures list')
             path = paths[int(number)-1]
             data = read_png(path)
         else:
@@ -399,12 +399,12 @@ def main(argv):
                 if not spec:
                     return 0
                 data = crop(data, spec)
-            name = datetime.datetime.now().strftime('castle-%Y%m%d-%H%M%S-%f.png')
+            name = datetime.datetime.now().strftime('awm-%Y%m%d-%H%M%S-%f.png')
             path = args.file.expanduser() if args.file else dl.pictures_dir()/'Screenshots'/name
             save(data, path)
         print(path, flush=True)
         if args.copy:
-            failed = [label for label, display in [('Castle', inner), ('host', parent_display(pid))]
+            failed = [label for label, display in [('AsciiWm', inner), ('host', parent_display(pid))]
                       if not copy(data, display)]
             message = 'Copied' if history else 'Saved and copied'
             if failed:
@@ -428,4 +428,4 @@ if __name__ == '__main__':
         except (ImportError, OSError, ValueError, RuntimeError, sp.TimeoutExpired) as exc:
             if '--quiet' not in sys.argv:
                 notify(str(exc))
-            sys.exit('Castle capture: '+str(exc))
+            sys.exit('AsciiWm capture: '+str(exc))

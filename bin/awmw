@@ -1,14 +1,14 @@
 #!/usr/bin/python3
-"""castlew — canvas widgets and quick tools (see ``castlew --help``)."""
+"""awmw — canvas widgets and quick tools (see ``awmw --help``)."""
 import os
 import sys
 from pathlib import Path
 
 HOME = Path.home()
 HERE = Path(__file__).resolve().parent
-ROOT = HERE if (HERE / '.standalone').is_file() else Path(os.environ.get('CASTLE_ROOT', HOME / '.local/share/infinitycastlewm-hypr'))
+ROOT = HERE if (HERE / '.standalone').is_file() else Path(os.environ.get('AWM_ROOT', HOME / '.local/share/asciiwm-hypr'))
 if (ROOT / '.standalone').is_file():
-    os.environ['CASTLE_ROOT'] = str(ROOT)
+    os.environ['AWM_ROOT'] = str(ROOT)
 for _p in (ROOT, Path(__file__).resolve().parent.parent / 'lib'):
     if (_p / 'widget_tools.py').is_file():
         sys.path.insert(0, str(_p))
@@ -16,7 +16,7 @@ for _p in (ROOT, Path(__file__).resolve().parent.parent / 'lib'):
 try:
     from widget_tools import main
 except ImportError as e:  # pragma: no cover
-    sys.exit(f'castlew: {e} (is the install complete?)')
+    sys.exit(f'awmw: {e} (is the install complete?)')
 
 if __name__ == '__main__':
     sys.exit(main(sys.argv[1:]))

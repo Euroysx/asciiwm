@@ -16,18 +16,18 @@ static const char *names[] = {"eye", "skull", "ink", "matrix", "torii", "peaks",
                               "plasma", "frost", "fox", "pinball",
                               "vinyl", "jelly", "kaleido", "highway", "bloom", "castle",
                               "shrine", "titan", "wave", "phoenix", "hourglass"};
-static const char *layers[] = {"castle-vermilion", "castle-skull", "castle-ink",  "castle-matrix",
-                               "castle-torii",     "castle-peaks", "castle-knot",
-                               "castle-blackhole", "castle-whale", "castle-wheat", "castle-forest", "castle-swarm", "castle-city",
-                               "castle-dragon", "castle-kraken", "castle-spider", "castle-dungeon", "castle-lighthouse",
-                               "castle-gears", "castle-harp", "castle-letters",
-                               "castle-ufo", "castle-sakura", "castle-owl", "castle-astronaut", "castle-tornado",
-                               "castle-fireworks", "castle-silk", "castle-train",
-                               "castle-kaiju", "castle-bamboo", "castle-puppet", "castle-snowglobe", "castle-pyramids",
-                               "castle-dandelion", "castle-carousel", "castle-koi",
-                               "castle-plasma", "castle-frost", "castle-fox", "castle-pinball",
-                               "castle-vinyl", "castle-jelly", "castle-kaleido", "castle-highway", "castle-bloom", "castle-castle",
-                               "castle-shrine", "castle-titan", "castle-wave", "castle-phoenix", "castle-hourglass"};
+static const char *layers[] = {"awm-vermilion", "awm-skull", "awm-ink",  "awm-matrix",
+                               "awm-torii",     "awm-peaks", "awm-knot",
+                               "awm-blackhole", "awm-whale", "awm-wheat", "awm-forest", "awm-swarm", "awm-city",
+                               "awm-dragon", "awm-kraken", "awm-spider", "awm-dungeon", "awm-lighthouse",
+                               "awm-gears", "awm-harp", "awm-letters",
+                               "awm-ufo", "awm-sakura", "awm-owl", "awm-astronaut", "awm-tornado",
+                               "awm-fireworks", "awm-silk", "awm-train",
+                               "awm-kaiju", "awm-bamboo", "awm-puppet", "awm-snowglobe", "awm-pyramids",
+                               "awm-dandelion", "awm-carousel", "awm-koi",
+                               "awm-plasma", "awm-frost", "awm-fox", "awm-pinball",
+                               "awm-vinyl", "awm-jelly", "awm-kaleido", "awm-highway", "awm-bloom", "awm-castle",
+                               "awm-shrine", "awm-titan", "awm-wave", "awm-phoenix", "awm-hourglass"};
 static bool choose(const char *path) {
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;

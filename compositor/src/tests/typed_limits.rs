@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 
 use smithay::utils::{Logical, Point};
 
-use infinitycastlewm::canvas::{CanvasLoc, CanvasPos, camera_for_center, canvas_to_screen};
-use infinitycastlewm::config::Action;
-use infinitycastlewm::desktop_entry::DesktopEntryCache;
-use infinitycastlewm::session::{self, Origin, SessionEntry, SessionEnvelope, SessionOutput};
+use asciiwm::canvas::{CanvasLoc, CanvasPos, camera_for_center, canvas_to_screen};
+use asciiwm::config::Action;
+use asciiwm::desktop_entry::DesktopEntryCache;
+use asciiwm::session::{self, Origin, SessionEntry, SessionEnvelope, SessionOutput};
 
 use super::input_backend::{FakeDevice, pointer_relative_motion, pointer_to};
 use super::real::TempDir;

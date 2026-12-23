@@ -1,12 +1,12 @@
 # Default keys
 
-<!-- description: Every default key, trackpad gesture, mouse button and touchscreen gesture of infinitycastlewm. -->
+<!-- description: Every default key, trackpad gesture, mouse button and touchscreen gesture of asciiwm. -->
 
-Every key, gesture and mouse button that infinitycastlewm sets by default. `infinitycastlewm msg bindings`
+Every key, gesture and mouse button that asciiwm sets by default. `asciiwm msg bindings`
 prints the ones in effect, and [Keys and gestures](bindings.md) says how to change them. A
 cluster is a [group of snapped windows](snapping.md).
 
-`Mod` is the Super key, or `Alt` when infinitycastlewm runs in a window on another desktop. With `Alt` as
+`Mod` is the Super key, or `Alt` when asciiwm runs in a window on another desktop. With `Alt` as
 `Mod`, some of the bindings here would be the same, and the ones over a window win: `Alt` + left
 button there moves the window, and `Alt` + 3-finger swipe resizes it. No key is set for
 `send-to-output` then, and no button for `fill-window`.
@@ -26,8 +26,8 @@ Programs and session:
 | `Mod+L` | Lock the screen | `spawn swaylock -f -c 000000 -kl` |
 | `Print` | Copy the screen to the clipboard | `spawn grim - \| wl-copy` |
 | `Shift+Print` | Copy a region to the clipboard | `spawn grim -g \"$(slurp -d)\" - \| wl-copy` |
-| `Ctrl+Print` | Copy the focused window with its shadow, without what is behind it | `spawn infinitycastlewm msg screenshot window -o - \| wl-copy` |
-| `Mod+Ctrl+Shift+Q` | Quit infinitycastlewm | `quit` |
+| `Ctrl+Print` | Copy the focused window with its shadow, without what is behind it | `spawn asciiwm msg screenshot window -o - \| wl-copy` |
+| `Mod+Ctrl+Shift+Q` | Quit asciiwm | `quit` |
 
 Windows:
 

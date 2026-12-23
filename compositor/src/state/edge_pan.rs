@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use super::{InfinityCastle, output_logical_size, output_state};
+use super::{AsciiWm, output_logical_size, output_state};
 
 #[derive(Clone, Copy)]
 pub(crate) struct EdgePanDelay {
@@ -206,7 +206,7 @@ pub(crate) fn layer_map_output_size(output: &Output) -> Size<i32, Logical> {
         .unwrap_or_default()
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     const EDGE_LEFT: u8 = 1 << 0;
     const EDGE_RIGHT: u8 = 1 << 1;
     const EDGE_TOP: u8 = 1 << 2;
@@ -742,26 +742,26 @@ mod tests {
         let other_size = Size::from((1280, 600));
 
         let edges = |y| {
-            InfinityCastle::shared_edges_at(loc, size, Point::from((1919.0, y)), other_loc, other_size)
+            AsciiWm::shared_edges_at(loc, size, Point::from((1919.0, y)), other_loc, other_size)
         };
         assert_eq!(edges(299.999), 0);
-        assert_eq!(edges(300.0), InfinityCastle::EDGE_RIGHT);
-        assert_eq!(edges(899.999), InfinityCastle::EDGE_RIGHT);
+        assert_eq!(edges(300.0), AsciiWm::EDGE_RIGHT);
+        assert_eq!(edges(899.999), AsciiWm::EDGE_RIGHT);
         assert_eq!(edges(900.0), 0);
     }
 
     #[test]
     fn edge_pan_delay_only_covers_shared_horizontal_segment() {
-        let edges = InfinityCastle::shared_edges_at(
+        let edges = AsciiWm::shared_edges_at(
             Point::from((-1000, 200)),
             Size::from((1600, 900)),
             Point::from((750.0, 0.0)),
             Point::from((-500, -700)),
             Size::from((600, 900)),
         );
-        assert_eq!(edges, InfinityCastle::EDGE_TOP);
+        assert_eq!(edges, AsciiWm::EDGE_TOP);
 
-        let outside = InfinityCastle::shared_edges_at(
+        let outside = AsciiWm::shared_edges_at(
             Point::from((-1000, 200)),
             Size::from((1600, 900)),
             Point::from((1100.0, 0.0)),
@@ -773,7 +773,7 @@ mod tests {
 
     #[test]
     fn edge_pan_delay_ignores_corner_only_contact() {
-        let edges = InfinityCastle::shared_edges_at(
+        let edges = AsciiWm::shared_edges_at(
             Point::from((0, 0)),
             Size::from((1000, 1000)),
             Point::from((999.0, 999.0)),
@@ -788,14 +788,14 @@ mod tests {
         let loc = Point::from((0, 0));
         let size = Size::from((1000, 1000));
         let screen_pos = Point::from((999.0, 500.0));
-        let upper = InfinityCastle::shared_edges_at(
+        let upper = AsciiWm::shared_edges_at(
             loc,
             size,
             screen_pos,
             Point::from((1000, 0)),
             Size::from((500, 500)),
         );
-        let lower = InfinityCastle::shared_edges_at(
+        let lower = AsciiWm::shared_edges_at(
             loc,
             size,
             screen_pos,
@@ -803,12 +803,12 @@ mod tests {
             Size::from((500, 500)),
         );
         assert_eq!(upper, 0);
-        assert_eq!(lower, InfinityCastle::EDGE_RIGHT);
+        assert_eq!(lower, AsciiWm::EDGE_RIGHT);
     }
 
     #[test]
     fn edge_pan_delay_geometry_does_not_overflow_extreme_positions() {
-        let edges = InfinityCastle::shared_edges_at(
+        let edges = AsciiWm::shared_edges_at(
             Point::from((i32::MAX - 10, i32::MIN)),
             Size::from((100, 100)),
             Point::from((99.0, 50.0)),

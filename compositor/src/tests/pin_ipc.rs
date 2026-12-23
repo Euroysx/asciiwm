@@ -5,8 +5,8 @@ use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size};
 
-use infinitycastlewm::canvas::{CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
-use infinitycastlewm::stage::ElementId;
+use asciiwm::canvas::{CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
+use asciiwm::stage::ElementId;
 
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Reply, Request, Response, WindowSelector};
@@ -177,7 +177,7 @@ fn unpin_at_zoom_one_under_a_fractional_camera_leaves_the_next_move_unchased() {
     assert_ne!(after_move, before_move, "the move took effect");
     assert_eq!(
         after_move,
-        infinitycastlewm::canvas::rule_to_content(900, 700, size, chrome),
+        asciiwm::canvas::rule_to_content(900, 700, size, chrome),
         "the window sits at the move's destination"
     );
 }
@@ -239,7 +239,7 @@ fn the_pin_seed_is_the_in_flight_visual_not_the_settled_rect() {
     let (mut f, _output, _client, window, eid) = setup(0.5);
     f.state().map_window(window.clone(), (900, 300), false);
     f.state()
-        .animate_window_move_from(&window, infinitycastlewm::canvas::CanvasLoc::from((0, 0)), None);
+        .animate_window_move_from(&window, asciiwm::canvas::CanvasLoc::from((0, 0)), None);
     f.state()
         .tick_window_animations(std::time::Duration::from_millis(16));
     let in_flight = visual_rect(&mut f, eid);

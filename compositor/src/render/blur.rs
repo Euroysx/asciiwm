@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use super::OutputRenderElements;
 use super::bridge::GlesBridge;
-use super::renderer::CastleRenderer;
+use super::renderer::AsciiRenderer;
 
 static BLUR_DOWN_SRC: &str = include_str!("../shaders/blur_down.glsl");
 static BLUR_UP_SRC: &str = include_str!("../shaders/blur_up.glsl");
@@ -105,7 +105,7 @@ fn backdrop_fingerprint<'a>(
 /// captures. Commit counters, not element `Id`s alone: a wallpaper daemon draws
 /// every new frame into one long-lived surface, so its `Id` never changes and
 /// an Id-only comparison leaves the frost frozen over it.
-fn background_signature<R: CastleRenderer>(
+fn background_signature<R: AsciiRenderer>(
     elements: &[OutputRenderElements<R>],
 ) -> Vec<(Id, CommitCounter)> {
     elements
@@ -1096,7 +1096,7 @@ fn frost_clip(
 
 /// Commit counters of the elements a mask is rendered from: the signal for
 /// whether the client has painted since the mask was captured.
-fn surface_commits<R: CastleRenderer>(
+fn surface_commits<R: AsciiRenderer>(
     elements: &[OutputRenderElements<R>],
     (start, end): (usize, usize),
 ) -> impl Iterator<Item = CommitCounter> + '_ {
@@ -1121,8 +1121,8 @@ fn mask_region_complement(
 /// Process blur requests: for each blurred window, render behind-content to FBO,
 /// crop the window region, run Kawase blur passes, and insert the result.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn process_blur_requests<R: CastleRenderer>(
-    state: &mut crate::state::InfinityCastle,
+pub(crate) fn process_blur_requests<R: AsciiRenderer>(
+    state: &mut crate::state::AsciiWm,
     renderer: &mut R,
     output: &Output,
     output_scale: f64,

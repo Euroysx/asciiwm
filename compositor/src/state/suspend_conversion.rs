@@ -12,12 +12,12 @@ use smithay::utils::{Point, SERIAL_COUNTER, Size};
 use smithay::wayland::compositor::{BufferAssignment, SurfaceAttributes, with_states};
 use smithay::wayland::seat::WaylandFocus;
 
-use infinitycastlewm::canvas::{CanvasLoc, CanvasRect};
-use infinitycastlewm::desktop_entry::{AppIdentity, DesktopEntryCache};
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::canvas::{CanvasLoc, CanvasRect};
+use asciiwm::desktop_entry::{AppIdentity, DesktopEntryCache};
+use asciiwm::window_ext::WindowExt;
 
 use crate::decorations::DecorationKey;
-use crate::state::{InfinityCastle, RelaunchCommand, StageWindow, SuspendedId, SuspendedWindow};
+use crate::state::{AsciiWm, RelaunchCommand, StageWindow, SuspendedId, SuspendedWindow};
 use crate::surface_tree::focus_belongs_to_toplevel;
 
 /// A close whose `toplevel_destroyed` should convert into a suspended window,
@@ -52,7 +52,7 @@ pub struct UnmapSnapshot {
 /// survivor: the mark lapses and a later close behaves per `suspend_on_close`.
 pub(crate) const MARK_TTL: Duration = Duration::from_secs(10);
 
-impl InfinityCastle {
+impl AsciiWm {
     /// The pre-fullscreen restore rect (saved location + size) of the focused
     /// window, if it is fullscreen. Captured by the action dispatcher *before*
     /// the fullscreen-exit prelude, because the client keeps reporting the
@@ -154,8 +154,8 @@ impl InfinityCastle {
             (os.camera, os.zoom)
         };
         let canvas = CanvasLoc::rounded(
-            infinitycastlewm::canvas::screen_to_canvas(
-                infinitycastlewm::canvas::ScreenPos(site.screen_pos.to_f64()),
+            asciiwm::canvas::screen_to_canvas(
+                asciiwm::canvas::ScreenPos(site.screen_pos.to_f64()),
                 camera,
                 zoom,
             )
@@ -508,7 +508,7 @@ impl InfinityCastle {
             sid,
             body.size,
             conv.identity,
-            infinitycastlewm::session::Origin::Explicit,
+            asciiwm::session::Origin::Explicit,
             conv.csd,
         ));
         *suspended.relaunch_command.borrow_mut() = RelaunchCommand::get(window);
@@ -560,7 +560,7 @@ impl InfinityCastle {
         let slot_for_handler = slot.clone();
         let inserted =
             self.loop_handle
-                .insert_source(ready_source, move |_, _, data: &mut InfinityCastle| {
+                .insert_source(ready_source, move |_, _, data: &mut AsciiWm| {
                     // Keep a synchronously-built cache if a suspend already forced
                     // one before the warm landed.
                     if let Some(cache) = slot_for_handler.lock().unwrap().take()
@@ -574,7 +574,7 @@ impl InfinityCastle {
             return;
         }
         let spawned = std::thread::Builder::new()
-            .name("infinitycastlewm-desktop-entry-warm".into())
+            .name("asciiwm-desktop-entry-warm".into())
             .spawn(move || {
                 *slot.lock().unwrap() = Some(DesktopEntryCache::from_env());
                 ready_ping.ping();

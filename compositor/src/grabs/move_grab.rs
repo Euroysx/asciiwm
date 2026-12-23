@@ -14,10 +14,10 @@ use smithay::{
 };
 
 use crate::state::{
-    ClusterMember, InfinityCastle, StageWindow, edge_pan_velocity, output_logical_size, output_state,
+    ClusterMember, AsciiWm, StageWindow, edge_pan_velocity, output_logical_size, output_state,
 };
-use infinitycastlewm::canvas::{CanvasLoc, CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
-use infinitycastlewm::layout::snap::SnapState;
+use asciiwm::canvas::{CanvasLoc, CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
+use asciiwm::layout::snap::SnapState;
 
 /// Convert a drag snapshot's `StageWindow` members into the `Send`-safe handles
 /// a grab holds across ticks.
@@ -40,11 +40,11 @@ enum Edge {
 }
 
 pub struct MoveGrab {
-    start_data: GrabStartData<InfinityCastle>,
+    start_data: GrabStartData<AsciiWm>,
     /// Touch grab start data, present only for touch-initiated moves. The
     /// shared move logic reads `start_canvas` instead of either start_data, so
     /// pointer and touch follow the same path.
-    touch_start: Option<TouchGrabStartData<InfinityCastle>>,
+    touch_start: Option<TouchGrabStartData<AsciiWm>>,
     /// Fingers currently down for a touch move. Seeded at creation (1 for a
     /// titlebar drag, the live finger count for a double-tap-drag handoff); the
     /// grab unsets only when this reaches zero, so extra fingers don't leak.
@@ -86,7 +86,7 @@ pub struct MoveGrab {
 
 impl MoveGrab {
     pub fn new(
-        start_data: GrabStartData<InfinityCastle>,
+        start_data: GrabStartData<AsciiWm>,
         target: impl Into<ClusterMember>,
         initial_window_location: CanvasLoc,
         output: Output,
@@ -110,7 +110,7 @@ impl MoveGrab {
 
     /// The same move driven by a finger. `slots` is the number of fingers
     /// already down at grab start.
-    pub fn on_touch(self, touch_start: TouchGrabStartData<InfinityCastle>, slots: usize) -> Self {
+    pub fn on_touch(self, touch_start: TouchGrabStartData<AsciiWm>, slots: usize) -> Self {
         Self {
             touch_start: Some(touch_start),
             touch_slots: slots,
@@ -121,7 +121,7 @@ impl MoveGrab {
     /// Move grab for a screen-pinned window. `grab_offset` is the screen-space
     /// offset from the cursor to the window's top-left at grab start.
     pub fn new_pinned(
-        start_data: GrabStartData<InfinityCastle>,
+        start_data: GrabStartData<AsciiWm>,
         target: impl Into<ClusterMember>,
         output: Output,
         grab_offset: Point<f64, Logical>,
@@ -219,12 +219,12 @@ impl MoveGrab {
     }
 }
 
-impl PointerGrab<InfinityCastle> for MoveGrab {
+impl PointerGrab<AsciiWm> for MoveGrab {
     fn motion(
         &mut self,
-        data: &mut InfinityCastle,
-        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
-        _focus: Option<(<InfinityCastle as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
+        data: &mut AsciiWm,
+        handle: &mut PointerInnerHandle<'_, AsciiWm>,
+        _focus: Option<(<AsciiWm as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         // A fullscreen output renders only its fullscreen window — everything
@@ -322,8 +322,8 @@ impl PointerGrab<InfinityCastle> for MoveGrab {
 
     fn button(
         &mut self,
-        data: &mut InfinityCastle,
-        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
+        data: &mut AsciiWm,
+        handle: &mut PointerInnerHandle<'_, AsciiWm>,
         event: &ButtonEvent,
     ) {
         handle.button(data, event);
@@ -333,7 +333,7 @@ impl PointerGrab<InfinityCastle> for MoveGrab {
         }
     }
 
-    fn unset(&mut self, data: &mut InfinityCastle) {
+    fn unset(&mut self, data: &mut AsciiWm) {
         data.clear_edge_pan(&self.output);
         self.finish(data);
         // A pick-mode promote is the only move that sets grab_cursor (title-bar
@@ -352,7 +352,7 @@ impl MoveGrab {
     /// The move is over, however it ended: cache the snap rects of the window
     /// and its members where it left them, so a later close can reconstruct the
     /// cluster.
-    fn finish(&self, data: &mut InfinityCastle) {
+    fn finish(&self, data: &mut AsciiWm) {
         if let Some(element) = self.target.resolve(&data.stage) {
             data.cache_moved_snap_rect(&element);
         }
@@ -376,7 +376,7 @@ impl MoveGrab {
     /// client-only, so `element` here is always a `Client`.
     fn apply_pinned_move(
         &mut self,
-        data: &mut InfinityCastle,
+        data: &mut AsciiWm,
         element: &StageWindow,
         location: Point<f64, Logical>,
         grab_offset: Point<f64, Logical>,
@@ -407,7 +407,7 @@ impl MoveGrab {
         if data.stage.is_pinned(element) {
             data.stage.set_pin(
                 element,
-                infinitycastlewm::stage::PinnedSite {
+                asciiwm::stage::PinnedSite {
                     output: output.name(),
                     screen_pos: new_screen_pos,
                 },
@@ -425,7 +425,7 @@ impl MoveGrab {
 
     /// Live `(StageWindow, offset)` pairs for the cluster members that still
     /// resolve — members closed mid-drag drop out.
-    fn resolved_members(&self, data: &InfinityCastle) -> Vec<(StageWindow, Point<f64, Logical>)> {
+    fn resolved_members(&self, data: &AsciiWm) -> Vec<(StageWindow, Point<f64, Logical>)> {
         self.cluster_members
             .iter()
             .filter_map(|(m, off)| m.resolve(&data.stage).map(|sw| (sw, *off)))
@@ -438,7 +438,7 @@ impl MoveGrab {
     /// passes the element resolved for this tick.
     fn apply_move(
         &mut self,
-        data: &mut InfinityCastle,
+        data: &mut AsciiWm,
         element: &StageWindow,
         location: Point<f64, Logical>,
         edge_panning: bool,
@@ -495,7 +495,7 @@ impl MoveGrab {
 
     /// Update edge auto-pan velocity from the cursor/finger screen position.
     /// Returns whether it armed a velocity that is not zero.
-    fn update_edge_pan(&mut self, data: &mut InfinityCastle, location: Point<f64, Logical>) -> bool {
+    fn update_edge_pan(&mut self, data: &mut AsciiWm, location: Point<f64, Logical>) -> bool {
         let (camera, zoom) = {
             let os = output_state(&self.output);
             (os.camera, os.zoom)
@@ -534,12 +534,12 @@ impl MoveGrab {
     }
 }
 
-impl TouchGrab<InfinityCastle> for MoveGrab {
+impl TouchGrab<AsciiWm> for MoveGrab {
     fn down(
         &mut self,
-        data: &mut InfinityCastle,
-        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
-        _focus: Option<(<InfinityCastle as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
+        data: &mut AsciiWm,
+        handle: &mut TouchInnerHandle<'_, AsciiWm>,
+        _focus: Option<(<AsciiWm as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
         event: &DownEvent,
     ) {
         // Extra fingers during a touch move are ignored — no cluster on touch.
@@ -549,8 +549,8 @@ impl TouchGrab<InfinityCastle> for MoveGrab {
 
     fn up(
         &mut self,
-        data: &mut InfinityCastle,
-        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
+        data: &mut AsciiWm,
+        handle: &mut TouchInnerHandle<'_, AsciiWm>,
         event: &UpEvent,
     ) {
         handle.up(data, event);
@@ -570,9 +570,9 @@ impl TouchGrab<InfinityCastle> for MoveGrab {
 
     fn motion(
         &mut self,
-        data: &mut InfinityCastle,
-        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
-        _focus: Option<(<InfinityCastle as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
+        data: &mut AsciiWm,
+        handle: &mut TouchInnerHandle<'_, AsciiWm>,
+        _focus: Option<(<AsciiWm as SeatHandler>::TouchFocus, Point<f64, Logical>)>,
         event: &TouchMotionEvent,
     ) {
         if event.slot != self.touch_start.as_ref().expect("touch move grab").slot {
@@ -616,11 +616,11 @@ impl TouchGrab<InfinityCastle> for MoveGrab {
                 });
     }
 
-    fn frame(&mut self, data: &mut InfinityCastle, handle: &mut TouchInnerHandle<'_, InfinityCastle>) {
+    fn frame(&mut self, data: &mut AsciiWm, handle: &mut TouchInnerHandle<'_, AsciiWm>) {
         handle.frame(data);
     }
 
-    fn cancel(&mut self, data: &mut InfinityCastle, handle: &mut TouchInnerHandle<'_, InfinityCastle>) {
+    fn cancel(&mut self, data: &mut AsciiWm, handle: &mut TouchInnerHandle<'_, AsciiWm>) {
         data.clear_edge_pan(&self.output);
         handle.cancel(data);
         handle.unset_grab(self, data);
@@ -628,8 +628,8 @@ impl TouchGrab<InfinityCastle> for MoveGrab {
 
     fn shape(
         &mut self,
-        data: &mut InfinityCastle,
-        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
+        data: &mut AsciiWm,
+        handle: &mut TouchInnerHandle<'_, AsciiWm>,
         event: &ShapeEvent,
     ) {
         handle.shape(data, event);
@@ -637,18 +637,18 @@ impl TouchGrab<InfinityCastle> for MoveGrab {
 
     fn orientation(
         &mut self,
-        data: &mut InfinityCastle,
-        handle: &mut TouchInnerHandle<'_, InfinityCastle>,
+        data: &mut AsciiWm,
+        handle: &mut TouchInnerHandle<'_, AsciiWm>,
         event: &OrientationEvent,
     ) {
         handle.orientation(data, event);
     }
 
-    fn start_data(&self) -> &TouchGrabStartData<InfinityCastle> {
+    fn start_data(&self) -> &TouchGrabStartData<AsciiWm> {
         self.touch_start.as_ref().expect("touch move grab")
     }
 
-    fn unset(&mut self, data: &mut InfinityCastle) {
+    fn unset(&mut self, data: &mut AsciiWm) {
         data.clear_edge_pan(&self.output);
         data.touch_state.edge_pan = None;
         self.finish(data);

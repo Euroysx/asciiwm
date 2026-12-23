@@ -7,13 +7,13 @@ use smithay::input::keyboard::ModifiersState;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
 
-use infinitycastlewm::canvas::ZoomDetent;
-use infinitycastlewm::config::{
+use asciiwm::canvas::ZoomDetent;
+use asciiwm::config::{
     Action, AdaptivePanAction, AdaptivePanType, BindingContext, Direction, GestureConfigEntry,
     GestureTrigger, ThresholdAction,
 };
 
-use crate::state::InfinityCastle;
+use crate::state::AsciiWm;
 
 /// Active gesture — decided at Begin, locked for the gesture's duration.
 pub enum GestureState {
@@ -69,7 +69,7 @@ pub(crate) const DOUBLE_TAP_WINDOW_MS: u64 = 300;
 /// from where it began for its step to have a direction: 5.
 const ADAPTIVE_STEP_MIN_SQ: f64 = 25.0;
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Read camera/zoom from the pinned gesture output, falling back to active output.
     pub(super) fn gesture_camera_zoom(&self) -> (f64, Point<f64, Logical>) {
         match self.gesture_output {

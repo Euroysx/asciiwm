@@ -9,9 +9,9 @@
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Size};
 
-use infinitycastlewm::canvas::{CanvasLoc, MIN_ZOOM_FLOOR};
-use infinitycastlewm::config::{Action, Direction};
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::canvas::{CanvasLoc, MIN_ZOOM_FLOOR};
+use asciiwm::config::{Action, Direction};
+use asciiwm::window_ext::WindowExt;
 
 use crate::state::{StageWindow, output_state};
 

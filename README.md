@@ -1,25 +1,25 @@
 <div align="center">
 
-# InfinityCastleWM
+# AsciiWm
 
 **Your Linux desktop on an infinite canvas, inside a window of the desktop you already use.**
 
-[![ci](https://github.com/Euroysx/infinitycastlewm/actions/workflows/ci.yml/badge.svg)](https://github.com/Euroysx/infinitycastlewm/actions/workflows/ci.yml)
+[![ci](https://github.com/Euroysx/asciiwm/actions/workflows/ci.yml/badge.svg)](https://github.com/Euroysx/asciiwm/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-86e0d1)](LICENSE)
 [![Arch Linux](https://img.shields.io/badge/tested%20on-Arch%20Linux-8fb8ff)](#install)
 [![No root](https://img.shields.io/badge/root-not%20needed-ffc27a)](#install)
 
 ![A tour flying between four named places on the canvas](docs/media/tour.webp)
 
-*Real apps, one take: filmed with `castle record --tour`.*
+*Real apps, one take: filmed with `awm record --tour`.*
 
-**[Play with the backgrounds in your browser](https://euroysx.github.io/infinitycastlewm/)**
+**[Play with the backgrounds in your browser](https://euroysx.github.io/asciiwm/)**
 
 </div>
 
 Zoom out and see everything you have open. Give each area a name you can read from far away. Press **Alt + T** and the camera flies you through it.
 
-InfinityCastleWM (**Castle** for short) is a Wayland compositor that runs as an ordinary window of your desktop (tested under Hyprland and Sway), with its own bar, tools, cards and moving scenes. Your own desktop, bar and shortcuts stay exactly as they are.
+AsciiWm is a Wayland compositor that runs as an ordinary window of your desktop (tested under Hyprland and Sway), with its own bar, tools, cards and moving scenes. Your own desktop, bar and shortcuts stay exactly as they are.
 
 - **Nothing to undo.** One folder, no root, no login manager, no edits to your config.
 - **Real windows.** Browsers, terminals, editors and games run natively, not as screenshots.
@@ -27,9 +27,9 @@ InfinityCastleWM (**Castle** for short) is a Wayland compositor that runs as an 
 
 ## Scenes made of letters that watch your mouse
 
-**[Try them in your browser](https://euroysx.github.io/infinitycastlewm/)**: the same C code, compiled for the web, following your own mouse.
+**[Try them in your browser](https://euroysx.github.io/asciiwm/)**: the same C code, compiled for the web, following your own mouse.
 
-![Six scenes reacting to a moving mouse: an owl, a dragon, a skull, the word Castle, an eye and a lighthouse](docs/media/mouse.webp)
+![Six scenes reacting to a moving mouse: an owl, a dragon, a skull, the word AsciiWm, an eye and a lighthouse](docs/media/mouse.webp)
 
 There are more than forty. Each one is drawn live from characters: the owl and the skull look at the pointer, the dragon hunts it, the word breaks apart where you cut through it. They go to sleep when you stop.
 
@@ -37,7 +37,7 @@ There are more than forty. Each one is drawn live from characters: the owl and t
 
 ![Eight scenes changing behind an open editor and a clock](docs/media/change.webp)
 
-**Alt + Shift + B** goes to the next one, `castle bg set owl` to the one you want. Windows stay where they are and the bar takes on the scene's colour. The bar is made of characters too, and follows the mouse the same way.
+**Alt + Shift + B** goes to the next one, `awm bg set owl` to the one you want. Windows stay where they are and the bar takes on the scene's colour. The bar is made of characters too, and follows the mouse the same way.
 
 <details>
 <summary>All the scenes in one picture</summary>
@@ -56,10 +56,10 @@ sudo pacman -S --needed base-devel git curl libarchive rust pkgconf util-linux \
   python python-gobject python-cairo gtk4 gtk4-layer-shell dbus wl-clipboard \
   fuzzel foot libnotify ttf-dejavu wayland-protocols json-c grim ffmpeg
 
-git clone https://github.com/Euroysx/infinitycastlewm
-cd infinitycastlewm
+git clone https://github.com/Euroysx/asciiwm
+cd asciiwm
 ./setup.sh
-~/.local/share/infinitycastlewm/start
+~/.local/share/asciiwm/start
 ```
 
 The first run compiles the compositor, so give it a few minutes and 4 GiB of disk. `./setup.sh --check` tells you what is missing without changing anything. For X11 apps add `xorg-xwayland xwayland-satellite`.
@@ -100,18 +100,18 @@ Tours follow the [van Wijk and Nuij](https://doi.org/10.1109/INFVIS.2003.1249004
 | ![Mission Control with previews](docs/media/mission.webp) | ![Settings with a picture of every scene](docs/media/settings.webp) |
 | **Mission Control.** A preview of every app, one letter or click to fly there. | **Settings.** Everything applies at once, is checked before saving, and survives updates. |
 | ![Todo, focus timer and calendar cards](docs/media/plan.webp) | ![An editor and two terminals](docs/media/build.webp) |
-| **Cards.** Todo, notes, focus timer, calendar, weather, Wi-Fi, Bluetooth, mixer, OCR, colour picker, processes and more: **Alt + Shift + I**. | **Your apps.** Layouts and views saved by name, scratchpads, tidy-up with `castle arrange`. |
+| **Cards.** Todo, notes, focus timer, calendar, weather, Wi-Fi, Bluetooth, mixer, OCR, colour picker, processes and more: **Alt + Shift + I**. | **Your apps.** Layouts and views saved by name, scratchpads, tidy-up with `awm arrange`. |
 
 The [guide](docs/GUIDE.md) covers every tool, what each one reads, and what it never touches.
 
 ## Script it
 
 ```sh
-castle sign RESEARCH            # name the place you are looking at
-castle layout save monday       # remember which windows go where
-castle tour signs --loop        # a slow show for a second monitor
-castle record demo.gif --tour   # a film for your own README
-castle fit firefox              # fly to a window by name
+awm sign RESEARCH            # name the place you are looking at
+awm layout save monday       # remember which windows go where
+awm tour signs --loop        # a slow show for a second monitor
+awm record demo.gif --tour   # a film for your own README
+awm fit firefox              # fly to a window by name
 ```
 
 ## How it holds up
@@ -124,7 +124,7 @@ Limits worth knowing: x86-64 only, Wayland hosts only, one canvas at a time, and
 
 ## Other distributions
 
-You need Bash, GNU coreutils, `flock`, a C toolchain, pkg-config, patch, curl, bsdtar, Rust 1.88+ with Cargo, and development packages for libdisplay-info, GBM, seat, udev, libinput, xkbcommon and Wayland. To run it: a Linux with pidfd, system Python 3.11+, GTK 4.12+, PyGObject with Cairo, gtk4-layer-shell with introspection, dbus-daemon, wl-clipboard, foot and fuzzel. A report that it works, or how it fails, is a very welcome [issue](https://github.com/Euroysx/infinitycastlewm/issues).
+You need Bash, GNU coreutils, `flock`, a C toolchain, pkg-config, patch, curl, bsdtar, Rust 1.88+ with Cargo, and development packages for libdisplay-info, GBM, seat, udev, libinput, xkbcommon and Wayland. To run it: a Linux with pidfd, system Python 3.11+, GTK 4.12+, PyGObject with Cairo, gtk4-layer-shell with introspection, dbus-daemon, wl-clipboard, foot and fuzzel. A report that it works, or how it fails, is a very welcome [issue](https://github.com/Euroysx/asciiwm/issues).
 
 ## Contributing
 

@@ -12,26 +12,26 @@ build:
 	cargo build --release
 
 install:
-	install -Dm755 $(TARGET_DIR)/release/infinitycastlewm $(DESTDIR)$(BINDIR)/infinitycastlewm
-	install -Dm755 resources/infinitycastlewm-session $(DESTDIR)$(BINDIR)/infinitycastlewm-session
-	install -Dm644 resources/infinitycastlewm.desktop $(DESTDIR)$(DATADIR)/wayland-sessions/infinitycastlewm.desktop
-	install -Dm644 resources/infinitycastlewm-portals.conf $(DESTDIR)$(DATADIR)/xdg-desktop-portal/infinitycastlewm-portals.conf
-	install -Dm644 resources/infinitycastlewm.service $(DESTDIR)$(LIBDIR)/systemd/user/infinitycastlewm.service
-	install -Dm644 resources/infinitycastlewm-shutdown.target $(DESTDIR)$(LIBDIR)/systemd/user/infinitycastlewm-shutdown.target
-	rm -f $(DESTDIR)$(SYSCONFDIR)/infinitycastlewm/config.toml
-	install -Dm644 config.reference.toml $(DESTDIR)$(SYSCONFDIR)/infinitycastlewm/config.reference.toml
+	install -Dm755 $(TARGET_DIR)/release/asciiwm $(DESTDIR)$(BINDIR)/asciiwm
+	install -Dm755 resources/asciiwm-session $(DESTDIR)$(BINDIR)/asciiwm-session
+	install -Dm644 resources/asciiwm.desktop $(DESTDIR)$(DATADIR)/wayland-sessions/asciiwm.desktop
+	install -Dm644 resources/asciiwm-portals.conf $(DESTDIR)$(DATADIR)/xdg-desktop-portal/asciiwm-portals.conf
+	install -Dm644 resources/asciiwm.service $(DESTDIR)$(LIBDIR)/systemd/user/asciiwm.service
+	install -Dm644 resources/asciiwm-shutdown.target $(DESTDIR)$(LIBDIR)/systemd/user/asciiwm-shutdown.target
+	rm -f $(DESTDIR)$(SYSCONFDIR)/asciiwm/config.toml
+	install -Dm644 config.reference.toml $(DESTDIR)$(SYSCONFDIR)/asciiwm/config.reference.toml
 	for f in extras/wallpapers/*.glsl extras/wallpapers/*/*.glsl; do \
 		[ -e "$$f" ] || continue; \
 		rel=$${f#extras/wallpapers/}; \
-		install -Dm644 "$$f" "$(DESTDIR)$(DATADIR)/infinitycastlewm/wallpapers/$$rel"; \
+		install -Dm644 "$$f" "$(DESTDIR)$(DATADIR)/asciiwm/wallpapers/$$rel"; \
 	done
 
 uninstall:
-	rm -f $(DESTDIR)$(BINDIR)/infinitycastlewm
-	rm -f $(DESTDIR)$(BINDIR)/infinitycastlewm-session
-	rm -f $(DESTDIR)$(DATADIR)/wayland-sessions/infinitycastlewm.desktop
-	rm -f $(DESTDIR)$(DATADIR)/xdg-desktop-portal/infinitycastlewm-portals.conf
-	rm -f $(DESTDIR)$(LIBDIR)/systemd/user/infinitycastlewm.service
-	rm -f $(DESTDIR)$(LIBDIR)/systemd/user/infinitycastlewm-shutdown.target
-	rm -rf $(DESTDIR)$(DATADIR)/infinitycastlewm
-	rm -rf $(DESTDIR)$(SYSCONFDIR)/infinitycastlewm
+	rm -f $(DESTDIR)$(BINDIR)/asciiwm
+	rm -f $(DESTDIR)$(BINDIR)/asciiwm-session
+	rm -f $(DESTDIR)$(DATADIR)/wayland-sessions/asciiwm.desktop
+	rm -f $(DESTDIR)$(DATADIR)/xdg-desktop-portal/asciiwm-portals.conf
+	rm -f $(DESTDIR)$(LIBDIR)/systemd/user/asciiwm.service
+	rm -f $(DESTDIR)$(LIBDIR)/systemd/user/asciiwm-shutdown.target
+	rm -rf $(DESTDIR)$(DATADIR)/asciiwm
+	rm -rf $(DESTDIR)$(SYSCONFDIR)/asciiwm

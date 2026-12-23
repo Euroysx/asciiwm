@@ -2,7 +2,7 @@
 //! client: mapping/tracking, parent teardown, grab-serial handling, client
 //! crash reaping, and the serial gate on activation.
 
-use infinitycastlewm::config::BindingContext;
+use asciiwm::config::BindingContext;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::utils::{Logical, Point};
 use wayland_client::protocol::wl_surface::WlSurface;
@@ -83,12 +83,12 @@ fn popup_orphaned_when_parent_closes_reaps_cleanly() {
     f.pump(5);
     f.roundtrip(id);
 
-    // infinitycastlewm does not proactively dismiss an orphaned popup: no popup_done is
+    // asciiwm does not proactively dismiss an orphaned popup: no popup_done is
     // sent and it stays tracked. Reaping is deferred to the popup's own
     // teardown (below) or the client's death — never leaked, never a crash.
     assert!(
         !f.client(id).popup(&popup).popup_done,
-        "infinitycastlewm sends no popup_done on parent close"
+        "asciiwm sends no popup_done on parent close"
     );
     assert!(
         f.state().popups.find_popup(&popup_server).is_some(),
@@ -124,7 +124,7 @@ fn popup_grab_with_unrecognized_serial_is_honored() {
     popup.ack_last_and_commit();
     f.double_roundtrip(id);
 
-    // infinitycastlewm does not validate the grab serial: the grab is installed and the
+    // asciiwm does not validate the grab serial: the grab is installed and the
     // popup stays mapped rather than being dismissed.
     assert!(
         f.state().popup_grab.is_some(),
@@ -264,7 +264,7 @@ fn a_closing_menu_ends_its_own_keyboard_grab_and_no_other() {
             .seat
             .get_keyboard()
             .unwrap()
-            .with_grab(|_, g| g.is::<PopupKeyboardGrab<crate::state::InfinityCastle>>())
+            .with_grab(|_, g| g.is::<PopupKeyboardGrab<crate::state::AsciiWm>>())
     };
 
     let menu = open_grabbed_popup(&mut f, id, &parent, 1);
@@ -1439,7 +1439,7 @@ position = [5600, -5300]
     // 2's (5000, 5000, 1280, 720) viewport and far outside output 1's.
     assert_eq!(
         f.state().canvas_layers[0].position,
-        Some(infinitycastlewm::canvas::CanvasLoc::from((5500, 5225))),
+        Some(asciiwm::canvas::CanvasLoc::from((5500, 5225))),
         "precondition: the widget sits only inside output 2's viewport"
     );
 
@@ -1517,7 +1517,7 @@ fn popup_in_view(
             let surface = map_top_layer(&mut f, id, "widget", (200, 150), None);
             assert_eq!(
                 f.state().canvas_layers[0].position,
-                Some(infinitycastlewm::canvas::CanvasLoc::from(PARENT_AT)),
+                Some(asciiwm::canvas::CanvasLoc::from(PARENT_AT)),
                 "test setup bug: the rule put the widget elsewhere"
             );
             surface

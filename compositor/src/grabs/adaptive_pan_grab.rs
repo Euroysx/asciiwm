@@ -8,15 +8,15 @@ use smithay::{
 
 use crate::grabs::PanGrabState;
 use crate::input::gestures::adaptive_step;
-use crate::state::{InfinityCastle, output_state};
-use infinitycastlewm::config::AdaptivePanAction;
+use crate::state::{AsciiWm, output_state};
+use asciiwm::config::AdaptivePanAction;
 
 /// Pointer grab that pans the viewport and can navigate to the nearest window
 /// depending on gesture duration. If the gesture is short (< threshold_ms),
 /// it navigates to the nearest window in the drag direction. If the gesture
 /// is long, it behaves like a normal pan with momentum.
 pub struct AdaptivePanGrab {
-    pub start_data: GrabStartData<InfinityCastle>,
+    pub start_data: GrabStartData<AsciiWm>,
     pub(crate) pan: PanGrabState,
     pub start_time: std::time::Instant,
     /// Cumulative delta during the gesture (for direction calculation).
@@ -25,12 +25,12 @@ pub struct AdaptivePanGrab {
     pub action: AdaptivePanAction,
 }
 
-impl PointerGrab<InfinityCastle> for AdaptivePanGrab {
+impl PointerGrab<AsciiWm> for AdaptivePanGrab {
     fn motion(
         &mut self,
-        data: &mut InfinityCastle,
-        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
-        _focus: Option<(<InfinityCastle as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
+        data: &mut AsciiWm,
+        handle: &mut PointerInnerHandle<'_, AsciiWm>,
+        _focus: Option<(<AsciiWm as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         self.cumulative += self.pan.update_motion(data, handle, event);
@@ -38,8 +38,8 @@ impl PointerGrab<InfinityCastle> for AdaptivePanGrab {
 
     fn button(
         &mut self,
-        data: &mut InfinityCastle,
-        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
+        data: &mut AsciiWm,
+        handle: &mut PointerInnerHandle<'_, AsciiWm>,
         event: &ButtonEvent,
     ) {
         handle.button(data, event);
@@ -73,7 +73,7 @@ impl PointerGrab<InfinityCastle> for AdaptivePanGrab {
         }
     }
 
-    fn unset(&mut self, _data: &mut InfinityCastle) {
+    fn unset(&mut self, _data: &mut AsciiWm) {
         self.pan.stop_if_held();
     }
 

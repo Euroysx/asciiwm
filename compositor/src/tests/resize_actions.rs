@@ -14,7 +14,7 @@ use super::{
     map_window_with_limits, window_by_app_id, window_position,
 };
 use crate::state::{ClusterResizeSnapshot, StageWindow};
-use infinitycastlewm::config::{Action, Direction};
+use asciiwm::config::{Action, Direction};
 
 fn step(f: &mut Fixture, action: Action) {
     f.state().execute_action(&action);

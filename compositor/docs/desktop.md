@@ -1,26 +1,26 @@
 # Bars and shells
 
-<!-- description: Add a panel, notifications, a launcher, a screen lock or a complete shell to infinitycastlewm. -->
+<!-- description: Add a panel, notifications, a launcher, a screen lock or a complete shell to asciiwm. -->
 
 https://github.com/user-attachments/assets/31c235e6-baae-4843-bb43-aca749e41f04
 
-infinitycastlewm draws the canvas, the windows and simple title bars. The panel, notifications, lock
+asciiwm draws the canvas, the windows and simple title bars. The panel, notifications, lock
 screen and settings are other programs.
 
 ## A complete shell
 
 A shell is the panel, launcher, notifications, lock screen and settings in one package. This
-is the easiest way to a full desktop. infinitycastlewm works with shells that draw their panels over
+is the easiest way to a full desktop. asciiwm works with shells that draw their panels over
 the protocol `wlr-layer-shell`, for example
 [Noctalia](https://github.com/noctalia-dev/noctalia),
 [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell) (DankMaterialShell) and
 [Wayle](https://github.com/wayle-rs/wayle). They are made for many compositors, so they
-don't show infinitycastlewm-specific things, such as the position on the canvas. Start the shell from
+don't show asciiwm-specific things, such as the position on the canvas. Start the shell from
 [`autostart`](autostart.md).
 
 ## The setup in extras
 
-[`extras/`](../extras/) in the repository is a ready setup made for infinitycastlewm: a config, helper
+[`extras/`](../extras/) in the repository is a ready setup made for asciiwm: a config, helper
 scripts, a sheet of shortcuts, a lock screen, a launcher theme and wallpapers, and if wanted
 [flotsam](https://github.com/malbiruk/flotsam), an island with a control center and
 notifications. [A full desktop](getting-started.md#a-full-desktop) shows how to install
@@ -49,7 +49,7 @@ settings programs.
 The table is a start, not a full list. More programs of each kind are on
 [awesome-wayland](https://github.com/rcalixte/awesome-wayland) and on sway's list of
 [useful add-ons](https://github.com/swaywm/sway/wiki/Useful-add-ons-for-sway). A program made
-for one compositor only, such as a workspace list for sway, does not work on infinitycastlewm.
+for one compositor only, such as a workspace list for sway, does not work on asciiwm.
 
 ## Windows and bookmarks in a panel
 
@@ -58,4 +58,4 @@ with workspaces, over the protocol `ext-workspace-v1`, shows the
 [bookmarks](bookmarks.md) in their place.
 
 A [window rule](window-rules.md#panels-and-other-layer-surfaces) gives a panel round corners, a
-shadow or blur. Panel modules of one's own can read the canvas from [infinitycastlewm's IPC](ipc.md).
+shadow or blur. Panel modules of one's own can read the canvas from [asciiwm's IPC](ipc.md).

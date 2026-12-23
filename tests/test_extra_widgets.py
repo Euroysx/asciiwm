@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
-import castlelib as dl
+import awmlib as dl
 from widget_tools import WIDGET_TITLES
 from widgets.desktop_data import duration, matches
 from widgets.extra_models import Watch, calculate, city_times, elapsed_text
@@ -51,7 +51,7 @@ class ExtraWidgets(unittest.TestCase):
     def test_radar(self):
         rows = [dict(id=9, app_id='browser', title='Inbox'),
                 dict(id=2, app_id='browser', title='Work'),
-                dict(id=1, app_id='castle-radar'), dict(id=7, is_widget=True)]
+                dict(id=1, app_id='awm-radar'), dict(id=7, is_widget=True)]
         self.assertEqual([w['id'] for w in matches(rows, 'BROWSER')], [2, 9])
         self.assertEqual(matches(rows, '#9'), [rows[0]])
         self.assertEqual(matches(rows, 'work'), [rows[1]])
@@ -70,15 +70,15 @@ class ExtraWidgets(unittest.TestCase):
 
     def test_picker_open_first_and_independent_clocks(self):
         import widget_tools as wt
-        state = {'pinned': [{'app_id': 'castlewm.hud'}, {'app_id': 'castle-pin'}],
-                 'layers': ['castle-map', 'castlewm-dock'], 'windows': [{'app_id': 'castle-notes'}]}
+        state = {'pinned': [{'app_id': 'asciiwm.hud'}, {'app_id': 'awm-pin'}],
+                 'layers': ['awm-map', 'asciiwm-dock'], 'windows': [{'app_id': 'awm-notes'}]}
         names, rows = wt.picker_rows(state)
         self.assertEqual(set(names[:5]), {'hud', 'dock', 'map', 'pin', 'notes'})
         self.assertTrue(all(row.startswith('● OPEN') for row in rows[:5]))
         self.assertTrue(all(row.startswith('○') for row in rows[5:]))
         self.assertIn('Small clock', rows[names.index('hud')])
         self.assertFalse(wt.is_open('clock', state))
-        state.update(pinned=[], windows=[{'app_id': 'castle-clock'}])
+        state.update(pinned=[], windows=[{'app_id': 'awm-clock'}])
         self.assertFalse(wt.is_open('hud', state))
         self.assertTrue(wt.is_open('clock', state))
 

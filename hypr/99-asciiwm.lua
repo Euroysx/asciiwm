@@ -1,31 +1,31 @@
 
--- BEGIN infinitycastlewm (nested canvas)
-hl.workspace_rule({ workspace = "special:castlewm-canvas", gaps_out = 0, gaps_in = 0 })
+-- BEGIN asciiwm (nested canvas)
+hl.workspace_rule({ workspace = "special:asciiwm-canvas", gaps_out = 0, gaps_in = 0 })
 -- float: a tiled canvas would split the screen with any window that lands on
 -- this workspace.
-hl.window_rule({ match = { class = "^io[.]github[.]euroysx[.]InfinityCastleWM$" },
-    workspace = "special:castlewm-canvas silent", float = true,
+hl.window_rule({ match = { class = "^io[.]github[.]euroysx[.]AsciiWm$" },
+    workspace = "special:asciiwm-canvas silent", float = true,
     size = { "(monitor_w)", "(monitor_h-44)" }, move = { "0", "44" },
     border_size = 0, rounding = 0 })
-hl.bind("CTRL + SUPER + D", hl.dsp.exec_cmd("$HOME/.local/bin/castle-toggle"),
-    {description = "Castle: Toggle infinite canvas"})
--- Only route shortcuts while the dedicated Castle window is active.
+hl.bind("CTRL + SUPER + D", hl.dsp.exec_cmd("$HOME/.local/bin/awm-toggle"),
+    {description = "AsciiWm: Toggle infinite canvas"})
+-- Only route shortcuts while the dedicated AsciiWm window is active.
 do
     local function onCanvas()
         local w = hl.get_active_window()
-        return w and w.class == 'io.github.euroysx.InfinityCastleWM'
+        return w and w.class == 'io.github.euroysx.AsciiWm'
     end
     local function route(key, action, original, label, release)
-        local inside = hl.dsp.exec_cmd('$HOME/.local/share/infinitycastlewm-hypr/launch --host ' .. action)
+        local inside = hl.dsp.exec_cmd('$HOME/.local/share/asciiwm-hypr/launch --host ' .. action)
         hl.unbind(key)
         hl.bind(key, function()
             if onCanvas() then hl.dispatch(inside) else hl.dispatch(original) end
         end, { description = label, release = release or false })
     end
-    -- Keep both Quickshell's normal action and its fallback outside Castle.
+    -- Keep both Quickshell's normal action and its fallback outside AsciiWm.
     -- The host picker cannot see the nested clipboard or its output geometry.
     local snipKey = 'SUPER + SHIFT + S'
-    local snip = hl.dsp.exec_cmd('$HOME/.local/share/infinitycastlewm-hypr/castle snip')
+    local snip = hl.dsp.exec_cmd('$HOME/.local/share/asciiwm-hypr/awm snip')
     local region = hl.dsp.global('quickshell:regionScreenshot')
     local fallback = hl.dsp.exec_cmd('qs -c $qsConfig ipc call TEST_ALIVE || pidof slurp || hyprshot --freeze --clipboard-only --mode region --silent')
     hl.unbind(snipKey)
@@ -44,8 +44,8 @@ do
     route('SUPER + X', 'editor', hl.dsp.exec_cmd(textEditor), 'App: Text editor')
     route('SUPER + Q', 'close', hl.dsp.window.close(), 'Window: Close')
     local search = hl.dsp.exec_cmd('qs -c $qsConfig ipc call search toggle || fuzzel')
-    route('SUPER + Slash', 'keys', hl.dsp.global('quickshell:cheatsheetToggle'), 'Castle: Keyboard sheet')
+    route('SUPER + Slash', 'keys', hl.dsp.global('quickshell:cheatsheetToggle'), 'AsciiWm: Keyboard sheet')
     route('SUPER + SUPER_L', 'apps', search, 'Shell: Toggle search', true)
     route('SUPER + SUPER_R', 'apps', search, 'Shell: Toggle search', true)
 end
--- END infinitycastlewm
+-- END asciiwm

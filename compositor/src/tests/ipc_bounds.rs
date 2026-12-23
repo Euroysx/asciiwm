@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use smithay::utils::Point;
 
-use infinitycastlewm::config::Action;
-use infinitycastlewm::session::{self, SessionEnvelope};
+use asciiwm::config::Action;
+use asciiwm::session::{self, SessionEnvelope};
 
 use super::real::TempDir;
 use super::{Fixture, config, map_window, window_by_app_id, window_position};

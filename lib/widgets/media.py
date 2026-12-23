@@ -3,7 +3,7 @@ import shutil
 from kit import Card, GLib, Gtk, Poll, buttons, dl, label, clipped, row
 from desktop_data import duration, playback, track
 
-card = Card('media', 'CASTLE   /   AUDIO', 'Now playing', dl.WIDGET_SIZES['media'], close_escape=True)
+card = Card('media', 'AWM   /   AUDIO', 'Now playing', dl.WIDGET_SIZES['media'], close_escape=True)
 choice = None
 options = []
 player = Gtk.Button(label='Looking for players…')

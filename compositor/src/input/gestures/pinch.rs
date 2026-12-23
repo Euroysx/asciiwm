@@ -12,16 +12,16 @@ use smithay::{
     utils::{Logical, Point, SERIAL_COUNTER},
 };
 
-use infinitycastlewm::canvas::{self, CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
-use infinitycastlewm::config::{
+use asciiwm::canvas::{self, CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
+use asciiwm::config::{
     BindingContext, ContinuousAction, GestureConfigEntry, GestureTrigger, ThresholdAction,
 };
 
-use crate::state::InfinityCastle;
+use crate::state::AsciiWm;
 
 use super::GestureState;
 
-impl InfinityCastle {
+impl AsciiWm {
     pub fn on_gesture_pinch_begin<I: InputBackend>(&mut self, event: I::GesturePinchBeginEvent) {
         let fingers = event.fingers();
         let time = Event::time(&event);

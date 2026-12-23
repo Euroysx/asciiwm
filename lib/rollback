@@ -3,9 +3,9 @@
 import os,sys,subprocess as sp,json,tempfile,stat,shutil,time
 from pathlib import Path
 root=Path(__file__).resolve().parent
-p=Path.home()/'.config/hypr/custom/keybinds.lua'; link=Path.home()/'.local/bin/castle-toggle'
+p=Path.home()/'.config/hypr/custom/keybinds.lua'; link=Path.home()/'.local/bin/awm-toggle'
 block=(root/'binding.lua').read_bytes(); before=(root/'keybinds.lua.before').read_bytes()
-unit='infinitycastlewm.service'; os.environ.setdefault('XDG_RUNTIME_DIR','/run/user/'+str(os.getuid()))
+unit='asciiwm.service'; os.environ.setdefault('XDG_RUNTIME_DIR','/run/user/'+str(os.getuid()))
 if not os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
     instances=json.loads(sp.check_output(['hyprctl','-j','instances']))
     if len(instances)==1: os.environ['HYPRLAND_INSTANCE_SIGNATURE']=instances[0]['instance']
@@ -27,10 +27,10 @@ if sys.argv[1:]==['--sync']:
     old=p.read_bytes()
     # Bring Hyprland's copy back to exactly before + the current binding.lua:
     # the same bytes --install writes, so --check keeps passing.
-    BEGIN=b'-- BEGIN infinitycastlewm'
+    BEGIN=b'-- BEGIN asciiwm'
     i=old.find(BEGIN)
     head=old if i<0 else old[:i]
-    if (old.count(BEGIN)!=1 or not old.rstrip(b'\n').endswith(b'-- END infinitycastlewm')
+    if (old.count(BEGIN)!=1 or not old.rstrip(b'\n').endswith(b'-- END asciiwm')
             or head.rstrip(b'\n')!=before.rstrip(b'\n')):
         sys.exit('Keybinds have unrelated edits; refusing --sync')
     new=before+block
@@ -52,13 +52,13 @@ if sys.argv[1:]==['--install']:
         link.unlink(missing_ok=True); reload(); raise
     print('Installed'); sys.exit()
 if sys.argv[1:] not in ([],['--check']): sys.exit('Use --check or no arguments to revert')
-if old.count(block)!=1: sys.exit('Castle block missing or edited; stopped, no overwrite')
+if old.count(block)!=1: sys.exit('AsciiWm block missing or edited; stopped, no overwrite')
 new=old.replace(block,b'',1)
 if link.is_symlink() and link.resolve()!=root/'toggle': sys.exit('Launcher changed; stopped')
 print('Restores byte-for-byte backup:',new==before)
 if sys.argv[1:]==['--check']: sys.exit()
 if sp.run(['systemctl','--user','is-active','--quiet',unit]).returncode==0:
-    if Path('/proc/'+sp.check_output(['systemctl','--user','show','-p','MainPID','--value',unit],text=True).strip()+'/exe').resolve()!=root/'infinitycastlewm': sys.exit('Unexpected unit; stopped')
+    if Path('/proc/'+sp.check_output(['systemctl','--user','show','-p','MainPID','--value',unit],text=True).strip()+'/exe').resolve()!=root/'asciiwm': sys.exit('Unexpected unit; stopped')
     sp.run(['systemctl','--user','stop',unit],check=True)
 update(old,new)
 if link.is_symlink(): link.unlink()

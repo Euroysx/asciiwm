@@ -26,31 +26,31 @@ def checked(path, config):
 
 
 def stage(root, source):
-    current = root / 'infinitycastlewm'
+    current = root / 'asciiwm'
     if not current.is_file() or not (root / 'config.toml').is_file():
         raise RuntimeError('stage requires an existing installation')
     with tempfile.TemporaryDirectory(dir=root) as tmp:
-        candidate = Path(tmp) / 'infinitycastlewm.next'
+        candidate = Path(tmp) / 'asciiwm.next'
         shutil.copyfile(source, candidate)
         candidate.chmod(0o700)
         checked(candidate, root / 'config.toml')
-        manifest = Path(tmp) / 'infinitycastlewm.next.sha256'
+        manifest = Path(tmp) / 'asciiwm.next.sha256'
         manifest.write_text(digest(current) + ' ' + digest(candidate) + '\n')
         candidate.replace(root / candidate.name)
         manifest.replace(root / manifest.name)
-    print('Castle update staged for the next cold start; no clients closed.')
+    print('AsciiWm update staged for the next cold start; no clients closed.')
 
 
 def promote(root):
-    manifest = root / 'infinitycastlewm.next.sha256'
+    manifest = root / 'asciiwm.next.sha256'
     if not manifest.exists():
         return False
-    current, candidate = root / 'infinitycastlewm', root / 'infinitycastlewm.next'
+    current, candidate = root / 'asciiwm', root / 'asciiwm.next'
     if manifest.read_text().split() != [digest(current), digest(candidate)]:
         raise RuntimeError('stale or incomplete update, keeping the current binary')
     checked(candidate, root / 'config.toml')
     with tempfile.TemporaryDirectory(dir=root) as tmp:
-        backup = Path(tmp) / 'infinitycastlewm.previous'
+        backup = Path(tmp) / 'asciiwm.previous'
         os.link(current, backup)
         backup.replace(root / backup.name)
     candidate.replace(current)

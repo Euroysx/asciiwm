@@ -10,7 +10,7 @@ use smithay::input::touch::{
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
 
-use infinitycastlewm::config::BTN_LEFT;
+use asciiwm::config::BTN_LEFT;
 
 use crate::grabs::MoveGrab;
 use crate::state::{StageWindow, SuspendedId};

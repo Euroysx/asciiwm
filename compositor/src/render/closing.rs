@@ -18,13 +18,13 @@ use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Size, Transform};
 use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
 
-use infinitycastlewm::canvas::{CanvasLoc, round_loc_and_size};
-use infinitycastlewm::stage::ElementId;
+use asciiwm::canvas::{CanvasLoc, round_loc_and_size};
+use asciiwm::stage::ElementId;
 
 use crate::state::SuspendedWindow;
 
 use super::bridge::GlesBridge;
-use super::renderer::CastleRenderer;
+use super::renderer::AsciiRenderer;
 use super::{
     OutputRenderElements, TrimmedElement, WindowRenderAnimation, WindowTransformElement,
     painted_rect, shaders,
@@ -334,7 +334,7 @@ impl ResizeCrossfade {
     /// interpolated visual rect exactly as the live content does. `opacity` is
     /// the opacity the window is drawn at — the fade starts from the density
     /// the old picture actually had, not from full.
-    pub fn render_element<R: CastleRenderer>(
+    pub fn render_element<R: AsciiRenderer>(
         &self,
         loc: Point<f64, Physical>,
         size: Size<i32, Logical>,
@@ -888,7 +888,7 @@ pub(crate) fn snapshot_screen(
 impl ClosingSnapshot {
     /// The render element for this snapshot on `output`, or `None` if it does
     /// not belong there.
-    fn render_element<R: CastleRenderer>(
+    fn render_element<R: AsciiRenderer>(
         &self,
         output_name: &str,
         camera: Point<f64, Logical>,
@@ -955,7 +955,7 @@ impl ClosingSnapshot {
 }
 
 /// Elements for every closing snapshot visible on `output`, top-most first.
-pub(crate) fn render_snapshots_for_output<R: CastleRenderer>(
+pub(crate) fn render_snapshots_for_output<R: AsciiRenderer>(
     snapshots: &[ClosingSnapshot],
     output_name: &str,
     visible: Rectangle<f64, Logical>,
@@ -1142,12 +1142,12 @@ mod standin_fade_tests {
             suspended: Rc::new(crate::state::SuspendedWindow::new(
                 crate::state::SuspendedId(1),
                 Size::from((400, 300)),
-                infinitycastlewm::desktop_entry::AppIdentity {
+                asciiwm::desktop_entry::AppIdentity {
                     app_id: "a".into(),
                     desktop_id: "a".into(),
                     display_name: "a".into(),
                 },
-                infinitycastlewm::session::Origin::Explicit,
+                asciiwm::session::Origin::Explicit,
                 false,
             )),
             loc: CanvasLoc::from((0, 0)),

@@ -8,7 +8,7 @@
 //! so a real held modifier can't be driven. `held_cycle_step` runs the arm's
 //! step without its modifier-gated commit to stand in.
 
-use infinitycastlewm::config::Action;
+use asciiwm::config::Action;
 use smithay::desktop::Window;
 use smithay::utils::{Point, SERIAL_COUNTER};
 

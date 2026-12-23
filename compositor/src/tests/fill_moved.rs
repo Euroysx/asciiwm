@@ -10,7 +10,7 @@
 //! edge is on screen. A lone 800x600 window at (1300, 1300) fills the content
 //! rect (1012, 1012) 1896x1056 at zoom 1 (12 px outer gap).
 
-use infinitycastlewm::config::{Action, BTN_LEFT, Direction};
+use asciiwm::config::{Action, BTN_LEFT, Direction};
 use smithay::backend::input::{ButtonState, InputTime};
 use smithay::desktop::Window;
 use smithay::input::pointer::{ButtonEvent, MotionEvent};

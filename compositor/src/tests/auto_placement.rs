@@ -4,8 +4,8 @@
 //! origin, so a 1920×1080 output puts the viewport center at canvas (960, 540)
 //! and canvas coordinates read straight off the screen.
 
-use infinitycastlewm::canvas::CanvasLoc;
-use infinitycastlewm::layout::cluster::adjacent_side;
+use asciiwm::canvas::CanvasLoc;
+use asciiwm::layout::cluster::adjacent_side;
 use smithay::desktop::Window;
 use smithay::utils::{Point, SERIAL_COUNTER, Size};
 

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use infinitycastlewm::canvas::CanvasBounds;
+use asciiwm::canvas::CanvasBounds;
 use smithay::backend::renderer::element::Id;
 use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 use smithay::backend::renderer::gles::element::PixelShaderElement;

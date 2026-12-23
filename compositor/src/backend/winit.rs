@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use crate::backend::Backend;
 use crate::render::build_cursor_elements;
-use crate::state::InfinityCastle;
+use crate::state::AsciiWm;
 
 // The host controls presentation. Advertise its actual millihertz to clients.
 fn refresh_mhz() -> i32 {
@@ -27,14 +27,14 @@ fn refresh_mhz() -> i32 {
 /// Initialize the winit backend: create a window, set up the output, and
 /// start the render loop timer.
 pub fn init_winit(
-    event_loop: &mut EventLoop<'static, InfinityCastle>,
-    data: &mut InfinityCastle,
+    event_loop: &mut EventLoop<'static, AsciiWm>,
+    data: &mut AsciiWm,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // Give the nested window its own identity; don't match other Smithay apps.
     use smithay::reexports::winit::{platform::wayland::WindowAttributesWayland, window::WindowAttributes};
-    let wayland = WindowAttributesWayland::default().with_name("io.github.euroysx.InfinityCastleWM", "infinitycastlewm");
+    let wayland = WindowAttributesWayland::default().with_name("io.github.euroysx.AsciiWm", "asciiwm");
     let attrs = WindowAttributes::default()
-        .with_title("InfinityCastleWM")
+        .with_title("AsciiWm")
         .with_decorations(false)
         .with_platform_attributes(Box::new(wayland))
         .with_visible(true);
@@ -50,7 +50,7 @@ pub fn init_winit(
         PhysicalProperties {
             size: (0, 0).into(), // unknown physical size
             subpixel: Subpixel::Unknown,
-            make: "infinitycastlewm".to_string(),
+            make: "asciiwm".to_string(),
             model: "winit".to_string(),
             serial_number: "0".to_string(),
         },
@@ -63,7 +63,7 @@ pub fn init_winit(
     output.set_preferred(mode);
 
     // Advertise the output as a wl_output global so clients can see it
-    let global = output.create_global::<crate::state::InfinityCastle>(&data.display_handle);
+    let global = output.create_global::<crate::state::AsciiWm>(&data.display_handle);
     data.output_globals.insert(output.name(), global);
 
     // Create DMA-BUF global — advertise GPU buffer formats to clients
@@ -85,7 +85,7 @@ pub fn init_winit(
                 .build()
                 .expect("failed to build dmabuf feedback");
             data.dmabuf_state
-                .create_global_with_default_feedback::<crate::state::InfinityCastle>(
+                .create_global_with_default_feedback::<crate::state::AsciiWm>(
                     &data.display_handle,
                     &default_feedback,
                 )
@@ -95,7 +95,7 @@ pub fn init_winit(
                 "no render node for the host's EGL display, GL clients in the nested session may fall back to software rendering: {other:?}"
             );
             data.dmabuf_state
-                .create_global::<crate::state::InfinityCastle>(&data.display_handle, formats)
+                .create_global::<crate::state::AsciiWm>(&data.display_handle, formats)
         }
     };
     data.dmabuf_global = Some(dmabuf_global);
@@ -397,7 +397,7 @@ pub fn init_winit(
 /// The host resized the nested window, or moved it to a screen of another
 /// scale.
 pub(crate) fn host_resized(
-    data: &mut InfinityCastle,
+    data: &mut AsciiWm,
     output: &Output,
     size: Size<i32, Physical>,
     scale_factor: f64,
@@ -423,7 +423,7 @@ pub(crate) fn host_resized(
 /// `post_render` for the nested output, skipped while it is off: the udev
 /// loop, too, runs it only for outputs it draws, and a frame callback paces a
 /// client on a frame nobody shows.
-pub(crate) fn post_render(data: &mut InfinityCastle, output: &Output) {
+pub(crate) fn post_render(data: &mut AsciiWm, output: &Output) {
     if !data.disabled_outputs.contains_key(&output.name()) {
         crate::render::post_render(data, output);
     }
@@ -431,13 +431,13 @@ pub(crate) fn post_render(data: &mut InfinityCastle, output: &Output) {
 
 /// Report the output's live state to output-management clients if
 /// `output_config_dirty` says it changed.
-pub(crate) fn notify_output_head(data: &mut InfinityCastle, output: &Output) {
+pub(crate) fn notify_output_head(data: &mut AsciiWm, output: &Output) {
     if !data.output_config_dirty {
         return;
     }
     data.output_config_dirty = false;
 
-    use infinitycastlewm::protocols::output_management::ModeInfo;
+    use asciiwm::protocols::output_management::ModeInfo;
     let mode = output.current_mode().unwrap();
     let mut head = data.output_head_state(
         output,
@@ -448,11 +448,11 @@ pub(crate) fn notify_output_head(data: &mut InfinityCastle, output: &Output) {
             preferred: true,
         }],
     );
-    head.description = "infinitycastlewm winit virtual output".to_string();
+    head.description = "asciiwm winit virtual output".to_string();
     head.serial_number = String::new();
     let mut heads = std::collections::HashMap::new();
     heads.insert(head.name.clone(), head);
-    infinitycastlewm::protocols::output_management::notify_changes::<crate::state::InfinityCastle>(
+    asciiwm::protocols::output_management::notify_changes::<crate::state::AsciiWm>(
         &mut data.output_management_state,
         heads,
     );

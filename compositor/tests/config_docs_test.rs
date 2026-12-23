@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use infinitycastlewm::config::{ACTION_NAMES, Config};
+use asciiwm::config::{ACTION_NAMES, Config};
 use regex::Regex;
 
 mod docs_common;
@@ -156,12 +156,12 @@ fn names_in_backticks_exist() {
         "flake.lock",
         "flake.nix",
         "hardware.graphics.package",
-        "programs.infinitycastlewm.package",
+        "programs.asciiwm.package",
         "u_camera_velocity.x",
-        "infinitycastlewm.service",
+        "asciiwm.service",
     ];
     const PROGRAMS: &[&str] = &[
-        "infinitycastlewm-",
+        "asciiwm-",
         "wl-",
         "wlr-",
         "ext-",
@@ -2194,7 +2194,7 @@ fn sentence(note: &str) -> String {
 
 /// The note with a capital first, unless it starts with a value, a name or a unit.
 fn capital(note: &str) -> String {
-    const AS_WRITTEN: &[&str] = &["true", "false", "infinitycastlewm", "xwayland", "px", "mm", "ms"];
+    const AS_WRITTEN: &[&str] = &["true", "false", "asciiwm", "xwayland", "px", "mm", "ms"];
     let word = note
         .split([' ', ',', ':', ';', '-', '/'])
         .next()

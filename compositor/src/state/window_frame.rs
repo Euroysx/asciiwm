@@ -12,16 +12,16 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Size};
 use smithay::wayland::seat::WaylandFocus;
 
-use infinitycastlewm::canvas::{CanvasLoc, CanvasRect, Chrome};
-use infinitycastlewm::config::{AppliedWindowRule, DecorationMode, OpenedDecoration};
-use infinitycastlewm::layout::snap::SnapRect;
-use infinitycastlewm::window_ext::{WindowExt, decoration_mode_to_wire};
+use asciiwm::canvas::{CanvasLoc, CanvasRect, Chrome};
+use asciiwm::config::{AppliedWindowRule, DecorationMode, OpenedDecoration};
+use asciiwm::layout::snap::SnapRect;
+use asciiwm::window_ext::{WindowExt, decoration_mode_to_wire};
 
 use crate::grabs::ResizeState;
 
-use super::{InfinityCastle, StageWindow};
+use super::{AsciiWm, StageWindow};
 
-/// See [`InfinityCastle::decoration_undo_plan`].
+/// See [`AsciiWm::decoration_undo_plan`].
 pub(crate) struct DecorationUndo {
     pub worn: SnapRect,
     pub opened: SnapRect,
@@ -32,21 +32,21 @@ pub(crate) struct DecorationUndo {
 /// Mutate the window's stored rule in place, creating it if the window has none.
 fn update_applied_rule(
     surface: &WlSurface,
-    f: impl FnOnce(&mut infinitycastlewm::config::AppliedWindowRule),
+    f: impl FnOnce(&mut asciiwm::config::AppliedWindowRule),
 ) {
     smithay::wayland::compositor::with_states(surface, |states| {
         states.data_map.insert_if_missing_threadsafe(|| {
-            std::sync::Mutex::new(infinitycastlewm::config::AppliedWindowRule::default())
+            std::sync::Mutex::new(asciiwm::config::AppliedWindowRule::default())
         });
         let rule = states
             .data_map
-            .get::<std::sync::Mutex<infinitycastlewm::config::AppliedWindowRule>>()
+            .get::<std::sync::Mutex<asciiwm::config::AppliedWindowRule>>()
             .unwrap();
         f(&mut rule.lock().unwrap());
     });
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     pub fn window_ssd_bar<W: WaylandFocus + WindowExt>(&self, window: &W) -> i32 {
         // Every stand-in draws the same textless bar (a CSD-origin one shrinks
         // its body under it), so a suspended element always carries the bar
@@ -80,7 +80,7 @@ impl InfinityCastle {
         if current == DecorationMode::Client || mode == DecorationMode::Client {
             return;
         }
-        let applied = infinitycastlewm::config::applied_rule(&surface);
+        let applied = asciiwm::config::applied_rule(&surface);
         let opened = applied
             .as_ref()
             .and_then(|r| r.opened_decoration.clone())
@@ -215,7 +215,7 @@ impl InfinityCastle {
         content: CanvasRect,
     ) -> Option<DecorationUndo> {
         let surface = window.wl_surface()?;
-        let applied = infinitycastlewm::config::applied_rule(&surface)?;
+        let applied = asciiwm::config::applied_rule(&surface)?;
         let opened = applied.opened_decoration.as_ref()?;
         if self.stage.is_fit(window) || self.stage.is_fill(window) {
             return None;
@@ -250,12 +250,12 @@ impl InfinityCastle {
         } else {
             0
         };
-        let mode = infinitycastlewm::config::effective_decoration_mode(
+        let mode = asciiwm::config::effective_decoration_mode(
             decoration,
             &self.config.decorations.default_mode,
         );
         let border =
-            infinitycastlewm::config::effective_border_width(applied, mode, &self.config.decorations);
+            asciiwm::config::effective_border_width(applied, mode, &self.config.decorations);
         super::fit::snap_rect_at(content.loc, content.size, bar, border)
     }
 
@@ -270,7 +270,7 @@ impl InfinityCastle {
         {
             return DecorationMode::Server;
         }
-        match self.mapping_decoration_mode(window, infinitycastlewm::config::applied_rule(surface).as_ref())
+        match self.mapping_decoration_mode(window, asciiwm::config::applied_rule(surface).as_ref())
         {
             // No bar on screen: the frame is a minimal one, whatever it is called.
             DecorationMode::Server => DecorationMode::Minimal,
@@ -284,13 +284,13 @@ impl InfinityCastle {
     /// re-applies.
     pub fn default_border_width(&self) -> i32 {
         let mode =
-            infinitycastlewm::config::effective_decoration_mode(None, &self.config.decorations.default_mode);
-        infinitycastlewm::config::effective_border_width(None, mode, &self.config.decorations)
+            asciiwm::config::effective_decoration_mode(None, &self.config.decorations.default_mode);
+        asciiwm::config::effective_border_width(None, mode, &self.config.decorations)
     }
 
     /// The chrome an element wears. Every user-facing size and position is
     /// expressed against this frame, not the content rect the compositor stores —
-    /// see [`infinitycastlewm::canvas::Chrome`].
+    /// see [`asciiwm::canvas::Chrome`].
     ///
     /// The bar's authority is the decorations map rather than the decoration mode
     /// a rule or a negotiation *implies*, because a client that calls `set_mode`
@@ -374,10 +374,10 @@ impl InfinityCastle {
     pub(crate) fn mapping_chrome(
         &self,
         surface: &WlSurface,
-        effective: &infinitycastlewm::config::DecorationMode,
+        effective: &asciiwm::config::DecorationMode,
     ) -> Chrome {
         Chrome {
-            bar: if matches!(effective, infinitycastlewm::config::DecorationMode::Server) {
+            bar: if matches!(effective, asciiwm::config::DecorationMode::Server) {
                 self.config.decorations.title_bar_height
             } else {
                 0
@@ -409,12 +409,12 @@ impl InfinityCastle {
     /// `[decorations] border_width`. Returns 0 when the effective decoration
     /// mode is `None` (hard veto — per-window overrides ignored).
     pub fn window_border_width(&self, surface: &WlSurface) -> i32 {
-        let applied = infinitycastlewm::config::applied_rule(surface);
-        let mode = infinitycastlewm::config::effective_decoration_mode(
+        let applied = asciiwm::config::applied_rule(surface);
+        let mode = asciiwm::config::effective_decoration_mode(
             applied.as_ref().and_then(|r| r.decoration.as_ref()),
             &self.config.decorations.default_mode,
         );
-        infinitycastlewm::config::effective_border_width(applied.as_ref(), mode, &self.config.decorations)
+        asciiwm::config::effective_border_width(applied.as_ref(), mode, &self.config.decorations)
     }
 
     /// Visual center accounting for SSD title bar above content. Sized from

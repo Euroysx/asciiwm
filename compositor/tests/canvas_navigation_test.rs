@@ -1,5 +1,5 @@
-use infinitycastlewm::canvas::find_nearest;
-use infinitycastlewm::config::Direction;
+use asciiwm::canvas::find_nearest;
+use asciiwm::config::Direction;
 use smithay::utils::{Logical, Point};
 use std::f64::consts::FRAC_1_SQRT_2;
 

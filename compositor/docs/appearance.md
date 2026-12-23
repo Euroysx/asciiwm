@@ -1,8 +1,8 @@
 # Look of windows
 
-<!-- description: Title bars, borders, round corners, shadows, transparency, blur and animations of windows in infinitycastlewm. -->
+<!-- description: Title bars, borders, round corners, shadows, transparency, blur and animations of windows in asciiwm. -->
 
-Apps draw their own title bars by default, and infinitycastlewm adds round corners and a shadow. The
+Apps draw their own title bars by default, and asciiwm adds round corners and a shadow. The
 settings here are for all windows. A [window rule](rules-look.md) changes one app.
 
 ```toml
@@ -27,17 +27,17 @@ Default: `"client"`
 
 Who draws the title bar of a window without a rule:
 
-- `"client"`: the app. One that asks infinitycastlewm for a title bar, such as Alacritty, gets infinitycastlewm's own.
-- `"minimal"`: nobody. infinitycastlewm draws the shadow, the round corners and the border.
+- `"client"`: the app. One that asks asciiwm for a title bar, such as Alacritty, gets asciiwm's own.
+- `"minimal"`: nobody. asciiwm draws the shadow, the round corners and the border.
 - `"none"`: nobody, and there is no shadow, corner or border either, also if a rule sets them.
 
-"server", infinitycastlewm's own title bar, is for single windows, with a window rule. Many apps draw their own anyway, and the window would have two.
+"server", asciiwm's own title bar, is for single windows, with a window rule. Many apps draw their own anyway, and the window would have two.
 
 A GTK app without a header bar hides its title bar with "minimal" and "none". It gets the mode when it starts, so a change counts for apps that start after it, and a window rule doesn't change it.
 
 <!-- /settings -->
 
-These are for the title bar that infinitycastlewm draws: on stand-ins, for apps that ask for one, and with
+These are for the title bar that asciiwm draws: on stand-ins, for apps that ask for one, and with
 `decoration = "server"` in a window rule.
 
 <!-- settings: decorations.title_bar_height, decorations.bg_color, decorations.fg_color, decorations.font, decorations.font_size, decorations.font_weight, decorations.title_align -->
@@ -48,13 +48,13 @@ In `[decorations]`:
 
 Default: `25`
 
-Height of infinitycastlewm's own title bar, in pixels.
+Height of asciiwm's own title bar, in pixels.
 
 ### `bg_color`
 
 Default: `"#ffffff"`
 
-Background of infinitycastlewm's own title bar.
+Background of asciiwm's own title bar.
 
 ### `fg_color`
 
@@ -136,7 +136,7 @@ Border of the focused window. A color of its own shows where the focus is.
 
 ## Transparency and blur
 
-`infinitycastlewm msg opacity` changes a single open window. Blur shows only behind windows that are
+`asciiwm msg opacity` changes a single open window. Blur shows only behind windows that are
 transparent.
 
 <!-- settings: decorations.opacity, decorations.opacity_focused, decorations.blur -->
@@ -147,7 +147,7 @@ In `[decorations]`:
 
 Default: `1.0`
 
-How opaque windows without the focus are, from 0.0 to 1.0. The window rule `opacity` and `infinitycastlewm msg opacity` win over it. Fullscreen windows and widgets stay opaque. With an animated background, every transparent window costs the GPU more.
+How opaque windows without the focus are, from 0.0 to 1.0. The window rule `opacity` and `asciiwm msg opacity` win over it. Fullscreen windows and widgets stay opaque. With an animated background, every transparent window costs the GPU more.
 
 ### `opacity_focused`
 

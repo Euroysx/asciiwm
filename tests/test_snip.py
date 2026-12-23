@@ -32,7 +32,7 @@ class Geometry(unittest.TestCase):
                 snip.region(bad, (100, 100))
 
     def test_output_origin_and_scaling(self):
-        delta = runpy.run_path(str(REPO / 'bin/castle'))['pointer_delta']
+        delta = runpy.run_path(str(REPO / 'bin/awm'))['pointer_delta']
         self.assertEqual(delta((310, 244), (0, 44), (1440, 900), (1440, 900), (310, 200)), (0, 0))
         self.assertEqual(delta((-500, 120), (-600, 20), (600, 450), (1200, 900), (201, 198)), (1, -2))
         self.assertIsNone(delta((80, 10), (0, 44), (800, 600), (800, 600), (80, 10)))
@@ -83,7 +83,7 @@ class Capture(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(snip.dl, 'runtime', return_value=Path(tmp)), \
                 patch.object(snip.dl, 'ipc_socket', return_value='ipc-wayland-8.sock'), \
                 patch.object(snip.dl, '_peer_pid', return_value=123), \
-                patch.object(Path, 'resolve', return_value=snip.ROOT/'infinitycastlewm'), \
+                patch.object(Path, 'resolve', return_value=snip.ROOT/'asciiwm'), \
                 patch.object(snip, 'capture', return_value=b'frame'), \
                 patch.object(snip, 'choose', return_value=''), \
                 patch.object(snip, 'parent_display', return_value='wayland-7'), \

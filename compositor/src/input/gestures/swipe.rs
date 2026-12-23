@@ -18,15 +18,15 @@ use smithay::{
     wayland::seat::WaylandFocus,
 };
 
-use infinitycastlewm::canvas::{self, CanvasPos, canvas_to_screen};
-use infinitycastlewm::config::{
+use asciiwm::canvas::{self, CanvasPos, canvas_to_screen};
+use asciiwm::config::{
     Action, BindingContext, ContinuousAction, GestureConfigEntry, GestureTrigger, ThresholdAction,
 };
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::window_ext::WindowExt;
 
 use crate::grabs::ResizeGrab;
 use crate::input::pointer::{edges_from_position, resize_cursor};
-use crate::state::{ClusterMember, InfinityCastle, StageWindow};
+use crate::state::{ClusterMember, AsciiWm, StageWindow};
 
 use super::{GestureState, adaptive_step, direction_from_vector};
 
@@ -37,7 +37,7 @@ enum GestureTarget {
     Canvas(StageWindow),
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     pub fn on_gesture_swipe_begin<I: InputBackend>(&mut self, event: I::GestureSwipeBeginEvent) {
         let fingers = event.fingers();
         let time = Event::time(&event);

@@ -1,12 +1,12 @@
 # Actions
 
-<!-- description: Every action that a key, mouse button or gesture can run in infinitycastlewm, with what it does. -->
+<!-- description: Every action that a key, mouse button or gesture can run in asciiwm, with what it does. -->
 
-What a [key, mouse button or gesture](bindings.md) can do. `infinitycastlewm msg action` runs one from
+What a [key, mouse button or gesture](bindings.md) can do. `asciiwm msg action` runs one from
 a script:
 
 ```bash
-infinitycastlewm msg action zoom-to-fit
+asciiwm msg action zoom-to-fit
 ```
 
 A cluster is a [group of snapped windows](snapping.md). `<dir>` is `up`, `down`, `left`,
@@ -87,10 +87,10 @@ Every action ends [fullscreen](windows.md#fullscreen) on the monitor that has th
 | --- | --- |
 | `send-cursor-to-output <dir>` | Move the pointer to the monitor in that direction. |
 | `toggle-cursor-pan` | Turn the edge pan of the pointer on or off, see `[navigation.edge_pan]`. |
-| `set-trackpad on\|off\|toggle` | Turn every trackpad on or off, until infinitycastlewm quits. |
+| `set-trackpad on\|off\|toggle` | Turn every trackpad on or off, until asciiwm quits. |
 | `switch-layout <target>` | Change the keyboard layout: next, prev, or its number, where 0 is the first. As a key or a tap it also works while the screen is locked. |
 | `reload-config` | Read the config file again. |
-| `quit` | Quit infinitycastlewm. |
+| `quit` | Quit asciiwm. |
 | `none` | Remove this binding. |
 
 <!-- /settings -->

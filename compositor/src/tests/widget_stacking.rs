@@ -3,7 +3,7 @@
 //! widget — its own open, a hand resize settling, a snapped group's resize —
 //! leaves it below the window it overlaps.
 
-use infinitycastlewm::config::BTN_RIGHT;
+use asciiwm::config::BTN_RIGHT;
 use smithay::utils::{Logical, Point, Size};
 
 use crate::state::StageWindow;

@@ -5,8 +5,8 @@ import time
 from kit import Card, GLib, Gtk, clipped, dl, empty, label, row, task
 from desktop_data import degrees, find_city, forecast, sky
 
-card = Card('weather', 'CASTLE   /   OUTSIDE', 'Weather', dl.WIDGET_SIZES['weather'], close_escape=True)
-STORE = dl.castle_state() / 'weather.json'
+card = Card('weather', 'AWM   /   OUTSIDE', 'Weather', dl.WIDGET_SIZES['weather'], close_escape=True)
+STORE = dl.awm_state() / 'weather.json'
 
 line = row(6)
 city = Gtk.Entry(placeholder_text='Type your city', hexpand=True, max_length=60)

@@ -24,18 +24,18 @@ if (bg.get('type') != 'wallpaper' or asset.parent != root / 'backgrounds' or
     raise SystemExit(0)
 if not os.access(root / 'eye-render', os.X_OK):
     raise SystemExit('Background: still image only; native renderer not built')
-if os.environ.get('XDG_CURRENT_DESKTOP') != 'infinitycastlewm':
-    raise SystemExit('Background: must be launched inside Castle')
-os.environ['CASTLE_ROOT'] = str(root)
-import castlelib as dl
+if os.environ.get('XDG_CURRENT_DESKTOP') != 'asciiwm':
+    raise SystemExit('Background: must be launched inside AsciiWm')
+os.environ['AWM_ROOT'] = str(root)
+import awmlib as dl
 
 # At cold start the IPC socket may appear just after autostart runs.
 for attempt in range(24):
     sock = dl.ipc_socket(refresh=True)
     if sock and dl.display_name() == os.environ.get('WAYLAND_DISPLAY'):
         pid = dl._peer_pid(Path(sock))
-        if Path(f'/proc/{pid}/exe').resolve() == root / 'infinitycastlewm':
-            os.environ['INFINITYCASTLEWM_SOCKET'] = sock
+        if Path(f'/proc/{pid}/exe').resolve() == root / 'asciiwm':
+            os.environ['ASCIIWM_SOCKET'] = sock
             os.execl(root / 'eye-render', 'eye-render', str(asset))
     time.sleep(0.1)
-raise SystemExit('Background: no matching Castle instance; keeping still image')
+raise SystemExit('Background: no matching AsciiWm instance; keeping still image')

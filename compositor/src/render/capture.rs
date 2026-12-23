@@ -10,7 +10,7 @@ use smithay::reexports::wayland_protocols::ext::image_copy_capture::v1::server::
 use smithay::utils::{Physical, Rectangle, Scale, Size, Transform};
 
 use super::OutputRenderElements;
-use super::renderer::CastleRenderer;
+use super::renderer::AsciiRenderer;
 
 /// Get or create persistent capture state for an output+protocol pair.
 fn get_capture_state<'a>(
@@ -56,9 +56,9 @@ fn capture_min_interval(max_fps: u32) -> Option<std::time::Duration> {
 /// fails to export gets no wait at all, so that frame completes while the GPU
 /// may still be writing it.
 fn complete_after_sync(
-    state: &mut crate::state::InfinityCastle,
+    state: &mut crate::state::AsciiWm,
     sync: smithay::backend::renderer::sync::SyncPoint,
-    complete: impl FnOnce(&mut crate::state::InfinityCastle) + 'static,
+    complete: impl FnOnce(&mut crate::state::AsciiWm) + 'static,
 ) {
     use smithay::reexports::calloop::{Interest, Mode, PostAction, generic::Generic};
 
@@ -69,7 +69,7 @@ fn complete_after_sync(
     let mut complete = Some(complete);
     let _ = state.loop_handle.insert_source(
         Generic::new(fd, Interest::READ, Mode::OneShot),
-        move |_, _, data: &mut crate::state::InfinityCastle| {
+        move |_, _, data: &mut crate::state::AsciiWm| {
             if let Some(complete) = complete.take() {
                 complete(data);
             }
@@ -82,7 +82,7 @@ fn complete_after_sync(
 /// orders later GL work after the capture's render, blocking only where the
 /// driver cannot wait server-side, but does not tell when the client's read of
 /// the buffer is safe.
-fn wait_if_unexportable<R: CastleRenderer>(
+fn wait_if_unexportable<R: AsciiRenderer>(
     renderer: &mut R,
     sync: &smithay::backend::renderer::sync::SyncPoint,
 ) -> Result<(), R::Error> {
@@ -97,7 +97,7 @@ fn wait_if_unexportable<R: CastleRenderer>(
 /// needs that output rendered; a toplevel capture drains from any output's
 /// pass, so the output whose pass held it back is enough.
 fn schedule_capture_retry(
-    state: &mut crate::state::InfinityCastle,
+    state: &mut crate::state::AsciiWm,
     delay: std::time::Duration,
     output: Output,
 ) {
@@ -106,7 +106,7 @@ fn schedule_capture_retry(
     let _ =
         state
             .loop_handle
-            .insert_source(timer, move |_, _, data: &mut crate::state::InfinityCastle| {
+            .insert_source(timer, move |_, _, data: &mut crate::state::AsciiWm| {
                 data.redraws_needed.insert(output.clone());
                 TimeoutAction::Drop
             });
@@ -144,8 +144,8 @@ pub struct CaptureWork {
 /// would. A pass with work leaves that to [`render_toplevel_captures`], which
 /// runs only when the primary renderer is available; without one, the pass
 /// captures nothing and schedules no retry.
-pub fn capture_work_pending(state: &mut crate::state::InfinityCastle, output: &Output) -> CaptureWork {
-    use infinitycastlewm::protocols::image_copy_capture::PendingCaptureKind;
+pub fn capture_work_pending(state: &mut crate::state::AsciiWm, output: &Output) -> CaptureWork {
+    use asciiwm::protocols::image_copy_capture::PendingCaptureKind;
 
     let timestamp = crate::state::monotonic_now();
     let min_interval = capture_min_interval(state.config.backend.max_capture_fps);
@@ -177,7 +177,7 @@ pub fn capture_work_pending(state: &mut crate::state::InfinityCastle, output: &O
 
 /// The elements an output capture renders: all the composed ones, less the
 /// cursor's when the session does not paint cursors.
-fn capture_elements<R: CastleRenderer>(
+fn capture_elements<R: AsciiRenderer>(
     elements: &[OutputRenderElements<R>],
     paint_cursors: bool,
 ) -> Vec<&OutputRenderElements<R>> {
@@ -197,8 +197,8 @@ fn capture_elements<R: CastleRenderer>(
 /// whose content changed since each session's frames last showed it, judged on
 /// `elements`, the output as this pass composed it. A frame left parked costs
 /// nothing until a later pass, run for another reason, judges it again.
-pub fn promote_output_captures<R: CastleRenderer>(
-    state: &mut crate::state::InfinityCastle,
+pub fn promote_output_captures<R: AsciiRenderer>(
+    state: &mut crate::state::AsciiWm,
     output: &Output,
     elements: &[OutputRenderElements<R>],
 ) {
@@ -235,15 +235,15 @@ pub fn promote_output_captures<R: CastleRenderer>(
 }
 
 /// Fulfill pending screencopy requests by rendering to offscreen textures.
-pub fn render_screencopy<R: CastleRenderer>(
-    state: &mut crate::state::InfinityCastle,
+pub fn render_screencopy<R: AsciiRenderer>(
+    state: &mut crate::state::AsciiWm,
     renderer: &mut R,
     output: &Output,
     elements: &[OutputRenderElements<R>],
 ) where
     OutputRenderElements<R>: RenderElement<R>,
 {
-    use infinitycastlewm::protocols::screencopy::ScreencopyBuffer;
+    use asciiwm::protocols::screencopy::ScreencopyBuffer;
 
     let timestamp = crate::state::monotonic_now();
     let min_interval = capture_min_interval(state.config.backend.max_capture_fps);
@@ -450,7 +450,7 @@ fn clear_color_for(format: Fourcc, opaque: bool) -> [f32; 4] {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn render_to_offscreen<R: CastleRenderer, E: RenderElement<R>>(
+fn render_to_offscreen<R: AsciiRenderer, E: RenderElement<R>>(
     renderer: &mut R,
     size: smithay::utils::Size<i32, Physical>,
     scale: Scale<f64>,
@@ -509,7 +509,7 @@ fn render_to_offscreen<R: CastleRenderer, E: RenderElement<R>>(
 /// `scale` matches the scale the elements were composed at. `Abgr8888` puts
 /// bytes in R,G,B,A order with a transparent clear, so content lands on a
 /// transparent canvas.
-pub(crate) fn render_elements_to_rgba<R: CastleRenderer>(
+pub(crate) fn render_elements_to_rgba<R: AsciiRenderer>(
     renderer: &mut R,
     size: Size<i32, Physical>,
     scale: Scale<f64>,
@@ -544,7 +544,7 @@ where
 ///
 /// The buffer is the client's and clients rotate several, so its age is
 /// unknown: a fresh damage tracker paints all of it, and never skips a frame.
-fn render_to_dmabuf<R: CastleRenderer, E: RenderElement<R>>(
+fn render_to_dmabuf<R: AsciiRenderer, E: RenderElement<R>>(
     renderer: &mut R,
     dmabuf: &mut smithay::backend::allocator::dmabuf::Dmabuf,
     size: Size<i32, Physical>,
@@ -567,8 +567,8 @@ fn render_to_dmabuf<R: CastleRenderer, E: RenderElement<R>>(
 /// Fulfill the ext-image-copy-capture frames pending for `output`, a session's
 /// first and those [`promote_output_captures`] promoted, by rendering
 /// `elements` into the client's buffer.
-pub fn render_capture_frames<R: CastleRenderer>(
-    state: &mut crate::state::InfinityCastle,
+pub fn render_capture_frames<R: AsciiRenderer>(
+    state: &mut crate::state::AsciiWm,
     renderer: &mut R,
     output: &Output,
     elements: &[OutputRenderElements<R>],
@@ -584,7 +584,7 @@ pub fn render_capture_frames<R: CastleRenderer>(
     while i < state.pending_captures.len() {
         let matches = matches!(
             &state.pending_captures[i].kind,
-            infinitycastlewm::protocols::image_copy_capture::PendingCaptureKind::Output(o) if o == output,
+            asciiwm::protocols::image_copy_capture::PendingCaptureKind::Output(o) if o == output,
         );
         if matches {
             pending.push(state.pending_captures.swap_remove(i));
@@ -707,10 +707,10 @@ pub fn render_capture_frames<R: CastleRenderer>(
                 .frame
                 .presentation_time(tv_sec_hi, tv_sec_lo, tv_nsec);
             let frame = capture.frame.clone();
-            let done = move |data: &mut crate::state::InfinityCastle| {
+            let done = move |data: &mut crate::state::AsciiWm| {
                 frame.ready();
                 let frame_data = frame.data::<std::sync::Mutex<
-                    infinitycastlewm::protocols::image_copy_capture::CaptureFrameData,
+                    asciiwm::protocols::image_copy_capture::CaptureFrameData,
                 >>();
                 if let Some(fd) = frame_data {
                     let fd = fd.lock().unwrap();
@@ -728,8 +728,8 @@ pub fn render_capture_frames<R: CastleRenderer>(
 /// What a toplevel capture of the window `surface` renders: its surface tree
 /// and popups at `scale`, with the window's geometry origin at (0,0). `None`
 /// when there is no window, or it has no size.
-fn toplevel_capture_elements<R: CastleRenderer>(
-    state: &crate::state::InfinityCastle,
+fn toplevel_capture_elements<R: AsciiRenderer>(
+    state: &crate::state::AsciiWm,
     renderer: &mut R,
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
     scale: Scale<f64>,
@@ -753,7 +753,7 @@ fn toplevel_capture_elements<R: CastleRenderer>(
     let origin = Point::<i32, smithay::utils::Logical>::from((-geo.loc.x, -geo.loc.y))
         .to_physical_precise_round(scale);
 
-    let opacity = infinitycastlewm::config::applied_rule(surface)
+    let opacity = asciiwm::config::applied_rule(surface)
         .and_then(|r| r.opacity)
         .unwrap_or(1.0) as f32;
 
@@ -822,14 +822,14 @@ fn toplevel_capture_elements<R: CastleRenderer>(
 /// compositing the cursor onto a window-relative buffer requires intersecting
 /// the cursor position against the captured window's geometry, which isn't
 /// wired in yet. Per-window screencast clients typically don't request it.
-pub fn render_toplevel_captures<R: CastleRenderer>(
-    state: &mut crate::state::InfinityCastle,
+pub fn render_toplevel_captures<R: AsciiRenderer>(
+    state: &mut crate::state::AsciiWm,
     renderer: &mut R,
     output: &Output,
 ) where
     OutputRenderElements<R>: RenderElement<R>,
 {
-    use infinitycastlewm::protocols::image_copy_capture::PendingCaptureKind;
+    use asciiwm::protocols::image_copy_capture::PendingCaptureKind;
 
     let timestamp = crate::state::monotonic_now();
     let min_interval = capture_min_interval(state.config.backend.max_capture_fps);
@@ -982,10 +982,10 @@ pub fn render_toplevel_captures<R: CastleRenderer>(
                 .frame
                 .presentation_time(tv_sec_hi, tv_sec_lo, tv_nsec);
             let frame = capture.frame.clone();
-            let done = move |data: &mut crate::state::InfinityCastle| {
+            let done = move |data: &mut crate::state::AsciiWm| {
                 frame.ready();
                 let frame_data = frame.data::<std::sync::Mutex<
-                    infinitycastlewm::protocols::image_copy_capture::CaptureFrameData,
+                    asciiwm::protocols::image_copy_capture::CaptureFrameData,
                 >>();
                 if let Some(fd) = frame_data {
                     let fd = fd.lock().unwrap();

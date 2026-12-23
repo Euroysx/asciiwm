@@ -10,10 +10,10 @@ use smithay::output::Output;
 use smithay::utils::{Point, SERIAL_COUNTER};
 use smithay::wayland::session_lock::SessionLockHandler;
 
-use infinitycastlewm::config::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT};
+use asciiwm::config::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT};
 
 use crate::grabs::{AdaptivePanGrab, MoveGrab, PanGrab};
-use crate::state::{InfinityCastle, StageWindow, output_state};
+use crate::state::{AsciiWm, StageWindow, output_state};
 
 use super::client::ClientId;
 use super::input_backend::{
@@ -74,7 +74,7 @@ fn focused_middle_of_three(f: &mut Fixture) -> (Window, Window, Window) {
     (a, b, c)
 }
 
-fn grab_is<G: smithay::input::pointer::PointerGrab<InfinityCastle>>(f: &mut Fixture) -> bool {
+fn grab_is<G: smithay::input::pointer::PointerGrab<AsciiWm>>(f: &mut Fixture) -> bool {
     f.state()
         .seat
         .get_pointer()

@@ -9,8 +9,8 @@ use smithay::output::Output;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
 use wayland_client::protocol::wl_surface::WlSurface;
 
-use infinitycastlewm::canvas::Chrome;
-use infinitycastlewm::config::BTN_LEFT;
+use asciiwm::canvas::Chrome;
+use asciiwm::config::BTN_LEFT;
 
 use super::client::ClientId;
 use super::input_backend::{
@@ -80,7 +80,7 @@ fn canvas(f: &mut Fixture) -> [f64; 4] {
 /// `element`'s frame's edges: left, top, right, bottom.
 fn frame(f: &mut Fixture, element: &StageWindow) -> [f64; 4] {
     let loc = f.state().stage.position_of(element).unwrap();
-    let size = infinitycastlewm::stage::StageElement::size(element);
+    let size = asciiwm::stage::StageElement::size(element);
     let Chrome { bar, border } = f.state().element_chrome(element);
     let (bar, border) = (f64::from(bar), f64::from(border));
     [
@@ -578,13 +578,13 @@ fn nothing_flies_during_a_stand_ins_resize() {
     let mouse = FakeDevice::mouse();
     key_press(&mut f, KEY_LEFTALT);
     pointer_to_screen(&mut f, &mouse, pt(990.0, 540.0));
-    press(&mut f, &mouse, infinitycastlewm::config::BTN_RIGHT);
+    press(&mut f, &mouse, asciiwm::config::BTN_RIGHT);
     pointer_to_screen(&mut f, &mouse, pt(790.0, 540.0));
     f.pump(1);
     assert_eq!(canvas(&mut f)[2], 2212.0, "test setup: the box shrank");
     assert!(!in_flight(&output), "nothing flies during the resize");
 
-    release(&mut f, &mouse, infinitycastlewm::config::BTN_RIGHT);
+    release(&mut f, &mouse, asciiwm::config::BTN_RIGHT);
     key_release(&mut f, KEY_LEFTALT);
     f.pump(1);
     come_to_rest(&mut f, &output);
@@ -838,8 +838,8 @@ fn growing_the_outermost_window_inward_flies_no_view_at_its_wall() {
     let (id, surface, _) = at_bs_wall(&mut f, &output);
 
     f.state()
-        .execute_action(&infinitycastlewm::config::Action::GrowWindow(
-            infinitycastlewm::config::Direction::Left,
+        .execute_action(&asciiwm::config::Action::GrowWindow(
+            asciiwm::config::Direction::Left,
         ));
     f.pump(2);
     assert!(!in_flight(&output), "before the answer");
@@ -1177,7 +1177,7 @@ fn resize_answered_late(
     seen.extend(step_answered_late(f, client, b, edge, |f| {
         key_press(f, KEY_LEFTALT);
         pointer_to_screen(f, &mouse, pt(from.0, from.1));
-        press(f, &mouse, infinitycastlewm::config::BTN_RIGHT);
+        press(f, &mouse, asciiwm::config::BTN_RIGHT);
     }));
     for &(x, y) in path {
         seen.extend(step_answered_late(f, client, b, edge, |f| {
@@ -1185,7 +1185,7 @@ fn resize_answered_late(
         }));
     }
     seen.extend(step_answered_late(f, client, b, edge, |f| {
-        release(f, &mouse, infinitycastlewm::config::BTN_RIGHT);
+        release(f, &mouse, asciiwm::config::BTN_RIGHT);
         key_release(f, KEY_LEFTALT);
     }));
     seen
@@ -1311,7 +1311,7 @@ fn fit_around_a_resize_release(fit_first: bool) -> ([f64; 2], [f64; 4]) {
     step_answered_late(&mut f, (id, &surface), &sb, 2, |f| {
         key_press(f, KEY_LEFTALT);
         pointer_to_screen(f, &mouse, pt(1110.0, 540.0));
-        press(f, &mouse, infinitycastlewm::config::BTN_RIGHT);
+        press(f, &mouse, asciiwm::config::BTN_RIGHT);
     });
     step_answered_late(&mut f, (id, &surface), &sb, 2, |f| {
         pointer_to_screen(f, &mouse, pt(1130.0, 540.0));
@@ -1319,10 +1319,10 @@ fn fit_around_a_resize_release(fit_first: bool) -> ([f64; 2], [f64; 4]) {
     assert_eq!(frame(&mut f, &sb)[2], 3420.0, "test setup: the drag drew");
     let fit = |f: &mut Fixture| {
         f.state()
-            .execute_action(&infinitycastlewm::config::Action::FitWindow);
+            .execute_action(&asciiwm::config::Action::FitWindow);
     };
     let let_go = |f: &mut Fixture| {
-        release(f, &mouse, infinitycastlewm::config::BTN_RIGHT);
+        release(f, &mouse, asciiwm::config::BTN_RIGHT);
         key_release(f, KEY_LEFTALT);
     };
     if fit_first {
@@ -1605,8 +1605,8 @@ fn landing_on_an_anchor_with_no_window_there_leaves_the_centre_on_the_canvas() {
     f.pump(1);
 
     f.state()
-        .execute_action(&infinitycastlewm::config::Action::CenterNearest(
-            infinitycastlewm::config::Direction::Right,
+        .execute_action(&asciiwm::config::Action::CenterNearest(
+            asciiwm::config::Direction::Right,
         ));
     come_to_rest(&mut f, &output);
 
@@ -1626,7 +1626,7 @@ fn zoom_to_fit_with_a_far_anchor_lands_with_the_centre_on_the_canvas() {
     f.pump(1);
 
     f.state()
-        .execute_action(&infinitycastlewm::config::Action::ZoomToFit);
+        .execute_action(&asciiwm::config::Action::ZoomToFit);
     come_to_rest(&mut f, &output);
 
     let centre = f.state().viewport_center_canvas();

@@ -19,7 +19,7 @@ PRESETS = [(25, 5), (50, 10), (15, 3)]
 
 def load_day():
     import json
-    p = Path.home() / '.local/state/castle/focus.json'
+    p = Path.home() / '.local/state/awm/focus.json'
     try:
         d = json.loads(p.read_text())
     except (OSError, ValueError):
@@ -32,7 +32,7 @@ def load_day():
 
 def save_day(d):
     import json
-    p = Path.home() / '.local/state/castle/focus.json'
+    p = Path.home() / '.local/state/awm/focus.json'
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(d))
 
@@ -53,7 +53,7 @@ def beep():
 
 
 def main():
-    card = Card('focus', 'CASTLE   /   FOCUS', 'Focus timer', (320, 360), close_escape=True)
+    card = Card('focus', 'AWM   /   FOCUS', 'Focus timer', (320, 360), close_escape=True)
     card.win.add_css_class('focus-window')
 
     overlay = Gtk.Overlay()

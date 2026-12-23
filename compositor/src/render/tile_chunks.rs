@@ -14,7 +14,7 @@ use smithay::backend::renderer::gles::{GlesRenderer, GlesTexProgram, GlesTexture
 use smithay::backend::renderer::{ImportMem, Texture};
 use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Size};
 
-use infinitycastlewm::canvas::rel_i32;
+use asciiwm::canvas::rel_i32;
 
 use super::background::{shader_camera, tile_camera_period};
 use super::elements::chunk_zoom_offsets;

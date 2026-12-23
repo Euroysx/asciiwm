@@ -24,7 +24,7 @@ use smithay::backend::renderer::multigpu::gbm::GbmGlesBackend;
 
 use crate::backend::udev::{MultiGpuFrame, MultiGpuRenderer, MultiGpuRendererError};
 use crate::render::bridge::GlesBridge;
-use crate::render::renderer::{AsGlesFrame, CastleRenderer};
+use crate::render::renderer::{AsGlesFrame, AsciiRenderer};
 
 /// Render element that tiles a texture across an area using a custom GLSL shader.
 /// Behaves like `PixelShaderElement` for element tracking (stable ID, area-based
@@ -987,7 +987,7 @@ where
     }
 }
 
-castle_render_elements! {
+awm_render_elements! {
     OutputRenderElements<R> => {
         Background = GlesBridge<RescaleRenderElement<PixelShaderElement>>,
         TileBg = RescaleRenderElement<TileShaderElement>,
@@ -1022,7 +1022,7 @@ castle_render_elements! {
     }
 }
 
-impl<R: CastleRenderer> OutputRenderElements<R> {
+impl<R: AsciiRenderer> OutputRenderElements<R> {
     /// Moves one element of a placement's run by `by` whole device px after
     /// the zoom, so every part of the placement keeps its relation to the
     /// others. An animated element moves under its transform, whose origin is
@@ -1214,7 +1214,7 @@ pub(super) fn clip_uniforms(
 ///   what the clip boundary follows (see `clip_uniforms`), and with
 ///   `output_scale` gives the shader's `aa_scale`, keeping the AA band ~1
 ///   output pixel wide at any canvas zoom.
-pub struct RoundedCornerElement<R: CastleRenderer> {
+pub struct RoundedCornerElement<R: AsciiRenderer> {
     inner: WaylandSurfaceRenderElement<R>,
     shader: GlesTexProgram,
     geometry: Rectangle<f64, Logical>,
@@ -1223,7 +1223,7 @@ pub struct RoundedCornerElement<R: CastleRenderer> {
     zoom: f64,
 }
 
-impl<R: CastleRenderer> RoundedCornerElement<R> {
+impl<R: AsciiRenderer> RoundedCornerElement<R> {
     pub fn new(
         inner: WaylandSurfaceRenderElement<R>,
         shader: GlesTexProgram,
@@ -1332,7 +1332,7 @@ impl<R: CastleRenderer> RoundedCornerElement<R> {
     }
 }
 
-impl<R: CastleRenderer> Element for RoundedCornerElement<R> {
+impl<R: AsciiRenderer> Element for RoundedCornerElement<R> {
     fn id(&self) -> &Id {
         self.inner.id()
     }
@@ -1435,7 +1435,7 @@ impl RenderElement<GlesRenderer> for RoundedCornerElement<GlesRenderer> {
         // The input_to_geo math doesn't compensate for non-identity buffer
         // transforms. For rotated/flipped surfaces we'd clip against the
         // wrong edges — fall back to the default tex program so at least
-        // the content is visible. No infinitycastlewm-supported client sets this
+        // the content is visible. No asciiwm-supported client sets this
         // today; if one starts to, extend `compute_uniforms` with a
         // transform-aware UV→geo matrix.
         if self.inner.transform() != Transform::Normal {

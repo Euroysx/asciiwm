@@ -6,7 +6,7 @@ import sys
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from castlelib import set_config_value  # noqa: E402
+from awmlib import set_config_value  # noqa: E402
 
 BACKGROUND = re.compile(r'(?ms)^\[background\][ \t]*\n.*?(?=^\[|\Z)')
 # The settings panel tunes these live; an install must not quietly undo it.
@@ -34,10 +34,10 @@ def keep_values(text, old_text):
 
 
 def render(source, root, keep=True):
-    cache = Path(os.environ.get('XDG_CACHE_HOME', Path.home()/'.cache')) / 'castle'
-    text = source.read_text().replace('__CASTLE_ROOT__', str(root)).replace('__CASTLE_CACHE__', str(cache))
+    cache = Path(os.environ.get('XDG_CACHE_HOME', Path.home()/'.cache')) / 'awm'
+    text = source.read_text().replace('__AWM_ROOT__', str(root)).replace('__AWM_CACHE__', str(cache))
     current = root / 'config.toml'
-    if keep and source.name == 'infinitycastlewm.toml' and current.is_file():
+    if keep and source.name == 'asciiwm.toml' and current.is_file():
         old_text = current.read_text()
         for pattern in (BACKGROUND, EFFECTS):
             old = pattern.search(old_text)
@@ -47,7 +47,7 @@ def render(source, root, keep=True):
         if old_speed and CAMERA_SPEED.search(text):
             text = CAMERA_SPEED.sub(lambda _: old_speed.group(), text, count=1)
         text = keep_values(text, old_text)
-    if source.name == 'infinitycastlewm.toml' and not (root / 'xwayland-satellite').is_file():
+    if source.name == 'asciiwm.toml' and not (root / 'xwayland-satellite').is_file():
         text = text.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')
     return text
 

@@ -1,12 +1,12 @@
 # How the config works
 
-<!-- description: Where the config file of infinitycastlewm is, how to write it, when a change counts and how mistakes show. -->
+<!-- description: Where the config file of asciiwm is, how to write it, when a change counts and how mistakes show. -->
 
-All settings are in one file, `~/.config/infinitycastlewm/config.toml`. It isn't there at first.
+All settings are in one file, `~/.config/asciiwm/config.toml`. It isn't there at first.
 It needs only the settings that should differ from the defaults.
 
 ```toml
-# ~/.config/infinitycastlewm/config.toml
+# ~/.config/asciiwm/config.toml
 focus_follows_mouse = true      # a setting without a section goes to the top
 
 [input.keyboard]
@@ -22,7 +22,7 @@ come before the first `[section]`.
 ## Finding a setting
 
 [All settings](config.md) lists every one with its default and leads to its description. The
-same list is a file on the disk, `/etc/infinitycastlewm/config.reference.toml`, with every line
+same list is a file on the disk, `/etc/asciiwm/config.reference.toml`, with every line
 commented out. On NixOS it is in the
 [repository](../config.reference.toml) only.
 
@@ -35,21 +35,21 @@ Right after the file is saved. These wait:
 
 | Setting | Counts |
 | --- | --- |
-| [`autostart`](autostart.md), [`[xwayland]`](x11.md), [`render_gpu` and `gpus`](monitors.md#two-graphics-cards) | at the next start of infinitycastlewm |
-| [`restore_camera`, `restore_bookmarks`](session.md), [`num_lock`, `caps_lock`](input.md#keyboard) | at the next start of infinitycastlewm |
+| [`autostart`](autostart.md), [`[xwayland]`](x11.md), [`render_gpu` and `gpus`](monitors.md#two-graphics-cards) | at the next start of asciiwm |
+| [`restore_camera`, `restore_bookmarks`](session.md), [`num_lock`, `caps_lock`](input.md#keyboard) | at the next start of asciiwm |
 | [Window rules](window-rules.md#when-a-rule-counts), except a few, and the title bar of [`default_mode`](appearance.md#default_mode) | for windows that open after it |
 | [`[env]`](autostart.md#environment-variables), [`theme` and `size` of the pointer](input.md#pointer) in apps | for apps that start after it |
 
 To reload without a change, for example after editing a shader, bind the action
-`reload-config` to a key or run `touch ~/.config/infinitycastlewm/config.toml`.
+`reload-config` to a key or run `touch ~/.config/asciiwm/config.toml`.
 
 ## Mistakes
 
-A mistake in the file doesn't stop infinitycastlewm. A message stays at the bottom of the screen until it
+A mistake in the file doesn't stop asciiwm. A message stays at the bottom of the screen until it
 is fixed. This prints the same messages in a terminal:
 
 ```bash
-infinitycastlewm --check-config
+asciiwm --check-config
 ```
 
 - **A value that doesn't work,** such as an opacity of 3 or a binding with an unknown action, is
@@ -57,11 +57,11 @@ infinitycastlewm --check-config
   `mode`, `transform`, `position` or hot corner `threshold` leaves out the whole entry of that
   monitor.
 - **A misspelled name, a missing quote, or text in place of a number** stops the whole file from
-  loading. After a save the settings from before stay. When infinitycastlewm starts with such a file,
+  loading. After a save the settings from before stay. When asciiwm starts with such a file,
   everything is at its default.
 
 ## Another file
 
-`infinitycastlewm --config <path>` uses another file, and so does the environment variable
-`INFINITYCASTLEWM_CONFIG`. Without them, infinitycastlewm reads `$XDG_CONFIG_HOME/infinitycastlewm/config.toml` if that is
+`asciiwm --config <path>` uses another file, and so does the environment variable
+`ASCIIWM_CONFIG`. Without them, asciiwm reads `$XDG_CONFIG_HOME/asciiwm/config.toml` if that is
 set to an absolute path.

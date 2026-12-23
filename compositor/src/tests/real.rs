@@ -13,7 +13,7 @@ use smithay::reexports::wayland_server::ListeningSocket;
 
 use super::fixture::Fixture;
 use crate::ipc::protocol::{Reply, Request};
-use crate::state::InfinityCastle;
+use crate::state::AsciiWm;
 
 impl Fixture {
     /// Add a real wayland listening socket to the server loop. Binds inside
@@ -31,8 +31,8 @@ impl Fixture {
     }
 
     /// Start the IPC server on a socket inside `dir` (a private temp dir, so the
-    /// live `$XDG_RUNTIME_DIR/infinitycastlewm/` is never written). Stored on the
-    /// `InfinityCastle` so its `Drop` unlinks the socket. Returns the socket path for
+    /// live `$XDG_RUNTIME_DIR/asciiwm/` is never written). Stored on the
+    /// `AsciiWm` so its `Drop` unlinks the socket. Returns the socket path for
     /// the test to connect to.
     pub fn start_ipc(&mut self, dir: &Path) -> PathBuf {
         let path = dir.join("ipc.sock");
@@ -65,7 +65,7 @@ impl Fixture {
     pub fn wait_until(
         &mut self,
         timeout: Duration,
-        mut predicate: impl FnMut(&mut InfinityCastle) -> bool,
+        mut predicate: impl FnMut(&mut AsciiWm) -> bool,
     ) {
         let deadline = Instant::now() + timeout;
         loop {
@@ -133,7 +133,7 @@ impl TempDir {
     pub fn new() -> Self {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("infinitycastlewm-test-{}-{n}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("asciiwm-test-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&path).expect("create temp dir");
         Self { path }
     }

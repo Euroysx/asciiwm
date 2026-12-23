@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Film the README pictures on a private desktop: tools/demo.py INFINITYCASTLEWM OUTDIR
+"""Film the README pictures on a private desktop: tools/demo.py ASCIIWM OUTDIR
 
 Everything on screen is made up here. Home, state and windows are thrown away
 afterwards, so no picture can show somebody's real desktop.
@@ -54,18 +54,18 @@ class Demo:
         self.s.msg('move', '--id', str(wid), str(x), str(y))
 
     def widget(self, name, x, y):
-        self.s.msg('action', 'exec', f'{self.s.root}/castlew open {name}')
+        self.s.msg('action', 'exec', f'{self.s.root}/awmw open {name}')
         found = []
 
         def up():
-            found[:] = [w['id'] for w in self.s.state()['windows'] if w['app_id'] == 'castle-' + name]
+            found[:] = [w['id'] for w in self.s.state()['windows'] if w['app_id'] == 'awm-' + name]
             return found
         until(up, name, 15)
         time.sleep(.5)
         self.at(found[0], x, y)
 
     def sign(self, text, x, y, size=200):
-        store = self.s.home/'.local/state/castle/signs.json'
+        store = self.s.home/'.local/state/awm/signs.json'
         have = json.loads(store.read_text()) if store.exists() else []
         colours = ['#86e0d1', '#ffc27a', '#8fb8ff', '#ff8fa3']
         have.append(dict(id=len(have)+1, text=text, x=x, y=y, size=size, color=colours[len(have) % 4]))
@@ -78,7 +78,7 @@ class Demo:
             self.s.settle()
 
     def scene(self, name):
-        self.s.castle('bg', 'set', name)
+        self.s.awm('bg', 'set', name)
         time.sleep(2)
 
     def still(self, path):
@@ -95,7 +95,7 @@ def build(stage):
            'for m in "First sketch" "Pull back before travelling" "Land without a jolt" "Name places on the floor" "Film it"; '
            'do git commit -q --allow-empty -m "$m"; done; ')
     sp.run(['sh', '-c', git], cwd=home/'canvas', env=stage.env, check=True)
-    state = home/'.local/state/castle'
+    state = home/'.local/state/awm'
     write(state/'todo.json', json.dumps([
         dict(id=i, text=t, done=done) for i, (t, done) in enumerate([
             ('Zoom out until it makes sense', True), ('Name the places', True), ('Film the tour', False),
@@ -121,10 +121,10 @@ def build(stage):
     for name, wx, wy in (('sysmon', -370, 0), ('world', 0, 0), ('clock', 340, 40)):
         d.widget(name, x+wx, y+wy)
     d.sign('WATCH', x, y+400)
-    stage.castle('sign', '--restore')
-    until(lambda: sum(w['app_id'] == 'castle-sign' for w in stage.state()['windows']) == 4, 'signs', 15)
+    stage.awm('sign', '--restore')
+    until(lambda: sum(w['app_id'] == 'awm-sign' for w in stage.state()['windows']) == 4, 'signs', 15)
     stage.msg('action', 'exec', f'{stage.root}/launch --bar')
-    until(lambda: 'castlewm-bar' in stage.state()['layers'], 'bar', 15)
+    until(lambda: 'asciiwm-bar' in stage.state()['layers'], 'bar', 15)
     time.sleep(2.5)
     return d
 
@@ -134,7 +134,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     only = sys.argv[3:]
     os.environ['TZ'] = 'UTC'
-    with tempfile.TemporaryDirectory(prefix='castle-demo.', ignore_cleanup_errors=True) as tmp:
+    with tempfile.TemporaryDirectory(prefix='awm-demo.', ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)
         with (tmp/'log').open('w+') as log:
             stage = Stage(tmp, binary, log, SIZE, gpu=True)
@@ -158,23 +158,23 @@ def main():
                         d.still(out/'play.png')
                         d.view(2700, -1560, 1)
                         d.still(out/'watch.png')
-                        stage.msg('action', 'exec', f'{stage.root}/castlew toggle settings')
-                        until(lambda: 'castle-settings' in stage.state()['layers'], 'settings')
+                        stage.msg('action', 'exec', f'{stage.root}/awmw toggle settings')
+                        until(lambda: 'awm-settings' in stage.state()['layers'], 'settings')
                         time.sleep(1.5)
                         d.still(out/'settings.png')
-                        stage.msg('action', 'exec', f'{stage.root}/castlew toggle settings')
-                        until(lambda: 'castle-settings' not in stage.state()['layers'], 'settings close')
-                        stage.msg('action', 'exec', f'{stage.root}/castlew toggle mission')
-                        until(lambda: 'castle-mission' in stage.state()['layers'], 'mission')
+                        stage.msg('action', 'exec', f'{stage.root}/awmw toggle settings')
+                        until(lambda: 'awm-settings' not in stage.state()['layers'], 'settings close')
+                        stage.msg('action', 'exec', f'{stage.root}/awmw toggle mission')
+                        until(lambda: 'awm-mission' in stage.state()['layers'], 'mission')
                         time.sleep(2.5)
                         d.still(out/'mission.png')
-                        stage.msg('action', 'exec', f'{stage.root}/castlew toggle mission')
-                        until(lambda: 'castle-mission' not in stage.state()['layers'], 'mission close')
+                        stage.msg('action', 'exec', f'{stage.root}/awmw toggle mission')
+                        until(lambda: 'awm-mission' not in stage.state()['layers'], 'mission close')
                     if not only or 'tour' in only:
                         d.scene('sakura')
                         d.view(1350, -640, .27)
-                        print(stage.castle('tour', '--dry').stdout)
-                        film = sp.run([stage.root/'castle', 'record', out/'tour.mp4', '--fps', '30', '--tour'],
+                        print(stage.awm('tour', '--dry').stdout)
+                        film = sp.run([stage.root/'awm', 'record', out/'tour.mp4', '--fps', '30', '--tour'],
                                       env=stage.env, timeout=180, capture_output=True, text=True)
                         print(film.stdout, film.stderr)
             except BaseException:

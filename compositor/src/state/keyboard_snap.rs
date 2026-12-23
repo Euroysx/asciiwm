@@ -7,12 +7,12 @@ use std::collections::HashSet;
 
 use smithay::utils::Point;
 
-use super::{InfinityCastle, MinimalPan, NavZoom, StageWindow};
-use infinitycastlewm::canvas::CanvasLoc;
-use infinitycastlewm::config::Direction;
-use infinitycastlewm::layout::snap::{self, SnapRect, StopQuery};
+use super::{AsciiWm, MinimalPan, NavZoom, StageWindow};
+use asciiwm::canvas::CanvasLoc;
+use asciiwm::config::Direction;
+use asciiwm::layout::snap::{self, SnapRect, StopQuery};
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Move the focused canvas element along `dir` to the nearest stop past
     /// where it sits, and bring the camera along if that leaves the viewport.
     /// With no stop that way it nudges by `nudge_step` instead, the camera
@@ -129,7 +129,7 @@ impl InfinityCastle {
         });
         let active = self.active_output().filter(|output| {
             let (camera, zoom) = self.landing_view_on(output);
-            let view = infinitycastlewm::canvas::visible_canvas_rect(
+            let view = asciiwm::canvas::visible_canvas_rect(
                 camera,
                 super::output_logical_size(output),
                 zoom,

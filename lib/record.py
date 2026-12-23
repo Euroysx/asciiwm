@@ -1,14 +1,14 @@
 #!/usr/bin/python3
-"""castle record: film the canvas to a video or a GIF.
+"""awm record: film the canvas to a video or a GIF.
 
-  castle record               start; run it again to stop and save
-  castle record demo.gif      the file name picks the format: .mp4 or .gif
-  castle record --seconds 10  stop by itself
-  castle record --tour        film one `castle tour`, then stop
-  castle record --fps 30 --width 1280
+  awm record               start; run it again to stop and save
+  awm record demo.gif      the file name picks the format: .mp4 or .gif
+  awm record --seconds 10  stop by itself
+  awm record --tour        film one `awm tour`, then stop
+  awm record --fps 30 --width 1280
 
 Only the canvas is filmed, never the desktop around it, and there is no sound.
-Files go to a private Castle folder in your videos unless you name one.
+Files go to a private AsciiWm folder in your videos unless you name one.
 Needs grim and ffmpeg.
 """
 import argparse
@@ -24,7 +24,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import castlelib as dl  # noqa: E402
+import awmlib as dl  # noqa: E402
 
 
 def videos_dir():
@@ -33,7 +33,7 @@ def videos_dir():
     except (OSError, sp.TimeoutExpired):
         out = ''
     base = Path(out) if out and Path(out) != Path.home() else Path.home() / 'Videos'
-    return base / 'Castle'
+    return base / 'AsciiWm'
 
 
 def read_ppm(data):
@@ -68,7 +68,7 @@ def gif_args(source, fps, width, target):
 
 
 def lock_path():
-    path = dl.runtime() / 'castle'
+    path = dl.runtime() / 'awm'
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     return path / 'record.lock'
 
@@ -88,7 +88,7 @@ def stop_running():
 
 def notify(text):
     if shutil.which('notify-send'):
-        sp.run(['notify-send', '-a', 'Castle', 'Castle', text], timeout=3, check=False, stderr=sp.DEVNULL)
+        sp.run(['notify-send', '-a', 'AsciiWm', 'AsciiWm', text], timeout=3, check=False, stderr=sp.DEVNULL)
 
 
 def film(target, env, fps, width, over):
@@ -124,7 +124,7 @@ def film(target, env, fps, width, over):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(prog='castle record', description=__doc__,
+    ap = argparse.ArgumentParser(prog='awm record', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('file', nargs='?', type=Path)
     ap.add_argument('--gif', action='store_true')
@@ -154,7 +154,7 @@ def main(argv):
     else:
         folder = videos_dir()
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        target = folder / time.strftime('castle-%Y%m%d-%H%M%S' + ('.gif' if gif else '.mp4'))
+        target = folder / time.strftime('awm-%Y%m%d-%H%M%S' + ('.gif' if gif else '.mp4'))
     if not target.parent.is_dir():
         print('no such folder:', target.parent, file=sys.stderr)
         return 1
@@ -162,7 +162,7 @@ def main(argv):
     ended = []
     signal.signal(signal.SIGTERM, lambda *_: ended.append(1))
     signal.signal(signal.SIGINT, lambda *_: ended.append(1))
-    with lock_path().open('a+') as lock, tempfile.TemporaryDirectory(prefix='.castle-', dir=target.parent) as tmp:
+    with lock_path().open('a+') as lock, tempfile.TemporaryDirectory(prefix='.awm-', dir=target.parent) as tmp:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
@@ -173,7 +173,7 @@ def main(argv):
         tour = None
         if args.tour:
             tour = sp.Popen([sys.executable, Path(__file__).with_name('tour.py')], stdout=sp.DEVNULL)
-        print(f'recording {target}\nrun `castle record` again to stop', flush=True)
+        print(f'recording {target}\nrun `awm record` again to stop', flush=True)
         env = dict(dl.canvas_env(), WAYLAND_DISPLAY=display)
 
         def over(seconds):

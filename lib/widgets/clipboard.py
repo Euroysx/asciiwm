@@ -2,7 +2,7 @@
 from kit import Card, Gtk, GLib, label, clipped, row, dl, scrolling, empty, task
 from gadgets import clipboard_entries, copy, decode
 
-card = Card('clipboard', 'CASTLE   /   RECENT', 'Clipboard', dl.WIDGET_SIZES['clipboard'], close_escape=True)
+card = Card('clipboard', 'AWM   /   RECENT', 'Clipboard', dl.WIDGET_SIZES['clipboard'], close_escape=True)
 search = Gtk.Entry(placeholder_text='Filter recent text, links or images')
 card.body.append(search)
 items = scrolling(card)
@@ -33,7 +33,7 @@ def select(index, star):
             favorites[index] = (preview, result)
             draw()
         else:
-            status.set_text('Copied to Castle')
+            status.set_text('Copied to AsciiWm')
     task(work, finish)
 
 

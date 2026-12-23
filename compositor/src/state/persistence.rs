@@ -1,4 +1,4 @@
-//! State file persistence under `$XDG_RUNTIME_DIR/infinitycastlewm/state`.
+//! State file persistence under `$XDG_RUNTIME_DIR/asciiwm/state`.
 //!
 //! External tools (launcher, status bars, scripts) read this file to learn
 //! the current camera/zoom and window/layer inventory. Writes are throttled
@@ -10,7 +10,7 @@
 //! is one; a window whose client set no app_id is listed with an empty
 //! `app_id`. Position/size match the window-rules format in config.toml: both
 //! describe the **visual frame** (content plus SSD title bar and border — see
-//! [`infinitycastlewm::canvas::Chrome`]), with position its **center** in the **Y-up**
+//! [`asciiwm::canvas::Chrome`]), with position its **center** in the **Y-up**
 //! convention.
 //!
 //! `windows=` is canvas-space only. Screen-space windows are reported under
@@ -31,13 +31,13 @@ use smithay::wayland::seat::WaylandFocus;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use infinitycastlewm::window_ext::WindowExt;
+use asciiwm::window_ext::WindowExt;
 
 use crate::ipc::protocol::{
     CanvasInfo, CanvasLayerInfo, OutputFullscreen, OutputPinned, WindowInfo, WindowMode,
 };
 
-use super::{CameraSeed, InfinityCastle, StageWindow, output_logical_size, output_state};
+use super::{CameraSeed, AsciiWm, StageWindow, output_logical_size, output_state};
 
 /// The file the state is written to, in the state folder.
 pub(crate) const STATE_FILE_NAME: &str = "state";
@@ -102,7 +102,7 @@ impl StateFileBaseline {
 /// Whether an output's viewport moved far enough to count as motion rather than
 /// float jitter. The thresholds live here, inside the one predicate both change
 /// detectors call — this one for the runtime state file, and the durable session
-/// store's [`InfinityCastle::session_store_watch_cameras`]. A tighter threshold in
+/// store's [`AsciiWm::session_store_watch_cameras`]. A tighter threshold in
 /// either would have its file rewritten on an idle desktop at whatever cadence
 /// that caller runs, so neither gets to re-type them.
 ///
@@ -190,7 +190,7 @@ fn window_titles_changed(a: &[WindowInfo], b: &[WindowInfo]) -> bool {
     a.iter().zip(b).any(|(x, y)| x.title != y.title)
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     fn window_mode(&self, window: &StageWindow) -> WindowMode {
         let fit = self.stage.is_fit(window);
         let fill = self.stage.is_fill(window);
@@ -232,7 +232,7 @@ impl InfinityCastle {
             if let Some(s) = window.suspended() {
                 let loc = self.stage.position_of(window).unwrap_or_default();
                 let chrome = self.element_chrome(window);
-                let (rx, ry) = infinitycastlewm::canvas::content_to_rule(loc, s.size.get(), chrome);
+                let (rx, ry) = asciiwm::canvas::content_to_rule(loc, s.size.get(), chrome);
                 let size = chrome.frame_size(s.size.get());
                 windows.push(WindowInfo {
                     id: self
@@ -279,7 +279,7 @@ impl InfinityCastle {
             // window.geometry().size can flicker for some Chromium-class clients
             // (see fit.rs), causing the occasional spurious write.
             let chrome = self.element_chrome(window);
-            let (rx, ry) = infinitycastlewm::canvas::content_to_rule(loc, window.geometry().size, chrome);
+            let (rx, ry) = asciiwm::canvas::content_to_rule(loc, window.geometry().size, chrome);
             let size = chrome.frame_size(window.geometry().size);
             windows.push(WindowInfo {
                 id: self
@@ -335,7 +335,7 @@ impl InfinityCastle {
                 let pos = cl.position?;
                 let chrome = self.canvas_layer_chrome(idx);
                 let (rx, ry) =
-                    infinitycastlewm::canvas::content_to_rule(pos, cl.surface.bbox().size, chrome);
+                    asciiwm::canvas::content_to_rule(pos, cl.surface.bbox().size, chrome);
                 let size = chrome.frame_size(cl.surface.bbox().size);
                 Some(CanvasLayerInfo {
                     app_id: cl.namespace.clone(),
@@ -413,13 +413,13 @@ impl InfinityCastle {
     /// monitor that's gone (and pins get reassigned off dead outputs anyway).
     fn pinned_rule_coords(
         &self,
-        pin: &infinitycastlewm::stage::PinnedSite,
+        pin: &asciiwm::stage::PinnedSite,
         size: Size<i32, Logical>,
-        chrome: infinitycastlewm::canvas::Chrome,
+        chrome: asciiwm::canvas::Chrome,
     ) -> Option<(i32, i32)> {
         let output = self.output_by_name(&pin.output)?;
         let out_size = output_logical_size(&output);
-        Some(infinitycastlewm::canvas::screen_top_left_to_rule(
+        Some(asciiwm::canvas::screen_top_left_to_rule(
             chrome.frame_loc(pin.screen_pos),
             chrome.frame_size(size),
             out_size,
@@ -596,7 +596,7 @@ impl InfinityCastle {
 
         let z = self.zoom();
         let vp = self.get_viewport_size();
-        let (cx, cy) = infinitycastlewm::canvas::viewport_center(self.camera(), z, vp);
+        let (cx, cy) = asciiwm::canvas::viewport_center(self.camera(), z, vp);
 
         // no separate dirty field: layout_short follows the active XKB group, so the
         // layout compare covers it (except two layouts sharing a display name).
@@ -614,7 +614,7 @@ impl InfinityCastle {
             let home_return = output_state(&output).home_return.clone();
             if let Some(ref ret) = home_return {
                 let sz = ret.zoom;
-                let (sx, sy) = infinitycastlewm::canvas::viewport_center(ret.camera, sz, vp);
+                let (sx, sy) = asciiwm::canvas::viewport_center(ret.camera, sz, vp);
                 content += &format!("saved_x={sx:.0}\nsaved_y={sy:.0}\nsaved_zoom={sz:.3}\n");
             }
         }
@@ -667,7 +667,7 @@ impl InfinityCastle {
         let written = match &self.state_file.dir {
             Some(dir) => {
                 std::fs::create_dir_all(dir).is_ok()
-                    && infinitycastlewm::session::write_private(
+                    && asciiwm::session::write_private(
                         &state_tmp_path(dir),
                         &dir.join(STATE_FILE_NAME),
                         content.as_bytes(),
@@ -723,7 +723,7 @@ fn per_output_camera_lines(
     zoom: f64,
     logical: Size<i32, Logical>,
 ) -> String {
-    let (cx, cy) = infinitycastlewm::canvas::viewport_center(camera, zoom, logical);
+    let (cx, cy) = asciiwm::canvas::viewport_center(camera, zoom, logical);
     format!(
         "outputs.{name}.camera_x={cx:.1}\noutputs.{name}.camera_y={cy:.1}\noutputs.{name}.zoom={zoom:.3}\n"
     )
@@ -739,7 +739,7 @@ pub fn state_file_dir_for(
     if backend != "udev" {
         return None;
     }
-    runtime_dir.map(|dir| dir.join("infinitycastlewm"))
+    runtime_dir.map(|dir| dir.join("asciiwm"))
 }
 
 /// Per process, so two sessions of one user never rename each other's
@@ -751,10 +751,10 @@ fn state_tmp_path(dir: &std::path::Path) -> std::path::PathBuf {
 fn state_file_dir() -> Option<std::path::PathBuf> {
     std::env::var("XDG_RUNTIME_DIR")
         .ok()
-        .map(|d| std::path::PathBuf::from(d).join("infinitycastlewm"))
+        .map(|d| std::path::PathBuf::from(d).join("asciiwm"))
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Remove the state file on compositor exit.
     pub fn remove_state_file(&self) {
         if let Some(dir) = &self.state_file.dir {
@@ -818,7 +818,7 @@ mod tests {
         let runtime = || Some(std::path::PathBuf::from("/run/user/1000"));
         assert_eq!(
             state_file_dir_for("udev", runtime()),
-            Some(std::path::PathBuf::from("/run/user/1000/infinitycastlewm"))
+            Some(std::path::PathBuf::from("/run/user/1000/asciiwm"))
         );
         // The binary runs winit for any backend name but exactly "udev".
         for nested in ["winit", "x11", "Udev"] {

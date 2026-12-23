@@ -1,6 +1,6 @@
 //! The settle of sharp zoom-in: each loop turn looks at every output's zoom,
 //! and once one rests, sets the factor the membership pass tells windows by.
-//! The decisions themselves are `infinitycastlewm::sharp_zoom`'s.
+//! The decisions themselves are `asciiwm::sharp_zoom`'s.
 
 use std::time::Instant;
 
@@ -9,7 +9,7 @@ use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 
 use crate::input::gestures::GestureState;
 
-use super::{InfinityCastle, OutputState, output_state};
+use super::{AsciiWm, OutputState, output_state};
 
 impl OutputState {
     /// A flight lands by assigning its target, and every camera flight sets a
@@ -27,7 +27,7 @@ impl OutputState {
     }
 }
 
-impl InfinityCastle {
+impl AsciiWm {
     /// Look at each output's zoom at `now`, and arm a timer for the nearest
     /// rest still pending: an idle output draws no frame and an idle loop
     /// wakes only on input, a frame or a timer. Runs before the turn's
@@ -95,7 +95,7 @@ impl InfinityCastle {
         }
         self.sharp_timer = self
             .loop_handle
-            .insert_source(Timer::from_deadline(due), |_, _, data: &mut InfinityCastle| {
+            .insert_source(Timer::from_deadline(due), |_, _, data: &mut AsciiWm| {
                 data.sharp_timer = None;
                 TimeoutAction::Drop
             })

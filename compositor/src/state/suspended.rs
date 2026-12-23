@@ -9,9 +9,9 @@ use std::rc::Rc;
 use smithay::utils::{IsAlive, Point, SERIAL_COUNTER};
 
 use crate::decorations::DecorationKey;
-use crate::state::{InfinityCastle, NavZoom, StageWindow, SuspendedId, SuspendedWindow};
+use crate::state::{AsciiWm, NavZoom, StageWindow, SuspendedId, SuspendedWindow};
 
-impl InfinityCastle {
+impl AsciiWm {
     /// The suspended element with `id`, if it's on the stage.
     pub fn find_suspended(&self, id: SuspendedId) -> Option<Rc<SuspendedWindow>> {
         self.stage
@@ -28,7 +28,7 @@ impl InfinityCastle {
             return;
         };
         let element = StageWindow::Suspended(s);
-        // Go through the `InfinityCastle` wrapper (not `stage` directly) so the previous
+        // Go through the `AsciiWm` wrapper (not `stage` directly) so the previous
         // client's xdg `activated` hint clears when focus moves to the stand-in.
         self.raise_with_children(&element);
         self.raise_covered_front_windows();
@@ -116,12 +116,12 @@ impl InfinityCastle {
         // other size would answer a question the frame composer never poses.
         let loc = self
             .departing_standin_rect(&element)
-            .map(|r| infinitycastlewm::canvas::CanvasLoc::rounded(r.loc));
+            .map(|r| asciiwm::canvas::CanvasLoc::rounded(r.loc));
         if self.backend.is_some()
             && !self.has_front_window(id)
             && let Some(loc) = loc
             && self
-                .canvas_rect_drawable(infinitycastlewm::canvas::CanvasRect::new(loc, s.size.get()).to_f64())
+                .canvas_rect_drawable(asciiwm::canvas::CanvasRect::new(loc, s.size.get()).to_f64())
         {
             let focused = self.gated_suspended_focus() == Some(id);
             self.standin_fades.push(crate::render::StandInFade {
@@ -199,7 +199,7 @@ impl InfinityCastle {
 }
 
 #[cfg(test)]
-impl InfinityCastle {
+impl AsciiWm {
     /// Materialize a suspended window at `pos` (content top-left) sized `size`,
     /// raised to the top of the z-order. Production builds stand-ins only by
     /// converting a window (`convert_to_suspended`) or restoring a session
@@ -208,13 +208,13 @@ impl InfinityCastle {
     pub fn insert_suspended_for_test(
         &mut self,
         id: u64,
-        pos: impl Into<infinitycastlewm::canvas::CanvasLoc>,
+        pos: impl Into<asciiwm::canvas::CanvasLoc>,
         size: smithay::utils::Size<i32, smithay::utils::Logical>,
         app_id: &str,
         display_name: &str,
     ) -> SuspendedId {
         let sid = SuspendedId(id);
-        let identity = infinitycastlewm::desktop_entry::AppIdentity {
+        let identity = asciiwm::desktop_entry::AppIdentity {
             app_id: app_id.to_string(),
             desktop_id: app_id.to_string(),
             display_name: display_name.to_string(),
@@ -223,7 +223,7 @@ impl InfinityCastle {
             sid,
             size,
             identity,
-            infinitycastlewm::session::Origin::Explicit,
+            asciiwm::session::Origin::Explicit,
             false,
         ));
         self.map_window(StageWindow::Suspended(s), pos, true);
@@ -236,13 +236,13 @@ impl InfinityCastle {
     pub fn insert_suspended_csd_for_test(
         &mut self,
         id: u64,
-        pos: impl Into<infinitycastlewm::canvas::CanvasLoc>,
+        pos: impl Into<asciiwm::canvas::CanvasLoc>,
         size: smithay::utils::Size<i32, smithay::utils::Logical>,
         app_id: &str,
         display_name: &str,
     ) -> SuspendedId {
         let sid = SuspendedId(id);
-        let identity = infinitycastlewm::desktop_entry::AppIdentity {
+        let identity = asciiwm::desktop_entry::AppIdentity {
             app_id: app_id.to_string(),
             desktop_id: app_id.to_string(),
             display_name: display_name.to_string(),
@@ -251,7 +251,7 @@ impl InfinityCastle {
             sid,
             size,
             identity,
-            infinitycastlewm::session::Origin::Explicit,
+            asciiwm::session::Origin::Explicit,
             true,
         ));
         self.map_window(StageWindow::Suspended(s), pos, true);

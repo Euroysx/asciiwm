@@ -19,7 +19,7 @@ if ('libgtk4-layer-shell' not in os.environ.get('LD_PRELOAD', '')):
     os.execve(sys.executable, [sys.executable] + sys.argv, env)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import castlelib as dl  # noqa: E402
+import awmlib as dl  # noqa: E402
 
 import gi  # noqa: E402
 
@@ -28,7 +28,7 @@ try:
     gi.require_version('Gtk4LayerShell', '1.0')
     from gi.repository import Gtk4LayerShell as LS  # noqa: E402
 except (ValueError, ImportError):
-    sys.exit('castle-map: gtk4-layer-shell is not installed')
+    sys.exit('awm-map: gtk4-layer-shell is not installed')
 
 from gi.repository import Gtk, Gdk, GLib  # noqa: E402
 
@@ -44,14 +44,14 @@ DIM = '#8fa0bb'
 
 
 def short(app: str, n: int = 11) -> str:
-    app = (app or '?').replace('castle-', '')
+    app = (app or '?').replace('awm-', '')
     return app if len(app) <= n else app[:n - 1] + '…'
 
 
 class Map:
     def __init__(self):
-        if os.environ.get('XDG_CURRENT_DESKTOP') != 'infinitycastlewm':
-            sys.exit('castle-map: start this inside Castle')
+        if os.environ.get('XDG_CURRENT_DESKTOP') != 'asciiwm':
+            sys.exit('awm-map: start this inside AsciiWm')
         self.st = dl.state() or {}
         self.hover = None
         self.loop = None
@@ -60,10 +60,10 @@ class Map:
         self.hits = []
         self.close_rect = (W - 32, 8, 24, 22)
 
-        GLib.set_prgname('castle-map')
+        GLib.set_prgname('awm-map')
         Gtk.init()
 
-        self.win = Gtk.Window(title='Castle · Map', decorated=False)
+        self.win = Gtk.Window(title='AsciiWm · Map', decorated=False)
         self.win.set_default_size(W, H)
         self.win.set_resizable(False)
         display = self.win.get_display() or Gdk.Display.get_default()
@@ -73,7 +73,7 @@ class Map:
             Gtk.StyleContext.add_provider_for_display(display, css,
                                                       Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         LS.init_for_window(self.win)
-        LS.set_namespace(self.win, 'castle-map')
+        LS.set_namespace(self.win, 'awm-map')
         LS.set_layer(self.win, LS.Layer.OVERLAY)
         for edge in (LS.Edge.BOTTOM, LS.Edge.RIGHT):
             LS.set_anchor(self.win, edge, True)
@@ -161,7 +161,7 @@ class Map:
         cr.set_font_size(8.5)
         cr.set_source_rgba(*cairo_rgba(HEAD, 0.95))
         cr.move_to(16, 22)
-        cr.show_text('CASTLE   /   MAP')
+        cr.show_text('AWM   /   MAP')
 
         st = self.st or {}
         zoom = dl.zoom(st) * 100

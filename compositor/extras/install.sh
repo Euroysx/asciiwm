@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the infinitycastlewm example setup. README.md says what it does.
+# Installs the asciiwm example setup. README.md says what it does.
 set -eu
 
 # The two EXTRAS_FLOTSAM_* variables override these, for a local clone in a test.
@@ -8,7 +8,7 @@ ref=${EXTRAS_FLOTSAM_REF:-v0.1.3}
 
 usage() {
     echo "Usage: $0 [--island | --no-island]"
-    echo "Installs the infinitycastlewm example setup into ~/.config."
+    echo "Installs the asciiwm example setup into ~/.config."
     echo "  --island     also build and install flotsam, the island with a control center"
     echo "  --no-island  leave flotsam out, and don't ask about it"
 }
@@ -32,8 +32,8 @@ case ${XDG_CONFIG_HOME:-} in
     /*) config=$XDG_CONFIG_HOME ;;
     *) config=$HOME/.config ;;
 esac
-state=${XDG_STATE_HOME:-$HOME/.local/state}/infinitycastlewm-extras
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/infinitycastlewm-extras
+state=${XDG_STATE_HOME:-$HOME/.local/state}/asciiwm-extras
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/asciiwm-extras
 stamp=$(date +%Y%m%d-%H%M%S)
 failed=0
 
@@ -169,16 +169,16 @@ need() {
     packages="$packages $(package "$1")"
 }
 
-echo "Installing the infinitycastlewm example setup into $config"
+echo "Installing the asciiwm example setup into $config"
 cd "$src"
 for file in shortcuts.svg swaylock.conf scripts/* wallpapers/* wallpapers/*/*; do
     if [ -f "$file" ]; then
-        place "$file" "infinitycastlewm/$file"
+        place "$file" "asciiwm/$file"
     fi
 done
 place fuzzel/fuzzel.ini fuzzel/fuzzel.ini
-# Last, because a running infinitycastlewm loads it at once, and its wallpaper with it.
-place config.toml infinitycastlewm/config.toml
+# Last, because a running asciiwm loads it at once, and its wallpaper with it.
+place config.toml asciiwm/config.toml
 config_bak=$bak
 
 case $family in
@@ -244,26 +244,26 @@ if [ -n "$packages" ]; then
     fi
 fi
 
-if have infinitycastlewm; then
-    output=$(infinitycastlewm --check-config --config "$config/infinitycastlewm/config.toml" 2>&1) || :
+if have asciiwm; then
+    output=$(asciiwm --check-config --config "$config/asciiwm/config.toml" 2>&1) || :
     if [ "$output" != "Config OK" ]; then
-        printf '\ninfinitycastlewm reports a problem in config.toml:\n%s\n' "$output"
-        echo "If it isn't from a line of yours, this setup may need a newer infinitycastlewm: take both"
+        printf '\nasciiwm reports a problem in config.toml:\n%s\n' "$output"
+        echo "If it isn't from a line of yours, this setup may need a newer asciiwm: take both"
         echo "from the same version."
     fi
 fi
 
-if [ -n "$config_bak" ] && [ -e "$config/infinitycastlewm/quickshell/shell.qml" ]; then
+if [ -n "$config_bak" ] && [ -e "$config/asciiwm/quickshell/shell.qml" ]; then
     echo
     echo "The new config.toml doesn't start the dashboard of the earlier extras. Its"
-    echo "files are still in $config/infinitycastlewm/quickshell. To go back to it:"
-    echo "  mv \"$config_bak\" \"$config/infinitycastlewm/config.toml\""
+    echo "files are still in $config/asciiwm/quickshell. To go back to it:"
+    echo "  mv \"$config_bak\" \"$config/asciiwm/config.toml\""
 fi
 
 echo
-echo "Log out and back in to infinitycastlewm. Super+A goes home, where the sheet of shortcuts is."
+echo "Log out and back in to asciiwm. Super+A goes home, where the sheet of shortcuts is."
 if [ "$config" != "$HOME/.config" ]; then
-    echo "config.toml and the scripts look for their files in ~/.config/infinitycastlewm, not"
-    echo "in $config/infinitycastlewm: change those paths."
+    echo "config.toml and the scripts look for their files in ~/.config/asciiwm, not"
+    echo "in $config/asciiwm: change those paths."
 fi
 exit "$failed"

@@ -1,4 +1,4 @@
-use infinitycastlewm::layout::snap::*;
+use asciiwm::layout::snap::*;
 
 fn rect_h(x_low: f64, x_high: f64) -> SnapRect {
     SnapRect {

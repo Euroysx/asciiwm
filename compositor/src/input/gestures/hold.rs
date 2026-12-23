@@ -6,13 +6,13 @@ use smithay::{
     utils::SERIAL_COUNTER,
 };
 
-use infinitycastlewm::config::{BindingContext, GestureConfigEntry, GestureTrigger, ThresholdAction};
+use asciiwm::config::{BindingContext, GestureConfigEntry, GestureTrigger, ThresholdAction};
 
-use crate::state::InfinityCastle;
+use crate::state::AsciiWm;
 
 use super::GestureState;
 
-impl InfinityCastle {
+impl AsciiWm {
     pub fn on_gesture_hold_begin<I: InputBackend>(&mut self, event: I::GestureHoldBeginEvent) {
         let fingers = event.fingers();
         let time = Event::time(&event);

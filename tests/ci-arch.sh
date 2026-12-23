@@ -3,7 +3,7 @@
 # container: installs what the README names, then builds and tests as a normal user.
 set -euo pipefail
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-[[ $EUID == 0 && ( -n ${CI:-} || -n ${CASTLE_THROWAWAY:-} ) ]] || { echo 'For a throwaway container only' >&2; exit 1; }
+[[ $EUID == 0 && ( -n ${CI:-} || -n ${AWM_THROWAWAY:-} ) ]] || { echo 'For a throwaway container only' >&2; exit 1; }
 # The package list is read from the README, so the README cannot go stale.
 mapfile -t need < <(sed -n '/^sudo pacman -S --needed/,/[^\\]$/p' "$src/README.md" | sed 's/^sudo pacman -S --needed//; s/\\$//' | tr -s ' ' '\n' | sed '/^$/d')
 [[ ${#need[@]} -gt 20 ]] || { echo 'No package list in README.md' >&2; exit 1; }
@@ -14,28 +14,28 @@ pacman -Q libdisplay-info rust gtk4 sway
 setcap -r /usr/bin/sway
 useradd -m guest
 install -d -o guest -m700 /run/guest
-cp -r "$src" /home/guest/castle; chown -R guest: /home/guest/castle
+cp -r "$src" /home/guest/awm; chown -R guest: /home/guest/awm
 cat > /home/guest/job.sh <<'JOB'
 set -euo pipefail
-cd ~/castle
-root=$HOME/.local/share/infinitycastlewm
+cd ~/awm
+root=$HOME/.local/share/asciiwm
 shellcheck --severity=error ./*.sh tests/*.sh tools/*.sh lib/start lib/eye/build.sh
 /usr/bin/python3 -m unittest discover -s tests
 lua tests/snip_route.lua
 ./setup.sh
-"$root/castle" doctor
+"$root/awm" doctor
 export PYTHONDONTWRITEBYTECODE=1
-/usr/bin/python3 tests/headless/check.py --startup "$root/infinitycastlewm"
-/usr/bin/python3 tests/headless/check.py --hover "$root/infinitycastlewm"
-/usr/bin/python3 tests/headless/check.py "$root/infinitycastlewm"
-/usr/bin/python3 tests/headless/check.py --jump "$root/infinitycastlewm"
-/usr/bin/python3 tests/headless/fly.py "$root/infinitycastlewm"
-/usr/bin/python3 tests/headless/host.py "$root/infinitycastlewm"
-/usr/bin/python3 tests/headless/soak.py "$root/infinitycastlewm" 12
+/usr/bin/python3 tests/headless/check.py --startup "$root/asciiwm"
+/usr/bin/python3 tests/headless/check.py --hover "$root/asciiwm"
+/usr/bin/python3 tests/headless/check.py "$root/asciiwm"
+/usr/bin/python3 tests/headless/check.py --jump "$root/asciiwm"
+/usr/bin/python3 tests/headless/fly.py "$root/asciiwm"
+/usr/bin/python3 tests/headless/host.py "$root/asciiwm"
+/usr/bin/python3 tests/headless/soak.py "$root/asciiwm" 12
 ./uninstall.sh --check
 ./uninstall.sh
 [[ ! -e $root ]]
 echo 'clean Arch: install, tests and removal OK'
 JOB
 exec setpriv --reuid guest --regid guest --init-groups env -i HOME=/home/guest USER=guest PATH=/usr/bin:/bin \
-  LANG=C.UTF-8 XDG_RUNTIME_DIR=/run/guest CASTLE_BUILD_JOBS="${CASTLE_BUILD_JOBS:-4}" bash /home/guest/job.sh
+  LANG=C.UTF-8 XDG_RUNTIME_DIR=/run/guest AWM_BUILD_JOBS="${AWM_BUILD_JOBS:-4}" bash /home/guest/job.sh

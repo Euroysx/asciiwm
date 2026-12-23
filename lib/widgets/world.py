@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta
 from kit import Card, GLib, Gtk, dl, label, row
 from extra_models import CITIES, city_times
 
-card = Card('world', 'CASTLE   /   TIME ZONES', 'World clocks', dl.WIDGET_SIZES['world'], close_escape=True)
+card = Card('world', 'AWM   /   TIME ZONES', 'World clocks', dl.WIDGET_SIZES['world'], close_escape=True)
 local = label('', 'small')
 card.body.append(local)
 rows = []

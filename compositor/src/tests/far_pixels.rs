@@ -23,7 +23,7 @@ use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::output::Output;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Size};
 
-use infinitycastlewm::canvas::{CanvasLoc, REL_I32_BOUND};
+use asciiwm::canvas::{CanvasLoc, REL_I32_BOUND};
 
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, Response, ScreenshotTarget, WindowSelector};
@@ -94,7 +94,7 @@ fn scene_installed(
 /// Title bars and stand-in labels rasterize empty until the font scan lands.
 pub(super) fn wait_for_fonts() {
     let (fonts_loaded, loaded) = std::sync::mpsc::channel();
-    infinitycastlewm::text::warm_fonts(move || {
+    asciiwm::text::warm_fonts(move || {
         let _ = fonts_loaded.send(());
     });
     loaded
