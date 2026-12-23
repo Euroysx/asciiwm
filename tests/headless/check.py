@@ -287,7 +287,8 @@ esac"""}.items():
                 until(lambda: pad_is(False), 'scratchpad hide')
                 time.sleep(.5)
                 toggle_pad()
-                until(lambda: pad_is(True), 'scratchpad summon')
+                # It is moved first and focused second: only then does the view stay where it is put.
+                until(lambda: pad_is(True) and foot_win()['is_focused'], 'scratchpad summon')
                 # The app itself must survive: suspending would close it.
                 assert foot_win()['pid'] == pad['pid'] and not foot_win().get('suspended')
                 print('Scratchpad: launch, hide, summon, same process OK')
