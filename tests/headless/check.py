@@ -552,6 +552,26 @@ s.run()
                     press('bar-all')
                     until(lambda: not hidden(), 'everything')
 
+                    # The bar's characters follow the mouse, lie still with it, and can be switched off.
+                    a, z = islands()[1]  # the tools: nothing there changes by itself
+
+                    def tools():
+                        return grab()[a*4:z*4]
+
+                    def look(x, y):
+                        drag(f'move:{x},{y}')
+                        time.sleep(2)
+                        return tools()
+                    far = look(300, 700)
+                    assert far == tools(), 'the bar moves while the mouse is still'
+                    assert far != look(1200, 700), 'the bar ignores the mouse'
+                    press('bar-ascii')
+                    until(lambda: kept('panel').get('bar_ascii') is False, 'plain bar')
+                    time.sleep(1)
+                    assert look(300, 700) == look(1200, 700), 'the plain bar follows the mouse'
+                    press('bar-ascii')
+                    until(lambda: kept('panel').get('bar_ascii') is True, 'characters again')
+
                     page('system', 'backup')
                     until(lambda: re.search('checks passed|settings are valid', where()['health']), 'health result', 12)
                     press('backup')
