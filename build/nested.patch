@@ -1,8 +1,8 @@
 diff --git a/src/backend/winit.rs b/src/backend/winit.rs
-index 2df423e..e7121a1 100644
+index 88452f7..ade9c4e 100644
 --- a/src/backend/winit.rs
 +++ b/src/backend/winit.rs
-@@ -16,13 +16,29 @@ use crate::backend::Backend;
+@@ -18,13 +18,27 @@ use crate::backend::Backend;
  use crate::render::build_cursor_elements;
  use crate::state::DriftWm;
  
@@ -28,12 +28,10 @@ index 2df423e..e7121a1 100644
 +        .with_platform_attributes(Box::new(wayland))
 +        .with_visible(true);
 +    let (backend, mut winit_evt) = winit::init_from_attributes::<GlesRenderer>(attrs)?;
-+    // Drift paints its own cursor. Hide the outer one only over the canvas.
-+    backend.window().set_cursor_visible(false);
+     // The cursor is drawn into the nested frame; the host's would be a second one.
+     backend.window().set_cursor_visible(false);
      let size = backend.window_size();
- 
-     // Store backend on state so protocol handlers can access the renderer
-@@ -39,7 +55,7 @@ pub fn init_winit(
+@@ -43,7 +57,7 @@ pub fn init_winit(
      );
      let mode = Mode {
          size,
@@ -42,16 +40,7 @@ index 2df423e..e7121a1 100644
      };
      output.change_current_state(Some(mode), Some(Transform::Flipped180), None, None);
      output.set_preferred(mode);
-@@ -95,7 +111,7 @@ pub fn init_winit(
-                 modes: vec![ModeInfo {
-                     width: size.w,
-                     height: size.h,
--                    refresh: 60_000,
-+                    refresh: refresh_mhz(),
-                     preferred: true,
-                 }],
-                 current_mode_index: Some(0),
-@@ -112,14 +128,40 @@ pub fn init_winit(
+@@ -120,7 +134,13 @@ pub fn init_winit(
  
      let mut damage_tracker = OutputDamageTracker::from_output(&output);
  
@@ -60,11 +49,13 @@ index 2df423e..e7121a1 100644
 +    let period = Duration::from_secs_f64(1000.0 / f64::from(refresh_mhz()));
 +    let mut submitted = std::time::Instant::now();
 +    let mut focused = false;
-     let timer = Timer::immediate();
 +    let mut frame_ready = true;
++    // A capture drawn while hidden consumed damage the window never showed.
++    let mut repaint = false;
+     let timer = Timer::immediate();
      event_loop
          .handle()
-         .insert_source(timer, move |_, _, data| {
+@@ -137,6 +157,28 @@ pub fn init_winit(
              // --- Dispatch winit events ---
              let mut stop = false;
              winit_evt.dispatch_new_events(|event| match event {
@@ -93,7 +84,7 @@ index 2df423e..e7121a1 100644
                  WinitEvent::Resized { size, scale_factor } => {
                      host_resized(data, &output, size, scale_factor);
                  }
-@@ -129,7 +171,6 @@ pub fn init_winit(
+@@ -146,7 +188,6 @@ pub fn init_winit(
                  WinitEvent::CloseRequested => {
                      stop = true;
                  }
@@ -101,7 +92,7 @@ index 2df423e..e7121a1 100644
              });
  
              if stop {
-@@ -144,9 +185,22 @@ pub fn init_winit(
+@@ -163,9 +204,27 @@ pub fn init_winit(
              // --- Flush Wayland client messages before rendering ---
              data.display_handle.flush_clients().ok();
  
@@ -111,8 +102,13 @@ index 2df423e..e7121a1 100644
              data.tick_all_animations();
              data.refresh_pointer_focus();
  
-+            // Nothing below touches EGL until the host offers the next frame.
-+            if !frame_ready {
++            // Nothing below touches EGL until the host offers the next frame. A
++            // recorder waiting on a hidden canvas is served without a swap.
++            let capture_only = !frame_ready
++                && submitted.elapsed() > Duration::from_millis(100)
++                && !(data.pending_screencopies.is_empty() && data.pending_captures.is_empty());
++            if !frame_ready && !capture_only {
++                data.display_handle.flush_clients().ok();
 +                let delay = if submitted.elapsed() < period * 3 {
 +                    Duration::from_micros(900)
 +                } else {
@@ -121,44 +117,55 @@ index 2df423e..e7121a1 100644
 +                return TimeoutAction::ToDuration(delay);
 +            }
 +
-             // --- Update cached background element ---
-             let (camera_moved, zoom_changed, bg_animated) =
-                 crate::render::prepare_background_frame(data, &output, std::time::Instant::now());
-@@ -172,7 +226,12 @@ pub fn init_winit(
-                 output.current_scale().fractional_scale(),
-                 1.0,
-             );
--            let mut age = backend.buffer_age().unwrap_or(0);
-+            // buffer_age requires the surface to be current, also after resize.
-+            let mut age = if backend.egl_surface().is_current() {
-+                backend.buffer_age().unwrap_or(0)
-+            } else {
-+                0 // After offscreen rendering, do a full repaint instead of querying a stale surface.
-+            };
-             if data.render.cached_bg.values().any(|b| b.is_tile()) && (camera_moved || zoom_changed)
-             {
-                 age = 0;
-@@ -220,10 +279,15 @@ pub fn init_winit(
-             };
-             // `None` skips the buffer swap so the host compositor isn't forced
-             // to recomposite at 60fps while nothing on screen moves.
--            if let Some(damage) = submit_damage
--                && let Err(err) = backend.submit(Some(&damage))
--            {
--                tracing::warn!("Submit error: {err:?}");
-+            if let Some(damage) = submit_damage {
-+                match backend.submit(Some(&damage)) {
-+                    Ok(()) => {
-+                        frame_ready = false;
-+                        submitted = std::time::Instant::now();
-+                        backend.window().request_redraw();
-+                    }
-+                    Err(err) => tracing::warn!("Submit error: {err:?}"),
-+                }
-             }
- 
-             // --- Record camera+zoom for next-frame change detection ---
-@@ -252,7 +316,14 @@ pub fn init_winit(
+             // A head disabled via wlr-output-management advertised enabled(0):
+             // composing it would keep painting behind the protocol's back.
+             let head_disabled = data.disabled_outputs.contains_key("winit");
+@@ -199,7 +258,12 @@ pub fn init_winit(
+                     output.current_scale().fractional_scale(),
+                     1.0,
+                 );
+-                let mut age = backend.buffer_age().unwrap_or(0);
++                // buffer_age requires the surface to be current, also after resize.
++                let mut age = if !repaint && !capture_only && backend.egl_surface().is_current() {
++                    backend.buffer_age().unwrap_or(0)
++                } else {
++                    0 // After offscreen rendering, do a full repaint instead of querying a stale surface.
++                };
+                 if data.render.cached_bg.values().any(|b| b.is_tile())
+                     && (camera_moved || zoom_changed)
+                 {
+@@ -246,7 +310,9 @@ pub fn init_winit(
+                 if let Some((all_elements, damage)) = frame {
+                     // `None` skips the buffer swap so the host compositor isn't forced
+                     // to recomposite at 60fps while nothing on screen moves.
+-                    if let Some(damage) = damage {
++                    if capture_only {
++                        repaint = true;
++                    } else if let Some(damage) = damage {
+                         // EGL's default interval, 1, makes the swap wait until the host has
+                         // shown the previous frame. The host puts that off while the window
+                         // is out of sight, and the whole compositor would stall. Applies to
+@@ -258,8 +324,17 @@ pub fn init_winit(
+                             .get_display_handle();
+                         // SAFETY: the display handle is valid while the renderer lives.
+                         unsafe { ffi::egl::SwapInterval(display.handle, 0) };
+-                        if let Err(err) = backend.submit(Some(&damage)) {
+-                            tracing::warn!("Submit error: {err:?}");
++                        match backend.submit(Some(&damage)) {
++                            Ok(()) => {
++                                frame_ready = false;
++                                repaint = false;
++                                submitted = std::time::Instant::now();
++                                backend.window().request_redraw();
++                            }
++                            Err(err) => {
++                                repaint = true;
++                                tracing::warn!("Submit error: {err:?}");
++                            }
+                         }
+                     }
+                     // After the swap, which needs the window's surface current: a capture
+@@ -298,7 +373,14 @@ pub fn init_winit(
                  tracy_client::Client::running().map(|c| c.frame_mark());
              }
  
@@ -174,15 +181,15 @@ index 2df423e..e7121a1 100644
          })?;
  
      Ok(())
-@@ -268,7 +339,7 @@ pub(crate) fn host_resized(
+@@ -314,7 +396,7 @@ pub(crate) fn host_resized(
  ) {
      let new_mode = Mode {
          size,
 -        refresh: 60_000,
 +        refresh: refresh_mhz(),
      };
-     output.change_current_state(
-         Some(new_mode),
+     if output.current_mode() == Some(new_mode)
+         && output.current_scale().fractional_scale() == scale_factor
 diff --git a/src/xwayland.rs b/src/xwayland.rs
 index 2cd343f..5f0d56f 100644
 --- a/src/xwayland.rs

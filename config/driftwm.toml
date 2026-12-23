@@ -4,6 +4,7 @@
 autostart = ["__DRIFT_ROOT__/launch --welcome",
              "__DRIFT_ROOT__/launch --dock",
              "__DRIFT_ROOT__/launch --bar",
+             "__DRIFT_ROOT__/drift sign --restore",
              "__DRIFT_ROOT__/eye-start"]
 
 # Placement: "auto" (dock beside the focused window) drops windows outside the
@@ -57,8 +58,8 @@ animation_speed = 0.60
 animation_scale = 1.0
 
 [background]
-type = "shader"
-path = "__DRIFT_ROOT__/backgrounds/mist.glsl"
+type = "wallpaper"
+path = "__DRIFT_ROOT__/backgrounds/torii.jpg"
 
 [bindings]
 disable_defaults = ["keys"]
@@ -115,6 +116,10 @@ disable_defaults = ["keys"]
 # ---- windows ----------------------------------------------------------------
 "alt+q" = "close-window"
 "alt+s" = "suspend-window"
+# fly through places, signs or windows; film the canvas; name a place
+"alt+t" = "exec __DRIFT_ROOT__/drift tour"
+"alt+shift+r" = "exec __DRIFT_ROOT__/drift record"
+"alt+n" = "exec __DRIFT_ROOT__/drift sign --ask"
 "alt+j" = "exec __DRIFT_ROOT__/driftw toggle jump"
 "alt+shift+j" = "exec __DRIFT_ROOT__/driftw toggle mission"
 "alt+shift+t" = "exec __DRIFT_ROOT__/drift scratchpad terminal"
@@ -137,6 +142,13 @@ disable_defaults = ["keys"]
 [mouse.anywhere]
 "alt+wheel-scroll" = "zoom"
 "alt+ctrl+left" = "pan-viewport"
+
+# --- signs: names on the canvas floor, moved with Alt + left drag ----------
+[[window_rules]]
+app_id = "drift-sign"
+widget = "movable"
+decoration = "none"
+focus_on_open = false
 
 # --- pinned canvas widgets -------------------------------------------------
 # widget = true: below normal windows, skipped by Alt-Tab, not draggable by hand.

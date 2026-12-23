@@ -30,12 +30,16 @@ die(){ printf '\033[31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
 have(){ command -v "$1" >/dev/null 2>&1; }
 
 # sha256 of the upstream files this dotfile is built against
-VENDOR_SHA=336477c3353fd1c0cfc63ee43be95eafb8af6175d6697c45a31e4a4d1418f833
+VENDOR_SHA=0250f82eebb0ab16c76046a3186519fd5dd909a68740d1926067383c01e1eff1
 UPSTREAM=malbiruk/driftwm
-TAG=v0.23.0
-COMMIT=37ba7a49c25831d47fed581c679febd36c3aa44f
+TAG=v0.24.0
+COMMIT=e4b705c27e03e0cab47a99dfeadfd37bc7b79fa4
 
-SOURCE_SHA=3166f6ffe7163ca494595d4948da9ab20b308519bf564b652dd4dc6c20520dc8
+SOURCE_SHA=3f1ae829b00b86f66b322572ab11aa6d2912258a27eb76b4b4fe0ebf0ca02dca
+PATCHES=(nested.patch flight.patch)
+# A system update can leave a compositor that no longer starts (a library got a
+# new number), and a new release of this repo wants a new one: both rebuild.
+current(){ [[ $("$root/driftwm" --version 2>/dev/null) == "driftwm ${TAG#v}" ]]; }
 if ((do_hypr)); then
   (( !prefix )) || die '--prefix and --hypr are mutually exclusive'
   root=$base/driftwm-hypr
@@ -79,7 +83,7 @@ if [[ -d $root && ! -f $root/.drift-setup-owner && -n $(ls -A "$root") ]]; then
 fi
 say 'checking dependencies'
 for tool in python3 sha256sum cmp realpath flock; do have "$tool" || die "missing $tool"; done
-if [[ $mode != skip && ( $mode == rebuild || ! -x $root/driftwm ) ]]; then
+if [[ $mode != skip ]] && { [[ $mode == rebuild ]] || ! current; }; then
   for tool in curl bsdtar patch cc pkg-config; do have "$tool" || die "missing $tool (see README.md)"; done
   pkg-config --print-errors --exists libdisplay-info gbm libseat libudev libinput xkbcommon || die 'Install missing development libraries (README.md)'
   if have cargo; then
@@ -91,7 +95,7 @@ if ((do_deploy)); then
   for tool in dbus-daemon wl-copy wl-paste fuzzel foot; do have "$tool" || die "missing $tool (see README.md)"; done
   /usr/bin/python3 -c 'import sys,os,gi,cairo,tomllib; assert sys.version_info >= (3,11); os.close(os.pidfd_open(os.getpid())); gi.require_foreign("cairo"); gi.require_version("Gtk4LayerShell","1.0"); gi.require_version("Gtk","4.0"); from gi.repository import Gtk4LayerShell, Gtk; assert Gtk.get_major_version()==4 and Gtk.get_minor_version()>=12' || die 'Need Linux with pidfd, system Python 3.11+, PyGObject, Cairo, GTK 4.12+ and gtk4-layer-shell with GI bindings'
 fi
-if [[ $mode == skip && ! -x $root/driftwm ]]; then die 'No compositor for --skip-build'; fi
+if [[ $mode == skip ]] && ! "$root/driftwm" --version >/dev/null 2>&1; then die 'No working compositor for --skip-build'; fi
 if ((preflight_only)); then say 'dependency checks passed (no changes made)'; exit 0; fi
 mkdir -p -m 700 "$cache" "$root"
 exec 9>>"$root/.running"
@@ -148,7 +152,7 @@ prepare_source(){
   local src=$1
   local ver=${TAG#v}
   local stamp
-  stamp="$COMMIT:$VENDOR_SHA:$(sha256sum "$here/build/nested.patch" | cut -d' ' -f1)"
+  stamp="$COMMIT:$VENDOR_SHA:$(cd "$here/build" && cat "${PATCHES[@]}" | sha256sum | cut -d' ' -f1)"
   if [[ -f $src/Cargo.toml && -f $src/vendor/smithay/Cargo.toml && -s $src/.nested-patched && $(<"$src/.nested-patched") == "$stamp" ]]; then
     say "source already prepared"
     return 0
@@ -172,13 +176,12 @@ prepare_source(){
     say "unpacking source"
     bsdtar -xf "$tar" -C "$src" --strip-components=1
   fi
-  # Apply once: a reverse dry-run succeeds only if the patch is already in.
-  if ( cd "$src" && patch -p1 --dry-run --silent -f -R < "$here/build/nested.patch" ) >/dev/null 2>&1; then
-    say "nested patch already applied"
-  else
-    say "applying the nested patch"
-    ( cd "$src" && patch --batch --forward -p1 --silent < "$here/build/nested.patch" ) || die "patch failed"
-  fi
+  # The tree above is always fresh here, so every patch goes on exactly once.
+  local name
+  for name in "${PATCHES[@]}"; do
+    say "applying $name"
+    ( cd "$src" && patch --batch --forward -p1 --silent < "$here/build/$name" ) || die "$name failed"
+  done
   local v=$cache/driftwm-$ver-vendor.tar.xz
   if [[ ! -s $v ]]; then
     say "fetching the vendor archive (28 MiB)"
@@ -242,7 +245,7 @@ case $mode in
   skip)
     [[ -x $root/driftwm ]] || die "no compositor at $root/driftwm and --skip-build was given" ;;
   *)
-    if [[ -x $root/driftwm && $mode == auto ]]; then
+    if [[ $mode == auto ]] && current; then
       say "compositor already installed (use --rebuild to rebuild)"
     else
       setup_toolchain

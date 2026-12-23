@@ -658,6 +658,41 @@ def save_places(items: dict) -> None:
     write_json(drift_state() / 'places.json', items)
 
 
+# ------------------------------------------------------------------ signs
+SIGN_COLOURS = ('#86e0d1', '#ffc27a', '#8fb8ff', '#ff8fa3', '#b9a1ff', '#9be08a')
+
+
+def signs_path() -> Path:
+    return drift_state() / 'signs.json'
+
+
+def signs() -> list[dict]:
+    """Names on the canvas floor. Anything malformed is left out, never shown half."""
+    out = []
+    got = read_json(signs_path(), [])
+    for s in got if isinstance(got, list) else []:
+        try:
+            out.append({'id': int(s['id']), 'text': str(s['text'])[:40], 'x': int(s['x']), 'y': int(s['y']),
+                        'size': min(600, max(24, int(s['size']))),
+                        'color': s['color'] if re.fullmatch(r'#[0-9a-fA-F]{6}', s['color']) else SIGN_COLOURS[0]})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
+def save_signs(items: list[dict]) -> None:
+    write_json(signs_path(), items)
+
+
+def sign_spot(st: dict, size: int) -> tuple[int, int]:
+    """Above the windows in view, as their heading; the view centre when there are none."""
+    seen = [w for w in windows(st) if is_app(w) and in_view(w['position'], w['size'], st)]
+    if not seen:
+        return tuple(map(round, camera(st)))
+    x0, _, x1, y1 = bbox(seen)
+    return round((x0 + x1) / 2), round(y1 + 60 + size * .75)
+
+
 def hands_off(w: dict) -> bool:
     """Windows no tool may move, resize or start: Windows programs and DRIFT_PROTECT."""
     app = (w.get('app_id') or '').lower()

@@ -46,7 +46,7 @@ for f in "$here"/config/backgrounds/*.{glsl,jpg}; do
   put "$f" "$root/backgrounds/$(basename "$f")" 644
 done
 for f in launch toggle rollback; do put "$here/lib/$f" "$root/$f" 700; done
-for f in upgrade.py session_bus.py snip.py keysheet.py panel.py driftlib.py widget_tools.py picker.py; do
+for f in upgrade.py session_bus.py snip.py keysheet.py panel.py driftlib.py widget_tools.py picker.py tour.py record.py; do
   put "$here/lib/$f" "$root/$f" 755
 done
 mkdir -p "$root/widgets"

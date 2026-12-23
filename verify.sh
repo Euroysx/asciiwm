@@ -31,7 +31,7 @@ for pair in config/driftwm.toml:config.toml config/atlas.glsl:atlas.glsl \
             lib/eye/eye-start:eye-start lib/launch:launch lib/toggle:toggle lib/rollback:rollback \
             lib/keysheet.py:keysheet.py lib/panel.py:panel.py \
             lib/driftlib.py:driftlib.py lib/widget_tools.py:widget_tools.py \
-            lib/session_bus.py:session_bus.py lib/upgrade.py:upgrade.py lib/snip.py:snip.py lib/picker.py:picker.py bin/drift:drift bin/driftw:driftw \
+            lib/session_bus.py:session_bus.py lib/upgrade.py:upgrade.py lib/snip.py:snip.py lib/picker.py:picker.py lib/tour.py:tour.py lib/record.py:record.py bin/drift:drift bin/driftw:driftw \
             widgets/hud.py:widgets/hud.py widgets/dock.py:widgets/dock.py widgets/bar.py:widgets/bar.py; do
   src=${pair%%:*}; dst=${pair##*:}; tmp=$(subst "$here/$src") || { no "$dst" "template failed"; continue; }
   cmp -s "$tmp" "$root/$dst"; pass "$dst" $? "matches repo"
