@@ -1,14 +1,16 @@
 // Pointer-driven scenes. All frames are rendered in the same process as the
 // ASCII eye. Static content is cached at output size; animation sleeps at rest.
-enum scene { EYE, DRAGON, BLACKHOLE, STORM, KOI };
+enum scene { EYE, DRAGON, BLACKHOLE, STORM, KOI, SKULL, INK, MATRIX, TORII, PEAKS, KNOT, SCENES };
 static enum scene mode = EYE;
-static const char *names[] = {"eye", "dragon", "singularity", "storm", "koi"};
+static const char *names[] = {"eye", "dragon", "singularity", "storm", "koi",
+                              "skull", "ink", "matrix", "torii", "peaks", "knot"};
 static const char *layers[] = {"drift-vermilion", "drift-dragon", "drift-singularity", "drift-storm",
-                               "drift-koi"};
+                               "drift-koi", "drift-skull", "drift-ink", "drift-matrix",
+                               "drift-torii", "drift-peaks", "drift-knot"};
 static bool choose(const char *path) {
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
-    for (int i = 0; i <= KOI; i++) {
+    for (int i = 0; i < SCENES; i++) {
         size_t n = strlen(names[i]);
         if (!strncmp(base, names[i], n) && (!base[n] || !strcmp(base + n, ".jpg"))) {
             mode = i;
