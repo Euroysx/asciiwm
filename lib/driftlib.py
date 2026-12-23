@@ -425,6 +425,51 @@ def write_json(path: Path, obj) -> None:
             os.unlink(tmp)
 
 
+def set_config_value(text: str, table: str, key: str, value) -> str:
+    """Rewrite one key inside a TOML ``[table]``, keeping comments and order.
+
+    Only the matched key line changes (its trailing comment is kept); the key is
+    inserted at the end of the table when it is missing, and a missing table is
+    appended. Values are written as TOML scalars - a float keeps its decimal
+    point, so ``1.0`` never becomes the integer ``1``. Used by the settings
+    panel to tune the live config and by render_config to carry that tuning
+    across installs.
+    """
+    if isinstance(value, bool):
+        scalar = 'true' if value else 'false'
+    elif isinstance(value, float):
+        scalar = repr(value)
+    elif isinstance(value, int):
+        scalar = str(value)
+    else:
+        scalar = '"%s"' % str(value).replace('\\', '\\\\').replace('"', '\\"')
+    lines = text.splitlines()
+    header = '[%s]' % table
+    start = next((i for i, line in enumerate(lines) if line.strip() == header), None)
+    if start is None:
+        body = text if not text or text.endswith('\n') else text + '\n'
+        return body + '%s\n%s = %s\n' % (header, key, scalar)
+    end = len(lines)
+    for j in range(start + 1, len(lines)):
+        s = lines[j].strip()
+        if s.startswith('[') and s.endswith(']'):
+            end = j
+            break
+    key_re = re.compile(r'^(\s*)%s(\s*=\s*)([^#\n]*?)(\s*#.*)?$' % re.escape(key))
+    for j in range(start + 1, end):
+        m = key_re.match(lines[j])
+        if m:
+            lines[j] = '%s%s%s%s%s' % (m.group(1), key, m.group(2), scalar, m.group(4) or '')
+            return '\n'.join(lines) + ('\n' if text.endswith('\n') else '')
+    at = start + 1
+    for j in range(end - 1, start, -1):
+        if lines[j].strip():
+            at = j + 1
+            break
+    lines.insert(at, '%s = %s' % (key, scalar))
+    return '\n'.join(lines) + ('\n' if text.endswith('\n') else '')
+
+
 # ------------------------------------------------------------------ scenes
 def scenes_dir() -> Path:
     p = drift_state() / 'scenes'
