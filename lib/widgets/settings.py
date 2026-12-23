@@ -46,7 +46,8 @@ GLib.set_prgname('drift-settings')
 Gtk.init()
 dl.write_pid('settings', os.getpid())
 
-SCENES = {'vermilion': 'eye', 'dragon': 'dragon', 'singularity': 'singularity', 'storm': 'storm', 'koi': 'koi'}
+SCENES = {'vermilion': 'eye', 'dragon': 'dragon', 'singularity': 'singularity', 'storm': 'storm', 'koi': 'koi',
+          'skull': 'skull', 'ink': 'ink', 'matrix': 'matrix', 'torii': 'torii', 'peaks': 'peaks', 'knot': 'knot'}
 
 
 def sock():

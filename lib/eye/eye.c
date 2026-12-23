@@ -45,6 +45,7 @@ struct slot {
     int w, h;
     bool busy, valid;
     float x, y;
+    uint32_t *cells;
 };
 static struct slot slots[2];
 #define CW 7
@@ -85,7 +86,12 @@ static float rand1(uint32_t a) {
 }
 
 #include "scenes.h"
+#include "ascii.h"
 static void render(struct slot *s) {
+    if (mode > KOI) {
+        cells_render(s);
+        return;
+    }
     if (mode != EYE) {
         animate(s);
         return;
@@ -178,6 +184,7 @@ static bool allocate(struct slot *s) {
     if (s->buf) {
         wl_buffer_destroy(s->buf);
         munmap(s->ptr, (size_t)s->w * s->h * 4);
+        free(s->cells);
     }
     size_t bytes = (size_t)width * height * 4;
     int fd = memfd_create("drift-eye", MFD_CLOEXEC);
@@ -214,7 +221,11 @@ static bool repaint(void) {
     // Damage must cover the previous surface too, not just this slot's iris.
     float radius = fminf(width * .349f, height * .625f);
     int rx = ceilf(.80f * radius) + CW, ry = ceilf(.43f * radius) + CH;
-    if (first || mode != EYE)
+    if (!first && mode > KOI) {
+        if (dmg[2] >= 0)
+            wl_surface_damage(surface, dmg[0] * CW, dmg[1] * CH, (dmg[2] - dmg[0] + 1) * CW,
+                              (dmg[3] - dmg[1] + 1) * CH);
+    } else if (first || mode != EYE)
         wl_surface_damage(surface, 0, 0, width, height);
     else
         wl_surface_damage(surface, width / 2 - rx, height / 2 - ry, rx * 2, ry * 2);
@@ -298,7 +309,7 @@ static void cursor(const char *buf) {
         float x = json_object_get_double(json_object_object_get(cur, "x"));
         float y = json_object_get_double(json_object_object_get(cur, "y"));
         if (mode != EYE) {
-            if (track(x / width, y / height)) {
+            if (track(x / width, y / height) || alive) {
                 redraw = true;
                 active_until = now() + 230000;
             }

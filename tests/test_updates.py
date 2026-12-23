@@ -94,7 +94,7 @@ class Updates(unittest.TestCase):
         folder = self.root / 'backgrounds'
         folder.mkdir()
         for name in ('eye.jpg', 'dragon.jpg', 'singularity.jpg', 'storm.jpg', 'koi.jpg',
-                    'koi.jpg'):
+                     'skull.jpg', 'ink.jpg', 'matrix.jpg', 'torii.jpg', 'peaks.jpg', 'knot.jpg'):
             (folder / name).touch()
         renderer = self.root / 'eye-render'
         renderer.touch(mode=0o755)
@@ -103,13 +103,13 @@ class Updates(unittest.TestCase):
                         state=lambda: {'layers': list(self.cli['TRACKING'].values())}), redirect_stdout(io.StringIO()):
             self.assertEqual(bg(['drift', 'bg', 'set', 'eye']), 0)
             self.assertIn('eye.jpg', self.config.read_text())
-            for preset in ('dragon', 'singularity', 'storm', 'koi'):
+            for preset in ('dragon', 'singularity', 'storm', 'koi', 'skull', 'ink', 'matrix', 'torii', 'peaks', 'knot'):
                 self.assertEqual(bg(['drift', 'bg', 'cycle']), 0)
                 self.assertIn(preset + '.jpg', self.config.read_text())
-            self.assertEqual(dispatch.call_count, 5)
+            self.assertEqual(dispatch.call_count, 11)
             self.assertEqual(bg(['drift', 'bg', 'cycle']), 0)
             self.assertIn('eye.jpg', self.config.read_text())
-        self.assertEqual(dispatch.call_count, 6)
+        self.assertEqual(dispatch.call_count, 12)
         dispatch.assert_called_with('action', 'exec', str(self.root / 'eye-start'))
 
     def test_background_never_restarts(self):

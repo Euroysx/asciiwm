@@ -65,7 +65,10 @@ DRIFTWM, DRIFT, DRIFTW = (str(ROOT / n) for n in ('driftwm', 'drift', 'driftw'))
 # layer namespace -> (name, accent). The eye renders as drift-vermilion.
 SCENES = {'drift-vermilion': ('eye', '#ff8a7a'), 'drift-dragon': ('dragon', '#8fe3a2'),
           'drift-singularity': ('singularity', '#c3a6ff'), 'drift-storm': ('storm', '#8fbcff'),
-          'drift-koi': ('koi', '#ffc07a')}
+          'drift-koi': ('koi', '#ffc07a'), 'drift-skull': ('skull', '#ffa45c'),
+          'drift-ink': ('ink', '#ff7d8f'), 'drift-matrix': ('matrix', '#6fe88a'),
+          'drift-torii': ('torii', '#ff7a55'), 'drift-peaks': ('peaks', '#9fc0ff'),
+          'drift-knot': ('knot', '#d59bff')}
 STILL = ('still', '#86e0d1')
 WARN = '#ff838b'
 SHELL_COLORS = dl.state_home() / 'quickshell/user/generated/colors.json'
