@@ -79,6 +79,7 @@ static void put(int i, int j, char ch, float r, float g, float b) {
         cell(i, j, ch, r, g, b);
 }
 // Head of a creature: glide to a spot near the pointer with a limited turn rate.
+// Keep `rest` larger than `radius`: otherwise it can orbit the goal for ever.
 static bool chase(Point *p, float *ang, float *vel, Point goal, float rest, float top, float radius, float weave) {
     float dx = goal.x - p->x, dy = goal.y - p->y, far = hypotf(dx, dy), want = far > rest ? fminf((far - rest) * .07f, top) : 0;
     *vel += (want - *vel) * .12f;

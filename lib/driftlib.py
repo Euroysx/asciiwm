@@ -472,6 +472,14 @@ BACKDROPS = {
     'owl': ('drift-owl', '#f0a848'), 'astronaut': ('drift-astronaut', '#7fbaff'),
     'tornado': ('drift-tornado', '#b7c98a'), 'fireworks': ('drift-fireworks', '#ff7fd0'),
     'silk': ('drift-silk', '#ff5f78'), 'train': ('drift-train', '#ffc46a'),
+    'kaiju': ('drift-kaiju', '#7fe0ff'),
+    'bamboo': ('drift-bamboo', '#7fdc6a'),
+    'puppet': ('drift-puppet', '#ff6670'),
+    'snowglobe': ('drift-snowglobe', '#a9d4ff'),
+    'pyramids': ('drift-pyramids', '#f0b860'),
+    'dandelion': ('drift-dandelion', '#e8dcc0'),
+    'carousel': ('drift-carousel', '#ff7a80'),
+    'koi': ('drift-koi', '#ff8f4a'),
 }
 STILL_ACCENT = '#86e0d1'
 
