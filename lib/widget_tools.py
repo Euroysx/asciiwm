@@ -230,6 +230,7 @@ WIDGET_TITLES = {
     'bluetooth': 'Bluetooth · headphones and other devices',
     'weather': 'Weather · now and the next five days',
     'risk': 'Risk calculator · lot size from your stop',
+    'power': 'Power · lock, sleep, restart, shut down',
     'clipboard': 'Clipboard · history and favorites',
     'ocr': 'OCR · copy text from screen',
     'pin': 'Pin screenshot · floating reference',
