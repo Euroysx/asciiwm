@@ -1,6 +1,7 @@
 // Fixed gestures on an already-connected, PID-checked private Sway socket.
 // Never open a device or look up the desktop display by name.
 #include <linux/input-event-codes.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -54,7 +55,23 @@ int main(int argc, char **argv) {
         return 0;
     }
     step(300, 20);  // simulated bar, outside the canvas
-    if (!strcmp(argv[2], "enter")) {
+    int x, y, n;
+    if (sscanf(argv[2], "click:%d,%d", &x, &y) == 2 || sscanf(argv[2], "menu:%d,%d", &x, &y) == 2) {
+        int button = argv[2][0] == 'm' ? BTN_RIGHT : BTN_LEFT;
+        step(x - 1, y);
+        step(x, y);
+        step(-button, 1);
+        step(-button, 0);
+    } else if (sscanf(argv[2], "wheel:%d,%d,%d", &x, &y, &n) == 3) {
+        step(x - 1, y);
+        step(x, y);
+        zwlr_virtual_pointer_v1_axis_source(pointer, WL_POINTER_AXIS_SOURCE_WHEEL);
+        zwlr_virtual_pointer_v1_axis_discrete(pointer, 0, WL_POINTER_AXIS_VERTICAL_SCROLL,
+                                              wl_fixed_from_int(15 * n), n);
+        zwlr_virtual_pointer_v1_frame(pointer);
+        wl_display_roundtrip(display);
+        usleep(95000);
+    } else if (!strcmp(argv[2], "enter")) {
         step(521, 410);
     } else if (!strcmp(argv[2], "jump-middle")) {
         step(714, 510);

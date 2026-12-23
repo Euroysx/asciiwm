@@ -1,33 +1,38 @@
 #!/usr/bin/python3
-"""Drift status bar: live zoom, camera, a radar minimap, scene, scratchpads, clock.
+"""Drift status bar: three floating islands over the canvas.
 
-Every segment is clickable. The minimap is a live radar of the infinite canvas:
-window dots around the camera, with the current viewport drawn as a frame.
+  left    zoom ring and a live radar of the whole canvas (click to fly there)
+  middle  the focused window, then every open window as its own icon
+  right   media, CPU, memory, volume, battery, background, clock, settings
+
+State is pushed by `driftwm msg subscribe`, so the radar moves with the camera
+and an idle canvas costs nothing. The accent follows the running background and
+the surfaces follow the illogical-impulse palette when that shell is installed.
 """
 import fcntl
 import json
 import math
 import os
+from pathlib import Path
 import signal
 import subprocess
 import sys
+import threading
 import time
-from pathlib import Path
 
 LIB = '/usr/lib/libgtk4-layer-shell.so'
 if Path(LIB).is_file() and 'libgtk4-layer-shell' not in os.environ.get('LD_PRELOAD', ''):
     _env = dict(os.environ)
     _env['LD_PRELOAD'] = LIB + (':' + _env['LD_PRELOAD'] if _env.get('LD_PRELOAD') else '')
     os.execve(sys.executable, [sys.executable] + sys.argv, _env)
-if 'LD_PRELOAD' in os.environ:
-    rest = ':'.join(p for p in os.environ['LD_PRELOAD'].split(':') if p != LIB)
-    if rest:
-        os.environ['LD_PRELOAD'] = rest
-    else:
-        del os.environ['LD_PRELOAD']
+# Only the bar needs layer-shell: do not preload it in anything started from here.
+_rest = ':'.join(p for p in os.environ.pop('LD_PRELOAD', '').split(':') if p and p != LIB)
+if _rest:
+    os.environ['LD_PRELOAD'] = _rest
 
-lock_path = Path(os.environ['XDG_RUNTIME_DIR']) / ('drift-bar-' + Path(os.environ['WAYLAND_DISPLAY']).name + '.pid')
-lock = lock_path.open('a+')
+WL = Path(os.environ['WAYLAND_DISPLAY']).name
+RUNTIME = Path(os.environ['XDG_RUNTIME_DIR'])
+lock = (RUNTIME / f'drift-bar-{WL}.pid').open('a+')
 try:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except BlockingIOError:
@@ -36,305 +41,532 @@ lock.truncate(0)
 lock.write(str(os.getpid()))
 lock.flush()
 
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
+
+CHILD_ENV = dict(os.environ)  # apps started from the bar do not inherit the lines below
+os.environ.setdefault('GTK_A11Y', 'none')
+os.environ.setdefault('GSK_RENDERER', 'cairo')  # half the memory of a GPU context, and a faster start
+
 import gi  # noqa: E402
 gi.require_version('Gtk4LayerShell', '1.0')
 from gi.repository import Gtk4LayerShell as LS  # noqa: E402
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, Gdk, GLib  # noqa: E402
+from gi.repository import Gtk, Gdk, Gio, GLib, Pango  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
 import driftlib as dl  # noqa: E402
+import desktop_data as dd  # noqa: E402
+from kit import cairo_rgba, rounded_rect  # noqa: E402
 
-signal.signal(signal.SIGCHLD, signal.SIG_IGN)
-loop = GLib.MainLoop()
-signal.signal(signal.SIGTERM, lambda *_: loop.quit())
-GLib.set_prgname('dcanvas.bar')
-Gtk.init()
+NAME = 'dcanvas.bar'
+SOCK = str(RUNTIME / 'driftwm' / f'ipc-{WL}.sock')
+DRIFTWM, DRIFT, DRIFTW = (str(ROOT / n) for n in ('driftwm', 'drift', 'driftw'))
 
-# Scene namespaces -> (display name, colour). `eye` renders as layer drift-vermilion.
-SCENES = {'vermilion': ('eye', '#ff6b5e'), 'dragon': ('dragon', '#7bd88f'),
-          'singularity': ('singularity', '#b48cff'), 'storm': ('storm', '#6ba8ff'),
-          'koi': ('koi', '#ffb86b')}
-TEAL = '#86e0d1'
-MUTED = '#8b9ab5'
-
-
-def sock():
-    return str(Path(os.environ['XDG_RUNTIME_DIR']) / 'driftwm' / ('ipc-' + os.environ['WAYLAND_DISPLAY'] + '.sock'))
+# layer namespace -> (name, accent). The eye renders as drift-vermilion.
+SCENES = {'drift-vermilion': ('eye', '#ff8a7a'), 'drift-dragon': ('dragon', '#8fe3a2'),
+          'drift-singularity': ('singularity', '#c3a6ff'), 'drift-storm': ('storm', '#8fbcff'),
+          'drift-koi': ('koi', '#ffc07a')}
+STILL = ('still', '#86e0d1')
+WARN = '#ff838b'
+SHELL_COLORS = dl.state_home() / 'quickshell/user/generated/colors.json'
+MAX_ICONS = 9
 
 
-def state():
-    try:
-        out = subprocess.run([str(ROOT / 'driftwm'), 'msg', '--json', 'state'],
-                             env=dict(os.environ, DRIFTWM_SOCKET=sock()),
-                             capture_output=True, text=True, timeout=3)
-        return json.loads(out.stdout)['Ok']['State'] if out.returncode == 0 else None
-    except Exception:
-        return None
+def palette():
+    got = dl.read_json(SHELL_COLORS, {}) or {}
+
+    def pick(key, default):
+        value = got.get(key)
+        ok = isinstance(value, str) and len(value) == 7 and value[0] == '#'
+        try:
+            return value if ok and int(value[1:], 16) >= 0 else default
+        except ValueError:
+            return default
+    return {'bg': pick('surface_container_low', '#0f1522'), 'raised': pick('surface_container_high', '#212c40'),
+            'text': pick('on_surface', '#edf2ff'), 'dim': pick('on_surface_variant', '#9aa8c1'),
+            'line': pick('outline_variant', '#33415a')}
+
+
+def css(p, accent):
+    return f"""
+window {{ background: transparent; }}
+.island {{ background: alpha({p['bg']}, .90); border: 1px solid alpha({p['line']}, .75);
+          border-radius: 21px; padding: 3px 6px; min-height: 34px; }}
+.island label {{ color: {p['text']}; font-family: 'Google Sans Flex','Inter','Noto Sans',sans-serif; }}
+.island .sub {{ color: {p['dim']}; font-size: 10px; }}
+.island .main {{ font-size: 12px; font-weight: 600; }}
+.island .clock {{ font-size: 15px; font-weight: 700; font-feature-settings: 'tnum'; }}
+.island .glyph {{ font-family: 'Material Symbols Rounded'; font-size: 14px; }}
+.island .word {{ font-size: 7px; font-weight: 800; }}
+.island .num {{ font-size: 9px; font-weight: 700; font-feature-settings: 'tnum'; }}
+.island button {{ background: transparent; border: 0; box-shadow: none; outline: none;
+                 border-radius: 16px; padding: 0 5px; min-height: 32px; min-width: 22px;
+                 transition: background 160ms ease; }}
+.island button:hover {{ background: alpha({p['text']}, .10); }}
+.island button:active {{ background: alpha({p['text']}, .18); }}
+.island button.app.focused {{ background: alpha({accent}, .22); }}
+.dash {{ background: {p['dim']}; border-radius: 2px; min-height: 3px; min-width: 4px;
+        transition: min-width 220ms cubic-bezier(.2,.9,.3,1.2), background 160ms ease; }}
+.focused .dash {{ background: {accent}; min-width: 16px; }}
+.asleep image {{ opacity: .38; }}
+.asleep .dash {{ background: alpha({p['dim']}, .35); }}
+.swatch {{ background: {accent}; border-radius: 99px; min-width: 12px; min-height: 12px; }}
+"""
 
 
 def run(*cmd):
-    subprocess.Popen([str(c) for c in cmd], start_new_session=True,
-                     env=dict(os.environ, DRIFTWM_SOCKET=sock()),
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    """Fire and forget, off the main loop; waits so no zombies are left."""
+    env = dict(CHILD_ENV, DRIFTWM_SOCKET=SOCK)
+
+    def work():
+        try:
+            subprocess.run([str(c) for c in cmd], env=env, timeout=30, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    threading.Thread(target=work, daemon=True).start()
 
 
-css = Gtk.CssProvider()
-css.load_from_string("""
-window { background: transparent; }
-.bar { background: rgba(13,18,30,0.92); border:1px solid #2c3a52; border-radius:16px;
-       padding:5px 8px; }
-.brand { color:#86e0d1; font-weight:800; letter-spacing:2.4px; font-size:10px; }
-.sep { background:#26344c; min-width:1px; min-height:18px; margin:0 2px; }
-button.seg { background:transparent; color:#dfe8ff; border:0; border-radius:10px;
-             min-height:26px; padding:2px 9px; font-size:12px; font-weight:600; }
-button.seg:hover { background:#1e2b40; }
-button.seg:active { background:#16202f; }
-.mono { font-family:'Noto Sans Mono',monospace; font-size:11px; color:#c6d4ea; }
-.dim { color:#8b9ab5; }
-.clock { font-family:'Noto Sans Mono',monospace; font-size:12px; font-weight:700; color:#9ff0e2; }
-button.gear { background:transparent; color:#8b9ab5; border:0; border-radius:10px;
-              min-width:28px; min-height:26px; font-size:14px; }
-button.gear:hover { background:#1e2b40; color:#ffffff; }
-.dot { font-size:11px; }
-""")
-Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
-                                          Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
-
-win = Gtk.Window(title='Drift Bar', decorated=False, resizable=False)
-win.connect('close-request', lambda *_: loop.quit())
-if not LS.is_supported():
-    sys.exit('Drift bar needs gtk4-layer-shell')
-LS.init_for_window(win)
-LS.set_namespace(win, 'dcanvas-bar')
-LS.set_layer(win, LS.Layer.TOP)
-LS.set_exclusive_zone(win, -1)
-LS.set_anchor(win, LS.Edge.TOP, True)
-LS.set_margin(win, LS.Edge.TOP, 10)
-LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
-
-bar = Gtk.Box(spacing=2, css_classes=['bar'])
-bar.set_halign(Gtk.Align.CENTER)
-win.set_child(bar)
+def label(cls, text='', chars=0):
+    lab = Gtk.Label(label=text, xalign=0, css_classes=cls.split())
+    if chars:
+        lab.set_ellipsize(Pango.EllipsizeMode.END)
+        lab.set_width_chars(chars)
+        lab.set_max_width_chars(chars)
+    return lab
 
 
-def sep():
-    bar.append(Gtk.Box(css_classes=['sep']))
-
-
-def seg(child, tip, cmd=None):
-    b = Gtk.Button(child=child, css_classes=['seg'])
-    if tip:
-        b.set_tooltip_text(tip)
-    if cmd:
-        b.connect('clicked', lambda *_, c=cmd: run(*c))
-    bar.append(b)
+def button(child, tip, action, cls=''):
+    b = Gtk.Button(child=child, css_classes=cls.split(), valign=Gtk.Align.CENTER, tooltip_text=tip)
+    b.connect('clicked', lambda *_: action())
     return b
 
 
-# --- brand
-brand = Gtk.Label(label='DRIFT', css_classes=['brand'])
-bar.append(brand)
-sep()
-
-# --- zoom: a mini bar + percentage (click to reset to 100%)
-zoom_area = Gtk.DrawingArea()
-zoom_area.set_size_request(44, 8)
-zoom_label = Gtk.Label(label='100%', css_classes=['mono'])
-zoom_box = Gtk.Box(spacing=6)
-zoom_box.append(zoom_area)
-zoom_box.append(zoom_label)
-seg(zoom_box, 'Zoom — click to reset to 100%', [str(ROOT / 'driftwm'), 'msg', 'action', 'home-toggle'])
-sep()
-
-# --- camera readout (click to copy)
-cam_label = Gtk.Label(label='(0, 0)', css_classes=['mono'])
-seg(cam_label, 'Camera position — click to copy', [str(ROOT / 'drift'), 'pointer'])
-sep()
-
-# --- radar minimap (click to open the full map)
-map_area = Gtk.DrawingArea()
-map_area.set_size_request(120, 22)
-seg(map_area, 'Radar — windows around you; click for the full map', [str(ROOT / 'driftw'), 'toggle', 'map'])
-sep()
-
-# --- taskbar (running apps; click to focus, overflow opens Mission Control)
-taskbar = Gtk.Box(spacing=2)
-taskbar_buttons = []
-taskbar_targets = [None] * 4
-for _i in range(4):
-    _lbl = Gtk.Label(label='', css_classes=['mono'])
-    _b = Gtk.Button(child=_lbl, css_classes=['seg'])
-    _b.set_visible(False)
-    _b.connect('clicked', lambda _w, idx=_i: _focus_task(idx))
-    taskbar.append(_b)
-    taskbar_buttons.append((_b, _lbl))
-seg(taskbar, 'Running apps — click to focus; overflow opens Mission Control')
+def on_press(widget, number, action):
+    g = Gtk.GestureClick(button=number, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+    g.connect('released', lambda _g, _n, x, y: action(x, y))
+    widget.add_controller(g)
 
 
-def _focus_task(idx):
-    wid = taskbar_targets[idx]
-    if wid is not None:
-        run(str(ROOT / 'driftwm'), 'msg', 'focus', '--id', str(wid))
-    else:
-        run(str(ROOT / 'driftw'), 'toggle', 'mission')
-sep()
-
-# --- scene (coloured dot + name; click to cycle background)
-scene_dot = Gtk.Label(label='●', css_classes=['dot'])
-scene_name = Gtk.Label(label='—', css_classes=['mono'])
-scene_box = Gtk.Box(spacing=5)
-scene_box.append(scene_dot)
-scene_box.append(scene_name)
-seg(scene_box, 'Background — click to cycle', [str(ROOT / 'drift'), 'bg', 'cycle'])
-sep()
-
-# --- scratchpad dots (T C F N; click to toggle)
-scratch_box = Gtk.Box(spacing=4)
-scratch_dots = {}
-for name in dl.SCRATCHPADS:
-    d = Gtk.Label(label='○', css_classes=['dot'])
-    d.set_tooltip_text(f'Scratchpad · {name} — click to summon or hide')
-    ev = Gtk.GestureClick()
-    ev.connect('pressed', lambda _g, _n, _x, _y, n=name: run(str(ROOT / 'drift'), 'scratchpad', n))
-    d.add_controller(ev)
-    scratch_dots[name] = d
-    scratch_box.append(d)
-seg(scratch_box, 'Scratchpads · terminal calc files notes')
-sep()
-
-# --- clock (time + date stacked; click to toggle the HUD)
-clock_label = Gtk.Label(label='--:--', css_classes=['clock'])
-date_label = Gtk.Label(label='', css_classes=['dim'])
-clock_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-clock_box.append(clock_label)
-clock_box.append(date_label)
-seg(clock_box, 'Time — click to toggle the clock HUD', [str(ROOT / 'drift'), 'widgets', 'toggle', 'hud'])
-
-# --- settings gear
-gear = Gtk.Button(label='⚙', css_classes=['gear'])
-gear.set_tooltip_text('Settings')
-gear.connect('clicked', lambda *_: run(str(ROOT / 'driftw'), 'toggle', 'settings'))
-bar.append(gear)
-
-# live data for the two drawing areas
-_latest = {}
+def on_scroll(widget, action):
+    c = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL |
+                                  Gtk.EventControllerScrollFlags.DISCRETE)
+    c.connect('scroll', lambda _c, _dx, dy: bool(dy) and (action(dy < 0) or True))
+    widget.add_controller(c)
 
 
-def draw_zoom(area, cr, w, h, _data):
-    cr.set_source_rgba(0.16, 0.22, 0.34, 1)
-    cr.rounded_rectangle(0, 0, w, h, h / 2)
-    cr.fill()
-    zoom = _latest.get('zoom', 1.0)
-    frac = max(0.0, min(1.0, (zoom - 0.03) / (1.0 - 0.03)))
-    if frac > 0:
-        cr.set_source_rgba(0.53, 0.88, 0.82, 0.95)
-        cr.rounded_rectangle(0, 0, max(h, w * frac), h, h / 2)
-        cr.fill()
-    return True
+class Ring(Gtk.Overlay):
+    """A gauge with a symbol, or a short word when the symbol font is missing."""
+    def __init__(self, bar, glyph='', word='', size=28):
+        super().__init__(valign=Gtk.Align.CENTER)
+        self.bar, self.value, self.warn = bar, 0.0, False
+        self.area = Gtk.DrawingArea(content_width=size, content_height=size)
+        self.area.set_draw_func(self.draw)
+        self.set_child(self.area)
+        self.text = label('glyph' if bar.symbols else 'word')
+        self.text.set_halign(Gtk.Align.CENTER)
+        self.text.set_valign(Gtk.Align.CENTER)
+        self.add_overlay(self.text)
+        self.symbol(glyph, word)
+
+    def symbol(self, glyph, word):
+        self.text.set_text(glyph if self.bar.symbols else word)
+
+    def number(self, text):
+        self.text.set_css_classes(['num'])
+        self.text.set_text(text)
+
+    def update(self, value, warn=False):
+        value = max(0.0, min(1.0, value))
+        if abs(value - self.value) > .004 or warn != self.warn:
+            self.value, self.warn = value, warn
+            self.area.queue_draw()
+
+    def draw(self, _a, cr, w, h):
+        r = min(w, h) / 2 - 2
+        cr.set_line_width(2.6)
+        cr.set_line_cap(1)
+        cr.set_source_rgba(*cairo_rgba(self.bar.colors['line'], .7))
+        cr.arc(w/2, h/2, r, 0, 2*math.pi)
+        cr.stroke()
+        if self.value > 0:
+            cr.set_source_rgba(*cairo_rgba(WARN if self.warn else self.bar.accent))
+            cr.arc(w/2, h/2, r, -math.pi/2, -math.pi/2 + 2*math.pi*self.value)
+            cr.stroke()
 
 
-def draw_map(area, cr, w, h, _data):
-    cr.set_source_rgba(0.07, 0.10, 0.16, 1)
-    cr.rounded_rectangle(0, 0, w, h, 5)
-    cr.fill()
-    st = _latest.get('state')
-    if not st:
-        return True
-    cam = st.get('camera', [0, 0])
-    zoom = st.get('zoom', 1.0)
-    out = next((o for o in st.get('outputs', []) if o.get('active')), {}) or {}
-    vw, vh = out.get('size', [1920, 1080])
-    span_x = (vw / zoom) * 1.6
-    span_y = (vh / zoom) * 1.6
-    cx, cy = cam
+class Radar(Gtk.DrawingArea):
+    """Every window to scale, plus the frame you are looking through."""
+    W, H = 150, 32
 
-    def to_screen(x, y):
-        return (x - cx) / span_x * w + w / 2, (y - cy) / span_y * h + h / 2
+    def __init__(self, bar):
+        super().__init__(content_width=self.W, content_height=self.H, valign=Gtk.Align.CENTER,
+                         tooltip_text='Radar · click to fly there, scroll to zoom, right-click for the map')
+        self.bar, self.hits, self.view = bar, [], (1, 0, 0)
+        self.set_cursor(Gdk.Cursor.new_from_name('pointer'))
+        self.set_draw_func(self.draw)
+        on_press(self, 1, self.fly)
+        on_press(self, 3, lambda *_: run(DRIFTW, 'toggle', 'map'))
+        on_scroll(self, bar.zoom_step)
 
-    # window dots (focused window brighter)
-    for win in st.get('windows', []):
-        if win.get('is_widget') or win.get('suspended'):
-            continue
-        sx, sy = to_screen(*win.get('position', [0, 0]))
-        if 0 <= sx <= w and 0 <= sy <= h:
+    def draw(self, _a, cr, w, h):
+        c, st = self.bar.colors, self.bar.st
+        rounded_rect(cr, .5, .5, w-1, h-1, 10)
+        cr.set_source_rgba(*cairo_rgba(c['raised'], .55))
+        cr.fill_preserve()
+        cr.clip()
+        self.hits = []
+        if not st:
+            return
+        wins = self.bar.windows
+        box = dl.view_box(st)
+        world = box
+        if wins:
+            b = dl.bbox(wins)
+            world = (min(b[0], box[0]), min(b[1], box[1]), max(b[2], box[2]), max(b[3], box[3]))
+        t = self.view = dl.map_transform((0, 0, w, h), world, pad=4)
+        for win in sorted(wins, key=lambda q: bool(q.get('is_focused'))):
+            ww, wh = win['size']
+            x, y = dl.world_to_map(win['position'][0] - ww/2, win['position'][1] + wh/2, t)
+            sw, sh = max(3, ww*t[0]), max(3, wh*t[0])
+            self.hits.append((win['id'], x, y, sw, sh))
+            rounded_rect(cr, x, y, sw, sh, min(2, sw/3, sh/3))
             if win.get('is_focused'):
-                cr.set_source_rgba(0.53, 0.88, 0.82, 1.0)
-                cr.arc(sx, sy, 3.0, 0, 2 * math.pi)
+                cr.set_source_rgba(*cairo_rgba(self.bar.accent, .95))
             else:
-                cr.set_source_rgba(0.53, 0.88, 0.82, 0.55)
-                cr.arc(sx, sy, 2.2, 0, 2 * math.pi)
+                cr.set_source_rgba(*cairo_rgba(c['dim'], .25 if win.get('suspended') else .62))
             cr.fill()
-    # viewport frame
-    vw_px = (vw / zoom) / span_x * w
-    vh_px = (vh / zoom) / span_y * h
-    cr.set_source_rgba(0.53, 0.88, 0.82, 0.45)
-    cr.set_line_width(1)
-    cr.rectangle(w / 2 - vw_px / 2, h / 2 - vh_px / 2, vw_px, vh_px)
-    cr.stroke()
-    return True
+        x, y = dl.world_to_map(box[0], box[3], t)
+        rounded_rect(cr, x, y, (box[2]-box[0])*t[0], (box[3]-box[1])*t[0], 3)
+        cr.set_source_rgba(*cairo_rgba(c['text'], .10))
+        cr.fill_preserve()
+        cr.set_source_rgba(*cairo_rgba(c['text'], .9))
+        cr.set_line_width(1.2)
+        cr.stroke()
+
+    def fly(self, x, y):
+        for wid, wx, wy, w, h in reversed(self.hits):
+            if wx-1 <= x <= wx+w+1 and wy-1 <= y <= wy+h+1:
+                self.bar.go(wid)
+                return
+        cx, cy = dl.map_to_world(x, y, self.view)
+        run(DRIFTWM, 'msg', 'camera', str(round(cx)), str(round(cy)))
 
 
-zoom_area.set_draw_func(draw_zoom, None)
-map_area.set_draw_func(draw_map, None)
+class App(Gtk.Button):
+    """One window: its icon over a dash that stretches when focused."""
+    def __init__(self, bar, win):
+        super().__init__(css_classes=['app'], valign=Gtk.Align.CENTER)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
+        image = Gtk.Image.new_from_gicon(bar.icon(win.get('app_id') or ''))
+        image.set_pixel_size(20)
+        box.append(image)
+        box.append(Gtk.Box(css_classes=['dash'], halign=Gtk.Align.CENTER))
+        self.set_child(box)
+        self.connect('clicked', lambda *_: bar.go(win['id']))
+
+    def update(self, win):
+        self.set_css_classes(['app'] + ['focused']*bool(win.get('is_focused')) + ['asleep']*bool(win.get('suspended')))
+        title = ' '.join((win.get('title') or win.get('app_id') or 'Window').split())
+        self.set_tooltip_text(title[:90] + (' · suspended, click to relaunch' if win.get('suspended') else ''))
 
 
-def refresh():
-    st = state()
-    _latest['state'] = st
-    if st:
-        zoom = st.get('zoom', 1.0)
-        cam = st.get('camera', [0, 0])
-        _latest['zoom'] = zoom
-        zoom_label.set_text(f'{zoom*100:.0f}%')
-        cam_label.set_text(f'({cam[0]:.0f}, {cam[1]:.0f})')
-        wins = [w for w in st.get('windows', []) if not w.get('is_widget') and not w.get('suspended')]
-        for i in range(4):
-            b, lbl = taskbar_buttons[i]
-            if i < len(wins):
-                w = wins[i]
-                name = (w.get('app_id') or '?').split('.')[-1][:10]
-                if w.get('is_focused'):
-                    lbl.set_markup(f'<span color="{TEAL}">{name}</span>')
-                else:
-                    lbl.set_text(name)
-                taskbar_targets[i] = w['id']
-                b.set_visible(True)
-            else:
-                b.set_visible(False)
-                taskbar_targets[i] = None
-        if len(wins) > 4:
-            b, lbl = taskbar_buttons[3]
-            lbl.set_text(f'+{len(wins) - 3}')
-            taskbar_targets[3] = None
-            b.set_visible(True)
-        layers = st.get('layers', [])
-        scene = next(((name, col) for ns, (name, col) in SCENES.items() if 'drift-' + ns in layers), None)
-        if scene:
-            scene_dot.set_markup(f'<span color="{scene[1]}">●</span>')
-            scene_name.set_text(scene[0])
-        else:
-            scene_dot.set_markup(f'<span color="{MUTED}">●</span>')
-            scene_name.set_text('still')
-        for name, spec in dl.SCRATCHPADS.items():
-            w = next((q for q in st.get('windows', [])
-                      if (q.get('app_id') or '').lower() in tuple(a.lower() for a in spec['apps'])), None)
-            d = scratch_dots[name]
-            if w and w.get('suspended'):
-                d.set_markup(f'<span color="{MUTED}">○</span>')
-            elif w:
-                d.set_markup(f'<span color="{TEAL}">●</span>')
-            else:
-                d.set_markup(f'<span color="#3a4a66">○</span>')
-    clock_label.set_text(time.strftime('%H:%M'))
-    date_label.set_text(time.strftime('%a %d %b'))
-    zoom_area.queue_draw()
-    map_area.queue_draw()
-    return True
+class Bar:
+    def __init__(self):
+        self.loop = GLib.MainLoop()
+        self.st, self.windows, self.apps = {}, [], {}
+        self.queued, self.lock = None, threading.Lock()
+        self.icons, self.player, self.cpu = {}, None, None
+        self.accent, self.scene = STILL[1], STILL[0]
+        self.colors, self.palette_mtime = palette(), self.mtime()
+        self.wake = threading.Event()
+        self.stream = None
+
+        win = self.win = Gtk.Window(title='Drift Bar', decorated=False, resizable=False)
+        families = {f.get_name() for f in win.get_pango_context().list_families()}
+        self.symbols = 'Material Symbols Rounded' in families
+        self.theme = Gtk.IconTheme.get_for_display(win.get_display())
+        LS.init_for_window(win)
+        LS.set_namespace(win, NAME.replace('.', '-'))
+        LS.set_layer(win, LS.Layer.TOP)
+        LS.set_exclusive_zone(win, -1)  # float over the canvas, reserve no space
+        LS.set_anchor(win, LS.Edge.TOP, True)  # one edge only: the rest stays clickable
+        LS.set_margin(win, LS.Edge.TOP, 8)
+        LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
+        win.connect('close-request', lambda *_: self.loop.quit())
+        self.style = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_display(win.get_display(), self.style,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+        self.restyle()
+        row = Gtk.Box(spacing=8)
+        win.set_child(row)
+        for island in (self.left(), self.middle(), self.right()):
+            row.append(island)
+
+    # ------------------------------------------------------------ layout
+    @staticmethod
+    def island(*children, spacing=4):
+        box = Gtk.Box(spacing=spacing, css_classes=['island'], valign=Gtk.Align.CENTER)
+        for child in children:
+            box.append(child)
+        return box
+
+    def left(self):
+        self.zoom_ring = Ring(self, size=30)
+        self.zoom_button = button(self.zoom_ring, 'Zoom · click for everything / back, scroll to zoom',
+                                  lambda: run(DRIFTWM, 'msg', 'action', 'zoom-to-fit'))
+        on_scroll(self.zoom_button, self.zoom_step)
+        self.radar = Radar(self)
+        return self.island(self.zoom_button, self.radar)
+
+    def middle(self):
+        self.app_name, self.app_title = label('sub', chars=20), label('main', chars=20)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        text.append(self.app_name)
+        text.append(self.app_title)
+        self.focus_button = button(text, 'Fit the focused window', lambda: run(DRIFT, 'fit'))
+        self.strip = Gtk.Box(spacing=2)
+        self.more = button(label('main'), 'Every window · Mission Control',
+                           lambda: run(DRIFTW, 'toggle', 'mission'))
+        return self.island(self.focus_button, self.strip, self.more)
+
+    def right(self):
+        self.media_ring = Ring(self, 'music_note', 'PLAY')
+        self.media_text = label('main', chars=16)
+        media = Gtk.Box(spacing=6)
+        media.append(self.media_ring)
+        media.append(self.media_text)
+        self.media = button(media, '', lambda: self.play('play-pause'))
+        on_press(self.media, 3, lambda *_: self.play('next'))
+        self.media.set_visible(False)
+
+        self.cpu_ring = Ring(self, 'memory', 'CPU')
+        self.ram_ring = Ring(self, 'memory_alt', 'RAM')
+        stats = Gtk.Box(spacing=5)
+        stats.append(self.cpu_ring)
+        stats.append(self.ram_ring)
+        self.stats = button(stats, '', lambda: run(DRIFTW, 'toggle', 'sysmon'))
+        self.vol_ring = Ring(self, 'volume_up', 'VOL')
+        self.volume = button(self.vol_ring, '', self.mute)
+        on_scroll(self.volume, lambda up: self.act(lambda: dd.change('louder' if up else 'quieter')))
+        self.volume.set_visible(False)
+        self.bat_ring = Ring(self, 'battery_full', 'BAT')
+        self.battery = button(self.bat_ring, '', lambda: run(DRIFTW, 'toggle', 'thermal'))
+        self.battery.set_visible(False)
+        self.swatch = button(Gtk.Box(css_classes=['swatch'], valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER),
+                             '', lambda: run(DRIFT, 'bg', 'cycle'))
+        self.time, self.date = label('clock'), label('sub')
+        clock = Gtk.Box(spacing=7)
+        clock.append(self.time)
+        clock.append(self.date)
+        gear = label('glyph' if self.symbols else 'main', 'tune' if self.symbols else '⚙')
+        return self.island(self.media, self.stats, self.volume, self.battery, self.swatch,
+                           button(clock, 'Calendar', lambda: run(DRIFTW, 'toggle', 'calendar')),
+                           button(gear, 'Settings', lambda: run(DRIFTW, 'toggle', 'settings')), spacing=2)
+
+    # ------------------------------------------------------------ actions
+    def go(self, wid):
+        win = next((w for w in self.windows if w['id'] == wid), None)
+        if win and win.get('suspended'):
+            run(DRIFTWM, 'msg', 'relaunch', '--id', wid)
+        elif win:
+            run(DRIFT, 'fit', '--id', wid)
+
+    def zoom_step(self, closer):
+        run(DRIFTWM, 'msg', 'action', 'zoom-in' if closer else 'zoom-out')
+
+    def act(self, change):
+        def work():
+            change()
+            self.wake.set()
+        threading.Thread(target=work, daemon=True).start()
+
+    def play(self, action):
+        self.act(lambda: dd.playback(self.player, action))
+
+    def mute(self):
+        def flip():
+            now = dd.audio(dd.SINK)
+            if now:
+                dd.change('speaker', not now[1])
+        self.act(flip)
+
+    # ------------------------------------------------------------ looks
+    @staticmethod
+    def mtime():
+        try:
+            return SHELL_COLORS.stat().st_mtime
+        except OSError:
+            return 0
+
+    def restyle(self):
+        self.style.load_from_string(css(self.colors, self.accent))
+        if hasattr(self, 'time'):
+            for area in (self.radar, *(r.area for r in (self.zoom_ring, self.media_ring, self.cpu_ring,
+                                                        self.ram_ring, self.vol_ring, self.bat_ring))):
+                area.queue_draw()
+
+    def icon(self, app_id):
+        """The launcher's icon for a window: by desktop id, then WM class, then name."""
+        key = app_id.lower()
+        if key not in self.icons:
+            found, best = None, 9
+            for app in Gio.AppInfo.get_all():
+                gicon, ident = app.get_icon(), (app.get_id() or '').lower().removesuffix('.desktop')
+                if not gicon or not self.theme.has_gicon(gicon):
+                    continue
+                exe = os.path.basename(app.get_executable() or '').lower()
+                line = (app.get_commandline() or '').lower()
+                rank = (0 if ident == key else 1 if (app.get_startup_wm_class() or '').lower() == key else
+                        2 if ident.rsplit('.', 1)[-1] == key else 3 if exe == key else
+                        4 if key == 'terminal64.exe' and 'mt5.lnk' in line else
+                        4 if key == 'metaeditor64.exe' and 'metaeditor.lnk' in line else 9)
+                if rank < best:
+                    found, best = gicon, rank
+            self.icons[key] = found or Gio.ThemedIcon.new_from_names([key, 'application-x-executable'])
+        return self.icons[key]
+
+    # ------------------------------------------------------------ canvas state
+    def follow(self):
+        """Read pushed snapshots. Only the newest one waiting gets drawn."""
+        env = dict(os.environ, DRIFTWM_SOCKET=SOCK)
+        while Path(SOCK).is_socket():
+            try:
+                self.stream = subprocess.Popen([DRIFTWM, 'msg', '--json', 'subscribe'], env=env, text=True,
+                                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                               stderr=subprocess.DEVNULL)
+                for line in self.stream.stdout:
+                    try:
+                        st = json.loads(line)['State']
+                    except (ValueError, KeyError, TypeError):
+                        continue
+                    with self.lock:
+                        idle, self.queued = self.queued is None, st
+                    if idle:
+                        GLib.idle_add(self.newest)
+                self.stream.wait()
+            except OSError:
+                pass
+            time.sleep(1)
+        GLib.idle_add(self.loop.quit)
+
+    def newest(self):
+        with self.lock:
+            st, self.queued = self.queued, None
+        if st:
+            self.show(st)
+        return False
+
+    def show(self, st):
+        self.st = st
+        self.windows = sorted((w for w in st.get('windows', []) if not w.get('is_widget') and w.get('size')
+                               and not (w.get('app_id') or '').startswith('drift-')), key=lambda w: w['id'])
+        zoom = dl.zoom(st)
+        # Log scale: each scroll step turns the ring by the same amount.
+        self.zoom_ring.update(math.log(max(zoom, .03)/.03) / math.log(1/.03))
+        self.zoom_ring.number(f'{zoom*100:.0f}')
+        self.radar.queue_draw()
+        self.scene, accent = next((SCENES[n] for n in st.get('layers', []) if n in SCENES), STILL)
+        if accent != self.accent:
+            self.accent = accent
+            self.restyle()
+        self.swatch.set_tooltip_text(f'Background · {self.scene} · click for the next one')
+
+        width = dl.viewport(st)[0]
+        self.focus_button.set_visible(width >= 1300)
+        self.stats.set_visible(width >= 1000)
+        focused = next((w for w in self.windows if w.get('is_focused')), None)
+        name = (focused.get('app_id') or 'Window') if focused else 'Drift'
+        self.app_name.set_text(name.removesuffix('.exe').rsplit('.', 1)[-1])
+        self.app_title.set_text(' '.join((focused.get('title') or name).split()) if focused else 'Canvas')
+
+        shown = self.windows[:MAX_ICONS]
+        if focused and focused not in shown:
+            shown[-1] = focused
+        ids = [w['id'] for w in shown]
+        if ids != list(self.apps):
+            for b in self.apps.values():
+                self.strip.remove(b)
+            self.apps = {w['id']: self.apps.get(w['id']) or App(self, w) for w in shown}
+            for b in self.apps.values():
+                self.strip.append(b)
+        for w in shown:
+            self.apps[w['id']].update(w)
+        extra = len(self.windows) - len(shown)
+        self.more.set_visible(extra > 0)
+        self.more.get_child().set_text(f'+{extra}')
+
+    # ------------------------------------------------------------ system
+    def poll(self):
+        media, turn = None, 0
+        while True:
+            if turn % 2 == 0 or self.wake.is_set():
+                media = dd.track(self.player)
+            self.wake.clear()
+            GLib.idle_add(self.system, dd.cpu_times(), dd.memory(), dd.battery(), dd.audio(dd.SINK), media)
+            turn += 1
+            self.wake.wait(3)
+
+    def system(self, cpu, ram, battery, audio, media):
+        if self.cpu and cpu and cpu[1] > self.cpu[1]:
+            busy = 1 - (cpu[0]-self.cpu[0]) / (cpu[1]-self.cpu[1])
+            self.cpu_ring.update(busy, busy > .9)
+            self.stats.set_tooltip_text(f'CPU {busy*100:.0f}% · memory {(ram or 0)*100:.0f}%')
+        self.cpu = cpu
+        self.ram_ring.update(ram or 0, (ram or 0) > .9)
+        self.volume.set_visible(bool(audio))
+        if audio:
+            level, muted = audio
+            self.vol_ring.symbol('volume_off' if muted else 'volume_down' if level < 40 else 'volume_up',
+                                 'MUTE' if muted else 'VOL')
+            self.vol_ring.update(0 if muted else level/100)
+            self.volume.set_tooltip_text(f'Volume {level}%' + (' · muted' if muted else '') + ' · scroll, click to mute')
+        self.battery.set_visible(bool(battery))
+        if battery:
+            pct, plugged = battery
+            self.bat_ring.symbol('bolt' if plugged else 'battery_full', 'BAT')
+            self.bat_ring.update(pct/100, pct <= 20 and not plugged)
+            self.battery.set_tooltip_text(f'Battery {pct}%' + (' · plugged in' if plugged else ''))
+        _, self.player, fields = media
+        self.media.set_visible(bool(fields and fields[4] and dl.viewport(self.st)[0] >= 1300))
+        if fields:
+            playing, length = fields[0] == 'Playing', dd.duration(fields[2])
+            self.media_ring.symbol('pause' if playing else 'play_arrow', 'STOP' if playing else 'PLAY')
+            self.media_ring.update(dd.duration(fields[1])/length if length else 0)
+            self.media_text.set_text(fields[4])
+            self.media.set_tooltip_text(' · '.join(filter(None, [fields[4], fields[3]]))[:90] +
+                                        '\nclick to play or pause, right-click for the next one')
+        if self.mtime() != self.palette_mtime:
+            self.colors, self.palette_mtime = palette(), self.mtime()
+            self.restyle()
+        return False
+
+    def tick(self):
+        self.time.set_text(time.strftime('%H:%M'))
+        self.date.set_text(time.strftime('%a %d %b'))
+        GLib.timeout_add(int((60 - time.time() % 60) * 1000) + 40, self.tick)
+        return False
+
+    def run(self):
+        try:
+            from gi.repository import GLibUnix
+            watch = GLibUnix.signal_add
+        except (ImportError, AttributeError):
+            watch = GLib.unix_signal_add
+        watch(GLib.PRIORITY_HIGH, signal.SIGTERM, self.loop.quit)
+        self.show(dl.state() or {})
+        self.tick()
+        self.win.present()
+        for work in (self.follow, self.poll):
+            threading.Thread(target=work, daemon=True).start()
+        self.loop.run()
+        if self.stream and self.stream.poll() is None:
+            self.stream.terminate()
 
 
-GLib.timeout_add_seconds(1, refresh)
-refresh()
-win.present()
-loop.run()
+if __name__ == '__main__':
+    GLib.set_prgname(NAME)
+    Gtk.init()
+    if not LS.is_supported():
+        sys.exit('Drift bar needs gtk4-layer-shell')
+    Bar().run()

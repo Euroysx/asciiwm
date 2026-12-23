@@ -24,6 +24,19 @@
       <arg name="value" type="fixed"/>
     </request>
     <request name="frame"/>
+    <request name="axis_source">
+      <arg name="axis_source" type="uint"/>
+    </request>
+    <request name="axis_stop">
+      <arg name="time" type="uint"/>
+      <arg name="axis" type="uint"/>
+    </request>
+    <request name="axis_discrete">
+      <arg name="time" type="uint"/>
+      <arg name="axis" type="uint"/>
+      <arg name="value" type="fixed"/>
+      <arg name="discrete" type="int"/>
+    </request>
   </interface>
   <interface name="zwlr_virtual_pointer_manager_v1" version="1">
     <request name="create_virtual_pointer">

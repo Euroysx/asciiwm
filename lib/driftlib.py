@@ -24,15 +24,6 @@ SCENE_VERSION = 1
 WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world')
 # Avoid shadowing the standard library calendar module in the script directory.
 WIDGET_SCRIPTS = {n: ('month.py' if n == 'calendar' else 'jump.py' if n == 'mission' else f'{n}.py') for n in WIDGET_NAMES}
-
-# Scratchpads: summon/hide a persistent app without closing it. `apps` are the
-# app_ids to match (case-insensitive); `cmd` is what `launch` runs inside the canvas.
-SCRATCHPADS = {
-    'terminal': {'apps': ('foot',), 'cmd': 'foot'},
-    'calc': {'apps': ('gnome-calculator', 'org.gnome.calculator'), 'cmd': 'gnome-calculator'},
-    'files': {'apps': ('dolphin', 'org.kde.dolphin'), 'cmd': 'dolphin'},
-    'notes': {'apps': ('gnome-text-editor', 'org.gnome.texteditor'), 'cmd': 'gnome-text-editor'},
-}
 INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world')
 
 # Fixed card sizes, also used for placement. Keep in sync with the widget
@@ -400,6 +391,64 @@ def world_to_map(x: float, y: float, t: tuple[float, float, float]) -> tuple[flo
 def map_to_world(mx: float, my: float, t: tuple[float, float, float]) -> tuple[float, float]:
     s, ox, oy = t
     return (mx - ox) / s, (oy - my) / s
+
+
+# Scratchpads: summon / tuck away one window per name, without ever closing it.
+# `cmd` runs through `launch` inside the canvas; `apps` are the app_ids it may map as.
+SCRATCHPADS = {
+    'terminal': {'apps': ('foot',), 'cmd': ('foot',)},
+    'calc': {'apps': ('gnome-calculator', 'org.gnome.calculator'), 'cmd': ('gnome-calculator',)},
+    'files': {'apps': ('dolphin', 'org.kde.dolphin'), 'cmd': ('dolphin',)},
+    'notes': {'apps': ('gnome-text-editor', 'org.gnome.texteditor'),
+              'cmd': ('gnome-text-editor', '--new-window')},
+}
+
+
+def scratch_path() -> Path:
+    return runtime() / 'drift' / 'scratchpads.json'
+
+
+def scratch_window(name: str, st: dict) -> dict | None:
+    """The window this scratchpad opened, never another window of the same app.
+
+    Ids restart with the compositor, so the pid has to match as well."""
+    rec = (read_json(scratch_path(), {}) or {}).get(name) or {}
+    return next((w for w in st.get('windows', []) if rec.get('pid')
+                 and w.get('id') == rec.get('id') and w.get('pid') == rec['pid']), None)
+
+
+def scratch_save(name: str, w: dict, home=None) -> None:
+    data = read_json(scratch_path(), {}) or {}
+    data[name] = {'id': w['id'], 'pid': w.get('pid'), 'home': home}
+    write_json(scratch_path(), data)
+
+
+def view_box(st: dict) -> tuple[float, float, float, float]:
+    (cx, cy), (vw, vh), z = camera(st), viewport(st), zoom(st)
+    return cx - vw / (2 * z), cy - vh / (2 * z), cx + vw / (2 * z), cy + vh / (2 * z)
+
+
+def in_view(pos, size, st: dict) -> bool:
+    """Any part of the frame is on screen."""
+    x0, y0, x1, y1 = view_box(st)
+    return (pos[0] + size[0] / 2 > x0 and pos[0] - size[0] / 2 < x1 and
+            pos[1] + size[1] / 2 > y0 and pos[1] - size[1] / 2 < y1)
+
+
+def scratch_status(name: str, st: dict) -> str:
+    w = scratch_window(name, st)
+    return 'closed' if not w else 'open' if in_view(w['position'], w['size'], st) else 'hidden'
+
+
+def tuck_spot(w: dict, st: dict, home=None) -> tuple[float, float]:
+    """Where a scratchpad goes when hidden: its old place if that is off screen,
+    else just below everything else, so zoom-to-fit stays meaningful."""
+    if home and not in_view(home, w['size'], st):
+        return float(home[0]), float(home[1])
+    others = [q for q in st.get('windows', []) if q['id'] != w['id'] and not q.get('is_widget')]
+    x0, y0, _, _ = bbox(others) if others else view_box(st)
+    y0 = min(y0, view_box(st)[1])
+    return x0 + w['size'][0] / 2, y0 - 80 - w['size'][1] / 2
 
 
 # ------------------------------------------------------------------ files
