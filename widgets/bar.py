@@ -1,6 +1,8 @@
 #!/usr/bin/python3
 """Castle status bar: five floating islands over the canvas.
 
+Everything is drawn from characters that follow the pointer (bar_skin.py); Settings can switch that off.
+
   left    zoom ring and a live radar of the whole canvas (click to fly there)
   tools   apps, widgets, screenshot, record, clipboard, read text, colours, notes, calculator, focus mode
   middle  the focused window, then every open window as its own icon
@@ -60,6 +62,7 @@ from gi.repository import Gtk, Gdk, Gio, GLib, Pango  # noqa: E402
 import castlelib as dl  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import gadgets  # noqa: E402
+import bar_skin as skin  # noqa: E402
 from kit import cairo_rgba, rounded_rect  # noqa: E402
 
 NAME = 'castlevm.bar'
@@ -108,6 +111,24 @@ window {{ background: transparent; }}
 .asleep image {{ opacity: .38; }}
 .asleep .dash {{ background: alpha({p['dim']}, .35); }}
 .swatch {{ background: {accent}; border-radius: 99px; min-width: 12px; min-height: 12px; }}
+"""
+
+
+def ascii_css(p, accent):
+    """On top of css(): the characters behind the words replace every surface."""
+    return f"""
+.island {{ background: transparent; border-color: transparent; }}
+.island label {{ font-family: 'JetBrains Mono','DejaVu Sans Mono',monospace; }}
+.island .main {{ font-size: 11px; font-weight: 700; }}
+.island .sub {{ font-size: 9px; }}
+.island .timer {{ font-size: 11px; }}
+.island .num {{ font-size: 8px; }}
+.island .glyph {{ font-family: 'Material Symbols Rounded'; }}
+.island button {{ border-radius: 4px; }}
+.island button:hover {{ background: transparent; }}
+.island button:hover label {{ color: mix({accent}, white, .35); }}
+.island button.lit, .island button.app.focused {{ background: alpha({accent}, .16); }}
+.island button.lit label {{ color: {accent}; }}
 """
 
 
@@ -194,8 +215,11 @@ class Ring(Gtk.Overlay):
         if abs(value - self.value) > .004 or warn != self.warn:
             self.value, self.warn = value, warn
             self.area.queue_draw()
+            self.bar.touch()
 
     def draw(self, _a, cr, w, h):
+        if self.bar.ascii:
+            return
         r = min(w, h) / 2 - 2
         cr.set_line_width(2.6)
         cr.set_line_cap(1)
@@ -222,35 +246,47 @@ class Radar(Gtk.DrawingArea):
         on_press(self, 3, lambda *_: run(CASTLEW, 'toggle', 'map'))
         on_scroll(self, bar.zoom_step)
 
-    def draw(self, _a, cr, w, h):
-        c, st = self.bar.colors, self.bar.st
-        rounded_rect(cr, .5, .5, w-1, h-1, 10)
-        cr.set_source_rgba(*cairo_rgba(c['raised'], .55))
-        cr.fill_preserve()
-        cr.clip()
+    def place(self, w, h):
+        """Where everything goes: ([x, y, w, h, window], ...) and the viewport's frame."""
+        st, wins = self.bar.st, self.bar.windows
         self.hits = []
         if not st:
-            return
-        wins = self.bar.windows
+            return [], None
         box = dl.view_box(st)
         world = box
         if wins:
             b = dl.bbox(wins)
             world = (min(b[0], box[0]), min(b[1], box[1]), max(b[2], box[2]), max(b[3], box[3]))
         t = self.view = dl.map_transform((0, 0, w, h), world, pad=4)
+        boxes = []
         for win in sorted(wins, key=lambda q: bool(q.get('is_focused'))):
             ww, wh = win['size']
             x, y = dl.world_to_map(win['position'][0] - ww/2, win['position'][1] + wh/2, t)
             sw, sh = max(3, ww*t[0]), max(3, wh*t[0])
             self.hits.append((win['id'], x, y, sw, sh))
+            boxes.append((x, y, sw, sh, win))
+        x, y = dl.world_to_map(box[0], box[3], t)
+        return boxes, (x, y, (box[2]-box[0])*t[0], (box[3]-box[1])*t[0])
+
+    def draw(self, _a, cr, w, h):
+        c = self.bar.colors
+        boxes, frame = self.place(w, h)
+        if self.bar.ascii:
+            return
+        rounded_rect(cr, .5, .5, w-1, h-1, 10)
+        cr.set_source_rgba(*cairo_rgba(c['raised'], .55))
+        cr.fill_preserve()
+        cr.clip()
+        if not frame:
+            return
+        for x, y, sw, sh, win in boxes:
             rounded_rect(cr, x, y, sw, sh, min(2, sw/3, sh/3))
             if win.get('is_focused'):
                 cr.set_source_rgba(*cairo_rgba(self.bar.accent, .95))
             else:
                 cr.set_source_rgba(*cairo_rgba(c['dim'], .25 if win.get('suspended') else .62))
             cr.fill()
-        x, y = dl.world_to_map(box[0], box[3], t)
-        rounded_rect(cr, x, y, (box[2]-box[0])*t[0], (box[3]-box[1])*t[0], 3)
+        rounded_rect(cr, *frame, 3)
         cr.set_source_rgba(*cairo_rgba(c['text'], .10))
         cr.fill_preserve()
         cr.set_source_rgba(*cairo_rgba(c['text'], .9))
@@ -313,14 +349,28 @@ class Bar:
         self.style = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(win.get_display(), self.style,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
-        self.restyle()
         self.wanted, self.fitted = {}, None
         row = self.row = Gtk.Box(spacing=8)
-        win.set_child(row)
+        lib = skin.load(ROOT / 'bar-strip.so')
+        self.ascii = bool(lib) and dl.bar_ascii()
+        self.skin = skin.Skin(lib, SOCK, self.layout_items) if lib else None
+        if self.skin:
+            self.skin.origin = lambda: ((dl.viewport(self.st)[0] - self.skin.get_width()) / 2, 8)
+            stack = Gtk.Overlay(child=self.skin)
+            stack.add_overlay(row)
+            stack.set_measure_overlay(row, True)
+            win.set_child(stack)
+            press = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+            press.connect('pressed', lambda _g, _n, x, y: self.ascii and self.skin.ping(x, y))
+            stack.add_controller(press)
+        else:
+            win.set_child(row)
+        self.restyle()
         self.centre = self.middle()
         self.links = self.connections()
         self.tools = self.toolbox()
-        for island in (self.left(), self.tools, self.centre, self.links, self.right()):
+        self.islands = (self.left(), self.tools, self.centre, self.links, self.right())
+        for island in self.islands:
             row.append(island)
         self.parts = {'radar': self.radar, 'title': self.focus_button, 'apps': self.strip, 'media': self.media,
                       'stats': self.stats, 'speed': self.speed, 'volume': self.volume, 'battery': self.battery,
@@ -328,6 +378,7 @@ class Bar:
                       'updates': self.updates, 'background': self.swatch, 'date': self.date, 'mic': self.mic,
                       'brightness': self.light, 'candle': self.candle, 'mt5': self.mt5, 'power': self.power, **self.kit}
         self.want(power=True, **dict.fromkeys(self.kit, True))
+        self.dress()
 
     # ------------------------------------------------------------ layout
     @staticmethod
@@ -567,10 +618,72 @@ class Bar:
             return 0
 
     def restyle(self):
-        self.style.load_from_string(css(self.colors, self.accent))
+        self.style.load_from_string(css(self.colors, self.accent) +
+                                    (ascii_css(self.colors, self.accent) if self.ascii else ''))
+        if self.skin:
+            c = self.colors
+            self.skin.colours(self.accent, c['text'], c['dim'], c['line'], c['bg'], c['raised'])
+            self.skin.touch()
         if hasattr(self, 'time'):
             for area in (self.radar, *(r.area for r in self.rings)):
                 area.queue_draw()
+
+    def dress(self):
+        """Characters or the plain look, as chosen in Settings."""
+        if self.skin:
+            self.skin.switch(self.ascii)
+        self.time.set_opacity(0 if self.ascii else 1)
+        self.tell_time()
+        self.restyle()
+
+    def touch(self):
+        if self.ascii:
+            self.skin.touch()
+
+    def layout_items(self, area):
+        """Everything the character painter has to know, in its own coordinates."""
+        Item, found, c = skin.Item, [], self.colors
+
+        def bounds(w):
+            ok, b = w.compute_bounds(area)
+            return (b.get_x(), b.get_y(), b.get_width(), b.get_height()) if ok and w.get_mapped() else None
+
+        def walk(w):
+            child = w.get_first_child()
+            while child:
+                if child.get_visible():
+                    b = bounds(child)
+                    if b and isinstance(child, Gtk.Button):
+                        found.append(Item(skin.BUTTON, 0, *b))
+                    if b and isinstance(child, (Gtk.Label, Gtk.Image)) and b[2] > 0:
+                        found.append(Item(skin.QUIET, 0, *b, .12 if child is self.time else .20))
+                    walk(child)
+                child = child.get_next_sibling()
+
+        for island in self.islands:
+            b = island.get_visible() and bounds(island)
+            if b:
+                found.append(Item(skin.ISLAND, 0, *b, 21))
+                walk(island)
+        for ring in self.rings:
+            b = bounds(ring.area)
+            if b:
+                found.append(Item(skin.QUIET, 0, *b, .16))
+                found.append(Item(skin.GAUGE, 0, *b, ring.value, skin.rgb(WARN if ring.warn else self.accent)))
+        b = self.radar.get_visible() and bounds(self.radar)
+        if b:
+            found.append(Item(skin.QUIET, 0, *b, .45))
+            boxes, frame = self.radar.place(b[2], b[3])
+            for x, y, w, h, win in boxes:
+                on, asleep = bool(win.get('is_focused')), bool(win.get('suspended'))
+                found.append(Item(skin.BOX, on + 2*asleep, b[0]+x, b[1]+y, w, h, 0,
+                                  skin.rgb(self.accent if on else c['dim'])))
+            if frame:
+                found.append(Item(skin.FRAME, 0, b[0]+frame[0], b[1]+frame[1], *frame[2:]))
+        b = bounds(self.time)
+        if b:
+            found.append(Item(skin.CLOCK, 0, *b, 0, skin.rgb(c['text']), self.time.get_text().encode()))
+        return found
 
     def icon(self, app_id):
         """The launcher's icon for a window: by desktop id, then WM class, then name."""
@@ -659,6 +772,7 @@ class Bar:
                 self.strip.append(b)
         for w in shown:
             self.apps[w['id']].update(w)
+        self.touch()
         extra = len(self.windows) - len(shown)
         self.more.set_visible(extra > 0 and 'apps' not in self.hidden)
         self.more.get_child().set_text(f'+{extra}')
@@ -674,6 +788,7 @@ class Bar:
         shown = {name for name, on in self.wanted.items() if on and name not in self.hidden}
         key = (width, frozenset(shown), len(self.apps), self.more.get_child().get_text(), self.date.get_text(),
                self.sky_text.get_text(), self.frame)
+        self.touch()
         if key == self.fitted:
             return
         self.fitted = key
@@ -839,7 +954,11 @@ class Bar:
 
     # ------------------------------------------------------------ remembered session
     def prefs_changed(self, *_):
-        hidden = dl.bar_hidden()
+        hidden, chosen = dl.bar_hidden(), bool(self.skin) and dl.bar_ascii()
+        if chosen != self.ascii:
+            self.ascii, self.fitted = chosen, None
+            self.dress()
+            self.fit()
         if hidden != self.hidden:
             self.hidden = hidden
             self.show(self.st)
@@ -888,9 +1007,16 @@ class Bar:
             if win and at:
                 dl.canvas_msg('move', '--id', str(win['id']), str(at[0]), str(at[1]))
 
-    def tick(self):
-        self.time.set_text(time.strftime('%H:%M'))
+    def tell_time(self):
+        now = time.strftime('%H:%M')
+        self.time.set_text(now)
+        # Drawn from characters, the clock is wider than the words it stands in for.
+        self.time.set_size_request(round(self.skin.lib.strip_clock_width(now.encode())) if self.ascii else -1, -1)
         self.date.set_text(time.strftime('%a %d %b'))
+        self.touch()
+
+    def tick(self):
+        self.tell_time()
         GLib.timeout_add(int((60 - time.time() % 60) * 1000) + 40, self.tick)
         return False
 

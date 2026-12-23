@@ -1,0 +1,434 @@
+// The status bar's skin: islands, gauges, radar and clock drawn from characters that
+// follow the pointer wherever it is on the canvas. widgets/bar.py loads this as a library,
+// tells it where things are, and asks for a picture only while something still moves.
+#include <cairo/cairo.h>
+#include <math.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#define EXPORT __attribute__((visibility("default")))
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+
+enum { ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK };
+struct item {
+    int32_t kind, flags;  // flags: 1 = the part that matters (focused window), 2 = asleep
+    float x, y, w, h, value;
+    uint32_t colour;
+    char text[8];
+};
+enum { ACCENT, TEXT, DIM, LINE, GROUND, RAISED, COLOURS };
+
+// Two sizes of the same characters: the field, and a finer one for gauges and digits.
+#define CW 6
+#define CH 7
+#define FW 5
+#define FH 6
+static const char ramp[] = " .:-=+?x7$#%&8@M";
+#define GL 16
+#define SPARE 10
+static const char spare[] = "[](){}<>|_";
+static unsigned char *atlas[2];
+static int scale = 1, width, height, cols, rows;
+static uint32_t *base;  // the islands without characters; its alpha says where they are
+static float *heat, *quiet;
+static struct item *items;
+static int count;
+static uint32_t colour[COLOURS];
+static float px = -1, py, sx, sy, speed;  // the pointer, the point that glides after it, px/s
+static float hx0, hx1, hv0, hv1, hover;   // the brackets around the hovered button
+static struct { float x, y, age; } ping[4];
+static bool seen;
+
+static float sat(float v) { return fminf(fmaxf(v, 0), 1); }
+static float sq(float v) { return v * v; }
+static float noise(uint32_t a) {
+    a ^= a >> 16;
+    a *= 0x7feb352d;
+    a ^= a >> 15;
+    a *= 0x846ca68b;
+    a ^= a >> 16;
+    return (a & 65535) / 65535.f;
+}
+
+static void font(int which, int w, int h, float size, float baseline) {
+    int cw = w * scale, ch = h * scale;
+    free(atlas[which]);
+    atlas[which] = calloc((GL + SPARE) * ch, cw);
+    cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_A8, cw, ch);
+    cairo_t *cr = cairo_create(s);
+    cairo_select_font_face(cr, "DejaVu Sans Mono", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+    cairo_set_font_size(cr, size * scale);
+    for (int k = 0; k < GL + SPARE; k++) {
+        cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
+        cairo_paint(cr);
+        cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+        char c[] = {k < GL ? ramp[k] : spare[k - GL], 0};
+        cairo_text_extents_t e;
+        cairo_text_extents(cr, c, &e);
+        cairo_move_to(cr, (cw - e.x_advance) / 2, baseline * scale);
+        cairo_show_text(cr, c);
+        cairo_surface_flush(s);
+        for (int j = 0; j < ch; j++)
+            memcpy(atlas[which] + (k * ch + j) * cw,
+                   cairo_image_surface_get_data(s) + j * cairo_image_surface_get_stride(s), cw);
+    }
+    cairo_destroy(cr);
+    cairo_surface_destroy(s);
+}
+
+// Premultiplied source over premultiplied target, only where an island is.
+static void blend(uint32_t *to, uint32_t rgb, int a) {
+    uint32_t d = *to;
+    int island = d >> 24, back = 255 - a;
+    if (!island || !a)
+        return;
+    int r = ((rgb >> 16 & 255) * a + (d >> 16 & 255) * back) / 255;
+    int g = ((rgb >> 8 & 255) * a + (d >> 8 & 255) * back) / 255;
+    int b = ((rgb & 255) * a + (d & 255) * back) / 255;
+    *to = (uint32_t)(island + (255 - island) * a / 255) << 24 | r << 16 | g << 8 | b;
+}
+
+// One character with its middle at x, y, in layout pixels.
+static void put(uint32_t *out, int which, int k, float x, float y, uint32_t rgb, float alpha) {
+    int cw = (which ? FW : CW) * scale, ch = (which ? FH : CH) * scale;
+    int left = lrintf(x * scale - cw * .5f), top = lrintf(y * scale - ch * .5f), a = sat(alpha) * 256;
+    if (k <= 0 || !a)
+        return;
+    const unsigned char *g = atlas[which] + k * ch * cw;
+    for (int j = MAX(0, -top); j < ch && top + j < height; j++)
+        for (int i = MAX(0, -left); i < cw && left + i < width; i++)
+            if (g[j * cw + i])
+                blend(out + (top + j) * width + left + i, rgb, g[j * cw + i] * a >> 8);
+}
+
+static uint32_t mix(uint32_t a, uint32_t b, float t) {
+    int k = sat(t) * 256, out = 0;
+    for (int n = 0; n < 24; n += 8)
+        out |= (((a >> n & 255) * (256 - k) + (b >> n & 255) * k) >> 8) << n;
+    return out;
+}
+static uint32_t bright(uint32_t c, float t) { return mix(c, 0xffffff, t); }
+
+// How warm the field is at a point.
+static float warm(float x, float y) {
+    int c = x / CW, r = y / CH;
+    if (!heat || x < 0 || y < 0 || c >= cols || r >= rows)
+        return 0;
+    return heat[r * cols + c];
+}
+
+static float inside(const struct item *q, float x, float y, float r) {
+    float dx = fabsf(x - q->x - q->w / 2) - q->w / 2 + r, dy = fabsf(y - q->y - q->h / 2) - q->h / 2 + r;
+    return r - hypotf(fmaxf(dx, 0), fmaxf(dy, 0)) - fminf(fmaxf(dx, dy), 0);
+}
+
+static void ground(void) {
+    memset(base, 0, (size_t)width * height * 4);
+    for (int i = 0; i < cols * rows; i++)
+        quiet[i] = 1;
+    for (int n = 0; n < count; n++) {
+        const struct item *q = items + n;
+        if (q->kind == ISLAND)
+            for (int j = MAX(0, q->y * scale); j < MIN(height, ceilf((q->y + q->h) * scale)); j++)
+                for (int i = MAX(0, q->x * scale); i < MIN(width, ceilf((q->x + q->w) * scale)); i++) {
+                    float d = inside(q, (i + .5f) / scale, (j + .5f) / scale, fminf(q->value, q->h / 2));
+                    int a = sat(d * scale + .5f) * .93f * 255;
+                    uint32_t c = colour[GROUND];
+                    base[j * width + i] = (uint32_t)a << 24 | (c >> 16 & 255) * a / 255 << 16 |
+                                          (c >> 8 & 255) * a / 255 << 8 | (c & 255) * a / 255;
+                }
+        if (q->kind == QUIET)
+            for (int r = 0; r < rows; r++)
+                for (int c = 0; c < cols; c++) {
+                    float x = (c + .5f) * CW, y = (r + .5f) * CH;
+                    if (x > q->x - 2 && x < q->x + q->w + 2 && y > q->y - 2 && y < q->y + q->h + 2)
+                        quiet[r * cols + c] = fminf(quiet[r * cols + c], q->value);
+                }
+    }
+}
+
+EXPORT bool strip_open(int w, int h, int factor) {
+    if (w < 1 || h < 1 || factor < 1 || factor > 4 || w > 16384 || h > 512)
+        return false;
+    if (factor != scale || !atlas[0]) {
+        scale = factor;
+        font(0, CW, CH, 8.6f, 6.1f);
+        font(1, FW, FH, 7.4f, 5.2f);
+    }
+    if (w * scale == width && h * scale == height)
+        return true;
+    width = w * scale;
+    height = h * scale;
+    cols = (w + CW - 1) / CW;
+    rows = (h + CH - 1) / CH;
+    free(base);
+    free(heat);
+    free(quiet);
+    base = calloc((size_t)width * height, 4);
+    heat = calloc(cols * rows, sizeof *heat);
+    quiet = calloc(cols * rows, sizeof *quiet);
+    if (!base || !heat || !quiet)
+        return false;
+    ground();
+    return true;
+}
+
+EXPORT void strip_items(const struct item *from, int n) {
+    free(items);
+    items = malloc(n * sizeof *items);
+    count = items ? n : 0;
+    if (items)
+        memcpy(items, from, n * sizeof *items);
+    if (base)
+        ground();
+}
+
+EXPORT void strip_colours(const uint32_t *c) {
+    memcpy(colour, c, sizeof colour);
+    if (base)
+        ground();
+}
+
+EXPORT void strip_ping(float x, float y) {
+    int n = 0;
+    for (int i = 1; i < 4; i++)
+        if (ping[i].age > ping[n].age || ping[i].age == 0)
+            n = i;
+    ping[n].x = x;
+    ping[n].y = y;
+    ping[n].age = 1e-3f;
+}
+
+static bool spring(float *at, float *v, float to, float dt) {
+    // Critically damped, so the brackets arrive without wobbling.
+    const float k = 26;
+    float gap = *at - to, pull = (*v + k * gap) * dt, e = expf(-k * dt);
+    *at = to + (gap + pull) * e;
+    *v = (*v - k * pull) * e;
+    return fabsf(*at - to) > .2f || fabsf(*v) > 4;
+}
+
+// One pointer sample in bar coordinates; it may be far outside. True while a new picture is due.
+EXPORT bool strip_step(float x, float y, float dt) {
+    if (!heat)
+        return false;
+    dt = fminf(fmaxf(dt, 1e-3f), .05f);
+    if (!seen) {
+        seen = true;
+        sx = px = x;
+        sy = py = y;
+    }
+    speed += (hypotf(x - px, y - py) / dt - speed) * (1 - expf(-dt * 14));
+    px = x;
+    py = y;
+    float ox = sx, follow = 1 - expf(-dt * 15);
+    sx += (px - sx) * follow;
+    sy += (py - sy) * follow;
+    bool alive = hypotf(px - sx, py - sy) > .3f || speed > 6;
+    if (!alive) {
+        sx = px;
+        sy = py;
+    }
+    float h = (float)height / scale, away = fmaxf(0, fmaxf(sy - h, -sy));
+    float near = .34f + .66f / (1 + sq(away / 130)), rx = 44 + fminf(away * .42f, 210), ry = 26 + away;
+    float cy = fminf(fmaxf(sy, 0), h), stir = sat(speed / 700), fade = expf(-dt / .38f);
+    for (int n = 0; n < 4; n++)
+        if (ping[n].age > 0) {
+            ping[n].age += dt;
+            alive = true;
+            if (ping[n].age > .7f)
+                ping[n].age = 0;
+        }
+    for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++) {
+            float cx = (c + .5f) * CW, ry0 = (r + .5f) * CH;
+            // The nearest point of the way travelled since the last sample, so a fast flick leaves no gaps.
+            float lo = fminf(ox, sx), hi = fmaxf(ox, sx), nx = fminf(fmaxf(cx, lo), hi);
+            float g = expf(-sq((cx - nx) / rx) - sq((ry0 - cy) / ry));
+            float still = near * .62f * expf(-sq((cx - sx) / rx) - sq((ry0 - cy) / ry));
+            float now = near * g * (.62f + .38f * stir);
+            for (int n = 0; n < 4; n++)
+                if (ping[n].age > 0) {
+                    float d = hypotf(cx - ping[n].x, (ry0 - ping[n].y) * 1.4f), at = ping[n].age * 420;
+                    now = fmaxf(now, 1.1f * expf(-sq((d - at) / 13)) * (1 - ping[n].age / .7f));
+                }
+            float *q = heat + r * cols + c, was = *q;
+            *q = fmaxf(now, still + (was - still) * fade);
+            if (fabsf(*q - still) < .012f)
+                *q = still;
+            else
+                alive = true;
+        }
+    const struct item *over = NULL;
+    for (int n = 0; n < count; n++)
+        if (items[n].kind == BUTTON && px >= items[n].x && px < items[n].x + items[n].w && py >= 0 && py < h)
+            over = items + n;
+    if (over) {
+        if (hover < .05f) {
+            hx0 = hx1 = over->x + over->w / 2;
+            hv0 = hv1 = 0;
+        }
+        alive |= spring(&hx0, &hv0, over->x, dt);
+        alive |= spring(&hx1, &hv1, over->x + over->w, dt);
+    }
+    float want = over ? 1 : 0;
+    if (fabsf(want - hover) > .01f) {
+        hover += (want - hover) * (1 - expf(-dt * 16));
+        alive = true;
+    } else
+        hover = want;
+    return alive;
+}
+
+static void gauge(uint32_t *out, const struct item *q) {
+    enum { N = 16 };
+    float cx = q->x + q->w / 2, cy = q->y + q->h / 2, r = q->w / 2 - 2.2f, look = atan2f(sy - cy, sx - cx);
+    float glow = warm(cx, cy), full = q->value * N;
+    for (int i = 0; i < N; i++) {
+        float a = (i + .5f) * 2 * (float)M_PI / N - (float)M_PI / 2, part = sat(full - i);
+        // The side that faces the pointer is lit, on every gauge, from anywhere on the canvas.
+        float face = powf(.5f + .5f * cosf(a - look), 5), push = 1.6f * glow * face;
+        float x = cx + cosf(a) * (r + push), y = cy + sinf(a) * (r + push);
+        if (part > 0) {
+            int k = 9 + 3 * part + 3 * face * (.4f + glow);
+            put(out, 1, MIN(k, GL - 1), x, y, bright(q->colour, .55f * face), .62f + .2f * part + .38f * face);
+        } else
+            put(out, 1, 2 + 5 * face, x, y, mix(colour[DIM], q->colour, face), .34f + .66f * face);
+    }
+}
+
+static void radar_box(uint32_t *out, const struct item *q) {
+    // Characters on one shared lattice, cut to the window's exact outline so clicks land where it looks.
+    int x0 = lrintf(q->x * scale), y0 = lrintf(q->y * scale);
+    int x1 = MAX(x0 + 2 * scale, lrintf((q->x + q->w) * scale)), y1 = MAX(y0 + 2 * scale, lrintf((q->y + q->h) * scale));
+    int cw = FW * scale, ch = FH * scale;
+    float strength = q->flags & 2 ? .4f : 1;
+    for (int j = MAX(0, y0); j < MIN(y1, height); j++)
+        for (int i = MAX(0, x0); i < MIN(x1, width); i++) {
+            float lit = warm((float)i / scale, (float)j / scale);
+            int k = MIN(GL - 1, (q->flags & 1 ? 10 : 6) + (int)(5 * lit));
+            int m = atlas[1][(k * ch + j % ch) * cw + i % cw];
+            float wash = (q->flags & 1 ? .34f : .2f) * strength;
+            uint32_t c = bright(q->colour, .35f * lit);
+            blend(out + j * width + i, c, MIN(255, wash * 255 + m * strength * .8f));
+        }
+}
+
+static void radar_frame(uint32_t *out, const struct item *q) {
+    float x1 = q->x + q->w, y1 = q->y + q->h;
+    for (float x = q->x + 3; x < x1 - 2; x += 4) {
+        put(out, 1, 3, x, q->y, colour[TEXT], .55f + .5f * warm(x, q->y));
+        put(out, 1, 3, x, y1, colour[TEXT], .55f + .5f * warm(x, y1));
+    }
+    for (float y = q->y + 4; y < y1 - 2; y += 4) {
+        put(out, 1, GL + 8, q->x, y, colour[TEXT], .55f + .5f * warm(q->x, y));
+        put(out, 1, GL + 8, x1, y, colour[TEXT], .55f + .5f * warm(x1, y));
+    }
+    for (int n = 0; n < 4; n++)
+        put(out, 1, 5, n & 1 ? x1 : q->x, n & 2 ? y1 : q->y, colour[TEXT], 1);
+}
+
+// Digits as 4 by 7 dots, one bit per character.
+static const unsigned char digits[11][7] = {
+    {6, 9, 9, 9, 9, 9, 6}, {2, 6, 2, 2, 2, 2, 7}, {6, 9, 1, 2, 4, 8, 15}, {6, 9, 1, 6, 1, 9, 6},
+    {9, 9, 9, 15, 1, 1, 1}, {15, 8, 8, 14, 1, 9, 6}, {6, 9, 8, 14, 9, 9, 6}, {15, 1, 1, 2, 2, 4, 4},
+    {6, 9, 9, 6, 9, 9, 6}, {6, 9, 9, 7, 1, 9, 6}, {0, 0, 1, 0, 0, 1, 0}};
+#define DX 3.6f
+#define DY 4.1f
+static void clock_face(uint32_t *out, const struct item *q) {
+    float x = q->x + 2, top = q->y + q->h / 2 - 3 * DY;
+    for (const char *s = q->text; *s && s < q->text + 8; s++) {
+        bool colon = *s == ':';
+        int d = colon ? 10 : *s - '0';
+        if (d < 0 || d > 10)
+            continue;
+        for (int r = 0; r < 7; r++)
+            for (int c = colon ? 3 : 0; c < 4; c++) {
+                if (!(digits[d][r] >> (3 - c) & 1))
+                    continue;
+                float ax = x + (colon ? 0 : c) * DX, ay = top + r * DY, lit = warm(ax, ay);
+                // Brushed aside while the pointer moves through, back in place when it stops.
+                float dx = ax - sx, dy = ay - sy, len = hypotf(dx, dy) + 1;
+                float shove = 4.5f * sat(speed / 500) * expf(-sq(len / 24));
+                int k = 10 + (int)(5 * sat(lit + .25f * noise(r * 31 + c * 7 + d)));
+                put(out, 1, MIN(k, GL - 1), ax + dx / len * shove, ay + dy / len * shove,
+                    mix(q->colour, bright(colour[ACCENT], .5f), lit), 1);
+            }
+        x += colon ? DX + 3 : 4 * DX + 3;
+    }
+}
+EXPORT float strip_clock_width(const char *s) {
+    float w = 1;
+    for (; *s; s++)
+        w += *s == ':' ? DX + 3 : 4 * DX + 3;
+    return w;
+}
+
+static void rim(uint32_t *out, const struct item *q) {
+    float r = fminf(q->value, q->h / 2) - 2.5f, x0 = q->x + 2.5f, y0 = q->y + 2.5f, w = q->w - 5, h = q->h - 5;
+    float straight = w - 2 * r, side = h - 2 * r, arc = (float)M_PI * r, total = 2 * straight + 2 * side + 2 * arc;
+    int n = total / 5.2f;
+    for (int i = 0; i < n; i++) {
+        float t = i * total / n, x, y, a = 0;
+        bool flat = false;
+        if (t < straight) {
+            x = x0 + r + t, y = y0, flat = true;
+        } else if ((t -= straight) < arc + side) {
+            a = t / (arc + side) * (float)M_PI - (float)M_PI / 2;
+            x = x0 + w - r + cosf(a) * r, y = y0 + h / 2 + sinf(a) * (r + side / 2);
+        } else if ((t -= arc + side) < straight) {
+            x = x0 + w - r - t, y = y0 + h, flat = true;
+        } else {
+            a = (t - straight) / (arc + side) * (float)M_PI + (float)M_PI / 2;
+            x = x0 + r + cosf(a) * r, y = y0 + h / 2 + sinf(a) * (r + side / 2);
+        }
+        float lit = warm(x, y);
+        int k = flat ? lit > .5f ? 10 : lit > .22f ? 4 : 3 : lit > .4f ? 10 : 2;
+        put(out, 1, k, x, y, mix(colour[LINE], colour[ACCENT], .18f + lit * 1.7f), .8f + .4f * lit);
+    }
+}
+
+EXPORT void strip_paint(uint32_t *out) {
+    if (!base)
+        return;
+    memcpy(out, base, (size_t)width * height * 4);
+    // The texture is a slow swell seen through the grid. It slides a little as the pointer travels.
+    float drift = sx * .055f, lean = sy * .02f;
+    for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++) {
+            float x = (c + .5f) * CW, y = (r + .5f) * CH, lit = heat[r * cols + c], hush = quiet[r * cols + c];
+            float swell = sinf((x + drift * 6) * .021f + r * .9f) + sinf((x - drift * 4) * .047f - r * 1.3f + lean) +
+                          .7f * sinf(x * .113f + drift + r * 2.1f);
+            float grain = noise(r * 7919u + c), low = sat(.25f + .085f * swell) * (.62f + .6f * grain);
+            float level = low + sat(lit) * (.75f + .35f * grain);
+            int k = MIN(GL - 1, (int)(level * 14.5f));
+            float alpha = (.42f + .7f * low + .75f * sat(lit)) * hush;
+            put(out, 0, k, x, y, mix(colour[LINE], bright(colour[ACCENT], .3f * sat(lit - .5f)), .26f + 1.25f * lit), alpha);
+        }
+    for (int n = 0; n < count; n++) {
+        const struct item *q = items + n;
+        if (q->kind == ISLAND)
+            rim(out, q);
+        else if (q->kind == GAUGE)
+            gauge(out, q);
+        else if (q->kind == BOX)
+            radar_box(out, q);
+        else if (q->kind == FRAME)
+            radar_frame(out, q);
+        else if (q->kind == CLOCK)
+            clock_face(out, q);
+    }
+    if (hover > .02f) {
+        float mid = (float)height / scale / 2;
+        for (int n = -1; n <= 1; n++) {
+            put(out, 0, n ? n < 0 ? 4 : 4 : GL + 8, hx0 + (n ? 2.5f : 0), mid + n * 11, bright(colour[ACCENT], .3f), hover);
+            put(out, 0, n ? 4 : GL + 8, hx1 - (n ? 2.5f : 0), mid + n * 11, bright(colour[ACCENT], .3f), hover);
+        }
+        for (int n = -8; n <= 8; n += 4) {
+            put(out, 0, GL + 8, hx0, mid + n, bright(colour[ACCENT], .3f), hover);
+            put(out, 0, GL + 8, hx1, mid + n, bright(colour[ACCENT], .3f), hover);
+        }
+    }
+}
