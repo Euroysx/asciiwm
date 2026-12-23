@@ -21,6 +21,7 @@
   drift bench      idle CPU, driven-IPC cost, RSS
   drift zen        dim everything except the focused window (again to undo)
   drift fit [q | --id N]   fit a window (no toggle: safe to repeat)
+  drift scratchpad [name]   summon or hide a scratchpad (terminal|calc|files|notes)
   drift pan        edge pan: off | on   (moving the mouse never pans)
   drift bg         show the canvas background
   drift bg list    built-in presets and where they live
@@ -514,6 +515,81 @@ def cmd_fit(argv):
         msg('focus', '--id', wid)
         print('re-centred (was %.0f,%.0f off)' % (dx, dy))
     print('showing %s (#%s) at %.0f%%' % (target.get('app_id'), wid, zoom * 100))
+    return 0
+
+
+def _scratch_window(name, spec, st):
+    apps = tuple(a.lower() for a in spec['apps'])
+    for w in st.get('windows', []):
+        if (w.get('app_id') or '').lower() in apps:
+            return w
+    return None
+
+
+def _wait_scratch(name, spec, before, timeout=8.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        st = state() or {}
+        for w in st.get('windows', []):
+            if w['id'] in before:
+                continue
+            if (w.get('app_id') or '').lower() in tuple(a.lower() for a in spec['apps']):
+                return w
+        time.sleep(0.15)
+    return None
+
+
+def _center_scratch(w, st):
+    cam = st.get('camera', [0, 0])
+    msg('move', '--id', str(w['id']), str(int(cam[0])), str(int(cam[1])))
+
+
+def cmd_scratchpad(argv):
+    """Toggle a scratchpad: hide it when visible, summon it (centred) when hidden."""
+    import driftlib as dl
+    args = argv[2:]
+    if not args or args[0] in ('list', 'status'):
+        st = state() or {}
+        for name, spec in dl.SCRATCHPADS.items():
+            w = _scratch_window(name, spec, st)
+            status = 'hidden' if (w and w.get('suspended')) else ('open' if w else 'not running')
+            print(f'{name:<10} {status:<12} {spec["cmd"]}')
+        return 0
+    name = args[0].lower()
+    if name not in dl.SCRATCHPADS:
+        print('usage: drift scratchpad [%s]' % '|'.join(dl.SCRATCHPADS), file=sys.stderr)
+        return 2
+    spec = dl.SCRATCHPADS[name]
+    st = state()
+    if not st:
+        print('canvas is not running', file=sys.stderr)
+        return 1
+    w = _scratch_window(name, spec, st)
+    if w and not w.get('suspended'):
+        msg('suspend', '--id', str(w['id']))
+        print(f'{name} hidden')
+        return 0
+    if w and w.get('suspended'):
+        msg('relaunch', '--id', str(w['id']))
+        for _ in range(30):
+            w2 = _scratch_window(name, spec, state() or {})
+            if w2 and not w2.get('suspended'):
+                w = w2
+                break
+            time.sleep(0.1)
+        msg('focus', '--id', str(w['id']))
+        _center_scratch(w, state() or st)
+        print(f'{name} shown')
+        return 0
+    before = {q['id'] for q in st.get('windows', [])}
+    msg('action', 'exec', '/usr/bin/env', 'DRIFT_NO_CASCADE=1', str(ROOT / 'launch'), spec['cmd'])
+    w = _wait_scratch(name, spec, before)
+    if not w:
+        print(f'{name} did not start', file=sys.stderr)
+        return 1
+    msg('focus', '--id', str(w['id']))
+    _center_scratch(w, state() or st)
+    print(f'{name} open #{w["id"]}')
     return 0
 
 
@@ -1120,6 +1196,7 @@ def main(argv):
              'sheet': lambda: open_window('alt+slash'),
              'guide': lambda: open_window('--welcome'),
              'fit': lambda: cmd_fit(sys.argv),
+             'scratchpad': lambda: cmd_scratchpad(sys.argv),
              'pan': lambda: cmd_pan(sys.argv),
              'bg': lambda: cmd_bg(sys.argv),
              'layout': lambda: cmd_layout(sys.argv),

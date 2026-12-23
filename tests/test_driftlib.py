@@ -209,6 +209,12 @@ class Registry(unittest.TestCase):
         for name in dl.INTERACTIVE:
             self.assertIn(name, dl.WIDGET_NAMES)
 
+    def test_scratchpads_well_formed(self):
+        self.assertEqual(set(dl.SCRATCHPADS), {'terminal', 'calc', 'files', 'notes'})
+        for name, spec in dl.SCRATCHPADS.items():
+            self.assertTrue(spec.get('apps'), name)
+            self.assertTrue(spec.get('cmd'), name)
+
     def test_pick_window_scoring(self):
         ws = [win('firefox', 0, 0, 10, 10, 'GitHub — Mozilla Firefox'),
               win('foot', 0, 0, 10, 10, '~ - fish')]
