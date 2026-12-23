@@ -574,9 +574,9 @@ class Settings:
             if name not in self.waiting and isinstance(value, (int, float)):
                 self.controls[name].set_value(value)
                 self.caption(name)
-        self.controls['hover'].set_active(bool(data.get('focus_follows_mouse', False)))
+        dl.show_switch(self.controls['hover'], bool(data.get('focus_follows_mouse', False)))
         edge = data.get('navigation', {}).get('edge_pan', {})
-        self.controls['edge'].set_active(bool(edge.get('cursor_pan', False)))
+        dl.show_switch(self.controls['edge'], bool(edge.get('cursor_pan', False)))
         back = data.get('background', {})
         self.mark(Path(back['path']).stem if back.get('path') else back.get('type', 'default'))
 
@@ -591,7 +591,7 @@ class Settings:
             layers = st.get('layers', [])
             pinned = [w.get('app_id') or '' for w in st.get('pinned', [])]
             for name in ('bar', 'dock', 'hud'):
-                self.controls[name].set_active(any(n.endswith('-' + name) for n in layers) or
+                dl.show_switch(self.controls[name], any(n.endswith('-' + name) for n in layers) or
                                                any(n.endswith('.' + name) for n in pinned))
             for name in dl.SCRATCHPADS:
                 status = dl.scratch_status(name, st)
@@ -608,9 +608,9 @@ class Settings:
             for key in dl.BAR_PARTS:
                 b = self.controls['part-' + key]
                 (b.remove_css_class if key in hidden else b.add_css_class)('lit')
-            self.controls['bar-ascii'].set_active(dl.bar_ascii())
-            self.controls['cards-ascii'].set_active(dl.cards_ascii())
-            self.controls['reopen'].set_active(dl.prefs().get('reopen', True) is not False)
+            dl.show_switch(self.controls['bar-ascii'], dl.bar_ascii())
+            dl.show_switch(self.controls['cards-ascii'], dl.cards_ascii())
+            dl.show_switch(self.controls['reopen'], dl.prefs().get('reopen', True) is not False)
             last = dl.backups()
             self.controls['restore'].set_sensitive(bool(last))
             self.saved.set_text('Last backup ' + time.strftime('%d %b %H:%M', time.localtime(last[0].stat().st_mtime))
