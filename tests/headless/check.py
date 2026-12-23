@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import socket
 import struct
 import subprocess as sp
@@ -43,6 +44,18 @@ def child(args, env, log):
                     proc.wait(timeout=3)
                 except sp.TimeoutExpired:
                     proc.kill()
+
+
+def sweep(tmp):
+    """End whatever a test started and left behind: programs the canvas launched
+    outlive it, and one forgotten game would keep the graphics card busy for hours."""
+    mark = f'={tmp}/'.encode()
+    for proc in Path('/proc').glob('[0-9]*'):
+        try:
+            if int(proc.name) != os.getpid() and mark in (proc/'environ').read_bytes():
+                os.kill(int(proc.name), signal.SIGKILL)
+        except (OSError, ValueError):
+            continue
 
 
 def verify_peer(sock, pid):
@@ -964,4 +977,5 @@ if __name__ == '__main__':
                 print(log.read()[-1200:].decode(errors='replace'))
                 raise
             finally:
+                sweep(scratch)
                 release_mounts(scratch)

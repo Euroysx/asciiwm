@@ -16,6 +16,7 @@ Run the tests:
 ```sh
 /usr/bin/python3 -m unittest discover -s tests
 /usr/bin/python3 tests/headless/fly.py /tmp/drift-try/driftwm            # tour, signs, recorder
+/usr/bin/python3 tests/headless/soak.py /tmp/drift-try/driftwm           # leaks and crashes over many rounds
 /usr/bin/python3 tests/headless/check.py --jump /tmp/drift-try/driftwm   # bar, settings, cards
 ```
 

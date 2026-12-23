@@ -1,7 +1,9 @@
 #!/usr/bin/python3
 """Tour, signs, recorder and first run, on a private desktop. Usage: fly.py DRIFTWM"""
 import json
+import os
 from pathlib import Path
+import resource
 import signal
 import subprocess as sp
 import sys
@@ -35,13 +37,16 @@ def first_run(tmp, binary, log):
     with stage.up():
         until(lambda: 'dcanvas-bar' in stage.state()['layers'], 'bar on first run', 15)
         until(lambda: any(n in ('drift-torii',) for n in stage.state()['layers']), 'moving background on first run', 15)
-    print('First run: bar and moving background OK')
+        until(lambda: 'dcanvas-dock' in stage.state()['layers'], 'dock on first run', 15)
+        until(lambda: any(w['app_id'] == 'drift-guide' for w in stage.state()['windows']), 'guide on first run', 15)
+        time.sleep(1)  # let them finish drawing before the canvas closes
+    print('First run: bar, dock, guide and moving background OK')
 
 
 def features(tmp, binary, log):
     stage = Stage(tmp, binary, log)
     stage.install(quiet_config)
-    with stage.up():
+    with stage.up() as drift:
         spots = [(0, 0), (3000, 400), (-2600, -1800), (1200, -2600)]
         for i, (x, y) in enumerate(spots):
             wid = stage.open(f'foot -a demo -T Demo-{i} -w 640x400 sleep 600', 'demo')
@@ -49,6 +54,13 @@ def features(tmp, binary, log):
         stage.msg('camera', '0', '0')
         stage.msg('zoom', '1')
         home = stage.settle()
+
+        # the canvas runs ahead of its apps, and they do not inherit that
+        if resource.getrlimit(resource.RLIMIT_NICE)[0] >= 28:
+            app = next(w['pid'] for w in home['windows'] if w['app_id'] == 'demo')
+            until(lambda: os.getpriority(os.PRIO_PROCESS, drift.pid) == -8, 'the canvas gets its head start')
+            assert os.getpriority(os.PRIO_PROCESS, app) > -8, 'an app inherited the head start'
+            print('Priority: canvas ahead, apps normal OK')
 
         # a tour visits every window and comes home without touching them
         before = {w['id']: (w['position'], w['size'], w['is_focused']) for w in home['windows']}

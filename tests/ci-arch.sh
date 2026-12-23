@@ -27,6 +27,7 @@ export PYTHONDONTWRITEBYTECODE=1
 /usr/bin/python3 tests/headless/check.py "$root/driftwm"
 /usr/bin/python3 tests/headless/fly.py "$root/driftwm"
 /usr/bin/python3 tests/headless/host.py "$root/driftwm"
+/usr/bin/python3 tests/headless/soak.py "$root/driftwm" 12
 ./uninstall.sh --check
 ./uninstall.sh
 [[ ! -e $root ]]
