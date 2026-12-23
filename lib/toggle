@@ -88,6 +88,10 @@ def toggle():
                 '--property=TimeoutStopSec=5s','--property=PartOf=graphical-session.target',
                 '--property=Restart=on-failure','--property=RestartSec=2s',
                 '--setenv=WAYLAND_DISPLAY='+os.environ['WAYLAND_DISPLAY'],'--working-directory='+str(home),
+                # our own mouse pointers first, then the usual places
+                '--setenv=XCURSOR_PATH='+str(root/'icons')+':'+(os.environ.get('XCURSOR_PATH') or ':'.join((
+                    (os.environ.get('XDG_DATA_HOME') or str(home/'.local/share'))+'/icons',str(home/'.icons'),
+                    '/usr/share/icons','/usr/share/pixmaps'))),
                 '--setenv=AWM_HOST_MHZ='+str(round(m['refreshRate']*1000)),
                 '/usr/bin/env','-u','DISPLAY','-u','WAYLAND_SOCKET','-u','HYPRLAND_INSTANCE_SIGNATURE','-u','XDG_ACTIVATION_TOKEN',
                 # ahead of the apps it draws; reset-on-fork keeps those at normal priority

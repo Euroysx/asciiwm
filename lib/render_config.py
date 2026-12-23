@@ -12,7 +12,7 @@ BACKGROUND = re.compile(r'(?ms)^\[background\][ \t]*\n.*?(?=^\[|\Z)')
 # The settings panel tunes these live; an install must not quietly undo it.
 EFFECTS = re.compile(r'(?ms)^\[effects\][ \t]*\n.*?(?=^\[|\Z)')
 KEPT = (('zoom', 'step'), ('', 'focus_follows_mouse'), ('navigation.edge_pan', 'cursor_pan'),
-        ('decorations', 'title_bar_height'), ('decorations', 'corner_radius'))
+        ('decorations', 'title_bar_height'), ('decorations', 'corner_radius'), ('cursor', 'theme'), ('cursor', 'size'))
 CAMERA_SPEED = re.compile(r'(?m)^[ \t]*camera_speed[ \t]*=[^\n]*$')
 
 
@@ -28,7 +28,7 @@ def keep_values(text, old_text):
         return text
     for table, key in KEPT:
         was = value(old, table, key)
-        if isinstance(was, (bool, int, float)) and was != value(new, table, key):
+        if isinstance(was, (bool, int, float, str)) and was != value(new, table, key):
             text = set_config_value(text, table, key, was)
     return text
 

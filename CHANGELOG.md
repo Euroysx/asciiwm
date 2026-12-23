@@ -2,13 +2,16 @@
 
 ## 1.4.0
 
-Every card and sheet is drawn with characters now, not only its frame.
+Every card, every sheet and the mouse pointer are drawn with characters now.
 
 **New**
 - Mission Control (Alt+Shift+J) and Window Jump (Alt+J) show each window as a picture made of characters. It clears under the mouse, so you can read what is there.
 - All cards, the keyboard sheet, the guide, recent captures, the minimap, the dock and the small clock have the look of the settings panel: characters that follow the mouse and lie still when it does.
 - Buttons, switches, sliders, bars, check boxes, lines and charts are characters too. The clock, focus timer and system monitor have big solid digits.
 - Taking a snip shows a frame of characters outside the area, with a fine line on its exact edge.
+- The mouse pointer is drawn with characters. There are six: `arrow`, `outline`, `matrix`, `fade`, `cross` and `block`, each with its own hand, text, busy, grab and resize shapes.
+- *Settings, Mouse* picks one, or any pointer theme installed on the computer, in four sizes. It changes at once, and a row of shapes lets you try it. *System* brings your usual pointer back.
+- Hover focus and edge pan moved from *Control* to *Mouse*.
 
 **Fixed**
 - The guide and the keyboard sheet were taller than a 900 pixel high screen, so the close button was out of reach. They fit now, and open in the middle.
@@ -79,7 +82,7 @@ The project is now **InfinityCastleWM**. It was InfiniteCastleVM for one release
 
 ## 1.0.0
 
-First release as **InfiniteCastleVM**. Until now this was DriftVM Dotfile, a set of tools around a downloaded DriftWM. It is now one project with its own compositor.
+First release as **InfiniteCastleVM**. Until now this was a set of tools around a downloaded compositor. It is now one project with its own.
 
 **Changed names**
 - The compositor is `infinitecastlevm`, and its source is in `compositor/`.
@@ -94,12 +97,12 @@ First release as **InfiniteCastleVM**. Until now this was DriftVM Dotfile, a set
 - Mission Control sizes its previews to fill the screen instead of a strip along the top.
 
 **Faster and steadier**
-- DriftWM 0.24.0. Apps inside the canvas can use the graphics card, and recording a hidden canvas no longer hangs.
+- A newer compositor base. Apps inside the canvas can use the graphics card, and recording a hidden canvas no longer hangs.
 - Long flights start softly and zoom by ratio. The first frame from 10% to 100% magnifies 1.06 times; it was 4.7.
 - The canvas runs ahead of the apps it draws, as other compositors do. With every CPU core busy, late frames went from 6.3% to 1.2% at 144 Hz. Apps keep their normal priority.
 
 **Fixed**
-- A canvas could lose its host connection and hang when a mouse was unplugged while the clipboard changed. The bug is in the winit release that DriftWM 0.24 uses.
+- A canvas could lose its host connection and hang when a mouse was unplugged while the clipboard changed. The bug was in winit, the library that connects the canvas to your desktop.
 - When the host desktop goes away, the canvas now ends instead of running on unseen.
 - Installing on a current Arch system. libdisplay-info 0.4 made the old pin impossible to build.
 - `./setup.sh` rebuilds a compositor that no longer starts after a system update.

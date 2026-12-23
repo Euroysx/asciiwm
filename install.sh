@@ -52,7 +52,7 @@ for f in "$here"/config/backgrounds/*.{glsl,jpg}; do
   put "$f" "$root/backgrounds/$(basename "$f")" 644
 done
 for f in launch toggle rollback; do put "$here/lib/$f" "$root/$f" 700; done
-for f in upgrade.py session_bus.py snip.py keysheet.py panel.py awmlib.py widget_tools.py picker.py tour.py record.py; do
+for f in upgrade.py session_bus.py snip.py keysheet.py panel.py awmlib.py widget_tools.py picker.py tour.py record.py pointers.py; do
   put "$here/lib/$f" "$root/$f" 755
 done
 mkdir -p "$root/widgets"
@@ -62,6 +62,8 @@ put "$here/lib/eye/eye-start" "$root/eye-start" 755
 bash "$here/lib/eye/build.sh" "$root"
 put "$here/bin/awm"  "$root/awm"  755
 put "$here/bin/awmw" "$root/awmw" 755
+# Mouse pointers of characters, as ordinary XCursor themes. `start` and `toggle` add the folder to the search path.
+/usr/bin/python3 "$here/lib/pointers.py" "$root/icons"
 # Canvas widgets (clock, sessions, sysmon, focus, notes, todo, map) + the kit.
 for f in "$here"/lib/widgets/*.py; do
   [[ -f $f ]] && put "$f" "$root/widgets/$(basename "$f")" 755
