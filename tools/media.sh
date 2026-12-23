@@ -16,8 +16,8 @@ mapfile -t scenes < <(PYTHONPATH="$here/lib" /usr/bin/python3 -c 'import driftli
 keep=$(( ${#scenes[@]} / 6 * 6 ))
 files=(); for name in "${scenes[@]:0:keep}"; do files+=("$here/config/backgrounds/$name.jpg"); done
 # Shrinking averages in the gaps between the characters; the gain puts that light back.
-magick montage "${files[@]}" -resize 320x -evaluate multiply 1.9 -tile 6x -geometry +4+4 \
-  -background '#0d1117' "$raw/scenes.png"
+magick "${files[@]}" -resize 320x -evaluate multiply 1.9 miff:- |
+  magick montage - -tile 6x -geometry +4+4 -background '#0d1117' "$raw/scenes.png"
 magick "$raw/scenes.png" -strip -quality 80 "$out/scenes.webp"
 # 1280x640, the size GitHub asks for in Settings > Social preview (it takes no webp)
 magick "$raw/overview.png" -resize 1280x -gravity center -crop 1280x640+0+0 +repage -strip -quality 88 "$out/social.jpg"
