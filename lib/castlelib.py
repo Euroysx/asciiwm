@@ -651,6 +651,11 @@ def bar_hidden() -> set:
     return {n for n in got if n in BAR_PARTS} if isinstance(got, list) else set()
 
 
+def bar_ascii() -> bool:
+    """Draw the bar from characters that follow the pointer. On unless switched off."""
+    return prefs().get('bar_ascii', True) is not False
+
+
 def session_path() -> Path:
     return castle_state() / 'session.json'
 

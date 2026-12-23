@@ -372,8 +372,11 @@ class Settings:
 
     def page_bar(self):
         self.section('Status bar')
-        self.body.append(self.switch('bar', 'Show the bar', lambda on: run(CASTLE, 'widgets', 'on' if on else 'off', 'bar'),
-                                     'Show the status bar · Alt+`'))
+        self.switches([
+            self.switch('bar', 'Show the bar', lambda on: run(CASTLE, 'widgets', 'on' if on else 'off', 'bar'),
+                        'Show the status bar · Alt+`'),
+            self.switch('bar-ascii', 'ASCII, follows mouse', lambda on: dl.set_pref('bar_ascii', on),
+                        'Draw the bar from characters that follow the pointer')])
         for group, parts in dl.BAR_GROUPS.items():
             self.section(group, *([label('lit = shown', 'dim')] if group == 'Tools' else []))
             self.even([self.button('part-' + key, text, lambda k=key: self.part(k)) for key, text in parts.items()], 4)
@@ -601,6 +604,7 @@ class Settings:
             for key in dl.BAR_PARTS:
                 b = self.controls['part-' + key]
                 (b.remove_css_class if key in hidden else b.add_css_class)('lit')
+            self.controls['bar-ascii'].set_active(dl.bar_ascii())
             self.controls['reopen'].set_active(dl.prefs().get('reopen', True) is not False)
             last = dl.backups()
             self.controls['restore'].set_sensitive(bool(last))
