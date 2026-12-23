@@ -9,6 +9,9 @@ mapfile -t need < <(sed -n '/^sudo pacman -S --needed/,/[^\\]$/p' "$src/README.m
 [[ ${#need[@]} -gt 20 ]] || { echo 'No package list in README.md' >&2; exit 1; }
 pacman -Syu --noconfirm --needed --disable-download-timeout "${need[@]}" sway lua shellcheck >/dev/null
 pacman -Q libdisplay-info rust gtk4 sway
+# Arch gives sway cap_sys_nice. A container without that right refuses to start it at
+# all, and the tests need no realtime priority.
+setcap -r /usr/bin/sway
 useradd -m guest
 install -d -o guest -m700 /run/guest
 cp -r "$src" /home/guest/drift; chown -R guest: /home/guest/drift

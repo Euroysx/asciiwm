@@ -99,8 +99,13 @@ def env():
 
 
 def run(*cmd, check=True):
-    return sp.run([str(c) for c in cmd], capture_output=True, text=True, timeout=20, env=env(),
-                  check=check)
+    try:
+        return sp.run([str(c) for c in cmd], capture_output=True, text=True, timeout=20, env=env(),
+                      check=check)
+    except FileNotFoundError as exc:  # no Hyprland or systemd here: report it, do not crash
+        if check:
+            raise
+        return sp.CompletedProcess(cmd, 127, '', str(exc))
 
 
 def hypr(*args, default=None):
@@ -301,7 +306,8 @@ def cmd_doctor(fix=False):
                                       '--check-config', check=False).returncode == 0, 'driftwm --check-config'))
     check('hyprland block', lambda: ('BEGIN dcanvas-driftwm' in
                                      (HOME / '.config/hypr/custom/keybinds.lua').read_text(), 'keybinds.lua'))
-    check('hyprland config clean', lambda: (run('hyprctl', 'configerrors', check=False).stdout.strip() == '', 'no errors'))
+    errors = run('hyprctl', 'configerrors', check=False)
+    check('hyprland config clean', lambda: (errors.returncode != 127 and not errors.stdout.strip(), 'no errors'))
     check('host bind', lambda: (host_bind(), 'Ctrl + Super + D'))
     check('launcher symlink', lambda: ((HOME / '.local/bin/driftwm-toggle').is_symlink(),
                                        str((HOME / '.local/bin/driftwm-toggle').resolve())))
