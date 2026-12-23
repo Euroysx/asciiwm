@@ -1,0 +1,45 @@
+name: live page
+
+on:
+  push:
+    branches: [main]
+    paths: [web/**, lib/eye/**, lib/driftlib.py, config/backgrounds/**, docs/media/**, .github/workflows/page.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: page
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 15
+    steps:
+      - run: pacman -Syu --noconfirm --needed gcc clang lld wasi-libc pkgconf cairo fontconfig ttf-dejavu imagemagick python git
+      - uses: actions/checkout@v4
+      - run: web/build.sh _site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: _site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: _site
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4

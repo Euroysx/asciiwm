@@ -13,6 +13,8 @@
 
 *Real apps, one take: filmed with `drift record --tour`.*
 
+**[Play with the backgrounds in your browser](https://euroysx.github.io/driftvm-dotfile/)**
+
 </div>
 
 Zoom out and see everything you have open. Give each area a name you can read from far away. Press **Alt + T** and the camera flies you through it.
@@ -22,6 +24,27 @@ Drift runs the [DriftWM](https://github.com/malbiruk/driftwm) compositor as an o
 - **Nothing to undo.** One folder, no root, no login manager, no edits to your config.
 - **Real windows.** Browsers, terminals, editors and games run natively, not as screenshots.
 - **Not a VM and not a sandbox.** Apps run as you, at native speed.
+
+## Scenes made of letters that watch your mouse
+
+**[Try them in your browser](https://euroysx.github.io/driftvm-dotfile/)**: the same C code, compiled for the web, following your own mouse.
+
+![Six scenes reacting to a moving mouse: an owl, a dragon, a skull, the word Drift, an eye and a lighthouse](docs/media/mouse.webp)
+
+There are more than forty. Each one is drawn live from characters: the owl and the skull look at the pointer, the dragon hunts it, the word breaks apart where you cut through it. They go to sleep when you stop.
+
+### Change the scene, keep your work
+
+![Eight scenes changing behind an open editor and a clock](docs/media/change.webp)
+
+**Alt + Shift + B** goes to the next one, `drift bg set owl` to the one you want. Windows stay where they are and the bar takes on the scene's colour.
+
+<details>
+<summary>All the scenes in one picture</summary>
+
+![A wall of scenes, all drawn in ASCII](docs/media/scenes.webp)
+
+</details>
 
 ## Install
 
@@ -69,12 +92,6 @@ Signs lie on the canvas floor like town names on a map. Click one and you fly th
 ### A camera that flies
 
 Tours follow the [van Wijk and Nuij](https://doi.org/10.1109/INFVIS.2003.1249004) path: pull back, travel, dive in, at a pace that looks constant. Every long jump inside the compositor starts softly too. Going from 10% to 100% used to magnify the picture 4.7 times in its first frame; now it is 1.06.
-
-### Scenes made of letters that watch your mouse
-
-![A wall of scenes, all drawn in ASCII](docs/media/scenes.webp)
-
-Each one is drawn live from characters and reacts to the pointer: the skull follows it, starlings flock to it, the owl stares back. They go to sleep when you stop.
 
 ### Mission Control, settings and cards
 

@@ -1,0 +1,36 @@
+// The desktop scenes in a browser tab. One instance of this module paints one scene.
+#include "../lib/eye/paint.h"
+#define EXPORT(name) __attribute__((export_name(#name))) name
+static struct slot sheet;
+static uint32_t *rgba;
+static int box[4];
+
+int EXPORT(count)(void) { return SCENES; }
+const char *EXPORT(title)(int scene) { return names[scene]; }
+int EXPORT(tick)(void) { return mode == EYE ? 17 : 22; } // ms between samples, as in eye.c
+
+uint32_t *EXPORT(open)(int scene, int w, int h) {
+    init_font();
+    mode = scene;
+    sheet = (struct slot){.w = w, .h = h, .ptr = calloc((size_t)w * h, 4)};
+    return rgba = calloc((size_t)w * h, 4);
+}
+int EXPORT(point)(float x, float y) { return aim(x, y); }
+
+// Paint, then hand the changed rectangle over in the byte order a canvas wants.
+int *EXPORT(paint)(void) {
+    bool first = !sheet.valid;
+    render(&sheet);
+    if (first || mode == EYE)
+        box[0] = box[1] = 0, box[2] = sheet.w, box[3] = sheet.h;
+    else {
+        box[0] = dmg[0] * CW, box[1] = dmg[1] * CH;
+        box[2] = MIN((dmg[2] + 1) * CW, sheet.w), box[3] = MIN((dmg[3] + 1) * CH, sheet.h);
+    }
+    for (int j = box[1]; j < box[3]; j++)
+        for (int i = box[0]; i < box[2]; i++) {
+            uint32_t p = sheet.ptr[j * sheet.w + i];
+            rgba[j * sheet.w + i] = 0xff000000u | (p & 0xff00) | (p >> 16 & 255) | (p & 255) << 16;
+        }
+    return box;
+}

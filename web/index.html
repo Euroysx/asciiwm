@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drift: your Linux desktop on an infinite canvas</title>
+<meta name="description" content="Move your mouse over the backgrounds of Drift, live in your browser. They are the same C code the desktop runs.">
+<meta property="og:title" content="Drift: your Linux desktop on an infinite canvas">
+<meta property="og:description" content="Backgrounds made of letters that follow your mouse. Try them live.">
+<meta property="og:image" content="https://euroysx.github.io/driftvm-dotfile/media/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0e18">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='none' stroke='%2386e0d1' stroke-width='2.5'/></svg>">
+<link rel="preload" href="scenes.wasm" as="fetch" type="application/wasm" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<header class="stage" id="stage">
+  <canvas id="live" role="img" aria-label="A background drawn from characters that follows the pointer"></canvas>
+  <div class="caption">
+    <div>
+      <h1>Drift puts your Linux desktop on an infinite canvas.</h1>
+      <p id="hint">This is <b id="name" aria-live="polite">letters</b>, one of its backgrounds, running live. Move your mouse over it.</p>
+    </div>
+    <div class="controls">
+      <button type="button" id="next">Next background <kbd>B</kbd></button>
+      <a class="main" href="https://github.com/Euroysx/driftvm-dotfile">Get it on GitHub</a>
+    </div>
+  </div>
+</header>
+<nav class="strip" id="strip" aria-label="Backgrounds"></nav>
+
+<main>
+  <section>
+    <h2>Change it without touching your work</h2>
+    <p><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> goes to the next one. Your windows stay where they are, and the bar takes on the colour of the scene.</p>
+    <picture>
+      <source srcset="media/change-still.webp" media="(prefers-reduced-motion: reduce)">
+      <img src="media/change.webp" width="960" height="540" loading="lazy" alt="Eight backgrounds changing behind an open editor and a clock while the mouse moves">
+    </picture>
+  </section>
+
+  <section>
+    <h2>Zoom out and see everything you have open</h2>
+    <p>Name each area, then press <kbd>Alt</kbd> <kbd>T</kbd> and the camera flies you through them. Browsers, terminals and editors on the canvas are real windows.</p>
+    <picture>
+      <source srcset="media/overview.webp" media="(prefers-reduced-motion: reduce)">
+      <img src="media/tour.webp" width="960" height="540" loading="lazy" alt="A tour flying between four named places on the canvas">
+    </picture>
+  </section>
+
+  <section>
+    <h2>Install</h2>
+    <p>Drift runs as a window of the Wayland desktop you already use. It lives in one folder, needs no root to run, and leaves your config alone. Tested on Arch and CachyOS; the <a href="https://github.com/Euroysx/driftvm-dotfile#install">README</a> lists the packages it needs first.</p>
+    <div class="code">
+<pre id="install">git clone https://github.com/Euroysx/driftvm-dotfile
+cd driftvm-dotfile
+./setup.sh
+~/.local/share/drift-canvas/start</pre>
+      <button type="button" id="copy">Copy</button>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>The canvas is <a href="https://github.com/malbiruk/driftwm">DriftWM</a> by Klim Kostiuk and contributors. The backgrounds above are <a href="https://github.com/Euroysx/driftvm-dotfile/tree/main/lib/eye">plain C</a>, compiled to WebAssembly for this page. GPL-3.0-or-later.</p>
+</footer>
+</body>
+</html>

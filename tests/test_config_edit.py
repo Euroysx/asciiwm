@@ -8,6 +8,7 @@ background, or every `./install.sh` would silently undo the tuning.
 import importlib.util
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -109,6 +110,12 @@ class RenderCarryOver(unittest.TestCase):
     def test_every_shipped_background_has_a_tile(self):
         shipped = {p.stem for p in (ROOT / 'config' / 'backgrounds').glob('*.jpg')}
         self.assertEqual(shipped, set(dl.BACKDROPS))
+
+    def test_scenes_have_one_order_everywhere(self):
+        # web/ picks a scene by its number in scenes.h and its picture by its number in BACKDROPS
+        source = (ROOT / 'lib/eye/scenes.h').read_text()
+        names = source.split('names[] = {')[1].split('}')[0]
+        self.assertEqual(re.findall(r'"(\w+)"', names), list(dl.BACKDROPS))
 
     def test_reset_restores_the_shipped_speeds(self):
         self.tuned_install()
