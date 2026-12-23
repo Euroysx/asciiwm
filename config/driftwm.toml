@@ -3,6 +3,7 @@
 # Validate:  ./driftwm --config config.toml --check-config
 autostart = ["__DRIFT_ROOT__/launch --welcome",
              "__DRIFT_ROOT__/launch --dock",
+             "__DRIFT_ROOT__/launch --bar",
              "__DRIFT_ROOT__/eye-start"]
 
 # Placement: "auto" (dock beside the focused window) drops windows outside the

@@ -62,9 +62,9 @@ def focus(names):
     for w in windows:
         if (w.get('app_id') or '').lower() in names:
             msg(ipc,'focus','--id',str(w['id'])); sys.exit(0)
-if argv[0] in ('--hud','--dock'):
+if argv[0] in ('--hud','--dock','--bar'):
     os.environ['DRIFT_NO_CASCADE']='1'
-    argv=['/usr/bin/python3',str(root/'widgets'/('hud.py' if argv[0]=='--hud' else 'dock.py'))]
+    argv=['/usr/bin/python3',str(root/'widgets'/('hud.py' if argv[0]=='--hud' else 'dock.py' if argv[0]=='--dock' else 'bar.py'))]
 elif argv[0]=='--welcome':
     argv=['/usr/bin/python3',str(root/'panel.py')]
 elif argv[0]=='alt+d':
