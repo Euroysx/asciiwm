@@ -13,15 +13,15 @@ hl = {
     dsp = {exec_cmd = identity, global = identity, window = {close = noop}},
     dispatch = function(cmd) table.insert(dispatched, cmd) end,
 }
-dofile(arg[1] or 'hypr/99-infinitecastlevm.lua')
+dofile(arg[1] or 'hypr/99-infinitycastlewm.lua')
 local function press(window)
     focus, dispatched = window, {}
     for _, callback in ipairs(actions['SUPER + SHIFT + S']) do callback() end
     return dispatched
 end
-local inner = press({class = 'io.github.euroysx.InfiniteCastleVM'})
-assert(#inner == 1 and inner[1] == '$HOME/.local/share/infinitecastlevm-hypr/castle snip')
-for _, window in ipairs({false, {class = 'foot'}, {class = 'io.github.euroysx.InfiniteCastleVM2'}}) do
+local inner = press({class = 'io.github.euroysx.InfinityCastleWM'})
+assert(#inner == 1 and inner[1] == '$HOME/.local/share/infinitycastlewm-hypr/castle snip')
+for _, window in ipairs({false, {class = 'foot'}, {class = 'io.github.euroysx.InfinityCastleWM2'}}) do
     local host = press(window or nil)
     assert(#host == 2 and host[1] == 'quickshell:regionScreenshot')
     assert(host[2]:find('pidof slurp || hyprshot', 1, true))

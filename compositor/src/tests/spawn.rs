@@ -1,6 +1,6 @@
 //! What a child spawned through `spawn_command` gets from the compositor: the
-//! open-file limit infinitecastlevm started with, not the one it raised for itself, no
-//! fd infinitecastlevm left open, and the compositor's own session.
+//! open-file limit infinitycastlewm started with, not the one it raised for itself, no
+//! fd infinitycastlewm left open, and the compositor's own session.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -50,7 +50,7 @@ fn nofile() -> libc::rlimit {
 }
 
 #[test]
-fn a_child_gets_the_open_file_limit_infinitecastlevm_started_with() {
+fn a_child_gets_the_open_file_limit_infinitycastlewm_started_with() {
     let _limit = super::fd_exhaustion::hold_nofile_limit();
     // Start one under the hard limit, so the raise shows whatever this machine
     // hands the test.
@@ -64,7 +64,7 @@ fn a_child_gets_the_open_file_limit_infinitecastlevm_started_with() {
     assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lowered) }, 0);
 
     crate::state::raise_nofile_limit();
-    assert_eq!(nofile().rlim_cur, hard, "infinitecastlevm runs at the hard limit");
+    assert_eq!(nofile().rlim_cur, hard, "infinitycastlewm runs at the hard limit");
     assert_eq!(
         output_of("ulimit -Sn").trim(),
         started.to_string(),
@@ -142,7 +142,7 @@ fn a_spawned_command_sees_the_session_environment() {
 
     assert_eq!(
         printed_session(&f.state().config.child_env),
-        ["wayland-7", "wayland", "infinitecastlevm", "user", "infinitecastlevm"]
+        ["wayland-7", "wayland", "infinitycastlewm", "user", "infinitycastlewm"]
     );
 }
 
@@ -156,7 +156,7 @@ fn the_session_environment_survives_a_config_reload() {
 
     assert_eq!(
         printed_session(&f.state().config.child_env),
-        ["wayland-7", "wayland", "infinitecastlevm", "user", "infinitecastlevm"]
+        ["wayland-7", "wayland", "infinitycastlewm", "user", "infinitycastlewm"]
     );
 }
 
@@ -170,7 +170,7 @@ fn a_user_env_entry_overrides_the_markers_but_not_the_socket() {
 
     assert_eq!(
         printed_session(&f.state().config.child_env),
-        ["wayland-7", "wayland", "mine", "user", "infinitecastlevm"]
+        ["wayland-7", "wayland", "mine", "user", "infinitycastlewm"]
     );
 }
 

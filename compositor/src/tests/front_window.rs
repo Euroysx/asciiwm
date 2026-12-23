@@ -8,9 +8,9 @@
 
 use std::time::{Duration, Instant};
 
-use infinitecastlevm::config::{Action, BTN_LEFT, BTN_RIGHT};
-use infinitecastlevm::session::{self, Origin};
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::config::{Action, BTN_LEFT, BTN_RIGHT};
+use infinitycastlewm::session::{self, Origin};
+use infinitycastlewm::window_ext::WindowExt;
 use smithay::desktop::Window;
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
@@ -905,7 +905,7 @@ fn another_apps_window_opens_beside_the_place_and_off_the_splash() {
         assert!(!third.overlaps(&place), "off the place ({case})");
         let gap = f.state().config.snap_gap;
         assert!(
-            infinitecastlevm::layout::cluster::adjacent_side(&place, &third, gap).is_some(),
+            infinitycastlewm::layout::cluster::adjacent_side(&place, &third, gap).is_some(),
             "docked to the place ({case})"
         );
         tear_down(&mut f);
@@ -1772,7 +1772,7 @@ fn a_new_window_docks_to_a_launcher_moved_away_from_its_place() {
         let gap = f.state().config.snap_gap;
         let case = format!("launcher focused: {focused}");
         assert!(
-            infinitecastlevm::layout::cluster::adjacent_side(&frame, &third, gap).is_some(),
+            infinitycastlewm::layout::cluster::adjacent_side(&frame, &third, gap).is_some(),
             "{case}"
         );
         assert!(f.state().window_fully_in_viewport(&launcher), "{case}");

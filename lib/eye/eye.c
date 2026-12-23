@@ -124,7 +124,7 @@ static void size_changed(void *p, struct zwlr_layer_surface_v1 *l, uint32_t seri
 static void closed(void *p, struct zwlr_layer_surface_v1 *l) { running = false; }
 static const struct zwlr_layer_surface_v1_listener layer_events = {size_changed, closed};
 static int connect_ipc(void) {
-    const char *path = getenv("INFINITECASTLEVM_SOCKET");
+    const char *path = getenv("INFINITYCASTLEWM_SOCKET");
     struct sockaddr_un sa = {.sun_family = AF_UNIX};
     if (!path || strlen(path) >= sizeof sa.sun_path)
         return -1;
@@ -193,7 +193,7 @@ int main(int argc, char **argv) {
         return rc;
     }
     if (argc != 2 || strlen(argv[1]) > 4096 || !getenv("XDG_CURRENT_DESKTOP") ||
-        strcmp(getenv("XDG_CURRENT_DESKTOP"), "infinitecastlevm"))
+        strcmp(getenv("XDG_CURRENT_DESKTOP"), "infinitycastlewm"))
         return 2;
     if (!choose(argv[1]))
         return 2;

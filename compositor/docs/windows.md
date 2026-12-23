@@ -1,6 +1,6 @@
 # Windows
 
-<!-- description: Where new windows open in infinitecastlevm, how they get the focus, and how to move, resize, maximize or pin them and make them fullscreen. -->
+<!-- description: Where new windows open in infinitycastlewm, how they get the focus, and how to move, resize, maximize or pin them and make them fullscreen. -->
 
 Windows stay where they are put, with two exceptions between windows that are snapped
 together. When one of them is resized or maximized, its neighbors move along. After a maximize
@@ -87,7 +87,7 @@ In `[mouse]`:
 
 Default: `true`
 
-Resize a window by its edge or corner. The place to grab reaches a bit past the edge. With `false`, it is gone, and a click there goes to what is drawn there. A border that infinitecastlevm draws belongs to its window either way.
+Resize a window by its edge or corner. The place to grab reaches a bit past the edge. With `false`, it is gone, and a click there goes to what is drawn there. A border that infinitycastlewm draws belongs to its window either way.
 
 <!-- /settings -->
 

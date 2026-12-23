@@ -1,24 +1,24 @@
 # Overview
 
-<!-- description: What the infinitecastlevm documentation covers, from the first start to settings, window rules and scripts. -->
+<!-- description: What the infinitycastlewm documentation covers, from the first start to settings, window rules and scripts. -->
 
-infinitecastlevm is a Wayland compositor. Windows lie on an endless canvas, and the screen is a
+infinitycastlewm is a Wayland compositor. Windows lie on an endless canvas, and the screen is a
 camera over it. Windows keep their own size and stay where they are put. When two come
 close, they snap together into a group that can be moved, resized and viewed as one.
 
-[A short video of infinitecastlevm in use](https://infinitecastlevm.dev/video/infinitecastlevm.webm)
+[A short video of infinitycastlewm in use](https://infinitycastlewm.dev/video/infinitycastlewm.webm)
 
 > [!WARNING]
 > This is experimental software, primarily built with AI.
 
 ## First steps
 
-1. [Installation](install.md) of infinitecastlevm, a terminal and a launcher.
+1. [Installation](install.md) of infinitycastlewm, a terminal and a launcher.
 2. [Getting started](getting-started.md): starting it, moving around, finding the way back and quitting.
 3. Settings: [input devices](input.md), [keys and gestures](bindings.md),
    a [background](background.md) and [a panel or a shell](desktop.md).
 
-To try it without logging out, run `infinitecastlevm` in a terminal. It opens as a window on the
+To try it without logging out, run `infinitycastlewm` in a terminal. It opens as a window on the
 current desktop, and `Mod` is `Alt` there.
 
 ## Quick links
@@ -27,13 +27,13 @@ current desktop, and `Mod` is `Alt` there.
 - Another key for something: [Keys and gestures](bindings.md) and [Actions](actions.md)
 - A setting, its default and its page: [All settings](config.md)
 - How to place, pin or style one app: [Window rules](window-rules.md)
-- How to control infinitecastlevm from a script: [IPC](ipc.md)
+- How to control infinitycastlewm from a script: [IPC](ipc.md)
 
 ## Help
 
 [Troubleshooting](troubleshooting.md) has the common problems and says where the log is.
 
-Questions and bugs go to [Issues](https://github.com/Euroysx/infinitecastlevm/issues).
+Questions and bugs go to [Issues](https://github.com/Euroysx/infinitycastlewm/issues).
 
 ## All pages
 
@@ -42,7 +42,7 @@ Questions and bugs go to [Issues](https://github.com/Euroysx/infinitecastlevm/is
 [Getting started](getting-started.md) ·
 [Troubleshooting](troubleshooting.md)
 
-**Using infinitecastlevm:**
+**Using infinitycastlewm:**
 [Moving around](navigation.md) ·
 [Home and bookmarks](bookmarks.md) ·
 [Windows](windows.md) ·

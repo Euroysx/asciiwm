@@ -35,8 +35,8 @@ use super::renderer::CastleRenderer;
 #[allow(clippy::too_many_arguments)]
 fn push_layer_chrome<R: CastleRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
-    state: &mut crate::state::InfiniteCastle,
-    applied: Option<&infinitecastlevm::config::AppliedWindowRule>,
+    state: &mut crate::state::InfinityCastle,
+    applied: Option<&infinitycastlewm::config::AppliedWindowRule>,
     surface_id: ObjectId,
     surface_elements: Vec<WaylandSurfaceRenderElement<R>>,
     popup_elements: Vec<WaylandSurfaceRenderElement<R>>,
@@ -151,7 +151,7 @@ fn collect_layer_popup_elements<R: CastleRenderer>(
 /// multi-instance layer-shells (e.g. two waybar bars at different positions) pick
 /// up only their own rule's chrome.
 pub(super) fn build_canvas_layer_elements<R: CastleRenderer>(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     renderer: &mut R,
     output_scale: f64,
     camera: Point<f64, Logical>,
@@ -253,7 +253,7 @@ pub(super) fn build_canvas_layer_elements<R: CastleRenderer>(
 /// elements (border / shadow) are pushed *after* the blur request snapshot so
 /// the blur insertion point stays at the surface boundary.
 pub(super) fn build_layer_elements<R: CastleRenderer>(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     output: &Output,
     renderer: &mut R,
     layer: WlrLayer,

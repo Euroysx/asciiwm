@@ -4,7 +4,7 @@
 //! rect, fullscreen cover, effective opacity.
 //!
 //! [`super::window_animation`] holds the smithay-free state machine; this is
-//! everything that needs `InfiniteCastle` (config, stage, per-output camera) to feed
+//! everything that needs `InfinityCastle` (config, stage, per-output camera) to feed
 //! it. The split is a file boundary, not encapsulation: `WindowAnimations`'
 //! own methods stay `pub(crate)` for other `state/` modules and the tests.
 
@@ -15,8 +15,8 @@ use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use infinitecastlevm::canvas::{CanvasLoc, CanvasRect, round_loc_and_size};
-use infinitecastlevm::stage::{ElementId, StageElement};
+use infinitycastlewm::canvas::{CanvasLoc, CanvasRect, round_loc_and_size};
+use infinitycastlewm::stage::{ElementId, StageElement};
 use smithay::wayland::compositor::{BufferAssignment, SurfaceAttributes, get_parent, with_states};
 use smithay::wayland::seat::WaylandFocus;
 
@@ -27,7 +27,7 @@ use super::window_animation::{
     AnimSpace, AnimatedVisual, ContentPolicy, FrozenPicture, FullscreenCover, GeometryRole,
     MIN_ANIMATED_RESIZE,
 };
-use super::{InfiniteCastle, PendingView, StageWindow, output_logical_size, output_state};
+use super::{InfinityCastle, PendingView, StageWindow, output_logical_size, output_state};
 
 /// Physical px per logical px of a canvas rect, over the outputs showing it.
 #[derive(Clone, Copy)]
@@ -49,7 +49,7 @@ impl RectScales {
     }
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// Render-time animated stand-in for the window with stable id `id`, given
     /// its live target rect (canvas rect for a normal window, screen rect for a
     /// pinned one). Identity when nothing is animating.
@@ -132,7 +132,7 @@ impl InfiniteCastle {
             // growing fullscreen entry.
             let (camera, zoom) = self.world_view(o);
             let viewport = super::output_logical_size(o);
-            infinitecastlevm::canvas::visible_canvas_rect(camera, viewport, zoom).overlaps(rect)
+            infinitycastlewm::canvas::visible_canvas_rect(camera, viewport, zoom).overlaps(rect)
         })
     }
 
@@ -564,7 +564,7 @@ impl InfiniteCastle {
             && self.visually_fullscreen_windows_on(output).iter().all(|w| {
                 w.wl_surface()
                     .as_deref()
-                    .and_then(infinitecastlevm::config::applied_rule)
+                    .and_then(infinitycastlewm::config::applied_rule)
                     .and_then(|r| r.opacity)
                     .unwrap_or(1.0)
                     >= 1.0
@@ -581,8 +581,8 @@ impl InfiniteCastle {
         };
         let is_focused = focused == Some(window);
         let is_fullscreen = self.stage.is_fullscreen(window) || self.chrome_fullscreen(window);
-        infinitecastlevm::config::effective_opacity(
-            infinitecastlevm::config::applied_rule(&surface).as_ref(),
+        infinitycastlewm::config::effective_opacity(
+            infinitycastlewm::config::applied_rule(&surface).as_ref(),
             &self.config.decorations,
             is_focused,
             is_fullscreen,
@@ -1142,18 +1142,18 @@ impl InfiniteCastle {
         surface: &WlSurface,
         fullscreen: bool,
     ) -> crate::render::BakeChrome {
-        let applied = infinitecastlevm::config::applied_rule(surface);
-        let mode = infinitecastlevm::config::effective_decoration_mode(
+        let applied = infinitycastlewm::config::applied_rule(surface);
+        let mode = infinitycastlewm::config::effective_decoration_mode(
             applied.as_ref().and_then(|r| r.decoration.as_ref()),
             &self.config.decorations.default_mode,
         );
-        if fullscreen || matches!(mode, infinitecastlevm::config::DecorationMode::None) {
+        if fullscreen || matches!(mode, infinitycastlewm::config::DecorationMode::None) {
             return crate::render::BakeChrome {
                 bare: true,
                 corner_radius: [0.0; 4],
             };
         }
-        let radius = infinitecastlevm::config::effective_corner_radius(
+        let radius = infinitycastlewm::config::effective_corner_radius(
             applied.as_ref(),
             mode,
             &self.config.decorations,
@@ -1193,7 +1193,7 @@ impl InfiniteCastle {
                     (os.camera, os.zoom)
                 };
                 let viewport = super::output_logical_size(o);
-                let visible = infinitecastlevm::canvas::visible_canvas_rect(camera, viewport, zoom);
+                let visible = infinitycastlewm::canvas::visible_canvas_rect(camera, viewport, zoom);
                 let scale = o.current_scale().fractional_scale();
                 visible.overlaps(rect).then_some(RectScales {
                     drawn: scale * zoom,
@@ -1321,7 +1321,7 @@ impl InfiniteCastle {
                         self.usable_area_on(&output),
                     ))
                 })
-                .unwrap_or(infinitecastlevm::canvas::Coverage::None);
+                .unwrap_or(infinitycastlewm::canvas::Coverage::None);
             live.cover(coverage);
             // The live frame's test: a popup holding the keyboard keeps the
             // window's ring focused.
@@ -1436,7 +1436,7 @@ impl InfiniteCastle {
     ) -> bool {
         let name = output.name();
         let viewport = output_logical_size(output);
-        let visible = infinitecastlevm::canvas::visible_canvas_rect(camera, viewport, zoom);
+        let visible = infinitycastlewm::canvas::visible_canvas_rect(camera, viewport, zoom);
 
         for snapshot in &self.closing_snapshots {
             match snapshot.pinned_output() {
@@ -1498,11 +1498,11 @@ impl InfiniteCastle {
     /// open entry, a resize crossfade (used for scoping only).
     fn animation_open_canvas_rect(
         &self,
-        id: infinitecastlevm::stage::ElementId,
+        id: infinitycastlewm::stage::ElementId,
     ) -> Option<Rectangle<f64, Logical>> {
         let window = self.stage.window_by_id(id)?;
         let loc = self.stage.position_of(window)?;
-        Some(CanvasRect::new(loc, infinitecastlevm::stage::StageElement::size(window)).to_f64())
+        Some(CanvasRect::new(loc, infinitycastlewm::stage::StageElement::size(window)).to_f64())
     }
 
     /// One entry point for the close-animation capture: on buffer removal the

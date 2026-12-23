@@ -20,7 +20,7 @@ use smithay::reexports::calloop::{
 };
 use smithay::reexports::wayland_server::ListeningSocket;
 
-use crate::state::{ClientState, InfiniteCastle};
+use crate::state::{ClientState, InfinityCastle};
 
 /// Long enough that a shortage costs four wakeups a second, short enough that
 /// a connection queued behind it hardly notices the wait.
@@ -40,10 +40,10 @@ pub fn out_of_resources(e: &io::Error) -> bool {
 /// [`out_of_resources`] says the listener should rest instead; it warns once per
 /// shortage.
 pub fn insert_listener<L: AsFd + 'static>(
-    handle: &LoopHandle<'static, InfiniteCastle>,
+    handle: &LoopHandle<'static, InfinityCastle>,
     name: &'static str,
     listener: L,
-    mut accept: impl FnMut(&L, &mut InfiniteCastle) -> io::Result<()> + 'static,
+    mut accept: impl FnMut(&L, &mut InfinityCastle) -> io::Result<()> + 'static,
 ) -> Result<(), calloop::Error> {
     let token = Rc::new(Cell::new(None));
     let own_token = token.clone();
@@ -81,7 +81,7 @@ pub fn insert_listener<L: AsFd + 'static>(
 /// Stop polling the listener behind `token` and poll it again after
 /// [`ACCEPT_BACKOFF`], retrying at that pace while registering it again fails.
 fn rest(
-    handle: &LoopHandle<'static, InfiniteCastle>,
+    handle: &LoopHandle<'static, InfinityCastle>,
     name: &'static str,
     token: RegistrationToken,
 ) -> PostAction {
@@ -118,7 +118,7 @@ fn rest(
 
 /// Serve Wayland clients connecting on `socket`.
 pub fn listen_wayland(
-    handle: &LoopHandle<'static, InfiniteCastle>,
+    handle: &LoopHandle<'static, InfinityCastle>,
     socket: ListeningSocket,
 ) -> Result<(), calloop::Error> {
     insert_listener(handle, "Wayland", socket, |socket, data| {

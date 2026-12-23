@@ -4,8 +4,8 @@
 //! band past it exists only with the option on, so with the option off and no
 //! border, beside a window lies whatever is drawn there.
 
-use infinitecastlevm::config::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BindingContext, Config};
-use infinitecastlevm::stage::PinnedSite;
+use infinitycastlewm::config::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BindingContext, Config};
+use infinitycastlewm::stage::PinnedSite;
 use smithay::desktop::Window;
 use smithay::input::pointer::{CursorIcon, CursorImageStatus};
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge;

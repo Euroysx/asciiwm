@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Film the README pictures on a private desktop: tools/demo.py INFINITECASTLEVM OUTDIR
+"""Film the README pictures on a private desktop: tools/demo.py INFINITYCASTLEWM OUTDIR
 
 Everything on screen is made up here. Home, state and windows are thrown away
 afterwards, so no picture can show somebody's real desktop.
@@ -124,7 +124,7 @@ def build(stage):
     stage.castle('sign', '--restore')
     until(lambda: sum(w['app_id'] == 'castle-sign' for w in stage.state()['windows']) == 4, 'signs', 15)
     stage.msg('action', 'exec', f'{stage.root}/launch --bar')
-    until(lambda: 'castlevm-bar' in stage.state()['layers'], 'bar', 15)
+    until(lambda: 'castlewm-bar' in stage.state()['layers'], 'bar', 15)
     time.sleep(2.5)
     return d
 

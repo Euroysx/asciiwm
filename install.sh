@@ -8,10 +8,10 @@ force=${1:-}
 no_hypr=0
 for a in "$@"; do [[ $a == --no-hypr ]] && no_hypr=1; done
 say(){ printf '%s\n' "$*"; }
-[[ -f $here/config/infinitecastlevm.toml ]] || { say "run from the dotfiles checkout"; exit 1; }
+[[ -f $here/config/infinitycastlewm.toml ]] || { say "run from the dotfiles checkout"; exit 1; }
 
 # The two non-source binaries must already be in place.
-for f in infinitecastlevm; do
+for f in infinitycastlewm; do
   [[ -x $root/$f ]] || { say "missing $root/$f - run ./setup.sh"; exit 1; }
 done
 
@@ -20,7 +20,7 @@ mkdir -p "$root"/{bin,desktop/applications,profiles}
 for base in "${XDG_STATE_HOME:-$HOME/.local/state}" "${XDG_CONFIG_HOME:-$HOME/.config}"; do
   if [[ -d $base/drift && ! -e $base/castle ]]; then cp -a -- "$base/drift" "$base/castle"; say "copy  ${base#"$HOME"/}/drift to castle"; fi
 done
-: > "$root/.infinitecastlevm-install"     # marks a self-contained prefix install
+: > "$root/.infinitycastlewm-install"     # marks a self-contained prefix install
 chmod 700 "$root" "$root/profiles"
 
 put(){ # put <src> <dst> <mode> - only when the content differs
@@ -34,12 +34,12 @@ put_tpl(){ # put_tpl <src> <dst> <mode> - placeholders become real paths
   python3 "$here/lib/render_config.py" "$1" "$root" "${args[@]}" > "$tmp" || { rm -f "$tmp"; exit 1; }
   if [[ -f $2 ]] && cmp -s "$tmp" "$2" && [[ $force != --force ]]; then rm -f "$tmp"; say "same  ${2#$HOME/}"; return; fi
   if [[ $2 == "$root/config.toml" ]]; then
-    "$root/infinitecastlevm" --config "$tmp" --check-config || { rm -f "$tmp"; exit 1; }
+    "$root/infinitycastlewm" --config "$tmp" --check-config || { rm -f "$tmp"; exit 1; }
     if [[ -f $2 ]]; then cp -p -- "$2" "$2.previous"; fi
   fi
   chmod "$3" "$tmp"; mv -f "$tmp" "$2"; say "write ${2#$HOME/}"
 }
-put_tpl "$here/config/infinitecastlevm.toml" "$root/config.toml" 644
+put_tpl "$here/config/infinitycastlewm.toml" "$root/config.toml" 644
 put "$here/config/atlas.glsl"       "$root/atlas.glsl"  644
 put_tpl "$here/config/fuzzel.ini"   "$root/fuzzel.ini"  644
 
@@ -72,7 +72,7 @@ done
 
 # A prefix install (CASTLE_ROOT=/somewhere) is self-contained: it must never
 # repoint ~/.local/bin or the Hyprland block at itself.
-default_root=${XDG_DATA_HOME:-$HOME/.local/share}/infinitecastlevm-hypr
+default_root=${XDG_DATA_HOME:-$HOME/.local/share}/infinitycastlewm-hypr
 globals=1
 if [[ $root != "$default_root" ]]; then
   globals=0
@@ -83,14 +83,14 @@ fi
 
 # Never replace the rollback baseline if a local edit landed inside the block.
 k=$HOME/.config/hypr/custom/keybinds.lua
-if ((globals)) && [[ -f $k ]] && grep -q 'BEGIN infinitecastlevm' "$k"; then
+if ((globals)) && [[ -f $k ]] && grep -q 'BEGIN infinitycastlewm' "$k"; then
   if ((!no_hypr)); then
     cat "$root/keybinds.lua.before" "$root/binding.lua" | cmp -s - "$k" || {
       say 'custom keybinds changed; refusing to overwrite them'; exit 1;
     }
   fi
 else
-  put "$here/hypr/99-infinitecastlevm.lua" "$root/binding.lua" 644
+  put "$here/hypr/99-infinitycastlewm.lua" "$root/binding.lua" 644
 fi
 if ((globals && !no_hypr)) && [[ ! -f $root/keybinds.lua.before ]]; then
   install -m 644 "$k" "$root/keybinds.lua.before"; say "snapshot keybinds.lua.before"
@@ -101,12 +101,12 @@ if ((!globals)); then
   :
 elif ((no_hypr)); then
   say "skip  hyprland block (--no-hypr)"
-elif grep -q 'BEGIN infinitecastlevm' "$k"; then
+elif grep -q 'BEGIN infinitycastlewm' "$k"; then
   (
     old=$(mktemp)
     trap 'rm -f "$old"' EXIT
     cp "$root/binding.lua" "$old"
-    put "$here/hypr/99-infinitecastlevm.lua" "$root/binding.lua" 644
+    put "$here/hypr/99-infinitycastlewm.lua" "$root/binding.lua" 644
     if ! "$root/rollback" --sync; then
       install -m 644 "$old" "$root/binding.lua"
       exit 1
@@ -123,7 +123,7 @@ install -m 755 "$here/bin/castle" "$HOME/.local/bin/castle"
 install -m 755 "$here/bin/castlew" "$HOME/.local/bin/castlew"
 fi
 
-"$root/infinitecastlevm" --config "$root/config.toml" --check-config
+"$root/infinitycastlewm" --config "$root/config.toml" --check-config
 if ((globals)); then "$HOME/.local/bin/castle" doctor || true; fi
 say ""
 say "installed into $root"

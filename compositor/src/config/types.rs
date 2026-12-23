@@ -996,7 +996,7 @@ pub struct WindowRule {
     pub focus_on_open: Option<bool>,
     /// `Some` makes the window a widget: excluded from navigation/alt-tab,
     /// always stacked below normal windows, and repositioned by
-    /// `infinitecastlevm msg move` whatever its kind. The kind says whether it also
+    /// `infinitycastlewm msg move` whatever its kind. The kind says whether it also
     /// takes hand moves and resizes.
     pub widget: Option<WidgetKind>,
     /// Pin the window to one output's screen space (ignores pan/zoom, renders

@@ -9,7 +9,7 @@
   </style>
   <rect width="720" height="520" rx="20" fill="#000000"/>
 
-  <text x="36" y="58" class="title">infinitecastlevm</text>
+  <text x="36" y="58" class="title">infinitycastlewm</text>
 
   <text x="36" y="100" class="head">BASICS</text>
   <text x="36" y="124"><tspan class="key">Super+Return</tspan><tspan x="196" class="what">terminal</tspan></text>
@@ -50,6 +50,6 @@
   <text x="372" y="424"><tspan class="key">Super+V</tspan><tspan x="520" class="what">clipboard</tspan></text>
   <text x="372" y="444"><tspan class="key">Click the island</tspan><tspan x="520" class="what">control center</tspan></text>
 
-  <text x="36" y="476" class="note">For the rest, run infinitecastlevm msg bindings in a terminal.</text>
-  <text x="36" y="494" class="note">To remove this sheet, delete the infinitecastlevm-shortcuts line from autostart in ~/.config/infinitecastlevm/config.toml</text>
+  <text x="36" y="476" class="note">For the rest, run infinitycastlewm msg bindings in a terminal.</text>
+  <text x="36" y="494" class="note">To remove this sheet, delete the infinitycastlewm-shortcuts line from autostart in ~/.config/infinitycastlewm/config.toml</text>
 </svg>

@@ -8,21 +8,21 @@ use smithay::output::{Mode, Output, Scale};
 use smithay::utils::{Logical, Point};
 use smithay::wayland::seat::WaylandFocus;
 
-use infinitecastlevm::canvas::{CanvasLoc, ScreenPos, clamp_to_output};
-use infinitecastlevm::config::OutputPosition;
-use infinitecastlevm::output_scale::{LayoutRect, OutputRects, guess_scale, scale_gap};
-use infinitecastlevm::protocols::output_management::{ModeInfo, OutputHeadState};
-use infinitecastlevm::sharp_zoom::{ZoomRest, sharp_scale};
-use infinitecastlevm::stage::StageElement;
+use infinitycastlewm::canvas::{CanvasLoc, ScreenPos, clamp_to_output};
+use infinitycastlewm::config::OutputPosition;
+use infinitycastlewm::output_scale::{LayoutRect, OutputRects, guess_scale, scale_gap};
+use infinitycastlewm::protocols::output_management::{ModeInfo, OutputHeadState};
+use infinitycastlewm::sharp_zoom::{ZoomRest, sharp_scale};
+use infinitycastlewm::stage::StageElement;
 
 #[cfg(test)]
 use super::OutputState;
 use super::{
-    CameraSeed, InfiniteCastle, ErrorSource, SessionLock, StageWindow, canvas_render_loc,
+    CameraSeed, InfinityCastle, ErrorSource, SessionLock, StageWindow, canvas_render_loc,
     init_output_state, output_logical_size, output_state,
 };
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// Resolve an output name (the stage's fullscreen key) back to the live
     /// `Output`. `None` if the output was disconnected in the meantime.
     pub fn output_by_name(&self, name: &str) -> Option<Output> {
@@ -99,7 +99,7 @@ impl InfiniteCastle {
             (os.camera, os.zoom)
         };
         let visible =
-            infinitecastlevm::canvas::visible_canvas_rect(camera, output_logical_size(output), zoom);
+            infinitycastlewm::canvas::visible_canvas_rect(camera, output_logical_size(output), zoom);
         visible.contains(CanvasLoc::truncated(point).to_f64())
     }
 
@@ -160,7 +160,7 @@ impl InfiniteCastle {
     /// mapped.
     fn hold_view_for_reconnect(&mut self, output: &Output) {
         let (camera, zoom) = self.landing_view_on(output);
-        let (x, y) = infinitecastlevm::canvas::viewport_center(camera, zoom, output_logical_size(output));
+        let (x, y) = infinitycastlewm::canvas::viewport_center(camera, zoom, output_logical_size(output));
         self.unplugged_cameras
             .insert(output.name(), (CameraSeed::Center { x, y }, zoom));
         self.session_store
@@ -235,14 +235,14 @@ impl InfiniteCastle {
         if let Some((seed, saved_zoom)) = held.or_else(|| saved.get(&output.name()).copied()) {
             // A zoom outside the configured range is clamped on the view's
             // centre, not discarded; only one no config could allow is.
-            let zoom = if (infinitecastlevm::canvas::MIN_ZOOM_FLOOR..=infinitecastlevm::canvas::ZOOM_MAX_LIMIT)
+            let zoom = if (infinitycastlewm::canvas::MIN_ZOOM_FLOOR..=infinitycastlewm::canvas::ZOOM_MAX_LIMIT)
                 .contains(&saved_zoom)
             {
                 let lower = self
                     .config
                     .zoom_min
                     .fixed_floor()
-                    .unwrap_or(infinitecastlevm::canvas::MIN_ZOOM_FLOOR);
+                    .unwrap_or(infinitycastlewm::canvas::MIN_ZOOM_FLOOR);
                 saved_zoom.clamp(lower, self.config.zoom_max)
             } else {
                 saved_zoom
@@ -329,11 +329,11 @@ impl InfiniteCastle {
         // smithay's enter tracking, so the later refresh-driven leave is a no-op.
         output.leave_all();
 
-        infinitecastlevm::protocols::foreign_toplevel::send_output_leave_all(
+        infinitycastlewm::protocols::foreign_toplevel::send_output_leave_all(
             &mut self.foreign_toplevel_state,
             output,
         );
-        infinitecastlevm::protocols::ext_workspace::send_output_leave(&mut self.ext_workspace_state, output);
+        infinitycastlewm::protocols::ext_workspace::send_output_leave(&mut self.ext_workspace_state, output);
         self.image_copy_capture_state.remove_output(output);
         self.screencopy_state.remove_output(output);
         self.gamma_control_manager_state.output_removed(output);
@@ -346,7 +346,7 @@ impl InfiniteCastle {
         // failed explicitly.
         self.pending_screencopies.retain(|s| s.output() != output);
         {
-            use infinitecastlevm::protocols::image_copy_capture::PendingCaptureKind;
+            use infinitycastlewm::protocols::image_copy_capture::PendingCaptureKind;
             use smithay::reexports::wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::FailureReason;
             let mut i = 0;
             while i < self.pending_captures.len() {
@@ -457,7 +457,7 @@ impl InfiniteCastle {
         }
         self.update_scale_gap_error();
         // Its output-power objects fail once it is unmapped or a placeholder.
-        infinitecastlevm::protocols::output_power::OutputPowerState::refresh(self);
+        infinitycastlewm::protocols::output_power::OutputPowerState::refresh(self);
 
         // Last, so neither this output's lock surface nor the active output
         // still naming this one can steer the pick.
@@ -484,13 +484,13 @@ impl InfiniteCastle {
         global: smithay::reexports::wayland_server::backend::GlobalId,
     ) {
         self.display_handle
-            .disable_global::<InfiniteCastle>(global.clone());
+            .disable_global::<InfinityCastle>(global.clone());
         let dh = self.display_handle.clone();
         let timer = Timer::from_duration(Duration::from_secs(10));
         if let Err(e) = self
             .loop_handle
-            .insert_source(timer, move |_, _, _: &mut InfiniteCastle| {
-                dh.remove_global::<InfiniteCastle>(global.clone());
+            .insert_source(timer, move |_, _, _: &mut InfinityCastle| {
+                dh.remove_global::<InfinityCastle>(global.clone());
                 TimeoutAction::Drop
             })
         {
@@ -586,7 +586,7 @@ impl InfiniteCastle {
             os.render_only_transform = render_only_transform;
         }
 
-        let global = fresh.create_global::<InfiniteCastle>(&self.display_handle);
+        let global = fresh.create_global::<InfinityCastle>(&self.display_handle);
         self.output_globals.insert(name, global);
         // Only the udev backend reports the lock frames a member is awaited for.
         if device.is_some() {
@@ -752,7 +752,7 @@ impl InfiniteCastle {
     pub fn output_in_direction(
         &self,
         from: &Output,
-        dir: &infinitecastlevm::config::Direction,
+        dir: &infinitycastlewm::config::Direction,
     ) -> Option<Output> {
         let from_center: Point<f64, Logical> = {
             let os = output_state(from);
@@ -817,8 +817,8 @@ impl InfiniteCastle {
         canvas_pos: Point<f64, Logical>,
         os: &OutputState,
     ) -> Point<f64, Logical> {
-        let screen = infinitecastlevm::canvas::canvas_to_screen(
-            infinitecastlevm::canvas::CanvasPos(canvas_pos),
+        let screen = infinitycastlewm::canvas::canvas_to_screen(
+            infinitycastlewm::canvas::CanvasPos(canvas_pos),
             os.camera,
             os.zoom,
         )
@@ -839,7 +839,7 @@ impl InfiniteCastle {
             layout_pos.x - os.layout_position.x as f64,
             layout_pos.y - os.layout_position.y as f64,
         ));
-        infinitecastlevm::canvas::screen_to_canvas(infinitecastlevm::canvas::ScreenPos(screen), os.camera, os.zoom).0
+        infinitycastlewm::canvas::screen_to_canvas(infinitycastlewm::canvas::ScreenPos(screen), os.camera, os.zoom).0
     }
 
     /// Sync each output's position to its camera so render_output
@@ -1007,7 +1007,7 @@ pub(super) fn log_auto_scale(output: &Output, mode: Mode, scale: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use infinitecastlevm::canvas::{MomentumState, ViewVelocity};
+    use infinitycastlewm::canvas::{MomentumState, ViewVelocity};
 
     fn mock_output_state(
         camera: (f64, f64),
@@ -1053,8 +1053,8 @@ mod tests {
     fn canvas_to_layout_round_trip_zoom_1() {
         let os = mock_output_state((100.0, 200.0), 1.0, (0, 0));
         let canvas = Point::from((150.0, 250.0));
-        let layout = InfiniteCastle::canvas_to_layout_pos(canvas, &os);
-        let back = InfiniteCastle::layout_to_canvas_pos(layout, &os);
+        let layout = InfinityCastle::canvas_to_layout_pos(canvas, &os);
+        let back = InfinityCastle::layout_to_canvas_pos(layout, &os);
         assert!((back.x - canvas.x).abs() < 0.001);
         assert!((back.y - canvas.y).abs() < 0.001);
     }
@@ -1063,8 +1063,8 @@ mod tests {
     fn canvas_to_layout_round_trip_with_zoom() {
         let os = mock_output_state((50.0, 75.0), 2.0, (1920, 0));
         let canvas = Point::from((80.0, 100.0));
-        let layout = InfiniteCastle::canvas_to_layout_pos(canvas, &os);
-        let back = InfiniteCastle::layout_to_canvas_pos(layout, &os);
+        let layout = InfinityCastle::canvas_to_layout_pos(canvas, &os);
+        let back = InfinityCastle::layout_to_canvas_pos(layout, &os);
         assert!((back.x - canvas.x).abs() < 0.001);
         assert!((back.y - canvas.y).abs() < 0.001);
     }
@@ -1076,7 +1076,7 @@ mod tests {
         // layout = screen + layout_position = -100+1920 = 1820, -300+0 = -300
         let os = mock_output_state((100.0, 200.0), 2.0, (1920, 0));
         let canvas = Point::from((50.0, 50.0));
-        let layout = InfiniteCastle::canvas_to_layout_pos(canvas, &os);
+        let layout = InfinityCastle::canvas_to_layout_pos(canvas, &os);
         assert!((layout.x - 1820.0).abs() < 0.001);
         assert!((layout.y - (-300.0)).abs() < 0.001);
     }
@@ -1088,7 +1088,7 @@ mod tests {
         // canvas = screen / zoom + camera = 0 + 500 = 500, 0 + 300 = 300
         let os = mock_output_state((500.0, 300.0), 1.0, (1920, 0));
         let layout = Point::from((1920.0, 0.0));
-        let canvas = InfiniteCastle::layout_to_canvas_pos(layout, &os);
+        let canvas = InfinityCastle::layout_to_canvas_pos(layout, &os);
         assert!((canvas.x - 500.0).abs() < 0.001);
         assert!((canvas.y - 300.0).abs() < 0.001);
     }
@@ -1100,14 +1100,14 @@ mod tests {
 
         let canvas = Point::from((600.0, 300.0));
         // Through output A
-        let layout_a = InfiniteCastle::canvas_to_layout_pos(canvas, &os_a);
-        let back_a = InfiniteCastle::layout_to_canvas_pos(layout_a, &os_a);
+        let layout_a = InfinityCastle::canvas_to_layout_pos(canvas, &os_a);
+        let back_a = InfinityCastle::layout_to_canvas_pos(layout_a, &os_a);
         assert!((back_a.x - canvas.x).abs() < 0.001);
         assert!((back_a.y - canvas.y).abs() < 0.001);
 
         // Through output B
-        let layout_b = InfiniteCastle::canvas_to_layout_pos(canvas, &os_b);
-        let back_b = InfiniteCastle::layout_to_canvas_pos(layout_b, &os_b);
+        let layout_b = InfinityCastle::canvas_to_layout_pos(canvas, &os_b);
+        let back_b = InfinityCastle::layout_to_canvas_pos(layout_b, &os_b);
         assert!((back_b.x - canvas.x).abs() < 0.001);
         assert!((back_b.y - canvas.y).abs() < 0.001);
     }

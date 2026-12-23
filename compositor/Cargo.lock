@@ -860,8 +860,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "infinitecastlevm"
-version = "1.0.0"
+name = "infinitycastlewm"
+version = "1.1.0"
 dependencies = [
  "bytemuck",
  "calloop",

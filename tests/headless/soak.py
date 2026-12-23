@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Hours of use in a few minutes, watching for leaks. Usage: soak.py INFINITECASTLEVM [ROUNDS]
+"""Hours of use in a few minutes, watching for leaks. Usage: soak.py INFINITYCASTLEWM [ROUNDS]
 
 Every round opens, moves, zooms to and closes windows and cards. Memory and open
 files must level off, and nothing may crash or be left behind.
@@ -26,7 +26,7 @@ def exercise(tmp, binary, log, rounds):
     with stage.up(mhz=144000) as castle:
         stage.castle('bg', 'set', 'sakura')
         bar = sp.Popen([stage.root/'launch', '--bar'], env=stage.inner(), stdout=log, stderr=log)
-        until(lambda: 'castlevm-bar' in stage.state()['layers'], 'bar', 15)
+        until(lambda: 'castlewm-bar' in stage.state()['layers'], 'bar', 15)
         for i in range(rounds):
             apps = [sp.Popen(['foot', '-a', 'demo', '-T', f'S{n}', 'sleep', '600'], env=stage.inner(), stdout=log, stderr=log)
                     for n in range(6)]

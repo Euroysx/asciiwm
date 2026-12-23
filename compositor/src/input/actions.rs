@@ -10,10 +10,10 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::PermissionsExt;
 
-use crate::state::{InfiniteCastle, HomeReturn, NavZoom, RevealPan, StageWindow, ZoomAnimationAnchor};
-use infinitecastlevm::canvas::{self, CanvasLoc};
-use infinitecastlevm::config::{Action, Direction, LayoutSwitch, Modifiers, SendEvents, TrackpadState};
-use infinitecastlevm::window_ext::WindowExt;
+use crate::state::{InfinityCastle, HomeReturn, NavZoom, RevealPan, StageWindow, ZoomAnimationAnchor};
+use infinitycastlewm::canvas::{self, CanvasLoc};
+use infinitycastlewm::config::{Action, Direction, LayoutSwitch, Modifiers, SendEvents, TrackpadState};
+use infinitycastlewm::window_ext::WindowExt;
 
 /// Use the focused window as the cone-search origin only when it's fully
 /// inside the viewport (or, too big for that, shown as fully as it fits). Any
@@ -30,7 +30,7 @@ enum NavTarget {
     Anchor(Point<f64, Logical>),
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// The cone search shared by `center-nearest` and `focus-nearest`: the
     /// nearest canvas element or `navigation.anchors` point in `dir`, searched
     /// from the focused element when in view, else the viewport center — both
@@ -565,7 +565,7 @@ impl InfiniteCastle {
                     // StageWindow's Hash/Eq are pointer identity — stable despite
                     // interior mutability. Same allow as cluster_snapshot.rs.
                     #[allow(clippy::mutable_key_type)]
-                    let cluster = infinitecastlevm::layout::cluster::cluster_of(
+                    let cluster = infinitycastlewm::layout::cluster::cluster_of(
                         &focused,
                         &rects,
                         self.config.snap_gap,

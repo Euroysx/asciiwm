@@ -15,16 +15,16 @@ use smithay::wayland::compositor::with_states;
 use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
-use infinitecastlevm::canvas::Chrome;
-use infinitecastlevm::config::{AppliedWindowRule, DecorationMode, WindowPlacement};
-use infinitecastlevm::window_ext::{
+use infinitycastlewm::canvas::Chrome;
+use infinitycastlewm::config::{AppliedWindowRule, DecorationMode, WindowPlacement};
+use infinitycastlewm::window_ext::{
     WindowExt, decoration_mode_to_wire, set_tiled_states, unset_tiled_states,
 };
 
 use crate::decorations::{DecorationKey, WindowDecoration};
 use crate::grabs::SizeConstraints;
 use crate::state::{
-    AdoptOrigin, InfiniteCastle, FocusIntent, FocusTarget, NavZoom, StageWindow, SuspendedId,
+    AdoptOrigin, InfinityCastle, FocusIntent, FocusTarget, NavZoom, StageWindow, SuspendedId,
     clamp_pin_frame, frame_loc_for_center, output_logical_size, output_state,
 };
 use crate::surface_tree::focus_belongs_to_toplevel;
@@ -80,14 +80,14 @@ enum Placement {
 /// Where the canvas arm spawns a window, and how it got there.
 struct CanvasSpawn {
     /// Content top-left.
-    pos: infinitecastlevm::canvas::CanvasLoc,
+    pos: infinitycastlewm::canvas::CanvasLoc,
     /// The cursor picked the spot.
     at_cursor: bool,
     /// Tucked beside a fullscreen window's saved home, off its viewport.
     behind_fullscreen: bool,
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// Place a toplevel awaiting placement: adopt a relaunched stand-in's slot
     /// or pick its spawn position, and send the configure carrying its resolved
     /// rules. The [`MapPending`] entry goes back when this pass can't finish.
@@ -504,7 +504,7 @@ impl InfiniteCastle {
         // frame, so that is what gets clamped — clamping the
         // content instead pushes an SSD title bar off the top.
         let frame_top_left =
-            infinitecastlevm::canvas::rule_to_screen_top_left(rx, ry, chrome.frame_size(size), out_size);
+            infinitycastlewm::canvas::rule_to_screen_top_left(rx, ry, chrome.frame_size(size), out_size);
         let screen_pos =
             clamp_pin_frame(chrome.content_loc(frame_top_left), size, out_size, chrome);
         // Seed the Space loc to the canvas point this screen
@@ -514,9 +514,9 @@ impl InfiniteCastle {
             let os = output_state(output);
             (os.camera, os.zoom)
         };
-        let canvas = infinitecastlevm::canvas::CanvasLoc::rounded(
-            infinitecastlevm::canvas::screen_to_canvas(
-                infinitecastlevm::canvas::ScreenPos(screen_pos.to_f64()),
+        let canvas = infinitycastlewm::canvas::CanvasLoc::rounded(
+            infinitycastlewm::canvas::screen_to_canvas(
+                infinitycastlewm::canvas::ScreenPos(screen_pos.to_f64()),
                 camera,
                 zoom,
             )
@@ -528,7 +528,7 @@ impl InfiniteCastle {
         }
         self.stage.set_pin(
             window,
-            infinitecastlevm::stage::PinnedSite {
+            infinitycastlewm::stage::PinnedSite {
                 output: output.name(),
                 screen_pos,
             },
@@ -558,7 +558,7 @@ impl InfiniteCastle {
         let pos = if let Some(rule) = rule
             && let Some((x, y)) = rule.position
         {
-            infinitecastlevm::canvas::rule_to_content(x, y, size, chrome)
+            infinitycastlewm::canvas::rule_to_content(x, y, size, chrome)
         } else if let Some(parent_surface) = window.parent_surface()
             && let Some(parent_win) = self.window_for_surface(&parent_surface)
             && let Some(parent_loc) = self.stage.position_of(&parent_win)
@@ -690,7 +690,7 @@ fn send_map_configure(
     toplevel.send_configure();
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// Whether a window's map hands it the focus (its activation, the raise or
     /// camera flight onto it, the reveal of a deferred adopt); callers add
     /// vetoes of their own. Unfocused are: a widget, a `focus_on_open = false`

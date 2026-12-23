@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""The host's pointer comes and goes, then the host itself. Usage: host.py INFINITECASTLEVM
+"""The host's pointer comes and goes, then the host itself. Usage: host.py INFINITYCASTLEWM
 
 A virtual pointer that ends takes the pointer away from the seat. When that met a
 clipboard change, the canvas used to lose its host connection and hang.

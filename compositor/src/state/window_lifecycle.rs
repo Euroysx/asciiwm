@@ -11,17 +11,17 @@
 //! `refresh_and_flush_clients`, lives here too: it is where a window whose
 //! client died without an `unmap_window` leaves the stage.
 
-use infinitecastlevm::canvas::CanvasLoc;
-use infinitecastlevm::config::AppliedWindowRule;
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::canvas::CanvasLoc;
+use infinitycastlewm::config::AppliedWindowRule;
+use infinitycastlewm::window_ext::WindowExt;
 use smithay::desktop::Window;
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::seat::WaylandFocus;
 
-use super::{InfiniteCastle, RevealCause, StageWindow};
+use super::{InfinityCastle, RevealCause, StageWindow};
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// Push any `below` windows to the bottom of the z-order.
     /// Called after every raise to maintain stacking.
     pub fn enforce_below_windows(&mut self) {

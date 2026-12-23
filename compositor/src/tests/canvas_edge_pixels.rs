@@ -12,8 +12,8 @@ use smithay::output::Output;
 use smithay::utils::{Physical, Point, Scale, Size, Transform};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
-use infinitecastlevm::canvas::CanvasBounds;
-use infinitecastlevm::config::CanvasSize;
+use infinitycastlewm::canvas::CanvasBounds;
+use infinitycastlewm::config::CanvasSize;
 
 use crate::render::OutputRenderElements;
 
@@ -1157,7 +1157,7 @@ fn shot(
     let img = crate::render::render_region(
         f.state(),
         backend.renderer(),
-        infinitecastlevm::canvas::CanvasRect::new(at.into(), size.into()),
+        infinitycastlewm::canvas::CanvasRect::new(at.into(), size.into()),
         dpi,
         background,
         isolate,

@@ -12,9 +12,9 @@ use smithay::wayland::shell::wlr_layer::Layer as WlrLayer;
 use super::constraint::{ConstraintKind, find_constraint};
 use super::{event_screen_pos, window_origin_for_surface};
 use crate::grabs::MoveGrab;
-use crate::state::{InfiniteCastle, FocusTarget, cursor_edge_pan_velocity, layer_map_output_size};
-use infinitecastlevm::canvas::{CanvasPos, ScreenPos, canvas_to_screen, clamp_to_output, screen_to_canvas};
-use infinitecastlevm::config::HotCorner;
+use crate::state::{InfinityCastle, FocusTarget, cursor_edge_pan_velocity, layer_map_output_size};
+use infinitycastlewm::canvas::{CanvasPos, ScreenPos, canvas_to_screen, clamp_to_output, screen_to_canvas};
+use infinitycastlewm::config::HotCorner;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PointerMotionKind {
@@ -108,7 +108,7 @@ fn advance_hot_corner_latch(
     active
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// Fire any hot-corner action the cursor is currently inside.
     /// `screen_pos` is output-local screen-space. `output` is the output the
     /// cursor is on (the caller knows — for absolute motion it's `active_output()`,
@@ -373,8 +373,8 @@ impl InfiniteCastle {
         let output_size = crate::state::output_logical_size(&cur_output);
 
         // Convert old canvas pos to screen pos, add layout_position → old layout pos
-        let mut old_screen = infinitecastlevm::canvas::canvas_to_screen(
-            infinitecastlevm::canvas::CanvasPos(old_canvas),
+        let mut old_screen = infinitycastlewm::canvas::canvas_to_screen(
+            infinitycastlewm::canvas::CanvasPos(old_canvas),
             cur_camera,
             cur_zoom,
         )
@@ -434,7 +434,7 @@ impl InfiniteCastle {
             (os.camera, os.zoom)
         };
         let mut canvas_pos =
-            infinitecastlevm::canvas::screen_to_canvas(ScreenPos(screen_pos), target_camera, target_zoom).0;
+            infinitycastlewm::canvas::screen_to_canvas(ScreenPos(screen_pos), target_camera, target_zoom).0;
 
         let prev_focused_output = self.focused_output.clone();
         let prev_pointer_over = self.pointer_over;
@@ -619,7 +619,7 @@ impl InfiniteCastle {
         };
         let canvas_pos = pointer.current_location();
         let screen_pos =
-            infinitecastlevm::canvas::canvas_to_screen(infinitecastlevm::canvas::CanvasPos(canvas_pos), camera, zoom)
+            infinitycastlewm::canvas::canvas_to_screen(infinitycastlewm::canvas::CanvasPos(canvas_pos), camera, zoom)
                 .0;
 
         // Floating bars/docks may reserve no exclusive zone, so there's nothing

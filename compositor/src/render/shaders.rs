@@ -129,7 +129,7 @@ fn shadow_uniforms_precise(
     shadow_radius: f32,
     inner_radius_phys: f32,
 ) -> (Vec<Uniform<'static>>, ShadowPhysKey) {
-    use infinitecastlevm::config::DecorationConfig;
+    use infinitycastlewm::config::DecorationConfig;
     let sc = DecorationConfig::SHADOW_COLOR;
     let zoom_scale = Scale::from(zoom);
 
@@ -212,7 +212,7 @@ fn shadow_area_for(
         )
             .into(),
     );
-    let pad = infinitecastlevm::config::DecorationConfig::SHADOW_RADIUS.ceil() as i32;
+    let pad = infinitycastlewm::config::DecorationConfig::SHADOW_RADIUS.ceil() as i32;
     let body_x = body_logical.loc.x.round() as i32;
     let body_y = body_logical.loc.y.round() as i32;
     let body_w = body_logical.size.w.round() as i32;
@@ -265,7 +265,7 @@ pub(super) fn bake_shadow_element(
     inner_radius_logical: f32,
     output_scale: Scale<f64>,
 ) -> (PixelShaderElement, Rectangle<i32, Logical>) {
-    let shadow_radius = infinitecastlevm::config::DecorationConfig::SHADOW_RADIUS;
+    let shadow_radius = infinitycastlewm::config::DecorationConfig::SHADOW_RADIUS;
     let shadow_area = shadow_area_for(inner_logical, border_width_logical);
     let (uniforms, _key) = shadow_uniforms_precise(
         inner_logical,
@@ -356,7 +356,7 @@ pub(super) fn push_shadow_element<R: CastleRenderer>(
     zoom: f64,
     animation: Option<super::WindowRenderAnimation>,
 ) {
-    use infinitecastlevm::config::DecorationConfig;
+    use infinitycastlewm::config::DecorationConfig;
     let shadow_radius = DecorationConfig::SHADOW_RADIUS;
     let shadow_area = shadow_area_for(inner_logical, border_width_logical);
 

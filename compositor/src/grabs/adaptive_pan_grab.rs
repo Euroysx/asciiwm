@@ -8,15 +8,15 @@ use smithay::{
 
 use crate::grabs::PanGrabState;
 use crate::input::gestures::adaptive_step;
-use crate::state::{InfiniteCastle, output_state};
-use infinitecastlevm::config::AdaptivePanAction;
+use crate::state::{InfinityCastle, output_state};
+use infinitycastlewm::config::AdaptivePanAction;
 
 /// Pointer grab that pans the viewport and can navigate to the nearest window
 /// depending on gesture duration. If the gesture is short (< threshold_ms),
 /// it navigates to the nearest window in the drag direction. If the gesture
 /// is long, it behaves like a normal pan with momentum.
 pub struct AdaptivePanGrab {
-    pub start_data: GrabStartData<InfiniteCastle>,
+    pub start_data: GrabStartData<InfinityCastle>,
     pub(crate) pan: PanGrabState,
     pub start_time: std::time::Instant,
     /// Cumulative delta during the gesture (for direction calculation).
@@ -25,12 +25,12 @@ pub struct AdaptivePanGrab {
     pub action: AdaptivePanAction,
 }
 
-impl PointerGrab<InfiniteCastle> for AdaptivePanGrab {
+impl PointerGrab<InfinityCastle> for AdaptivePanGrab {
     fn motion(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
-        _focus: Option<(<InfiniteCastle as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
+        data: &mut InfinityCastle,
+        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
+        _focus: Option<(<InfinityCastle as SeatHandler>::PointerFocus, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         self.cumulative += self.pan.update_motion(data, handle, event);
@@ -38,8 +38,8 @@ impl PointerGrab<InfiniteCastle> for AdaptivePanGrab {
 
     fn button(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
+        data: &mut InfinityCastle,
+        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
         event: &ButtonEvent,
     ) {
         handle.button(data, event);
@@ -73,7 +73,7 @@ impl PointerGrab<InfiniteCastle> for AdaptivePanGrab {
         }
     }
 
-    fn unset(&mut self, _data: &mut InfiniteCastle) {
+    fn unset(&mut self, _data: &mut InfinityCastle) {
         self.pan.stop_if_held();
     }
 

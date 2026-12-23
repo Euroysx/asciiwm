@@ -13,7 +13,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle};
 use smithay::wayland::shell::wlr_layer::Anchor;
 
-use super::InfiniteCastle;
+use super::InfinityCastle;
 
 /// Where `layer` is drawn, given `geo`, its map rect: the attached buffer's
 /// size at the location arranged for its configured size. Until the client
@@ -149,7 +149,7 @@ pub struct CanvasLayer {
     /// Rule position (Y-up, window-centered) — converted to canvas coords after first commit.
     pub rule_position: (i64, i64),
     /// Internal canvas position (Y-down, top-left). None until first commit reveals size.
-    pub position: Option<infinitecastlevm::canvas::CanvasLoc>,
+    pub position: Option<infinitycastlewm::canvas::CanvasLoc>,
     pub namespace: String,
     /// The output it was created for, entered then unless it is a placeholder
     /// (no monitor attached). Until the layer has a position it is told this
@@ -159,7 +159,7 @@ pub struct CanvasLayer {
     pub configured_size: Option<smithay::utils::Size<i32, Logical>>,
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// Layer-shell surfaces of `layer` on `output` with their mapped
     /// geometries, topmost first. The protocol has no z-order within a
     /// wlr-layer, so map order decides (newest on top) unless `layer_order`
@@ -217,7 +217,7 @@ impl InfiniteCastle {
     pub fn canvas_layer_applied_rule(
         &self,
         idx: usize,
-    ) -> Option<infinitecastlevm::config::AppliedWindowRule> {
+    ) -> Option<infinitycastlewm::config::AppliedWindowRule> {
         let cl = self.canvas_layers.get(idx)?;
         let instance_idx = self.canvas_layers[..idx]
             .iter()
@@ -229,8 +229,8 @@ impl InfiniteCastle {
 
     /// The chrome a canvas layer wears. A layer never gets a title bar and does
     /// not inherit `[decorations]`, so this is the per-rule opt-in border alone.
-    pub fn canvas_layer_chrome(&self, idx: usize) -> infinitecastlevm::canvas::Chrome {
-        infinitecastlevm::canvas::Chrome {
+    pub fn canvas_layer_chrome(&self, idx: usize) -> infinitycastlewm::canvas::Chrome {
+        infinitycastlewm::canvas::Chrome {
             bar: 0,
             border: self
                 .canvas_layer_applied_rule(idx)

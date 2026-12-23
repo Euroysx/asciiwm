@@ -7,12 +7,12 @@ use smithay::desktop::Window;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::seat::WaylandFocus;
 
-use infinitecastlevm::stage::ElementId;
+use infinitycastlewm::stage::ElementId;
 
-use super::{AdoptOrigin, InfiniteCastle, RelaunchCommand, StageWindow, SuspendedId};
+use super::{AdoptOrigin, InfinityCastle, RelaunchCommand, StageWindow, SuspendedId};
 use crate::surface_tree::focus_belongs_to_toplevel;
 
-impl InfiniteCastle {
+impl InfinityCastle {
     fn standin_place(&self, sid: SuspendedId) -> Option<ElementId> {
         self.find_suspended(sid)
             .and_then(|s| self.stage.id_of(&StageWindow::Suspended(s)))

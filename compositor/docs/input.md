@@ -1,11 +1,11 @@
 # Input devices
 
-<!-- description: Settings for keyboard, trackpad, mouse, touchscreen, drawing tablet and pointer in infinitecastlevm. -->
+<!-- description: Settings for keyboard, trackpad, mouse, touchscreen, drawing tablet and pointer in infinitycastlewm. -->
 
 For what keys and gestures do, see [Default keys](keys.md).
 
 ```toml
-# ~/.config/infinitecastlevm/config.toml
+# ~/.config/infinitycastlewm/config.toml
 [input.keyboard]
 layout = "us,de"                    # two layouts
 options = "grp:win_space_toggle"    # Super+Space switches between them
@@ -15,7 +15,7 @@ accel_speed = 0.3                   # a bit faster
 ```
 
 Changes apply when the file is saved, with two exceptions: `num_lock` and `caps_lock` are
-read when infinitecastlevm starts, and an open app keeps its pointer theme until it is restarted.
+read when infinitycastlewm starts, and an open app keeps its pointer theme until it is restarted.
 
 ## Keyboard
 
@@ -23,7 +23,7 @@ read when infinitecastlevm starts, and an open app keeps its pointer theme until
 
 <!-- settings: input.keyboard -->
 
-With none of `layout`, `variant`, `options` and `model` set, infinitecastlevm uses the keyboard settings of the system, the ones `localectl status` shows, and a US layout if there are none. They are read once, when infinitecastlevm starts. With any of the four set, only the config counts: `options = "caps:escape"` alone means a US layout.
+With none of `layout`, `variant`, `options` and `model` set, infinitycastlewm uses the keyboard settings of the system, the ones `localectl status` shows, and a US layout if there are none. They are read once, when infinitycastlewm starts. With any of the four set, only the config counts: `options = "caps:escape"` alone means a US layout.
 
 A layout switch on Alt+Shift, Ctrl+Shift, Ctrl+Alt or Ctrl+Super that comes from the system works as a tap of those keys: it switches when the keys are let go and nothing else was pressed, also on the lock screen. Several layouts from the system with no switch get such a tap of Alt+Shift, unless the config binds `switch-layout` itself. A tap binding of the same keys in `[keybindings]`, "none" included, takes its place.
 
@@ -111,7 +111,7 @@ These bindings also work on the lock screen.
 For `Alt+Shift` use the binding. The option `grp:alt_shift_toggle` stops every other
 binding that has `Alt+Shift` in it, such as `Alt+Shift` + drag.
 
-`infinitecastlevm msg layout` prints the layout in use.
+`infinitycastlewm msg layout` prints the layout in use.
 
 ## Trackpad
 
@@ -246,7 +246,7 @@ Whether the touchscreen is on.
 
 Default: `"none"`
 
-The monitor a touch goes to, by connector name. With "none", or if it isn't connected, infinitecastlevm picks one. An entry in `[[input.touch.devices]]` wins over this.
+The monitor a touch goes to, by connector name. With "none", or if it isn't connected, infinitycastlewm picks one. An entry in `[[input.touch.devices]]` wins over this.
 
 **Example:**
 
@@ -282,7 +282,7 @@ Name of the device, as `libinput list-devices` prints it. `*` stands for any tex
 
 ### `map_to_output`
 
-Connector name of its monitor. With "none", infinitecastlevm picks one, whatever `[input.touch]` says.
+Connector name of its monitor. With "none", infinitycastlewm picks one, whatever `[input.touch]` says.
 
 <!-- /settings -->
 
@@ -296,7 +296,7 @@ In `[input.tablet]`:
 
 Default: `"none"`
 
-The monitor that drawing tablets go to, by connector name. With "none", or if it isn't connected, infinitecastlevm picks one: the monitor libinput names for the tablet, one of the same size, or the built-in screen.
+The monitor that drawing tablets go to, by connector name. With "none", or if it isn't connected, infinitycastlewm picks one: the monitor libinput names for the tablet, one of the same size, or the built-in screen.
 
 <!-- /settings -->
 
@@ -316,13 +316,13 @@ In `[cursor]`:
 
 Default: `"none"`
 
-Pointer theme, e.g. "Adwaita". With "none", infinitecastlevm uses the theme named "default" and apps use `XCURSOR_THEME`.
+Pointer theme, e.g. "Adwaita". With "none", infinitycastlewm uses the theme named "default" and apps use `XCURSOR_THEME`.
 
 ### `size`
 
 Default: `0`
 
-Pointer size, e.g. 32. With 0, infinitecastlevm uses 24 and apps use `XCURSOR_SIZE`.
+Pointer size, e.g. 32. With 0, infinitycastlewm uses 24 and apps use `XCURSOR_SIZE`.
 
 ### `inactive_opacity`
 

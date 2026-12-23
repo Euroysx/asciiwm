@@ -14,11 +14,11 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Point, SERIAL_COUNTER};
 use smithay::wayland::seat::WaylandFocus;
 
-use infinitecastlevm::canvas::CanvasLoc;
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::canvas::CanvasLoc;
+use infinitycastlewm::window_ext::WindowExt;
 
 use super::relaunch::RelaunchPlace;
-use super::{InfiniteCastle, StageWindow, SuspendedWindow};
+use super::{InfinityCastle, StageWindow, SuspendedWindow};
 use crate::surface_tree::focus_belongs_to_toplevel;
 
 /// How long an untouched window stays young: a splash loading a project can
@@ -73,7 +73,7 @@ impl YoungWindows {
     }
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// The user acted on `window`, so it is no longer young.
     pub fn touch_young_window(&mut self, window: &Window) {
         self.young_windows.0.remove(window);

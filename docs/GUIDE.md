@@ -44,7 +44,7 @@ This repository contains templates, the compositor's source, scripts, widgets, t
 
 ## Updates and removal
 
-Close Castle after saving work. Re-run `./setup.sh` for script/config updates, or `./setup.sh --rebuild` for a changed compositor. Setup retains the background section and saves the previous generated config as `config.toml.previous` when replaced. Back up custom edits first. `--prefix /absolute/empty/path` chooses a standalone install; use the same prefix with uninstall. Paths must be canonical and free of spaces. `--cache` must be a separate dedicated directory. Default cache: `${XDG_CACHE_HOME:-$HOME/.cache}/infinitecastlevm-build`.
+Close Castle after saving work. Re-run `./setup.sh` for script/config updates, or `./setup.sh --rebuild` for a changed compositor. Setup retains the background section and saves the previous generated config as `config.toml.previous` when replaced. Back up custom edits first. `--prefix /absolute/empty/path` chooses a standalone install; use the same prefix with uninstall. Paths must be canonical and free of spaces. `--cache` must be a separate dedicated directory. Default cache: `${XDG_CACHE_HOME:-$HOME/.cache}/infinitycastlewm-build`.
 
 ```sh
 ./uninstall.sh --check
@@ -55,4 +55,4 @@ Removal moves the managed directory into a private sibling backup, leaving app p
 
 ### Optional Hyprland integration
 
-Only for an existing compatible Lua Hyprland + Quickshell profile with a 44-pixel top bar, systemd user session, `luac`, `qs`, `hyprshot`, `slurp`, and `~/.config/hypr/custom/keybinds.lua` already loaded. Review `hypr/99-infinitecastlevm.lua` first: it expects `terminal`, `fileManager`, `browser`, `codeEditor`, `textEditor` and the Quickshell actions in that file. It replaces several global shortcuts with context-aware routes and adds Ctrl+Super+D. Not for stock Hyprland or a fresh desktop. Use `./setup.sh --hypr --check`, then `./setup.sh --hypr` only on a matching system. This mode uses `~/.local/share/infinitecastlevm-hypr` and `~/.local/bin`; check removal with `./uninstall.sh --hypr --check` before `./uninstall.sh --hypr`. Do not run both modes together.
+Only for an existing compatible Lua Hyprland + Quickshell profile with a 44-pixel top bar, systemd user session, `luac`, `qs`, `hyprshot`, `slurp`, and `~/.config/hypr/custom/keybinds.lua` already loaded. Review `hypr/99-infinitycastlewm.lua` first: it expects `terminal`, `fileManager`, `browser`, `codeEditor`, `textEditor` and the Quickshell actions in that file. It replaces several global shortcuts with context-aware routes and adds Ctrl+Super+D. Not for stock Hyprland or a fresh desktop. Use `./setup.sh --hypr --check`, then `./setup.sh --hypr` only on a matching system. This mode uses `~/.local/share/infinitycastlewm-hypr` and `~/.local/bin`; check removal with `./uninstall.sh --hypr --check` before `./uninstall.sh --hypr`. Do not run both modes together.

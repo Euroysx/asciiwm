@@ -1,5 +1,5 @@
 [Unit]
-Description=infinitecastlevm, a trackpad-first infinite canvas Wayland compositor
+Description=infinitycastlewm, a trackpad-first infinite canvas Wayland compositor
 # A package update that restarts user units would close every app.
 RefuseManualStop=yes
 BindsTo=graphical-session.target
@@ -15,4 +15,4 @@ Slice=session.slice
 Type=notify
 NotifyAccess=main
 UnsetEnvironment=WAYLAND_DISPLAY DISPLAY WAYLAND_SOCKET
-ExecStart=infinitecastlevm --backend udev
+ExecStart=infinitycastlewm --backend udev

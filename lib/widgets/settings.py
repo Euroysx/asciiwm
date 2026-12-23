@@ -54,9 +54,9 @@ import castlelib as dl  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import widget_tools as wt  # noqa: E402
 
-CASTLE, CASTLEW, INFINITECASTLEVM = (str(ROOT / n) for n in ('castle', 'castlew', 'infinitecastlevm'))
+CASTLE, CASTLEW, INFINITYCASTLEWM = (str(ROOT / n) for n in ('castle', 'castlew', 'infinitycastlewm'))
 CONFIG = ROOT / 'config.toml'
-SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'infinitecastlevm' / f'ipc-{WL}.sock')
+SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'infinitycastlewm' / f'ipc-{WL}.sock')
 TOP, WIDTH, THUMB = 58, 396, (66, 40)  # TOP clears the status bar, so its gear can close this again
 
 PAGES = {'look': 'Look', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
@@ -118,7 +118,7 @@ window {{ background: transparent; }}
 
 def run(*cmd):
     try:
-        return subprocess.run([str(c) for c in cmd], env=dict(CHILD_ENV, INFINITECASTLEVM_SOCKET=SOCK), timeout=30,
+        return subprocess.run([str(c) for c in cmd], env=dict(CHILD_ENV, INFINITYCASTLEWM_SOCKET=SOCK), timeout=30,
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL).returncode == 0
     except (OSError, subprocess.SubprocessError):
@@ -267,7 +267,7 @@ class Settings:
         head.append(self.button('close', '✕', self.quit, cls='quiet', tip='Close · Esc'))
         self.body.append(head)
         self.even([
-            self.button('home', 'Home', lambda: self.start(INFINITECASTLEVM, 'msg', 'action', 'home-toggle'), 'home',
+            self.button('home', 'Home', lambda: self.start(INFINITYCASTLEWM, 'msg', 'action', 'home-toggle'), 'home',
                         tip='Back to the middle, and back again'),
             self.button('fit', 'Fit', lambda: self.start(CASTLE, 'fit'), 'fit_screen', tip='Fit the focused window'),
             self.button('mission', 'Windows', lambda: self.start(CASTLEW, 'toggle', 'mission'), 'grid_view',
@@ -413,7 +413,7 @@ class Settings:
         self.even([self.button('updates', 'Updates', lambda: self.start(CASTLEW, 'open', 'updates'), 'update'),
                    self.button('procs', 'Processes', lambda: self.start(CASTLEW, 'open', 'procs'), 'memory'),
                    self.button('layouts', 'Places', lambda: self.start(CASTLEW, 'open', 'layouts'), 'bookmark')], 3)
-        self.even([self.button('reload', 'Reload config', lambda: self.start(INFINITECASTLEVM, 'msg', 'action', 'reload-config'),
+        self.even([self.button('reload', 'Reload config', lambda: self.start(INFINITYCASTLEWM, 'msg', 'action', 'reload-config'),
                                'refresh', tip='Read config.toml again'),
                    self.button('captures', 'Screenshots', lambda: self.start(CASTLE, 'captures'), 'image',
                                tip='Your recent captures')], 2)
@@ -486,7 +486,7 @@ class Settings:
 
         def work():
             try:
-                p = subprocess.run([CASTLE, 'doctor'], env=dict(CHILD_ENV, INFINITECASTLEVM_SOCKET=SOCK), timeout=40, text=True,
+                p = subprocess.run([CASTLE, 'doctor'], env=dict(CHILD_ENV, INFINITYCASTLEWM_SOCKET=SOCK), timeout=40, text=True,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 out, ok = p.stdout, p.returncode == 0
             except (OSError, subprocess.SubprocessError):

@@ -6,7 +6,7 @@ use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 use smithay::input::pointer::CursorImageStatus;
 use smithay::utils::{Logical, Point, Transform};
 
-use super::InfiniteCastle;
+use super::InfinityCastle;
 
 /// Embedded left-pointer fallback used when no xcursor theme is resolvable
 /// (e.g. minimal NixOS configs). 24×24 RGBA, hotspot (7, 4). Sourced from
@@ -90,7 +90,7 @@ impl CursorState {
     }
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     pub fn cursor_is_animated(&self) -> bool {
         self.cursor.is_animated()
     }

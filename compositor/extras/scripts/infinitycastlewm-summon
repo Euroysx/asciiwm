@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""infinitecastlevm-summon: bring a window to where you are, and send it home again.
+"""infinitycastlewm-summon: bring a window to where you are, and send it home again.
 
 A drop-down terminal on one key. The first press starts it, the next parks it
 at its home on the canvas, the next brings it back to the same spot on screen.
 
     # config.toml
     [keybindings]
-    "mod+grave" = "spawn infinitecastlevm-summon dropdown-term foot --app-id dropdown-term"
+    "mod+grave" = "spawn infinitycastlewm-summon dropdown-term foot --app-id dropdown-term"
 
     [[window_rules]]
     app_id = "dropdown-term"   # its own app_id (kitty: --class dropdown-term)
@@ -14,9 +14,9 @@ at its home on the canvas, the next brings it back to the same spot on screen.
     position = [0, 150]        # from the screen center, Y-up
     size = [1000, 400]
 
-Usage: infinitecastlevm-summon [--home X Y] APP_ID [COMMAND...]
+Usage: infinitycastlewm-summon [--home X Y] APP_ID [COMMAND...]
 --home is the canvas point (Y-up) where the window waits; default 0 0.
-Deps: python3, and `infinitecastlevm` on PATH.
+Deps: python3, and `infinitycastlewm` on PATH.
 """
 import argparse
 import json
@@ -27,21 +27,21 @@ import time
 
 
 def msg(*args):
-    out = subprocess.run(["infinitecastlevm", "msg", "--json", *args], capture_output=True, text=True)
-    reply = json.loads(out.stdout or '{"Err": "no reply from infinitecastlevm"}')
+    out = subprocess.run(["infinitycastlewm", "msg", "--json", *args], capture_output=True, text=True)
+    reply = json.loads(out.stdout or '{"Err": "no reply from infinitycastlewm"}')
     if "Err" in reply:
-        sys.exit(f"infinitecastlevm-summon: {reply['Err']}")
+        sys.exit(f"infinitycastlewm-summon: {reply['Err']}")
     return reply["Ok"]
 
 
-parser = argparse.ArgumentParser(usage="infinitecastlevm-summon [--home X Y] APP_ID [COMMAND...]")
+parser = argparse.ArgumentParser(usage="infinitycastlewm-summon [--home X Y] APP_ID [COMMAND...]")
 parser.add_argument("--home", nargs=2, type=int, default=[0, 0], metavar=("X", "Y"))
 parser.add_argument("app_id")
 parser.add_argument("command", nargs=argparse.REMAINDER)
 args = parser.parse_args()
 
 # What to restore next time: the focused window, the view, the spot on screen.
-memo_path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), f"infinitecastlevm-summon-{args.app_id}.json")
+memo_path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), f"infinitycastlewm-summon-{args.app_id}.json")
 try:
     with open(memo_path) as f:
         memo = json.load(f)
@@ -67,7 +67,7 @@ if here:
     # Focusing a window out of view pans to it, so hand focus back only
     # while the view is where the window was brought.
     if memo.get("focus") is not None and memo.get("camera") == camera:
-        subprocess.run(["infinitecastlevm", "msg", "focus", "--id", str(memo["focus"])], capture_output=True)
+        subprocess.run(["infinitycastlewm", "msg", "focus", "--id", str(memo["focus"])], capture_output=True)
 elif away:
     wid = str(away["id"])
     spot = memo.get("spot", [0, 0])
@@ -87,7 +87,7 @@ elif args.command:
         sys.exit(0)
     memo = {"focus": focused, "camera": camera, "started": now}
 else:
-    sys.exit(f"infinitecastlevm-summon: no window with app_id {args.app_id!r}, and no command to start")
+    sys.exit(f"infinitycastlewm-summon: no window with app_id {args.app_id!r}, and no command to start")
 
 with open(memo_path, "w") as f:
     json.dump(memo, f)

@@ -76,10 +76,10 @@ def _discover_env():
 _discover_env()
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE if (HERE / '.standalone').is_file() else Path(os.environ.get('CASTLE_ROOT', HOME / '.local/share/infinitecastlevm-hypr'))
+ROOT = HERE if (HERE / '.standalone').is_file() else Path(os.environ.get('CASTLE_ROOT', HOME / '.local/share/infinitycastlewm-hypr'))
 if (ROOT / '.standalone').is_file():
     os.environ['CASTLE_ROOT'] = str(ROOT)
-UNIT = 'infinitecastlevm.service'
+UNIT = 'infinitycastlewm.service'
 BAR = 'quickshell:bar'
 OK, BAD, WARN = '\033[32m ok \033[0m', '\033[31mfail\033[0m', '\033[33mwarn\033[0m'
 
@@ -132,7 +132,7 @@ def socket():
     import castlelib as dl
     sock = dl.ipc_socket()
     try:
-        if sock and Path('/proc/%d/exe' % dl._peer_pid(Path(sock))).resolve() == ROOT / 'infinitecastlevm':
+        if sock and Path('/proc/%d/exe' % dl._peer_pid(Path(sock))).resolve() == ROOT / 'infinitycastlewm':
             return sock
     except OSError:
         pass
@@ -148,8 +148,8 @@ def msg(*args, check=False):
     s = socket()
     if not s:
         return None
-    r = sp.run([str(ROOT / 'infinitecastlevm'), 'msg', *map(str, args)], capture_output=True,
-               text=True, timeout=5, env=dict(env(), INFINITECASTLEVM_SOCKET=s), check=False)
+    r = sp.run([str(ROOT / 'infinitycastlewm'), 'msg', *map(str, args)], capture_output=True,
+               text=True, timeout=5, env=dict(env(), INFINITYCASTLEWM_SOCKET=s), check=False)
     return r.stdout if r.returncode == 0 else None
 
 
@@ -205,7 +205,7 @@ def cmd_pointer():
     if isinstance(threshold, (float, int)) and zoom < threshold:
         print('Map mode: clicks navigate. Alt + 0 returns to app interaction.')
     active = hypr('activewindow', default={}) or {}
-    if (active.get('class') != 'io.github.euroysx.InfiniteCastleVM' or
+    if (active.get('class') != 'io.github.euroysx.InfinityCastleWM' or
             str(active.get('pid')) != unit('MainPID')):
         print('Not sampled: Castle must be visible and focused. No input sent.')
         return 0
@@ -246,7 +246,7 @@ def cmd_status():
     print(f'bind        Ctrl + Super + D {"present" if host_bind() else "MISSING"}')
     if st:
         ws = st.get('windows', [])
-        if (ROOT / 'infinitecastlevm.next.sha256').exists():
+        if (ROOT / 'infinitycastlewm.next.sha256').exists():
             print('update      staged for next cold start')
         print(f'windows     {len(ws)}  zoom {st.get("zoom", 0):.2f}'
               f'  widgets {len(_widget_state(st))}')
@@ -300,11 +300,11 @@ def cmd_doctor(fix=False):
         checks.append(good)
         print(f'[{OK if good else BAD}] {name:<28} {note or detail}')
 
-    check('compositor binary', lambda: (os.access(ROOT / 'infinitecastlevm', os.X_OK), str(ROOT / 'infinitecastlevm')))
+    check('compositor binary', lambda: (os.access(ROOT / 'infinitycastlewm', os.X_OK), str(ROOT / 'infinitycastlewm')))
     check('xwayland satellite', lambda: (os.access(ROOT / 'xwayland-satellite', os.X_OK), 'x11 apps'))
-    check('config valid', lambda: (run(ROOT / 'infinitecastlevm', '--config', ROOT / 'config.toml',
-                                      '--check-config', check=False).returncode == 0, 'infinitecastlevm --check-config'))
-    check('hyprland block', lambda: ('BEGIN infinitecastlevm' in
+    check('config valid', lambda: (run(ROOT / 'infinitycastlewm', '--config', ROOT / 'config.toml',
+                                      '--check-config', check=False).returncode == 0, 'infinitycastlewm --check-config'))
+    check('hyprland block', lambda: ('BEGIN infinitycastlewm' in
                                      (HOME / '.config/hypr/custom/keybinds.lua').read_text(), 'keybinds.lua'))
     errors = run('hyprctl', 'configerrors', check=False)
     check('hyprland config clean', lambda: (errors.returncode != 127 and not errors.stdout.strip(), 'no errors'))
@@ -355,8 +355,8 @@ def open_window(token):
     if not s:
         print('canvas is not running; start Castle first')
         return 1
-    r = sp.run([str(ROOT / 'infinitecastlevm'), 'msg', 'action', 'exec', str(ROOT / 'launch'), token],
-               capture_output=True, text=True, timeout=6, env=dict(env(), INFINITECASTLEVM_SOCKET=s))
+    r = sp.run([str(ROOT / 'infinitycastlewm'), 'msg', 'action', 'exec', str(ROOT / 'launch'), token],
+               capture_output=True, text=True, timeout=6, env=dict(env(), INFINITYCASTLEWM_SOCKET=s))
     return 0 if r.returncode == 0 else 1
 
 
@@ -458,7 +458,7 @@ def _bg_write(kind, path=None, mirror=False):
         candidate = Path(tmp) / 'config.toml'
         candidate.write_text(updated)
         candidate.chmod(cfgp.stat().st_mode & 0o777)
-        result = sp.run([str(ROOT / 'infinitecastlevm'), '--config', str(candidate), '--check-config'],
+        result = sp.run([str(ROOT / 'infinitycastlewm'), '--config', str(candidate), '--check-config'],
                         capture_output=True, text=True, timeout=8)
         if result.returncode == 0:
             if cfgp.read_text() != original:
@@ -721,7 +721,7 @@ def cmd_pan(argv):
         tmp = cfgp.with_suffix('.pan.tmp')
         tmp.write_text(t)
         tmp.chmod(cfgp.stat().st_mode & 0o777)
-        check = sp.run([str(ROOT / 'infinitecastlevm'), '--config', str(tmp), '--check-config'],
+        check = sp.run([str(ROOT / 'infinitycastlewm'), '--config', str(tmp), '--check-config'],
                        capture_output=True, text=True, timeout=8)
         if check.returncode:
             tmp.unlink(missing_ok=True)
@@ -1136,15 +1136,15 @@ def cmd_sign(argv):
 
 
 # ---------------------------------------------------------------- widgets
-WIDGETS = {'castlevm.hud': '--hud', 'castlevm.dock': '--dock', 'castlevm.bar': '--bar'}
+WIDGETS = {'castlewm.hud': '--hud', 'castlewm.dock': '--dock', 'castlewm.bar': '--bar'}
 
 
 def _widget_state(st):
     have = {p.get('app_id'): p for p in (st.get('pinned') or []) if p.get('app_id') in WIDGETS}
-    if 'castlevm-dock' in (st.get('layers') or []):
-        have['castlevm.dock'] = {'layer': True}
-    if 'castlevm-bar' in (st.get('layers') or []):
-        have['castlevm.bar'] = {'layer': True}
+    if 'castlewm-dock' in (st.get('layers') or []):
+        have['castlewm.dock'] = {'layer': True}
+    if 'castlewm-bar' in (st.get('layers') or []):
+        have['castlewm.bar'] = {'layer': True}
     return have
 
 
@@ -1339,7 +1339,7 @@ def cmd_bench(argv):
 
 def cmd_install_bind():
     p = HOME / '.config/hypr/custom/keybinds.lua'
-    if 'BEGIN infinitecastlevm' in p.read_text():
+    if 'BEGIN infinitycastlewm' in p.read_text():
         return 0
     return sp.run([str(ROOT / 'rollback'), '--install']).returncode
 
@@ -1356,7 +1356,7 @@ def main(argv):
             if st:
                 print('windows:', len(st['windows']), 'zoom:', st['zoom'], 'widgets:', len(_widget_state(st)))
             if cmd == 'doctor':
-                return sp.run([ROOT/'infinitecastlevm', '--config', ROOT/'config.toml', '--check-config']).returncode
+                return sp.run([ROOT/'infinitycastlewm', '--config', ROOT/'config.toml', '--check-config']).returncode
             return 0
     if cmd == 'doctor' and '--fix' in argv[2:]:
         done = _fixes()

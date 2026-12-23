@@ -41,7 +41,7 @@ class Layouts(unittest.TestCase):
 
     def test_session_records_cards_but_not_overlays_or_apps(self):
         st = {'windows': [win(1, 'castle-todo', at=(3.4, -2)), win(2, 'firefox'), win(3, 'castle-keysheet')],
-              'pinned': [win(4, 'castlevm.hud')], 'layers': ['castle-settings']}
+              'pinned': [win(4, 'castlewm.hud')], 'layers': ['castle-settings']}
         self.assertEqual(dl.session_widgets(st), {'todo': [3, -2], 'hud': None})
 
 
@@ -77,7 +77,7 @@ class Stored(unittest.TestCase):
 class Tools(unittest.TestCase):
     def test_desktop_and_windows_programs_cannot_be_ended(self):
         for comm, argv in (('main', ['C:\\Program Files\\MT5\\terminal64.exe']), ('metaeditor64.ex', ['x']),
-                           ('infinitecastlev', ['infinitecastlevm']), ('Hyprland', ['Hyprland']), ('wineserver', ['wineserver'])):
+                           ('infinitycastlew', ['infinitycastlewm']), ('Hyprland', ['Hyprland']), ('wineserver', ['wineserver'])):
             self.assertTrue(gadgets.kept(comm, argv), comm)
         self.assertFalse(gadgets.kept('firefox', ['/usr/bin/firefox']))
 

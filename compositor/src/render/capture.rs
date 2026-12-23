@@ -56,9 +56,9 @@ fn capture_min_interval(max_fps: u32) -> Option<std::time::Duration> {
 /// fails to export gets no wait at all, so that frame completes while the GPU
 /// may still be writing it.
 fn complete_after_sync(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     sync: smithay::backend::renderer::sync::SyncPoint,
-    complete: impl FnOnce(&mut crate::state::InfiniteCastle) + 'static,
+    complete: impl FnOnce(&mut crate::state::InfinityCastle) + 'static,
 ) {
     use smithay::reexports::calloop::{Interest, Mode, PostAction, generic::Generic};
 
@@ -69,7 +69,7 @@ fn complete_after_sync(
     let mut complete = Some(complete);
     let _ = state.loop_handle.insert_source(
         Generic::new(fd, Interest::READ, Mode::OneShot),
-        move |_, _, data: &mut crate::state::InfiniteCastle| {
+        move |_, _, data: &mut crate::state::InfinityCastle| {
             if let Some(complete) = complete.take() {
                 complete(data);
             }
@@ -97,7 +97,7 @@ fn wait_if_unexportable<R: CastleRenderer>(
 /// needs that output rendered; a toplevel capture drains from any output's
 /// pass, so the output whose pass held it back is enough.
 fn schedule_capture_retry(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     delay: std::time::Duration,
     output: Output,
 ) {
@@ -106,7 +106,7 @@ fn schedule_capture_retry(
     let _ =
         state
             .loop_handle
-            .insert_source(timer, move |_, _, data: &mut crate::state::InfiniteCastle| {
+            .insert_source(timer, move |_, _, data: &mut crate::state::InfinityCastle| {
                 data.redraws_needed.insert(output.clone());
                 TimeoutAction::Drop
             });
@@ -144,8 +144,8 @@ pub struct CaptureWork {
 /// would. A pass with work leaves that to [`render_toplevel_captures`], which
 /// runs only when the primary renderer is available; without one, the pass
 /// captures nothing and schedules no retry.
-pub fn capture_work_pending(state: &mut crate::state::InfiniteCastle, output: &Output) -> CaptureWork {
-    use infinitecastlevm::protocols::image_copy_capture::PendingCaptureKind;
+pub fn capture_work_pending(state: &mut crate::state::InfinityCastle, output: &Output) -> CaptureWork {
+    use infinitycastlewm::protocols::image_copy_capture::PendingCaptureKind;
 
     let timestamp = crate::state::monotonic_now();
     let min_interval = capture_min_interval(state.config.backend.max_capture_fps);
@@ -198,7 +198,7 @@ fn capture_elements<R: CastleRenderer>(
 /// `elements`, the output as this pass composed it. A frame left parked costs
 /// nothing until a later pass, run for another reason, judges it again.
 pub fn promote_output_captures<R: CastleRenderer>(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     output: &Output,
     elements: &[OutputRenderElements<R>],
 ) {
@@ -236,14 +236,14 @@ pub fn promote_output_captures<R: CastleRenderer>(
 
 /// Fulfill pending screencopy requests by rendering to offscreen textures.
 pub fn render_screencopy<R: CastleRenderer>(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     renderer: &mut R,
     output: &Output,
     elements: &[OutputRenderElements<R>],
 ) where
     OutputRenderElements<R>: RenderElement<R>,
 {
-    use infinitecastlevm::protocols::screencopy::ScreencopyBuffer;
+    use infinitycastlewm::protocols::screencopy::ScreencopyBuffer;
 
     let timestamp = crate::state::monotonic_now();
     let min_interval = capture_min_interval(state.config.backend.max_capture_fps);
@@ -568,7 +568,7 @@ fn render_to_dmabuf<R: CastleRenderer, E: RenderElement<R>>(
 /// first and those [`promote_output_captures`] promoted, by rendering
 /// `elements` into the client's buffer.
 pub fn render_capture_frames<R: CastleRenderer>(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     renderer: &mut R,
     output: &Output,
     elements: &[OutputRenderElements<R>],
@@ -584,7 +584,7 @@ pub fn render_capture_frames<R: CastleRenderer>(
     while i < state.pending_captures.len() {
         let matches = matches!(
             &state.pending_captures[i].kind,
-            infinitecastlevm::protocols::image_copy_capture::PendingCaptureKind::Output(o) if o == output,
+            infinitycastlewm::protocols::image_copy_capture::PendingCaptureKind::Output(o) if o == output,
         );
         if matches {
             pending.push(state.pending_captures.swap_remove(i));
@@ -707,10 +707,10 @@ pub fn render_capture_frames<R: CastleRenderer>(
                 .frame
                 .presentation_time(tv_sec_hi, tv_sec_lo, tv_nsec);
             let frame = capture.frame.clone();
-            let done = move |data: &mut crate::state::InfiniteCastle| {
+            let done = move |data: &mut crate::state::InfinityCastle| {
                 frame.ready();
                 let frame_data = frame.data::<std::sync::Mutex<
-                    infinitecastlevm::protocols::image_copy_capture::CaptureFrameData,
+                    infinitycastlewm::protocols::image_copy_capture::CaptureFrameData,
                 >>();
                 if let Some(fd) = frame_data {
                     let fd = fd.lock().unwrap();
@@ -729,7 +729,7 @@ pub fn render_capture_frames<R: CastleRenderer>(
 /// and popups at `scale`, with the window's geometry origin at (0,0). `None`
 /// when there is no window, or it has no size.
 fn toplevel_capture_elements<R: CastleRenderer>(
-    state: &crate::state::InfiniteCastle,
+    state: &crate::state::InfinityCastle,
     renderer: &mut R,
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
     scale: Scale<f64>,
@@ -753,7 +753,7 @@ fn toplevel_capture_elements<R: CastleRenderer>(
     let origin = Point::<i32, smithay::utils::Logical>::from((-geo.loc.x, -geo.loc.y))
         .to_physical_precise_round(scale);
 
-    let opacity = infinitecastlevm::config::applied_rule(surface)
+    let opacity = infinitycastlewm::config::applied_rule(surface)
         .and_then(|r| r.opacity)
         .unwrap_or(1.0) as f32;
 
@@ -823,13 +823,13 @@ fn toplevel_capture_elements<R: CastleRenderer>(
 /// the cursor position against the captured window's geometry, which isn't
 /// wired in yet. Per-window screencast clients typically don't request it.
 pub fn render_toplevel_captures<R: CastleRenderer>(
-    state: &mut crate::state::InfiniteCastle,
+    state: &mut crate::state::InfinityCastle,
     renderer: &mut R,
     output: &Output,
 ) where
     OutputRenderElements<R>: RenderElement<R>,
 {
-    use infinitecastlevm::protocols::image_copy_capture::PendingCaptureKind;
+    use infinitycastlewm::protocols::image_copy_capture::PendingCaptureKind;
 
     let timestamp = crate::state::monotonic_now();
     let min_interval = capture_min_interval(state.config.backend.max_capture_fps);
@@ -982,10 +982,10 @@ pub fn render_toplevel_captures<R: CastleRenderer>(
                 .frame
                 .presentation_time(tv_sec_hi, tv_sec_lo, tv_nsec);
             let frame = capture.frame.clone();
-            let done = move |data: &mut crate::state::InfiniteCastle| {
+            let done = move |data: &mut crate::state::InfinityCastle| {
                 frame.ready();
                 let frame_data = frame.data::<std::sync::Mutex<
-                    infinitecastlevm::protocols::image_copy_capture::CaptureFrameData,
+                    infinitycastlewm::protocols::image_copy_capture::CaptureFrameData,
                 >>();
                 if let Some(fd) = frame_data {
                     let fd = fd.lock().unwrap();

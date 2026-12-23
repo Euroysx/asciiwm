@@ -2,7 +2,7 @@
 //! outside a window's frame, and split with a neighbour across a shared gap
 //! so it never covers that neighbour's frame.
 
-use infinitecastlevm::config::{BTN_LEFT, BTN_RIGHT};
+use infinitycastlewm::config::{BTN_LEFT, BTN_RIGHT};
 use smithay::desktop::Window;
 use smithay::input::pointer::{CursorIcon, CursorImageStatus};
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge;

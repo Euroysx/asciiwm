@@ -6,7 +6,7 @@ home=Path.home(); root=Path(__file__).resolve().parent
 if (root/'.standalone').is_file():sys.exit('Use start for a standalone installation')
 runtime=Path(os.environ.get('XDG_RUNTIME_DIR',f'/run/user/{os.getuid()}'))
 os.environ['XDG_RUNTIME_DIR']=str(runtime)
-unit='infinitecastlevm.service'; app='io.github.euroysx.InfiniteCastleVM'; name='castlevm-canvas'; ws='special:'+name
+unit='infinitycastlewm.service'; app='io.github.euroysx.InfinityCastleWM'; name='castlewm-canvas'; ws='special:'+name
 
 def cmd(*a):
     return sp.check_output(a,text=True,timeout=8).strip()
@@ -72,7 +72,7 @@ def toggle():
         if sp.run(['systemctl','--user','is-active','--quiet',unit]).returncode:
             # Only this cold-start path can promote a staged binary. Never
             # replace the executable of a compositor with clients attached.
-            if (root/'infinitecastlevm.next.sha256').exists():
+            if (root/'infinitycastlewm.next.sha256').exists():
                 status=sp.run(['systemctl','--user','is-active',unit],capture_output=True,text=True)
                 if status.stdout.strip() not in ('inactive','failed') or client():
                     raise RuntimeError('Update deferred: Castle is not stopped')
@@ -92,7 +92,7 @@ def toggle():
                 '/usr/bin/env','-u','DISPLAY','-u','WAYLAND_SOCKET','-u','HYPRLAND_INSTANCE_SIGNATURE','-u','XDG_ACTIVATION_TOKEN',
                 # ahead of the apps it draws; reset-on-fork keeps those at normal priority
                 'nice','-n','-8','chrt','--reset-on-fork','--other','0',
-                str(root/'infinitecastlevm'),'--backend','winit','--config',str(root/'config.toml'))
+                str(root/'infinitycastlewm'),'--backend','winit','--config',str(root/'config.toml'))
         for _ in range(100):
             time.sleep(.07); c=client()
             if c: break
@@ -113,7 +113,7 @@ def toggle():
     if special(monitor())!=ws: raise RuntimeError('Hyprland did not show canvas')
     # Showing a special workspace does not always move keyboard focus into it.
     # Without this, typing would land in the app behind the canvas.
-    dispatch('hl.dsp.focus({window="class:io.github.euroysx.InfiniteCastleVM"})')
+    dispatch('hl.dsp.focus({window="class:io.github.euroysx.InfinityCastleWM"})')
     active=cmd('hyprctl','-j','activewindow')
     if json.loads(active).get('class')!=app: raise RuntimeError('Canvas shown but not focused')
 if __name__=='__main__':

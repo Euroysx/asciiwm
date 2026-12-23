@@ -124,7 +124,7 @@ pub(super) fn wallpaper_files() -> Vec<String> {
     files
 }
 
-/// The shaders that come with infinitecastlevm besides the dot grid.
+/// The shaders that come with infinitycastlewm besides the dot grid.
 pub(super) fn wallpaper_shaders() -> Vec<String> {
     wallpaper_files()
         .into_iter()

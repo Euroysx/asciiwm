@@ -10,7 +10,7 @@ use super::{
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, Response, WindowSelector};
 use crate::state::FocusTarget;
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::window_ext::WindowExt;
 use smithay::utils::SERIAL_COUNTER;
 
 fn read_opacity(f: &mut Fixture, window: Option<WindowSelector>) -> f64 {
@@ -195,7 +195,7 @@ opacity = 0.3
     let reply = set(&mut f, 0.7);
     assert!(reply.is_err(), "got {reply:?}");
     assert_eq!(
-        infinitecastlevm::config::applied_rule(&server_surface(&server)).and_then(|r| r.opacity),
+        infinitycastlewm::config::applied_rule(&server_surface(&server)).and_then(|r| r.opacity),
         Some(0.3),
         "the stored record keeps the rule's opacity"
     );

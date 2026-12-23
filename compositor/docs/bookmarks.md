@@ -43,7 +43,7 @@ mail = [0, 2000]
 ```
 
 A panel that shows workspaces over the protocol `ext-workspace-v1` lists the bookmarks in
-their place. A click on one goes there. From a script, `infinitecastlevm msg bookmark` reads and
+their place. A click on one goes there. From a script, `infinitycastlewm msg bookmark` reads and
 sets them.
 
 <!-- settings: navigation.bookmarks -->

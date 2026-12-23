@@ -1,25 +1,25 @@
 # Troubleshooting
 
-<!-- description: What to do when a key, a window, a monitor or an app in infinitecastlevm doesn't work as expected, and where the log is. -->
+<!-- description: What to do when a key, a window, a monitor or an app in infinitycastlewm doesn't work as expected, and where the log is. -->
 
-`infinitecastlevm --check-config` prints what is wrong in the config. The log of the running session:
+`infinitycastlewm --check-config` prints what is wrong in the config. The log of the running session:
 
 ```bash
-journalctl --user -u infinitecastlevm.service -b
+journalctl --user -u infinitycastlewm.service -b
 ```
 
-If `infinitecastlevm` was started by hand, the log is in that terminal.
+If `infinitycastlewm` was started by hand, the log is in that terminal.
 
-Questions go to [Issues](https://github.com/Euroysx/infinitecastlevm/issues), bugs to
-[Issues](https://github.com/Euroysx/infinitecastlevm/issues).
+Questions go to [Issues](https://github.com/Euroysx/infinitycastlewm/issues), bugs to
+[Issues](https://github.com/Euroysx/infinitycastlewm/issues).
 
 ## Install and start
 
-### infinitecastlevm isn't in the session menu
+### infinitycastlewm isn't in the session menu
 
 On GNOME's login screen the menu is the gear in the corner, shown once the user is picked.
 
-`make install` puts infinitecastlevm under `/usr/local`, and some login screens look only under
+`make install` puts infinitycastlewm under `/usr/local`, and some login screens look only under
 `/usr`. Move the install there:
 
 ```bash
@@ -35,7 +35,7 @@ Only the pointer spins for a moment. No terminal or launcher is installed, or `$
 `$LAUNCHER` names one that isn't there.
 
 `Mod+Ctrl+Shift+Q` quits, and after a login to the old desktop they can be
-[installed](install.md). `Ctrl+Alt+F3` instead opens a text
+[installed](install.md#programs-for-the-default-keys). `Ctrl+Alt+F3` instead opens a text
 console to log in and install them. `Ctrl+Alt+F1` or `Ctrl+Alt+F2` goes back, depending on the
 distro.
 
@@ -47,9 +47,9 @@ An update of the Fedora package prints this twice:
 Failed to start jobs: Failed to enqueue some jobs, see logs for details: Invalid argument
 ```
 
-The update asks systemd to restart infinitecastlevm, which would close every app. `infinitecastlevm.service`
+The update asks systemd to restart infinitycastlewm, which would close every app. `infinitycastlewm.service`
 refuses that, and the update itself goes through. `systemctl --user stop` and `restart` of it are
-refused too. To end the session from a script, use `infinitecastlevm msg action quit`.
+refused too. To end the session from a script, use `infinitycastlewm msg action quit`.
 
 ### The background is the dot grid, not the chosen one
 
@@ -76,14 +76,14 @@ See [When a rule doesn't work](window-rules.md#when-a-rule-doesnt-work).
 
 ### A binding from the config does nothing
 
-`infinitecastlevm msg bindings` prints the bindings in effect. If it is missing there, the message at the
-bottom of the screen says why, and `infinitecastlevm --check-config` prints it. When Mod is Alt, a binding
+`infinitycastlewm msg bindings` prints the bindings in effect. If it is missing there, the message at the
+bottom of the screen says why, and `infinitycastlewm --check-config` prints it. When Mod is Alt, a binding
 that names both `mod` and `alt` is skipped, such as `mod+alt+x`. Where Mod is Alt only because
-infinitecastlevm runs in a window on another desktop, there is no message, just a line in the log.
+infinitycastlewm runs in a window on another desktop, there is no message, just a line in the log.
 
 ### The keyboard types the wrong letters
 
-With no layout in the config, infinitecastlevm uses the system's keyboard settings, the ones
+With no layout in the config, infinitycastlewm uses the system's keyboard settings, the ones
 `localectl status` shows, and US if there are none. A layout that another desktop keeps in
 its own settings is not among them. Set it in the config:
 
@@ -112,11 +112,11 @@ the bookmarks to the characters the keys type:
 ### Print, volume or brightness keys do nothing
 
 The program behind the key is missing, see
-[the list](install.md).
+[the list](install.md#programs-for-the-default-keys).
 
 ### `Alt` + drag doesn't work in Blender or GIMP
 
-infinitecastlevm uses it to move windows. A window rule
+infinitycastlewm uses it to move windows. A window rule
 [gives it to one app](rules-input.md#mouse-buttons).
 
 ### Bindings with `Alt+Shift` do nothing
@@ -144,11 +144,11 @@ Try the settings in [Flicker and crashes](monitors.md#flicker-and-crashes).
 
 ### An old picture in a window, on NVIDIA
 
-With an NVIDIA card, infinitecastlevm in a window on another desktop can show a closed window or an out of
+With an NVIDIA card, infinitycastlewm in a window on another desktop can show a closed window or an out of
 date picture. Starting it this way draws it on the processor with Mesa, which is slower:
 
 ```bash
-__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 infinitecastlevm
+__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 infinitycastlewm
 ```
 
 ### A monitor stays black
@@ -160,8 +160,8 @@ A wrong `mode` can do that, or `gpus = "render"` with a monitor on the other gra
 
 ### An X11 app doesn't start
 
-`xwayland-satellite` wasn't there when infinitecastlevm started.
-[Install it](install.md), then log out and in.
+`xwayland-satellite` wasn't there when infinitycastlewm started.
+[Install it](install.md#programs-for-the-default-keys), then log out and in.
 
 ### Screen sharing shows no monitors or windows
 

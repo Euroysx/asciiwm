@@ -10,9 +10,9 @@ use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point};
 
-use super::{InfiniteCastle, output_logical_size, output_state};
+use super::{InfinityCastle, output_logical_size, output_state};
 
-impl InfiniteCastle {
+impl InfinityCastle {
     pub fn mark_all_dirty(&mut self) {
         self.redraws_needed.clone_from(&self.active_outputs);
     }
@@ -45,7 +45,7 @@ impl InfiniteCastle {
             // `mark_all_dirty` path and redrawing every output for it.
             let margin = f64::from(
                 self.config.decorations.title_bar_height
-                    + infinitecastlevm::config::DecorationConfig::SHADOW_RADIUS.ceil() as i32,
+                    + infinitycastlewm::config::DecorationConfig::SHADOW_RADIUS.ceil() as i32,
             );
             let mut chrome_bbox = win_bbox;
             chrome_bbox.loc.x -= margin;
@@ -58,7 +58,7 @@ impl InfiniteCastle {
                     (os.camera, os.zoom)
                 };
                 let viewport = output_logical_size(output);
-                let visible = infinitecastlevm::canvas::visible_canvas_rect(cam, viewport, zoom);
+                let visible = infinitycastlewm::canvas::visible_canvas_rect(cam, viewport, zoom);
                 if visible.overlaps(chrome_bbox) {
                     self.redraws_needed.insert(output.clone());
                 }
@@ -86,7 +86,7 @@ impl InfiniteCastle {
                     (os.camera, os.zoom)
                 };
                 let viewport = output_logical_size(output);
-                let visible = infinitecastlevm::canvas::visible_canvas_rect(cam, viewport, zoom);
+                let visible = infinitycastlewm::canvas::visible_canvas_rect(cam, viewport, zoom);
                 if visible.overlaps(widget_bbox) {
                     self.redraws_needed.insert(output.clone());
                 }

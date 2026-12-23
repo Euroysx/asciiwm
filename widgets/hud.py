@@ -16,7 +16,7 @@ from gi.repository import Gtk, Gdk, GLib
 ROOT = Path(__file__).resolve().parent.parent
 signal.signal(signal.SIGCHLD, signal.SIG_IGN)
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-GLib.set_prgname('castlevm.hud')
+GLib.set_prgname('castlewm.hud')
 Gtk.init()
 
 css = Gtk.CssProvider()
@@ -92,7 +92,7 @@ def mem_percent():
 def canvas_state():
     env = dict(os.environ)
     try:
-        out = subprocess.run([str(ROOT / 'infinitecastlevm'), 'msg', '--json', 'state'],
+        out = subprocess.run([str(ROOT / 'infinitycastlewm'), 'msg', '--json', 'state'],
                              capture_output=True, text=True, timeout=2, env=env)
         s = json.loads(out.stdout)['Ok']['State']
         return s.get('zoom', 1.0), len(s.get('windows', []))

@@ -1,9 +1,21 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
-- The scenes run in a browser: the [live page](https://euroysx.github.io/infinitecastlevm/) compiles `lib/eye` to WebAssembly.
+The project is now **InfinityCastleWM**. It was InfiniteCastleVM for one release; it is a window manager, not a virtual machine.
+
+**Changed names**
+- `infinitecastlevm` is now `infinitycastlewm`: the compositor, its service, settings file and repository.
+- It installs in `~/.local/share/infinitycastlewm`. The app ID is `io.github.euroysx.InfinityCastleWM`.
+- `castle`, `castlew`, `CASTLE_*` and your notes, places and settings are unchanged.
+- Coming from 1.0.0: run that version's `./uninstall.sh`, then `./setup.sh` from this one.
+
+**New**
+- The scenes run in a browser: the [live page](https://euroysx.github.io/infinitycastlewm/) compiles `lib/eye` to WebAssembly.
 - Films of the scenes following a mouse, and changing behind open apps.
+
+**Fixed**
+- The compositor's install page lists the programs its default keys open again.
 
 ## 1.0.0
 

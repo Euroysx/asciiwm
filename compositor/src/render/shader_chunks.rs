@@ -21,7 +21,7 @@ use smithay::backend::renderer::gles::{
 use smithay::backend::renderer::{Bind, Offscreen, Texture};
 use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Size, Transform};
 
-use infinitecastlevm::canvas::rel_i32;
+use infinitycastlewm::canvas::rel_i32;
 
 use super::background::shader_camera;
 use super::bridge::GlesBridge;
@@ -36,7 +36,7 @@ use super::tile_chunks::{ChunkMeta, evict_lru_to_budget, exact_chunk_span, pick_
 const BASE_CHUNK_CANVAS: i32 = 1024;
 
 /// Number of LOD levels. LOD k spans `BASE << k` canvas units, so LOD 7 reaches
-/// zoom ≈ 1/128 — past infinitecastlevm's practical zoom-out.
+/// zoom ≈ 1/128 — past infinitycastlewm's practical zoom-out.
 const N_LODS: u32 = 8;
 
 /// Fine-refinement bakes per frame. The resident coarse cover (see

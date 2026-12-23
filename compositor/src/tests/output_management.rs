@@ -1,7 +1,7 @@
-use infinitecastlevm::protocols::output_management::{
+use infinitycastlewm::protocols::output_management::{
     ModeInfo, OutputManagementHandler, RequestedHeadConfig,
 };
-use infinitecastlevm::stage::PinnedSite;
+use infinitycastlewm::stage::PinnedSite;
 use smithay::output::Output;
 use smithay::utils::Point;
 use std::collections::HashMap;
@@ -210,7 +210,7 @@ fn broadcast(f: &mut Fixture) {
             (name, state.output_head_state(&output, modes))
         })
         .collect();
-    infinitecastlevm::protocols::output_management::notify_changes::<crate::state::InfiniteCastle>(
+    infinitycastlewm::protocols::output_management::notify_changes::<crate::state::InfinityCastle>(
         &mut f.state().output_management_state,
         heads,
     );
@@ -274,7 +274,7 @@ fn test_disable_all_outputs_in_one_config_leaves_a_placeholder() {
 
 #[test]
 fn test_reenable_refreshes_config_position_changed_while_disabled() {
-    use infinitecastlevm::config::OutputPosition;
+    use infinitycastlewm::config::OutputPosition;
 
     let mut f = Fixture::with_config(config(
         r#"

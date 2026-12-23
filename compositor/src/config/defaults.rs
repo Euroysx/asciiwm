@@ -433,7 +433,7 @@ pub(super) fn default_bindings(mod_key: ModKey) -> HashMap<KeyCombo, Action> {
                 },
                 sym: Keysym::from(keysyms::KEY_Print),
             },
-            Action::Spawn("infinitecastlevm msg screenshot window -o - | wl-copy".into()),
+            Action::Spawn("infinitycastlewm msg screenshot window -o - | wl-copy".into()),
         ),
         // Lock screen
         (

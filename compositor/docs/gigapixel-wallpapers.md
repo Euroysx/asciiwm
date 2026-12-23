@@ -6,7 +6,7 @@ The background can be much larger than the screen: a map of the world or a photo
 of pixels, to pan over and to zoom out of.
 
 Such an image has to be a **tiled pyramidal TIFF**: cut into small squares, and stored in several
-sizes. infinitecastlevm then loads only the squares in view, in the size that the zoom needs. A PNG or JPG
+sizes. infinitycastlewm then loads only the squares in view, in the size that the zoom needs. A PNG or JPG
 goes to the GPU as a whole, which takes about 8000 to 16000 pixels on a side at most.
 
 ## Converting an image
@@ -24,7 +24,7 @@ path = "~/Pictures/output.tif"
 ```
 
 `--compression=deflate` loses nothing, which is best for zooming in close. For a smaller file use
-`--compression=jpeg --rgbjpeg`. Without `--rgbjpeg` infinitecastlevm can't read it.
+`--compression=jpeg --rgbjpeg`. Without `--rgbjpeg` infinitycastlewm can't read it.
 
 With GDAL, for example for a GeoTIFF:
 

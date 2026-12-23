@@ -5,8 +5,8 @@ use crate::decorations::DecorationKey;
 use crate::grabs::{ResizeState, has_left, has_top};
 use crate::handlers::LockRoleMarker;
 use crate::handlers::layer_shell::LayerDestroyedMarker;
-use crate::state::{ClientState, InfiniteCastle, NavZoom, PendingRecenter, StageWindow};
-use infinitecastlevm::protocols::image_copy_capture::PendingCaptureKind;
+use crate::state::{ClientState, InfinityCastle, NavZoom, PendingRecenter, StageWindow};
+use infinitycastlewm::protocols::image_copy_capture::PendingCaptureKind;
 use smithay::backend::renderer::utils::RendererSurfaceStateUserData;
 use smithay::desktop::layer_map_for_output;
 use smithay::utils::{Rectangle, SERIAL_COUNTER};
@@ -39,7 +39,7 @@ use smithay::{
 /// in-house decomposition, this one smithay's per-rect subtraction.
 const MAX_OPAQUE_REGION_RECTS: usize = 64;
 
-impl CompositorHandler for InfiniteCastle {
+impl CompositorHandler for InfinityCastle {
     fn compositor_state(&mut self) -> &mut CompositorState {
         &mut self.compositor_state
     }
@@ -93,7 +93,7 @@ impl CompositorHandler for InfiniteCastle {
         // surface that still has a live second role. Neutralise commits after
         // a layer role is destroyed: full anchors satisfy size validation, and
         // dropping the buffer satisfies the ack-before-attach check.
-        add_pre_commit_hook::<InfiniteCastle, _>(surface, |_state, _dh, surface| {
+        add_pre_commit_hook::<InfinityCastle, _>(surface, |_state, _dh, surface| {
             with_states(surface, |states| {
                 if states
                     .data_map
@@ -154,7 +154,7 @@ impl CompositorHandler for InfiniteCastle {
         // the null-buffer commit and wipes app_id / title / geometry), so a
         // client that unmaps before destroying still converts under
         // `suspend_on_close`.
-        add_pre_commit_hook::<InfiniteCastle, _>(surface, |state, _dh, surface| {
+        add_pre_commit_hook::<InfinityCastle, _>(surface, |state, _dh, surface| {
             state.capture_unmap_snapshot(surface);
             // Clone the still-imported textures on buffer removal so the close
             // animation can flatten them after teardown (renderer-gated).
@@ -168,7 +168,7 @@ impl CompositorHandler for InfiniteCastle {
         // DMA-BUF readiness blocker. Must inspect the *pending* buffer here
         // (not in commit()) so the blocker delays the commit it belongs to —
         // by commit() time pending has already merged into current.
-        add_pre_commit_hook::<InfiniteCastle, _>(surface, |state, _dh, surface| {
+        add_pre_commit_hook::<InfinityCastle, _>(surface, |state, _dh, surface| {
             let maybe_dmabuf = with_states(surface, |surface_data| {
                 surface_data
                     .cached_state
@@ -190,7 +190,7 @@ impl CompositorHandler for InfiniteCastle {
             };
             let inserted = state
                 .loop_handle
-                .insert_source(source, move |_, _, data: &mut InfiniteCastle| {
+                .insert_source(source, move |_, _, data: &mut InfinityCastle| {
                     if let Some(client_state) = client.get_data::<ClientState>() {
                         let dh = data.display_handle.clone();
                         client_state.compositor_state.blocker_cleared(data, &dh);
@@ -236,17 +236,17 @@ impl CompositorHandler for InfiniteCastle {
                 // states in hand instead.
                 let applied = states
                     .data_map
-                    .get::<std::sync::Mutex<infinitecastlevm::config::AppliedWindowRule>>()
+                    .get::<std::sync::Mutex<infinitycastlewm::config::AppliedWindowRule>>()
                     .and_then(|m| m.lock().ok())
                     .map(|guard| guard.clone());
-                let mode = infinitecastlevm::config::effective_decoration_mode(
+                let mode = infinitycastlewm::config::effective_decoration_mode(
                     applied.as_ref().and_then(|r| r.decoration.as_ref()),
                     &self.config.decorations.default_mode,
                 );
-                if matches!(mode, infinitecastlevm::config::DecorationMode::None) {
+                if matches!(mode, infinitycastlewm::config::DecorationMode::None) {
                     return;
                 }
-                let corner_radius = infinitecastlevm::config::effective_corner_radius(
+                let corner_radius = infinitycastlewm::config::effective_corner_radius(
                     applied.as_ref(),
                     mode,
                     &self.config.decorations,
@@ -308,7 +308,7 @@ impl CompositorHandler for InfiniteCastle {
         }
 
         // Without this, bbox_from_surface_tree returns 0x0.
-        smithay::backend::renderer::utils::on_commit_buffer_handler::<InfiniteCastle>(surface);
+        smithay::backend::renderer::utils::on_commit_buffer_handler::<InfinityCastle>(surface);
 
         // Accumulate `wl_surface.attach` offset onto the DnD icon so it
         // stays anchored to the client's grab point.
@@ -452,7 +452,7 @@ impl CompositorHandler for InfiniteCastle {
 /// configured yet, so the client can start rendering.
 fn ensure_initial_configure(
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
-    state: &InfiniteCastle,
+    state: &InfinityCastle,
 ) {
     if let Some(window) = state
         .stage
@@ -488,7 +488,7 @@ fn ensure_initial_configure(
 /// the hook's first, unconditional check fails and posts on the live role.
 ///
 /// There is no destroy seam to mark, so the orphan is recognised from state
-/// shape: for a role infinitecastlevm configured, `pending_configures` empty *and*
+/// shape: for a role infinitycastlewm configured, `pending_configures` empty *and*
 /// `last_acked` unset is reachable only through `destroyed` — live-and-unacked
 /// still holds the configure we sent, live-and-acked holds the ack.
 ///
@@ -572,7 +572,7 @@ fn neutralise_orphaned_lock_commit(states: &smithay::wayland::compositor::Surfac
     }
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// Returns true if the surface belonged to a canvas layer.
     fn handle_canvas_layer_commit(
         &mut self,
@@ -604,7 +604,7 @@ impl InfiniteCastle {
                 let (rx, ry) = self.canvas_layers[idx].rule_position;
                 let chrome = self.canvas_layer_chrome(idx);
                 self.canvas_layers[idx].position =
-                    Some(infinitecastlevm::canvas::rule_to_content(rx, ry, geo.size, chrome));
+                    Some(infinitycastlewm::canvas::rule_to_content(rx, ry, geo.size, chrome));
             }
         }
 
@@ -785,7 +785,7 @@ impl InfiniteCastle {
                 }
                 self.stage.set_pin(
                     window,
-                    infinitecastlevm::stage::PinnedSite {
+                    infinitycastlewm::stage::PinnedSite {
                         output: site.output.clone(),
                         screen_pos: new_sp,
                     },
@@ -798,9 +798,9 @@ impl InfiniteCastle {
                         let os = crate::state::output_state(&output);
                         (os.camera, os.zoom)
                     };
-                    let canvas = infinitecastlevm::canvas::CanvasLoc::rounded(
-                        infinitecastlevm::canvas::screen_to_canvas(
-                            infinitecastlevm::canvas::ScreenPos(new_sp.to_f64()),
+                    let canvas = infinitycastlewm::canvas::CanvasLoc::rounded(
+                        infinitycastlewm::canvas::screen_to_canvas(
+                            infinitycastlewm::canvas::ScreenPos(new_sp.to_f64()),
                             camera,
                             zoom,
                         )
@@ -990,7 +990,7 @@ impl InfiniteCastle {
         // overlap on purpose. Where `window` is one of the pair, its `stable`
         // rect decides, so growing over one that was moved off is a collision.
         let own_place = self.place_behind(window);
-        let others: Vec<(StageWindow, infinitecastlevm::layout::snap::SnapRect)> = self
+        let others: Vec<(StageWindow, infinitycastlewm::layout::snap::SnapRect)> = self
             .stage
             .windows()
             .filter_map(|w| {
@@ -1016,7 +1016,7 @@ impl InfiniteCastle {
         // edge-adjacent. The first such neighbor also anchors re-placement.
         let anchor = others
             .iter()
-            .find(|(_, r)| infinitecastlevm::layout::cluster::adjacent_side(&stable, r, gap).is_some())
+            .find(|(_, r)| infinitycastlewm::layout::cluster::adjacent_side(&stable, r, gap).is_some())
             .map(|(w, _)| w.clone());
         let Some(anchor) = anchor else {
             return;
@@ -1052,11 +1052,11 @@ impl InfiniteCastle {
     }
 }
 
-impl BufferHandler for InfiniteCastle {
+impl BufferHandler for InfinityCastle {
     fn buffer_destroyed(&mut self, _buffer: &WlBuffer) {}
 }
 
-impl ShmHandler for InfiniteCastle {
+impl ShmHandler for InfinityCastle {
     fn shm_state(&self) -> &ShmState {
         &self.shm_state
     }

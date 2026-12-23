@@ -157,7 +157,7 @@ def services(mode):
 
 
 # ------------------------------------------------------------------ processes
-KEEP = ('infinitecastle', 'hyprland', 'systemd', 'dbus-', 'quickshell', 'qs', 'xwayland', 'pipewire', 'wireplumber',
+KEEP = ('infinitycastle', 'hyprland', 'systemd', 'dbus-', 'quickshell', 'qs', 'xwayland', 'pipewire', 'wireplumber',
         'wine', '(sd-pam)', 'sddm', 'gdm', 'gnome-shell', 'kwin', 'sway')
 
 

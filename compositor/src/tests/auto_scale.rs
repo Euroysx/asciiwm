@@ -1,4 +1,4 @@
-use infinitecastlevm::protocols::output_management::{OutputManagementHandler, RequestedHeadConfig};
+use infinitycastlewm::protocols::output_management::{OutputManagementHandler, RequestedHeadConfig};
 use smithay::output::{Mode, Output};
 
 use super::output_management::set_enabled;

@@ -7,7 +7,7 @@
 
 use smithay::utils::{Point, Size};
 
-use infinitecastlevm::config::{Action, Direction};
+use infinitycastlewm::config::{Action, Direction};
 
 use crate::state::StageWindow;
 

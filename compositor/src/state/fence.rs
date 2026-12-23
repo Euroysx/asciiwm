@@ -7,11 +7,11 @@
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-use infinitecastlevm::canvas::{CanvasBounds, CanvasLoc, Chrome, content_to_rule, inward, rule_to_content};
-use infinitecastlevm::config::CanvasSize;
-use infinitecastlevm::layout::snap::SnapRect;
+use infinitycastlewm::canvas::{CanvasBounds, CanvasLoc, Chrome, content_to_rule, inward, rule_to_content};
+use infinitycastlewm::config::CanvasSize;
+use infinitycastlewm::layout::snap::SnapRect;
 
-use super::{InfiniteCastle, StageWindow, resize_constraints};
+use super::{InfinityCastle, StageWindow, resize_constraints};
 
 /// The frame a window wearing `chrome` occupies, relative to its content
 /// top-left.
@@ -33,7 +33,7 @@ fn inward_loc(
     CanvasLoc::rounded(rect.inward_frame(cur, want.to_f64() + frame.loc, frame.size) - frame.loc)
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// The rect the fence holds frames to. Only a fixed size has one: the box
     /// round the windows follows them instead.
     pub(crate) fn fence_bounds(&self) -> Option<CanvasBounds> {

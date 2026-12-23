@@ -7,10 +7,10 @@ use crate::decorations::DecorationHit;
 use crate::grabs::{MoveGrab, ResizeGrab, TouchGestureGrab, edge_from_origin};
 use crate::input::{DecoTarget, PinnedChrome};
 use crate::state::{
-    InfiniteCastle, FocusTarget, NavZoom, PointerOver, StageWindow, SuspendedWindow, output_state,
+    InfinityCastle, FocusTarget, NavZoom, PointerOver, StageWindow, SuspendedWindow, output_state,
 };
-use infinitecastlevm::canvas::{ScreenPos, screen_to_canvas};
-use infinitecastlevm::window_ext::WindowExt;
+use infinitycastlewm::canvas::{ScreenPos, screen_to_canvas};
+use infinitycastlewm::window_ext::WindowExt;
 use smithay::{
     backend::input::{Device, Event, InputBackend, InputTime, TouchEvent, TouchSlot},
     desktop::Window,
@@ -44,7 +44,7 @@ use smithay::{
 const HOLDBACK_MS: u64 = 40;
 
 /// A touch event withheld from the app while a higher finger-count tier may
-/// still claim the sequence (see [`InfiniteCastle::hold_touch_event`]).
+/// still claim the sequence (see [`InfinityCastle::hold_touch_event`]).
 pub enum HeldTouchEvent {
     Down {
         slot: TouchSlot,
@@ -142,7 +142,7 @@ pub struct TouchState {
     /// position to the app behind the lock screen.
     pub lock_slots: HashSet<TouchSlot>,
     /// A touch event reached a surface since the last `frame` went out — see
-    /// [`InfiniteCastle::frame_touch_if_owed`].
+    /// [`InfinityCastle::frame_touch_if_owed`].
     pub frame_owed: bool,
     /// Seat-wide slot for each live finger, keyed by (`Device::id()`, the
     /// device's own slot). libinput numbers slots per device, so two
@@ -269,7 +269,7 @@ impl TouchState {
     }
 }
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// Output a touch from `device` maps to. Resolved per-device so multiple
     /// touchscreens each drive their own monitor. Resolution order: a matching
     /// `[[input.touch.devices]]` entry (glob/regex on the device name) claims
@@ -348,7 +348,7 @@ impl InfiniteCastle {
         let timer = Timer::from_duration(delay);
         let token = self
             .loop_handle
-            .insert_source(timer, move |_, _, data: &mut InfiniteCastle| {
+            .insert_source(timer, move |_, _, data: &mut InfinityCastle| {
                 data.touch_state.pending_center_timer = None;
                 if window.alive() && data.is_canvas_window(&window) {
                     data.navigate_to_window(&window, NavZoom::RestoreFillElseReset);
@@ -425,7 +425,7 @@ impl InfiniteCastle {
             let timer = Timer::from_duration(Duration::from_millis(HOLDBACK_MS));
             buffer.timer = self
                 .loop_handle
-                .insert_source(timer, |_, _, data: &mut InfiniteCastle| {
+                .insert_source(timer, |_, _, data: &mut InfinityCastle| {
                     data.flush_touch_holdback();
                     TimeoutAction::Drop
                 })
@@ -525,7 +525,7 @@ impl InfiniteCastle {
     pub(crate) fn build_touch_gesture_resize_grab(
         &mut self,
         origin: Point<f64, Logical>,
-        touch_start: TouchGrabStartData<InfiniteCastle>,
+        touch_start: TouchGrabStartData<InfinityCastle>,
         output: Output,
         slots: usize,
         snapped: bool,
@@ -552,7 +552,7 @@ impl InfiniteCastle {
         &mut self,
         element: &StageWindow,
         edges: xdg_toplevel::ResizeEdge,
-        touch_start: TouchGrabStartData<InfiniteCastle>,
+        touch_start: TouchGrabStartData<InfinityCastle>,
         output: Output,
         slots: usize,
         snapped: bool,
@@ -867,7 +867,7 @@ impl InfiniteCastle {
     pub(crate) fn begin_touch_move(
         &mut self,
         element: &StageWindow,
-        touch_start: TouchGrabStartData<InfiniteCastle>,
+        touch_start: TouchGrabStartData<InfinityCastle>,
         output: Option<Output>,
         slots: usize,
         cluster: bool,
@@ -909,7 +909,7 @@ impl InfiniteCastle {
     pub(crate) fn build_touch_move_grab(
         &mut self,
         at: Point<f64, Logical>,
-        touch_start: TouchGrabStartData<InfiniteCastle>,
+        touch_start: TouchGrabStartData<InfinityCastle>,
         output: Output,
         slots: usize,
         cluster: bool,
@@ -924,7 +924,7 @@ impl InfiniteCastle {
     pub(crate) fn build_touch_move_grab_for(
         &mut self,
         element: &StageWindow,
-        touch_start: TouchGrabStartData<InfiniteCastle>,
+        touch_start: TouchGrabStartData<InfinityCastle>,
         output: Option<Output>,
         slots: usize,
         cluster: bool,
@@ -1153,11 +1153,11 @@ impl InfiniteCastle {
 /// The slot a drag-and-drop holding the touch follows, if one does. Its source
 /// is a client's data source, or the origin surface for a drag that carries
 /// none.
-fn touch_drag_slot(touch: &TouchHandle<InfiniteCastle>) -> Option<TouchSlot> {
+fn touch_drag_slot(touch: &TouchHandle<InfinityCastle>) -> Option<TouchSlot> {
     touch
         .with_grab(|_, grab| {
-            (grab.is::<DnDGrab<InfiniteCastle, WlDataSource, FocusTarget>>()
-                || grab.is::<DnDGrab<InfiniteCastle, WlSurface, FocusTarget>>())
+            (grab.is::<DnDGrab<InfinityCastle, WlDataSource, FocusTarget>>()
+                || grab.is::<DnDGrab<InfinityCastle, WlSurface, FocusTarget>>())
             .then(|| grab.start_data().slot)
         })
         .flatten()

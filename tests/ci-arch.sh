@@ -18,20 +18,20 @@ cp -r "$src" /home/guest/castle; chown -R guest: /home/guest/castle
 cat > /home/guest/job.sh <<'JOB'
 set -euo pipefail
 cd ~/castle
-root=$HOME/.local/share/infinitecastlevm
+root=$HOME/.local/share/infinitycastlewm
 shellcheck --severity=error ./*.sh tests/*.sh tools/*.sh lib/start lib/eye/build.sh
 /usr/bin/python3 -m unittest discover -s tests
 lua tests/snip_route.lua
 ./setup.sh
 "$root/castle" doctor
 export PYTHONDONTWRITEBYTECODE=1
-/usr/bin/python3 tests/headless/check.py --startup "$root/infinitecastlevm"
-/usr/bin/python3 tests/headless/check.py --hover "$root/infinitecastlevm"
-/usr/bin/python3 tests/headless/check.py "$root/infinitecastlevm"
-/usr/bin/python3 tests/headless/check.py --jump "$root/infinitecastlevm"
-/usr/bin/python3 tests/headless/fly.py "$root/infinitecastlevm"
-/usr/bin/python3 tests/headless/host.py "$root/infinitecastlevm"
-/usr/bin/python3 tests/headless/soak.py "$root/infinitecastlevm" 12
+/usr/bin/python3 tests/headless/check.py --startup "$root/infinitycastlewm"
+/usr/bin/python3 tests/headless/check.py --hover "$root/infinitycastlewm"
+/usr/bin/python3 tests/headless/check.py "$root/infinitycastlewm"
+/usr/bin/python3 tests/headless/check.py --jump "$root/infinitycastlewm"
+/usr/bin/python3 tests/headless/fly.py "$root/infinitycastlewm"
+/usr/bin/python3 tests/headless/host.py "$root/infinitycastlewm"
+/usr/bin/python3 tests/headless/soak.py "$root/infinitycastlewm" 12
 ./uninstall.sh --check
 ./uninstall.sh
 [[ ! -e $root ]]

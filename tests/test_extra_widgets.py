@@ -70,8 +70,8 @@ class ExtraWidgets(unittest.TestCase):
 
     def test_picker_open_first_and_independent_clocks(self):
         import widget_tools as wt
-        state = {'pinned': [{'app_id': 'castlevm.hud'}, {'app_id': 'castle-pin'}],
-                 'layers': ['castle-map', 'castlevm-dock'], 'windows': [{'app_id': 'castle-notes'}]}
+        state = {'pinned': [{'app_id': 'castlewm.hud'}, {'app_id': 'castle-pin'}],
+                 'layers': ['castle-map', 'castlewm-dock'], 'windows': [{'app_id': 'castle-notes'}]}
         names, rows = wt.picker_rows(state)
         self.assertEqual(set(names[:5]), {'hud', 'dock', 'map', 'pin', 'notes'})
         self.assertTrue(all(row.startswith('● OPEN') for row in rows[:5]))

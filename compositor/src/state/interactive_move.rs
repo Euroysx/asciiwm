@@ -4,7 +4,7 @@
 //! wider "under any live grab" question, which adds a client resize, witnessed
 //! by its surface.
 
-use infinitecastlevm::canvas::{CanvasPos, canvas_to_screen};
+use infinitycastlewm::canvas::{CanvasPos, canvas_to_screen};
 use smithay::input::pointer::GrabStartData;
 use smithay::output::Output;
 use smithay::wayland::compositor::with_states;
@@ -12,9 +12,9 @@ use smithay::wayland::seat::WaylandFocus;
 
 use crate::grabs::{MoveGrab, ResizeState};
 
-use super::{ClusterMember, InfiniteCastle, StageWindow, output_state};
+use super::{ClusterMember, InfinityCastle, StageWindow, output_state};
 
-impl InfiniteCastle {
+impl InfinityCastle {
     /// The grab that moves `element` from `start`: in screen space on its pin's
     /// output for a pinned window, else on `output`'s canvas, carrying its snap
     /// cluster when `cluster`. Every lookup comes before the arm, so `None`
@@ -22,7 +22,7 @@ impl InfiniteCastle {
     pub(crate) fn begin_move(
         &mut self,
         element: &StageWindow,
-        start: GrabStartData<InfiniteCastle>,
+        start: GrabStartData<InfinityCastle>,
         output: Option<Output>,
         cluster: bool,
     ) -> Option<MoveGrab> {

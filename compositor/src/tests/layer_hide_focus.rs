@@ -6,7 +6,7 @@
 //! has never mapped differs: an exclusive one holds the keyboard from its first
 //! commit.
 
-use infinitecastlevm::config::BTN_LEFT;
+use infinitycastlewm::config::BTN_LEFT;
 use smithay::utils::{Point, SERIAL_COUNTER};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{

@@ -286,7 +286,7 @@ def choose(data, display, paths=None):
 
 def capture(sock, window):
     def msg(*args):
-        p = sp.run([ROOT/'infinitecastlevm', 'msg', *args], env=dict(os.environ, INFINITECASTLEVM_SOCKET=sock),
+        p = sp.run([ROOT/'infinitycastlewm', 'msg', *args], env=dict(os.environ, INFINITYCASTLEWM_SOCKET=sock),
                    capture_output=True, timeout=10)
         if p.returncode:
             raise RuntimeError(p.stderr.decode(errors='replace').strip() or 'capture failed')
@@ -377,7 +377,7 @@ def main(argv):
     if not sock or not inner:
         raise RuntimeError('start Castle first')
     pid = dl._peer_pid(Path(sock))
-    if Path(f'/proc/{pid}/exe').resolve() != ROOT/'infinitecastlevm':
+    if Path(f'/proc/{pid}/exe').resolve() != ROOT/'infinitycastlewm':
         raise RuntimeError('wrong compositor for this installation')
     with (dl.runtime()/f'castle-snip-{pid}.lock').open('a') as lock:
         try:

@@ -47,7 +47,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LAUNCH = str(ROOT / 'launch')
 signal.signal(signal.SIGCHLD, signal.SIG_IGN)
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-GLib.set_prgname('castlevm.dock')
+GLib.set_prgname('castlewm.dock')
 Gtk.init()
 
 css = Gtk.CssProvider()
@@ -71,7 +71,7 @@ win.connect('close-request', lambda *_: sys.exit(0))
 if not LS.is_supported():
     sys.exit('Castle dock needs gtk4-layer-shell')
 LS.init_for_window(win)
-LS.set_namespace(win, 'castlevm-dock')
+LS.set_namespace(win, 'castlewm-dock')
 LS.set_layer(win, LS.Layer.TOP)
 LS.set_exclusive_zone(win, -1)          # float over the canvas, reserve no space
 LS.set_anchor(win, LS.Edge.BOTTOM, True)
@@ -98,13 +98,13 @@ APPS = [
 def run(token):
     # Spawn from the compositor, as with the keyboard binding. The GTK dock
     # has its own D-Bus and signal handling that clipboard providers should not inherit.
-    command = ([str(ROOT / 'infinitecastlevm'), 'msg', 'action', 'exec', str(ROOT / 'castle'), 'snip']
+    command = ([str(ROOT / 'infinitycastlewm'), 'msg', 'action', 'exec', str(ROOT / 'castle'), 'snip']
                if token == 'snip' else [LAUNCH, token])
     env = dict(os.environ)
     if token == 'widgets':
         command = [str(ROOT / 'castlew'), 'pick']
     if token == 'snip':
-        env['INFINITECASTLEVM_SOCKET'] = str(Path(env['XDG_RUNTIME_DIR']) / 'infinitecastlevm' / ('ipc-' + env['WAYLAND_DISPLAY'] + '.sock'))
+        env['INFINITYCASTLEWM_SOCKET'] = str(Path(env['XDG_RUNTIME_DIR']) / 'infinitycastlewm' / ('ipc-' + env['WAYLAND_DISPLAY'] + '.sock'))
     subprocess.Popen(command, start_new_session=True, env=env,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

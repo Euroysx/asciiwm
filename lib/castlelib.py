@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 HOME = Path.home()
-UNIT = 'infinitecastlevm.service'
+UNIT = 'infinitycastlewm.service'
 SCENE_VERSION = 1
 WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power')
 # Avoid shadowing the standard library calendar module in the script directory.
@@ -62,7 +62,7 @@ def root() -> Path:
     here = Path(__file__).resolve().parent
     if (here / '.standalone').is_file():
         return here
-    return Path(os.environ.get('CASTLE_ROOT', HOME / '.local/share/infinitecastlevm-hypr'))
+    return Path(os.environ.get('CASTLE_ROOT', HOME / '.local/share/infinitycastlewm-hypr'))
 
 
 def runtime() -> Path:
@@ -135,7 +135,7 @@ def ipc_socket(refresh: bool = False) -> str | None:
     global _socket_cache
     if _socket_cache and not refresh and Path(_socket_cache).is_socket():
         return _socket_cache
-    d = runtime() / 'infinitecastlevm'
+    d = runtime() / 'infinitycastlewm'
     if not d.is_dir():
         return None
     cands = [s for s in d.glob('ipc-*.sock') if s.is_socket()]
@@ -146,7 +146,7 @@ def ipc_socket(refresh: bool = False) -> str | None:
             try:
                 pid = _peer_pid(candidate)
                 if (candidate.stat().st_uid == os.getuid()
-                        and Path(f'/proc/{pid}/exe').resolve() == root()/'infinitecastlevm'):
+                        and Path(f'/proc/{pid}/exe').resolve() == root()/'infinitycastlewm'):
                     matches.append(candidate)
             except OSError:
                 continue
@@ -186,11 +186,11 @@ def canvas_env() -> dict:
 def canvas_msg(*args, timeout=5) -> str | None:
     """Send one IPC command; returns stdout on success, None on failure."""
     sock = ipc_socket()
-    if not sock or not (root() / 'infinitecastlevm').is_file():
+    if not sock or not (root() / 'infinitycastlewm').is_file():
         return None
     e = canvas_env()
-    e['INFINITECASTLEVM_SOCKET'] = sock
-    r = _run(root() / 'infinitecastlevm', 'msg', *args, timeout=timeout, env=e)
+    e['INFINITYCASTLEWM_SOCKET'] = sock
+    r = _run(root() / 'infinitycastlewm', 'msg', *args, timeout=timeout, env=e)
     return r.stdout if r.returncode == 0 else None
 
 
@@ -532,7 +532,7 @@ def tune(changes: dict) -> bool:
             candidate = Path(tmp) / 'config.toml'
             candidate.write_text(text)
             candidate.chmod(path.stat().st_mode & 0o777)
-            check = sp.run([str(root() / 'infinitecastlevm'), '--config', str(candidate), '--check-config'],
+            check = sp.run([str(root() / 'infinitycastlewm'), '--config', str(candidate), '--check-config'],
                                    capture_output=True, timeout=8)
             if check.returncode or path.read_text() != original:
                 return False
@@ -770,7 +770,7 @@ def restore_config(path: Path) -> bool:
             candidate = Path(tmp) / 'config.toml'
             candidate.write_text(text)
             candidate.chmod(live.stat().st_mode & 0o777)
-            if sp.run([str(root() / 'infinitecastlevm'), '--config', str(candidate), '--check-config'],
+            if sp.run([str(root() / 'infinitycastlewm'), '--config', str(candidate), '--check-config'],
                       capture_output=True, timeout=8).returncode:
                 return False
             candidate.replace(live)

@@ -5,8 +5,8 @@
 
 use std::collections::BTreeMap;
 
-use infinitecastlevm::config::{Action, BTN_LEFT, Direction, parse_action};
-use infinitecastlevm::session::{self, SessionEnvelope};
+use infinitycastlewm::config::{Action, BTN_LEFT, Direction, parse_action};
+use infinitycastlewm::session::{self, SessionEnvelope};
 use smithay::utils::{Logical, Point};
 
 use super::input_backend::{FakeDevice, click};
@@ -234,7 +234,7 @@ fn move_to_bookmark_places_the_focused_window_center() {
         .execute_action(&Action::MoveToBookmark("b".into()));
 
     let loc = f.state().stage.position_of(&window).unwrap();
-    let (x, y) = infinitecastlevm::canvas::internal_to_rule(loc, window.geometry().size);
+    let (x, y) = infinitycastlewm::canvas::internal_to_rule(loc, window.geometry().size);
     assert_eq!((x, y), (300, -200));
 }
 
@@ -300,7 +300,7 @@ widget = "movable"
 
     let loc = f.state().stage.position_of(&widget).unwrap();
     assert_eq!(
-        infinitecastlevm::canvas::internal_to_rule(loc, widget.geometry().size),
+        infinitycastlewm::canvas::internal_to_rule(loc, widget.geometry().size),
         (300, -200),
         "the widget moved to the bookmark"
     );
@@ -333,7 +333,7 @@ fn move_to_bookmark_on_fullscreen_centers_the_windowed_size() {
         .execute_action(&Action::MoveToBookmark("fs".into()));
 
     let loc = f.state().stage.position_of(&window).unwrap();
-    let expected = infinitecastlevm::canvas::rule_to_internal(300, -200, Size::from((400, 300)));
+    let expected = infinitycastlewm::canvas::rule_to_internal(300, -200, Size::from((400, 300)));
     assert_eq!(
         loc, expected,
         "centered on the fullscreen buffer, not the windowed size"

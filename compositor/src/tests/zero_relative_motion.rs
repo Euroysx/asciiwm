@@ -14,7 +14,7 @@ use smithay::desktop::Window;
 use smithay::utils::{Logical, Point};
 use wayland_client::protocol::wl_surface::WlSurface;
 
-use infinitecastlevm::config::{Action, BTN_LEFT, Direction};
+use infinitycastlewm::config::{Action, BTN_LEFT, Direction};
 
 use crate::grabs::PanGrab;
 use crate::input::{PointerDevices, PointerGrabKind, PointerMotionKind};

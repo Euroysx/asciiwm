@@ -1,5 +1,5 @@
-use crate::InfiniteCastle;
-use infinitecastlevm::canvas::{CanvasPos, ScreenPos, canvas_to_screen, screen_space_focus_loc};
+use crate::InfinityCastle;
+use infinitycastlewm::canvas::{CanvasPos, ScreenPos, canvas_to_screen, screen_space_focus_loc};
 use smithay::{
     input::pointer::{ButtonEvent, GrabStartData, MotionEvent, PointerGrab, PointerInnerHandle},
     utils::{Logical, Point},
@@ -10,17 +10,17 @@ use smithay::{
 /// sees screen-space coords at any zoom, where the default click grab would
 /// freeze the offset captured at press.
 pub struct ScreenSpaceClickGrab {
-    pub start_data: GrabStartData<InfiniteCastle>,
+    pub start_data: GrabStartData<InfinityCastle>,
     pub screen_loc: Point<f64, Logical>,
 }
 
-impl PointerGrab<InfiniteCastle> for ScreenSpaceClickGrab {
+impl PointerGrab<InfinityCastle> for ScreenSpaceClickGrab {
     fn motion(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
+        data: &mut InfinityCastle,
+        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
         _focus: Option<(
-            <InfiniteCastle as smithay::input::SeatHandler>::PointerFocus,
+            <InfinityCastle as smithay::input::SeatHandler>::PointerFocus,
             Point<f64, Logical>,
         )>,
         event: &MotionEvent,
@@ -43,8 +43,8 @@ impl PointerGrab<InfiniteCastle> for ScreenSpaceClickGrab {
 
     fn button(
         &mut self,
-        data: &mut InfiniteCastle,
-        handle: &mut PointerInnerHandle<'_, InfiniteCastle>,
+        data: &mut InfinityCastle,
+        handle: &mut PointerInnerHandle<'_, InfinityCastle>,
         event: &ButtonEvent,
     ) {
         handle.button(data, event);
@@ -53,7 +53,7 @@ impl PointerGrab<InfiniteCastle> for ScreenSpaceClickGrab {
         }
     }
 
-    fn unset(&mut self, _data: &mut InfiniteCastle) {}
+    fn unset(&mut self, _data: &mut InfinityCastle) {}
 
     forward_pointer_grab_methods!();
 }

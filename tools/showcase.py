@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Film the scenes on a private desktop: tools/showcase.py INFINITECASTLEVM OUTDIR [mouse|change]
+"""Film the scenes on a private desktop: tools/showcase.py INFINITYCASTLEWM OUTDIR [mouse|change]
 
 mouse   one clip per scene while a scripted mouse moves over it
 change  one take: apps stay open while the scene behind them changes
@@ -110,7 +110,7 @@ class Film:
         d.at(s.open(demo.term('flight.py', f'exec vim +118 {code}', (520, 330)), 'term'), -490, -210)
         d.widget('clock', 600, -300)
         s.msg('action', 'exec', f'{s.root}/launch --bar')
-        until(lambda: 'castlevm-bar' in s.state()['layers'], 'bar', 15)
+        until(lambda: 'castlewm-bar' in s.state()['layers'], 'bar', 15)
         self.scene(CHANGE[0])
         d.view(0, 0, .8)
         self.glide([WANDER[0]] * 2, .3)()

@@ -10,8 +10,8 @@
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
 
-use infinitecastlevm::canvas::{CanvasLoc, CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
-use infinitecastlevm::config::{Action, BTN_LEFT, Direction};
+use infinitycastlewm::canvas::{CanvasLoc, CanvasPos, ScreenPos, canvas_to_screen, screen_to_canvas};
+use infinitycastlewm::config::{Action, BTN_LEFT, Direction};
 
 use crate::grabs::PanGrab;
 use crate::state::{NavZoom, RevealPan, StageWindow, ZoomAnimationAnchor, output_state};
@@ -434,7 +434,7 @@ fn zoom_floor_view(toml: &str) -> Fixture {
 }
 
 fn park_at_the_zoom_floor(f: &mut Fixture) {
-    let zoom = infinitecastlevm::canvas::MIN_ZOOM_FLOOR;
+    let zoom = infinitycastlewm::canvas::MIN_ZOOM_FLOOR;
     park_view(f, Point::from((-960.0 / zoom, -540.0 / zoom)), zoom);
     f.state().update_output_from_camera();
 }

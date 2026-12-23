@@ -12,7 +12,7 @@ use smithay::output::Output;
 use smithay::utils::{Physical, Point, Rectangle, Scale, Size};
 use wayland_client::protocol::wl_surface::WlSurface;
 
-use infinitecastlevm::stage::PinnedSite;
+use infinitycastlewm::stage::PinnedSite;
 
 use crate::render::OutputRenderElements;
 

@@ -358,7 +358,7 @@ fn a_sideways_scroll_is_not_diluted_by_the_vertical_frames_around_it() {
     );
 }
 
-/// infinitecastlevm's own fling is damped by the same cap. The canvas pan feeds
+/// infinitycastlewm's own fling is damped by the same cap. The canvas pan feeds
 /// `drift_pan`'s velocity tracker, which is what the camera coasts from after a
 /// lift, so a burst reaching it launches the canvas at a speed the fingers
 /// never had. The cap sits above the fork between forwarding a scroll and

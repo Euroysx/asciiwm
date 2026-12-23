@@ -37,13 +37,13 @@ tiled TIFF it works, see [Huge wallpapers](gigapixel-wallpapers.md).
 
 https://github.com/user-attachments/assets/fb1cd5a1-242c-45d7-b302-952a15aaa24d
 
-A small program draws the background, still or animated. infinitecastlevm comes with ten besides
+A small program draws the background, still or animated. infinitycastlewm comes with ten besides
 the dot grid:
 
 ```toml
 [background]
 type = "shader"
-path = "/usr/local/share/infinitecastlevm/wallpapers/static/dark_sea.glsl"
+path = "/usr/local/share/infinitycastlewm/wallpapers/static/dark_sea.glsl"
 ```
 
 | Folder     | Shaders                                               |
@@ -53,14 +53,14 @@ path = "/usr/local/share/infinitecastlevm/wallpapers/static/dark_sea.glsl"
 | `textured` | `mirrored_parallax`, `parallax`, `ripple`              |
 
 With a package from the distro the path starts with `/usr/share`. On NixOS the shaders are
-in `share/infinitecastlevm/wallpapers` of the infinitecastlevm package. They are also in
+in `share/infinitycastlewm/wallpapers` of the infinitycastlewm package. They are also in
 [`extras/wallpapers/`](../extras/wallpapers/) to download. A textured shader needs an image
 too:
 
 ```toml
 [background]
 type = "shader"
-path = "/usr/local/share/infinitecastlevm/wallpapers/textured/ripple.glsl"
+path = "/usr/local/share/infinitycastlewm/wallpapers/textured/ripple.glsl"
 texture = "~/Pictures/photo.jpg"
 ```
 
@@ -73,7 +73,7 @@ More are in the [gallery](https://github.com/malbiruk/driftwm/discussions/143).
 
 ## Another program's wallpaper
 
-With `type = "none"` infinitecastlevm draws no background, and a wallpaper program does it: `swaybg`
+With `type = "none"` infinitycastlewm draws no background, and a wallpaper program does it: `swaybg`
 for an image, `swww` or `wpaperd` for changing images, `mpvpaper` for a video.
 
 ```toml
@@ -102,7 +102,7 @@ gray. The shader `dot_grid.glsl` is the same with white dots on black.
 ```toml
 [background]
 type = "shader"
-path = "/usr/local/share/infinitecastlevm/wallpapers/dot_grid.glsl"
+path = "/usr/local/share/infinitycastlewm/wallpapers/dot_grid.glsl"
 ```
 
 ## Settings

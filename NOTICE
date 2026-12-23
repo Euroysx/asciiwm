@@ -1,4 +1,4 @@
-InfiniteCastleVM: an infinite canvas compositor that runs as a window of your desktop
+InfinityCastleWM: an infinite canvas compositor that runs as a window of your desktop
 Copyright (C) 2026 Euroysx
 
 The compositor in compositor/ is a modified version of
