@@ -786,6 +786,11 @@ runpy.run_path(script, run_name='__main__')
                     push('Install in terminal')
                     until(lambda: any(w['title'] == 'Updates' and w['app_id'] == 'foot' for w in state()['windows']),
                           'install terminal')
+                    for w in state()['windows']:  # it would lie over the next card
+                        if w['title'] == 'Updates' and w['app_id'] == 'foot':
+                            msg('close', '--id', str(w['id']))
+                    until(lambda: not any(w['title'] == 'Updates' and w['app_id'] == 'foot' for w in state()['windows']),
+                          'terminal closed')
                 print('Cards: processes, places, layouts, watch, colours and updates OK')
 
                 # Connections, against the pretend network above.
