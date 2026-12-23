@@ -69,6 +69,50 @@ def run(*cmd):
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+# ---------------------------------------------------------------- animations
+import tomllib  # noqa: E402
+
+ANIM_DEFAULTS = {'camera_speed': 0.42, 'animation_speed': 0.60}
+ANIM_RANGE = {'camera_speed': (0.10, 0.90), 'animation_speed': (0.10, 1.00)}
+ANIM_TABLE = {'camera_speed': 'navigation', 'animation_speed': 'effects'}
+
+
+def anim_values():
+    """The live config's flight and window-effect speeds, or the shipped ones."""
+    vals = dict(ANIM_DEFAULTS)
+    try:
+        data = tomllib.loads((ROOT / 'config.toml').read_text())
+    except (OSError, ValueError):
+        return vals
+    for key, table in ANIM_TABLE.items():
+        try:
+            vals[key] = float(data.get(table, {}).get(key, vals[key]))
+        except (TypeError, ValueError):
+            pass
+    return vals
+
+
+def anim_write(vals):
+    """Write the speeds into the live config and hot-reload it.
+
+    Atomic replace, then `reload-config`: a half-written config would fail the
+    compositor's own check. render_config carries both values across a
+    re-install, so a tuned speed is not silently reset by `./install.sh`.
+    """
+    path = ROOT / 'config.toml'
+    try:
+        text = path.read_text()
+    except OSError:
+        return False
+    for key, table in ANIM_TABLE.items():
+        text = dl.set_config_value(text, table, key, vals[key])
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_text(text)
+    tmp.replace(path)
+    run(ROOT / 'driftwm', 'msg', 'action', 'reload-config')
+    return True
+
+
 css = Gtk.CssProvider()
 css.load_from_string("""
 window { background: transparent; }
@@ -139,6 +183,46 @@ row(button('Home', [str(ROOT / 'driftwm'), 'msg', 'action', 'home-toggle']),
     button('Fit', [str(ROOT / 'drift'), 'fit']),
     button('Edge pan', [str(ROOT / 'drift'), 'pan', 'toggle']))
 row(button('Next background', [str(ROOT / 'drift'), 'bg', 'cycle']), scene_label)
+
+# Animations: the two lerp speeds the compositor uses, tuned in place.
+section('ANIMATIONS')
+anim_state = anim_values()
+anim_labels = {}
+
+
+def set_anim(key, value):
+    lo, hi = ANIM_RANGE[key]
+    value = round(min(hi, max(lo, value)), 2)
+    anim_state[key] = value
+    anim_labels[key].set_text('%.2f' % value)
+    if not anim_write(anim_state):
+        anim_labels[key].set_text('no config')
+
+
+def reset_anim(*_):
+    anim_state.update(ANIM_DEFAULTS)
+    for key, value in ANIM_DEFAULTS.items():
+        anim_labels[key].set_text('%.2f' % value)
+    anim_write(anim_state)
+
+
+def stepper(label, key, step):
+    name = Gtk.Label(label=label, xalign=0)
+    name.set_hexpand(True)
+    minus = Gtk.Button(label='−')
+    plus = Gtk.Button(label='+')
+    value = Gtk.Label(label='%.2f' % anim_state[key], css_classes=['state'])
+    anim_labels[key] = value
+    minus.connect('clicked', lambda *_: set_anim(key, anim_state[key] - step))
+    plus.connect('clicked', lambda *_: set_anim(key, anim_state[key] + step))
+    row(name, minus, value, plus)
+
+
+stepper('Flight speed', 'camera_speed', 0.05)
+stepper('Window effects', 'animation_speed', 0.05)
+reset = Gtk.Button(label='Reset speeds')
+reset.connect('clicked', reset_anim)
+row(reset, Gtk.Label(label='lower = slower', xalign=0, css_classes=['state']))
 
 # Widgets
 section('WIDGETS')

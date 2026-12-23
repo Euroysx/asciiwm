@@ -1,10 +1,13 @@
-"""Render dotfile paths and carry the local background through an upgrade."""
+"""Render dotfile paths and carry local tuning through an upgrade."""
 import os
 from pathlib import Path
 import re
 import sys
 
 BACKGROUND = re.compile(r'(?ms)^\[background\][ \t]*\n.*?(?=^\[|\Z)')
+# The settings panel tunes these live; an install must not quietly undo it.
+EFFECTS = re.compile(r'(?ms)^\[effects\][ \t]*\n.*?(?=^\[|\Z)')
+CAMERA_SPEED = re.compile(r'(?m)^[ \t]*camera_speed[ \t]*=[^\n]*$')
 
 
 def render(source, root, keep=True):
@@ -12,9 +15,14 @@ def render(source, root, keep=True):
     text = source.read_text().replace('__DRIFT_ROOT__', str(root)).replace('__DRIFT_CACHE__', str(cache))
     current = root / 'config.toml'
     if keep and source.name == 'driftwm.toml' and current.is_file():
-        old = BACKGROUND.search(current.read_text())
-        if old:
-            text = BACKGROUND.sub(lambda _: old.group(), text, count=1)
+        old_text = current.read_text()
+        for pattern in (BACKGROUND, EFFECTS):
+            old = pattern.search(old_text)
+            if old:
+                text = pattern.sub(lambda _: old.group(), text, count=1)
+        old_speed = CAMERA_SPEED.search(old_text)
+        if old_speed and CAMERA_SPEED.search(text):
+            text = CAMERA_SPEED.sub(lambda _: old_speed.group(), text, count=1)
     if source.name == 'driftwm.toml' and not (root / 'xwayland-satellite').is_file():
         text = text.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')
     return text
