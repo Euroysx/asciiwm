@@ -15,12 +15,10 @@ First release as **InfiniteCastleVM**. Until now this was DriftVM Dotfile, a set
 - `DRIFT_*` settings are now `CASTLE_*`. App IDs `drift-*` are now `castle-*`.
 - It installs in `~/.local/share/infinitecastlevm`. An older install is left alone; its notes, places and settings are copied over the first time.
 
-The rest of this list uses the old names.
-
 **New**
-- `drift tour` (Alt + T): the camera flies through your saved places, signs or windows, then gives you back your view and keyboard focus.
-- `drift sign` (Alt + N): big names on the canvas floor, readable from far out. Click one to fly there.
-- `drift record` (Alt + Shift + R): films the canvas to MP4 or GIF.
+- `castle tour` (Alt + T): the camera flies through your saved places, signs or windows, then gives you back your view and keyboard focus.
+- `castle sign` (Alt + N): big names on the canvas floor, readable from far out. Click one to fly there.
+- `castle record` (Alt + Shift + R): films the canvas to MP4 or GIF.
 - Mission Control sizes its previews to fill the screen instead of a strip along the top.
 
 **Faster and steadier**
