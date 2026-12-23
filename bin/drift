@@ -21,6 +21,9 @@
   drift bench      idle CPU, driven-IPC cost, RSS
   drift zen        dim everything except the focused window (again to undo)
   drift fit [q | --id N]   fit a window (no toggle: safe to repeat)
+  drift tour       fly through your places, signs or windows (again to stop)
+  drift record [f.mp4|f.gif]   film the canvas (again to stop) [--tour]
+  drift sign TEXT  put a big name on the canvas | list | go N | rm N|all
   drift scratchpad [name]   summon or hide a scratchpad (terminal|calc|files|notes)
   drift pan        edge pan: off | on   (moving the mouse never pans)
   drift bg         show the canvas background
@@ -1055,6 +1058,74 @@ def cmd_shot(argv):
     return sp.run([sys.executable, ROOT / 'snip.py', *argv[1:]]).returncode
 
 
+def _tool(name):
+    """A tool with its own file beside the library, installed or in a checkout."""
+    path = ROOT / name if (ROOT / name).is_file() else Path(__file__).resolve().parents[1] / 'lib' / name
+    return sp.run([sys.executable, str(path), *sys.argv[2:]]).returncode
+
+
+def cmd_sign(argv):
+    """Big names on the canvas floor: `drift sign TRADING`."""
+    socket()  # puts driftlib on sys.path
+    import driftlib as dl
+    import tour
+    args, items = argv[2:], dl.signs()
+    st = canvas_state()
+    if args[:1] == ['list'] or not args:
+        for s in items:
+            print('%-3d %-24s %6d %6d  %dpx' % (s['id'], s['text'], s['x'], s['y'], s['size']))
+        if not items:
+            print('no signs yet: drift sign TEXT')
+        return 0
+    if args[0] == 'rm' and len(args) == 2:
+        keep = [] if args[1] == 'all' else [s for s in items if args[1] not in (str(s['id']), s['text'])]
+        dl.save_signs(keep)
+        print('removed %d' % (len(items) - len(keep)))
+        return 0 if len(keep) < len(items) else 1
+    if not st:
+        print('canvas is not running', file=sys.stderr)
+        return 1
+    if args[0] == 'go' and len(args) == 2:
+        name = next((s['text'] for s in items if args[1] in (str(s['id']), s['text'])), None)
+        spot = dict(tour.stops(st, 'signs')).get(name)
+        if not spot:
+            print('no such sign on the canvas', file=sys.stderr)
+            return 1
+        msg('camera', '%.2f' % spot[0], '%.2f' % spot[1])
+        msg('zoom', '%.4f' % spot[2])
+        return 0
+    if args[0] == '--restore':
+        if not items:
+            return 0
+    else:
+        if args[0] == '--ask':
+            got = sp.run(['fuzzel', '--dmenu', '--config=/dev/null', '--lines=0', '--width=34', '--prompt=Name this place  ',
+                          '--background-color=141b2aff', '--input-color=edf2ffff', '--prompt-color=86e0d1ff',
+                          '--border-color=52877fff', '--border-radius=16'], input='', text=True, stdout=sp.PIPE)
+            args = got.stdout.split()
+        size = 200
+        if '--size' in args[:-1]:
+            at = args.index('--size')
+            try:
+                size = min(600, max(24, int(args[at + 1])))
+            except ValueError:
+                print('--size takes a number of pixels', file=sys.stderr)
+                return 2
+            del args[at:at + 2]
+        text = ' '.join(args).strip()[:40]
+        if not text:
+            return 0
+        x, y = dl.sign_spot(st, size)
+        number = max((s['id'] for s in items), default=0) + 1
+        items.append({'id': number, 'text': text, 'x': x, 'y': y, 'size': size,
+                      'color': dl.SIGN_COLOURS[(number - 1) % len(dl.SIGN_COLOURS)]})
+        dl.save_signs(items)
+        print('sign %d: %s' % (number, text))
+    # The compositor starts it, so it lands inside whichever side this ran on.
+    msg('action', 'exec', '/usr/bin/env NO_AT_BRIDGE=1 /usr/bin/python3 %s' % (ROOT / 'widgets/sign.py'))
+    return 0
+
+
 # ---------------------------------------------------------------- widgets
 WIDGETS = {'dcanvas.hud': '--hud', 'dcanvas.dock': '--dock', 'dcanvas.bar': '--bar'}
 
@@ -1296,6 +1367,9 @@ def main(argv):
              'fit': lambda: cmd_fit(sys.argv),
              'scratchpad': lambda: cmd_scratchpad(sys.argv),
              'pan': lambda: cmd_pan(sys.argv),
+             'tour': lambda: _tool('tour.py'),
+             'record': lambda: _tool('record.py'),
+             'sign': lambda: cmd_sign(sys.argv),
              'bg': lambda: cmd_bg(sys.argv),
              'layout': lambda: cmd_layout(sys.argv),
              'arrange': lambda: cmd_arrange(sys.argv),

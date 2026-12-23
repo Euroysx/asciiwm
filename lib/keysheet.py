@@ -197,6 +197,12 @@ def describe(action):
         return ('window', 'Scratchpad · ' + a.rsplit(' ', 1)[-1] + ' (summon or hide)')
     if a.endswith('/driftw toggle jump'):
         return ('window', 'Window Jump · letter or click to fit, Esc to cancel')
+    if a.endswith('/drift tour'):
+        return ('canvas', 'Tour · fly through places, signs or windows')
+    if a.endswith('/drift record'):
+        return ('canvas', 'Film the canvas · press again to save')
+    if a.endswith('/drift sign --ask'):
+        return ('canvas', 'Name this place · a sign you can read from far out')
     if a.endswith('/drift fit'):
         return ('window', 'Fly the view onto this window in one animation')
     if a.endswith('/drift bg cycle'):
