@@ -63,7 +63,7 @@ The project is now **InfinityCastleWM**. It was InfiniteCastleVM for one release
 
 ## 1.0.0
 
-First release as **InfiniteCastleVM**. Until now this was DriftVM Dotfile, a set of tools around a downloaded DriftWM. It is now one project with its own compositor.
+First release as **InfiniteCastleVM**. Until now this was a set of tools around a downloaded compositor. It is now one project with its own.
 
 **Changed names**
 - The compositor is `infinitecastlevm`, and its source is in `compositor/`.
@@ -78,12 +78,12 @@ First release as **InfiniteCastleVM**. Until now this was DriftVM Dotfile, a set
 - Mission Control sizes its previews to fill the screen instead of a strip along the top.
 
 **Faster and steadier**
-- DriftWM 0.24.0. Apps inside the canvas can use the graphics card, and recording a hidden canvas no longer hangs.
+- A newer compositor base. Apps inside the canvas can use the graphics card, and recording a hidden canvas no longer hangs.
 - Long flights start softly and zoom by ratio. The first frame from 10% to 100% magnifies 1.06 times; it was 4.7.
 - The canvas runs ahead of the apps it draws, as other compositors do. With every CPU core busy, late frames went from 6.3% to 1.2% at 144 Hz. Apps keep their normal priority.
 
 **Fixed**
-- A canvas could lose its host connection and hang when a mouse was unplugged while the clipboard changed. The bug is in the winit release that DriftWM 0.24 uses.
+- A canvas could lose its host connection and hang when a mouse was unplugged while the clipboard changed. The bug was in winit, the library that connects the canvas to your desktop.
 - When the host desktop goes away, the canvas now ends instead of running on unseen.
 - Installing on a current Arch system. libdisplay-info 0.4 made the old pin impossible to build.
 - `./setup.sh` rebuilds a compositor that no longer starts after a system update.
