@@ -117,5 +117,25 @@ class FitTarget(unittest.TestCase):
         self.assertIsNone(self.awm.fit_target([], {'camera': [0, 0]}))
 
 
+class CenterUnderTheBar(unittest.TestCase):
+    """Alt+C leaves nothing of the window behind the status bar."""
+
+    def test_the_whole_window_ends_up_under_the_bar(self):
+        awm = load_awm()
+        for size in ((700, 530), (1920, 1080), (1920, 1040), (2600, 900), (3000, 3000)):
+            height, zoom, up = awm.center_plan({'size': size}, (1920, 1080), 58)
+            h = height or size[1]
+            top = 540 + (up - h / 2) * zoom
+            self.assertGreaterEqual(round(top, 3), 58, size)
+            self.assertLessEqual(round(top + h * zoom, 3), 1080, size)
+            self.assertAlmostEqual(top - 58, 1080 - top - h * zoom)  # the same room above and below
+
+    def test_only_a_window_that_filled_the_screen_is_trimmed(self):
+        plan = load_awm().center_plan
+        self.assertEqual(plan({'size': (1920, 1080)}, (1920, 1080), 58)[:2], (1022, 1.0))
+        self.assertIsNone(plan({'size': (700, 530)}, (1920, 1080), 58)[0])
+        self.assertIsNone(plan({'size': (3000, 3000)}, (1920, 1080), 58)[0])
+
+
 if __name__ == '__main__':
     sys.exit(unittest.main(verbosity=2))
