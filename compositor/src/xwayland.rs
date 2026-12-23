@@ -154,7 +154,8 @@ fn probe_satellite(path: &str) -> bool {
 /// it. Non-ENOENT stat errors count as occupied (so a root-owned lock file
 /// with no read permission doesn't look free).
 fn find_free_display() -> Option<u32> {
-    (0..MAX_DISPLAY).find(|&n| !display_in_use(n))
+    // Keep low display numbers available for the host and its desktop tools.
+    (30..MAX_DISPLAY).find(|&n| !display_in_use(n))
 }
 
 fn display_in_use(n: u32) -> bool {
