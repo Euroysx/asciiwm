@@ -509,43 +509,52 @@ def fit_target(wins, st):
     return min(wins, key=near)
 
 
-def _settle_fit(wid, zoom):
-    """Apply the fit zoom after the focus pan, then centre - up to three passes.
+def fit_flight(wid, centre, zoom):
+    """Fly the view onto a window as ONE camera+zoom animation.
 
-    `msg focus --id` pans *and* puts the view back to 100% whenever it has to
-    move anything, so the zoom has to be applied after the pan, and the "already
-    at this zoom" comparison has to re-read the state: the value taken before the
-    focus is the one that pan just discarded. That staleness is how a fit could
-    end at 100% on a window it had measured for 85%.
+    Sent back to back these three requests compose into a single flight:
+    `msg focus --id` focuses and raises the window (its reveal starts the view
+    toward 100%, the activation policy), `msg camera` aims the landing view at
+    the window centre, and `msg zoom` re-anchors that same landing view at the
+    fit zoom. Which is what makes Alt+X animate: reading the zoom back and
+    applying it only after the focus had settled is what made it jump -
+    15% -> 88% (camera frozen) -> 100% (the reveal) -> 88% (the fit), about a
+    second in three visible stages.
     """
-    def look():
+    x, y = centre
+    msg('focus', '--id', wid)
+    msg('camera', '%.2f' % x, '%.2f' % y)
+    msg('zoom', '%.4f' % zoom)
+
+
+def fit_settle(wid, zoom, wait=0.4):
+    """Check the composed flight landed, and re-aim once if it drifted.
+
+    A correction is camera+zoom only: re-sending `focus` would re-apply the
+    activation policy and bounce the zoom to 100%, the jump the composed
+    flight exists to avoid. An ordinary fit lands within a pixel and sends
+    nothing; a client that resizes mid-flight is what this catches.
+    """
+    for _ in range(2):
+        time.sleep(wait)
         now = canvas_state() or {}
         win = next((x for x in now.get('windows', []) if str(x.get('id')) == wid), None)
         cam = (next((o for o in now.get('outputs', []) if o.get('active')), {}) or {}).get('camera')
-        return float(now.get('zoom', 1.0)), win, cam
-
-    for _ in range(3):
-        cur, win, cam = look()
-        if abs(cur - zoom) > 0.005:
-            msg('zoom', '%.4f' % zoom)
-            for _ in range(25):                   # wait for the zoom animation
-                time.sleep(0.1)
-                cur, win, cam = look()
-                if abs(cur - zoom) <= 0.01:
-                    break
         if not win or not cam:
             return
         dx, dy = cam[0] - win['position'][0], cam[1] - win['position'][1]
-        if abs(dx) <= 1 and abs(dy) <= 1:
+        if abs(dx) <= 1 and abs(dy) <= 1 and abs(float(now.get('zoom', zoom)) - zoom) <= 0.005:
             return
-        msg('focus', '--id', wid)                 # re-centre at the final zoom
-        time.sleep(0.5)
+        msg('camera', '%.2f' % win['position'][0], '%.2f' % win['position'][1])
+        msg('zoom', '%.4f' % zoom)
 
 
 def cmd_fit(argv):
-    """Zoom the view onto a window without the upstream fit toggle.
-    Focus is applied again once the zoom has settled, so the app ends up
-    exactly centred instead of a few pixels off."""
+    """Fly the view onto a window in one camera+zoom animation.
+
+    No upstream fit toggle, so a repeat press is a no-op instead of restoring
+    the previous view; the flight is composed by `fit_flight` and only checked
+    (never re-focused) by `fit_settle`."""
     import tomllib
     st = canvas_state()
     if not st:
@@ -583,8 +592,8 @@ def cmd_fit(argv):
     w, h = max(target.get('size', [1, 1])[0], 1), max(target.get('size', [1, 1])[1], 1)
     zoom = max(min((vw - 2 * pad) / w, (vh - 2 * pad) / h, zmax), zmin)
     wid = str(target['id'])
-    msg('focus', '--id', wid)
-    _settle_fit(wid, zoom)
+    fit_flight(wid, target.get('position', [0, 0]), zoom)
+    fit_settle(wid, zoom)
     print('showing %s (#%s) at %.0f%%' % (target.get('app_id'), wid, zoom * 100))
     return 0
 
