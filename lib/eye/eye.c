@@ -88,12 +88,8 @@ static float rand1(uint32_t a) {
 #include "scenes.h"
 #include "ascii.h"
 static void render(struct slot *s) {
-    if (mode > KOI) {
-        cells_render(s);
-        return;
-    }
     if (mode != EYE) {
-        animate(s);
+        cells_render(s);
         return;
     }
     int w = s->w, h = s->h;
@@ -221,11 +217,11 @@ static bool repaint(void) {
     // Damage must cover the previous surface too, not just this slot's iris.
     float radius = fminf(width * .349f, height * .625f);
     int rx = ceilf(.80f * radius) + CW, ry = ceilf(.43f * radius) + CH;
-    if (!first && mode > KOI) {
+    if (!first && mode != EYE) {
         if (dmg[2] >= 0)
             wl_surface_damage(surface, dmg[0] * CW, dmg[1] * CH, (dmg[2] - dmg[0] + 1) * CW,
                               (dmg[3] - dmg[1] + 1) * CH);
-    } else if (first || mode != EYE)
+    } else if (first)
         wl_surface_damage(surface, 0, 0, width, height);
     else
         wl_surface_damage(surface, width / 2 - rx, height / 2 - ry, rx * 2, ry * 2);
