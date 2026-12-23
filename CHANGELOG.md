@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The app menu (Alt+D) is drawn from characters that follow the mouse. It searches names, descriptions and keywords, puts what you open often first, and closes with the same key. *Settings, Look, ASCII app menu* brings fuzzel back.
+
 ## 1.2.1
 
 - The settings panel is drawn from characters that follow the mouse too: its name, buttons, sliders and switches. It scales its pictures once instead of for every frame.

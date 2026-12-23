@@ -661,6 +661,11 @@ def cards_ascii() -> bool:
     return prefs().get('cards_ascii', True) is not False
 
 
+def menu_ascii() -> bool:
+    """Draw the app menu from characters. Fuzzel shows it when this is switched off."""
+    return prefs().get('menu_ascii', True) is not False
+
+
 def show_switch(switch, on: bool) -> None:
     """Show a value on a GTK switch. Setting the value it already has would cancel a click
     that is still sliding, so a refresh at that moment would swallow it."""

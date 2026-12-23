@@ -1,4 +1,4 @@
-"""The bar and the settings panel drawn from characters that follow the pointer.
+"""The bar, the settings panel and the app menu drawn from characters that follow the pointer.
 
 lib/eye/strip.c does the drawing. This side tells it where the islands, gauges and controls
 are, feeds it the pointer, and stops asking for frames as soon as everything has settled.
@@ -16,7 +16,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import GLib, Gtk  # noqa: E402
 
 ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD = range(11)
-LIT, FLAT, OFF, PICTURE = 1, 2, 4, 8  # flags of a panel's BUTTON
+LIT, FLAT, OFF, PICTURE, HELD = 1, 2, 4, 8, 16  # flags of a panel's BUTTON
 FRAME_TIME = 1 / 62  # a 144 Hz screen gains nothing from more
 REST, MOVING = .034, .012  # seconds between looks at the pointer
 
