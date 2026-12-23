@@ -16,7 +16,7 @@ import threading
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import driftlib as dl
 
-KEYS = 'asdfghjkl'
+KEYS = 'asdfghjklqwe'  # one per tile: grid_size() allows up to 4 x 3
 MODE = 'mission' if '--mission' in sys.argv else 'jump'
 
 
@@ -174,7 +174,7 @@ class Jump:
             self.hint.set_text('No running apps to jump to. Press Esc to close.')
             return
         if self.mode == 'mission':
-            self.hint.set_text('Click a window to fit it   ·   Esc to close' +
+            self.hint.set_text('Letter or click to fit   ·   Esc to close' +
                                ('   ·   ← → pages' if self.pages > 1 else ''))
         else:
             self.hint.set_text('Letter or click to fit   ·   Tab to ' + ('hide' if self.previews else 'show') +

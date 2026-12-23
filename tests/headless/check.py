@@ -60,6 +60,28 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
                XDG_SESSION_TYPE='wayland', LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='2',
                GTK_A11Y='none', LANG='C.UTF-8')
 
+    if jump:
+        # Stand-ins, so the bar's volume and media clicks never reach real audio.
+        fake = tmp/'fake'
+        fake.mkdir()
+        (tmp/'volume').write_text('0.50')
+        for name, body in {
+            'wpctl': """case $1 in
+get-volume) echo "Volume: $(cat %VOL%)$(test -e %MUTE% && echo ' [MUTED]')";;
+set-mute) if [ "$3" = 1 ]; then : >%MUTE%; else rm -f %MUTE%; fi; echo "$*" >>%LOG%;;
+set-volume) echo "$*" >>%LOG%;;
+esac""",
+            'playerctl': """case "$*" in
+-l) echo demo;;
+*metadata*) printf 'Playing\\t30000000\\t120000000\\tArtist\\tDemo song\\n';;
+*) echo "$*" >>%LOG%;;
+esac"""}.items():
+            for key, path in (('VOL', 'volume'), ('MUTE', 'muted'), ('LOG', 'media.log')):
+                body = body.replace(f'%{key}%', str(tmp/path))
+            (fake/name).write_text('#!/bin/sh\n' + body + '\n')
+            (fake/name).chmod(0o755)
+        env['PATH'] = f'{fake}:' + env['PATH']
+
     def run(*args, **kw):
         return sp.check_output(args, env=env, cwd=tmp, timeout=12, **kw)
 
@@ -124,7 +146,7 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
                 time.sleep(.8)
                 drag('enter')
                 for i in range(3):
-                    msg('action', 'exec', f'foot -a demo -T Demo-{i} -w 620x380 sleep 45')
+                    msg('action', 'exec', f'foot -a demo -T Demo-{i} -w 620x380 sleep 180')
                     until(lambda: len(state()['windows']) == i+1, 'duplicate test apps')
                 ids = sorted(w['id'] for w in state()['windows'])
                 for i, wid in enumerate(ids):
@@ -241,6 +263,71 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
                 drag(f'click:{gear_x},{top+29}')
                 until(lambda: 'drift-settings' not in state()['layers'], 'settings closes')
                 print(f'Bar: up in {took:.1f}s, centred, scroll zoom, radar flight, map and settings clicks OK')
+
+                def islands():
+                    row = grab()
+                    on = [row[i:i+4] != empty[i:i+4] for i in range(0, len(row), 4)]
+                    edges = [i for i in range(1, len(on)) if on[i] != on[i-1]]
+                    # Ignore pixels that merely match the backdrop inside an island.
+                    runs = []
+                    for a, z in zip(edges[::2], edges[1::2]):
+                        if runs and a - runs[-1][1] < 6:
+                            runs[-1][1] = z
+                        else:
+                            runs.append([a, z])
+                    assert len(runs) == 3, ('expected three islands', runs)
+                    return runs
+
+                def clear_view():
+                    msg('zoom', '1')
+                    msg('camera', '0', '-20000')
+                    until(lambda: abs(state()['camera'][1]+20000) < .01, 'empty canvas again')
+                    time.sleep(.6)
+
+                def heard(text):
+                    path = tmp/'media.log'
+                    return path.exists() and text in path.read_text()
+
+                order = sorted(w['id'] for w in state()['windows'])
+                for place in (0, len(order)-1):
+                    clear_view()
+                    x = islands()[1][1] - 22 - 34*(len(order)-1-place)
+                    drag(f'click:{x},{top+29}')
+                    until(lambda: next(w for w in state()['windows'] if w['id'] == order[place])['is_focused'] and
+                          state()['camera'][1] > -19000, f'app icon {place} flies to its window')
+                    time.sleep(.5)
+                clear_view()
+                media_x = islands()[2][0] + 26
+                drag(f'click:{media_x},{top+29}')
+                until(lambda: heard('-p demo play-pause'), 'media click plays or pauses')
+                drag(f'menu:{media_x},{top+29}')
+                until(lambda: heard('-p demo next'), 'media right-click skips')
+                assert (tmp/'media.log').read_text().count('play-pause') == 1, 'right-click also paused'
+                a, z = islands()[2]
+                for vol_x in range(z-60, a+60, -18):
+                    drag(f'wheel:{vol_x},{top+29},-1')
+                    time.sleep(.15)
+                    if heard('5%+'):
+                        break
+                assert heard('set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+'), 'volume scroll'
+                drag(f'wheel:{vol_x},{top+29},1')
+                until(lambda: heard('5%-'), 'volume down')
+                drag(f'click:{vol_x},{top+29}')
+                until(lambda: heard('set-mute @DEFAULT_AUDIO_SINK@ 1'), 'volume click mutes')
+                time.sleep(.5)
+                drag(f'click:{vol_x},{top+29}')
+                until(lambda: heard('set-mute @DEFAULT_AUDIO_SINK@ 0'), 'second click unmutes')
+                for i in range(11-len(order)):
+                    count = len(state()['windows'])
+                    msg('action', 'exec', f'foot -a demo -T More-{i} -w 620x380 sleep 180')
+                    until(lambda: len(state()['windows']) == count+1, 'more windows')
+                clear_view()
+                assert islands()[0][0] > 0 and islands()[2][1] < 1439, 'bar outgrew the screen'
+                drag(f'click:{islands()[1][1]-20},{top+29}')
+                until(lambda: 'drift-mission' in state()['layers'], '+N opens Mission Control with 11 windows')
+                msg('action', 'exec', str(root/'driftw'), 'toggle', 'mission')
+                until(lambda: 'drift-mission' not in state()['layers'], 'mission closes again')
+                print('Bar: app icons, +N, media and volume clicks OK')
                 return
 
             def picking():
