@@ -121,6 +121,7 @@ disable_defaults = ["keys"]
 "alt+shift+c" = "exec __DRIFT_ROOT__/drift scratchpad calc"
 "alt+shift+f" = "exec __DRIFT_ROOT__/drift scratchpad files"
 "alt+shift+n" = "exec __DRIFT_ROOT__/drift scratchpad notes"
+"alt+grave" = "exec __DRIFT_ROOT__/drift widgets toggle bar"
 "alt+x" = "exec __DRIFT_ROOT__/drift fit"
 "alt+g" = "fill-window"
 "alt+f" = "toggle-fullscreen"
