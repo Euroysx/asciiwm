@@ -753,6 +753,7 @@ static void knot(bool first) {
 
 #include "wild.h"
 #include "play.h"
+#include "tales.h"
 static void cells_render(struct slot *s) {
     bool first = !cells || PW != s->w || PH != s->h;
     if (first) {
@@ -828,6 +829,30 @@ static void cells_render(struct slot *s) {
         break;
     case LETTERS:
         letters(first);
+        break;
+    case UFO:
+        ufo(first);
+        break;
+    case SAKURA:
+        sakura(first);
+        break;
+    case OWL:
+        owl(first);
+        break;
+    case ASTRONAUT:
+        astronaut(first);
+        break;
+    case TORNADO:
+        tornado(first);
+        break;
+    case FIREWORKS:
+        fireworks(first);
+        break;
+    case SILK:
+        silk(first);
+        break;
+    case TRAIN:
+        train(first);
         break;
     default:
         knot(first);

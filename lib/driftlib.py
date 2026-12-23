@@ -464,6 +464,10 @@ BACKDROPS = {
     'spider': ('drift-spider', '#ff9f4a'), 'dungeon': ('drift-dungeon', '#e39a62'),
     'lighthouse': ('drift-lighthouse', '#ffe0a0'), 'gears': ('drift-gears', '#e2b04a'),
     'harp': ('drift-harp', '#c98bff'), 'letters': ('drift-letters', '#5fd8d0'),
+    'ufo': ('drift-ufo', '#6df0a4'), 'sakura': ('drift-sakura', '#ff9fc4'),
+    'owl': ('drift-owl', '#f0a848'), 'astronaut': ('drift-astronaut', '#7fbaff'),
+    'tornado': ('drift-tornado', '#b7c98a'), 'fireworks': ('drift-fireworks', '#ff7fd0'),
+    'silk': ('drift-silk', '#ff5f78'), 'train': ('drift-train', '#ffc46a'),
 }
 STILL_ACCENT = '#86e0d1'
 
