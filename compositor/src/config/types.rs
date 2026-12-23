@@ -741,6 +741,16 @@ pub enum TitleAlign {
     Center,
 }
 
+/// How asciiwm's own title bar is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TitleBarStyle {
+    /// The title and a drawn cross.
+    #[default]
+    Plain,
+    /// One line of characters: `+==[ title ]=====[x]`, `=` with the focus and `-` without.
+    Ascii,
+}
+
 /// Where a centering navigation parks the focused window in the viewport.
 ///
 /// Deliberately not [`Direction`]'s vocabulary: `[outputs.hot_corners]` already
@@ -1333,6 +1343,7 @@ pub struct DecorationConfig {
     pub font_size: u32,
     pub font_weight: FontWeight,
     pub title_align: TitleAlign,
+    pub title_bar_style: TitleBarStyle,
 }
 
 impl Default for DecorationConfig {
@@ -1354,6 +1365,7 @@ impl Default for DecorationConfig {
             font_size: 11,
             font_weight: FontWeight::Medium,
             title_align: TitleAlign::Center,
+            title_bar_style: TitleBarStyle::Plain,
         }
     }
 }

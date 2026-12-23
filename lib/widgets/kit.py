@@ -18,6 +18,9 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Gdk, GLib, Pango  # noqa: E402
 
 import awmlib as dl  # noqa: E402
+import chars  # noqa: E402
+
+ASCII = dl.cards_ascii()
 
 BG = '#141b2a'
 BORDER = '#35435a'
@@ -93,7 +96,7 @@ def _init_css():
     global _provider
     if _provider is None:
         _provider = Gtk.CssProvider()
-        _provider.load_from_string(CSS)
+        _provider.load_from_string(CSS + (chars.CARD if ASCII else ''))
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), _provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 
@@ -116,7 +119,7 @@ class Card:
         self.win.set_resizable(resizable)
         self.win.set_default_size(*size)
         self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=['card'])
-        self.win.set_child(self.card)
+        self.win.set_child(chars.framed(self.card) if ASCII else self.card)
 
         self.head = Gtk.Box(spacing=8, css_classes=['head'])
         self.card.append(self.head)
@@ -127,7 +130,7 @@ class Card:
         self.head.append(left)
         self.actions = Gtk.Box(spacing=4, valign=Gtk.Align.START)
         self.head.append(self.actions)
-        close = Gtk.Button(label='×', css_classes=['close'], valign=Gtk.Align.START)
+        close = Gtk.Button(label='[x]' if ASCII else '×', css_classes=['close'], valign=Gtk.Align.START)
         close.connect('clicked', lambda *_: self.win.close())
         self.head.append(close)
 

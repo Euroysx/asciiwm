@@ -656,6 +656,11 @@ def bar_ascii() -> bool:
     return prefs().get('bar_ascii', True) is not False
 
 
+def cards_ascii() -> bool:
+    """Frame cards and build signs with characters. On unless switched off."""
+    return prefs().get('cards_ascii', True) is not False
+
+
 def session_path() -> Path:
     return awm_state() / 'session.json'
 

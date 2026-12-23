@@ -51,13 +51,14 @@ gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango  # noqa: E402
 
 import awmlib as dl  # noqa: E402
+import chars  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import widget_tools as wt  # noqa: E402
 
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
 CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
-TOP, WIDTH, THUMB = 58, 396, (66, 40)  # TOP clears the status bar, so its gear can close this again
+TOP, WIDTH, THUMB = 58, 396, (54, 33)  # TOP clears the status bar, so its gear can close this again
 
 PAGES = {'look': 'Look', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
 
@@ -172,7 +173,8 @@ class Settings:
                                     max_content_height=max(240, int(height - TOP - 14)), css_classes=['panel'])
         scroll.set_overflow(Gtk.Overflow.HIDDEN)
         self.scroll = scroll
-        win.set_child(scroll)
+        self.fancy = dl.cards_ascii()
+        win.set_child(chars.framed(scroll) if self.fancy else scroll)
         self.build()
         self.read_config()
         self.restyle()
@@ -314,8 +316,10 @@ class Settings:
             self.controls['bg-' + name] = b
             self.pictures[path] = pic
             thumbs.append(b)
-        self.even(thumbs, 5)
+        self.even(thumbs, 6)
         self.group('Window frames', 'frame')
+        self.body.append(self.switch('cards-ascii', 'ASCII cards and signs', lambda on: dl.set_pref('cards_ascii', on),
+                                     'Frames and names made of characters. Counts for cards you open from now on'))
 
     def page_control(self):
         self.group('Motion', 'motion')
@@ -545,7 +549,7 @@ class Settings:
         self.controls[name].value_label.set_text(f'{value:.0f}%' if name not in TUNES else f'{value:.0f} px' if isinstance(TUNES[name][3], int) else f'{value:.2f}')
 
     def restyle(self):
-        self.style.load_from_string(css(self.colors, self.accent))
+        self.style.load_from_string(css(self.colors, self.accent) + (chars.PANEL if self.fancy else ''))
 
     def mark(self, name):
         """Light up the chosen background and take its colour."""
@@ -605,6 +609,7 @@ class Settings:
                 b = self.controls['part-' + key]
                 (b.remove_css_class if key in hidden else b.add_css_class)('lit')
             self.controls['bar-ascii'].set_active(dl.bar_ascii())
+            self.controls['cards-ascii'].set_active(dl.cards_ascii())
             self.controls['reopen'].set_active(dl.prefs().get('reopen', True) is not False)
             last = dl.backups()
             self.controls['restore'].set_sensitive(bool(last))

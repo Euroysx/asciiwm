@@ -12,7 +12,7 @@ import signal
 import subprocess as sp
 import sys
 
-from kit import Gdk, GLib, Gtk, ROOT, dl, guard
+from kit import ASCII, Gdk, GLib, Gtk, ROOT, chars, dl, guard
 
 guard('sign')
 lock = (dl.runtime() / 'awm' / 'sign.lock')
@@ -46,10 +46,11 @@ def style(signs):
 def make(s):
     win = Gtk.Window(title='AsciiWm sign · ' + s['text'], decorated=False, resizable=False)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-    text = Gtk.Label(label=s['text'], css_classes=['sign', f"s{s['id']}"])
-    bar = Gtk.Box(css_classes=['bar', f"b{s['id']}"], margin_start=s['size'] // 5, margin_end=s['size'] // 5)
-    box.append(text)
-    box.append(bar)
+    if ASCII:
+        box.append(chars.Sign(s['text'], s['size'], s['color']))
+    else:
+        box.append(Gtk.Label(label=s['text'], css_classes=['sign', f"s{s['id']}"]))
+        box.append(Gtk.Box(css_classes=['bar', f"b{s['id']}"], margin_start=s['size'] // 5, margin_end=s['size'] // 5))
     click = Gtk.GestureClick()
     click.connect('released', lambda *_: sp.Popen([str(ROOT / 'awm'), 'sign', 'go', str(s['id'])],
                                                   stdin=sp.DEVNULL, stdout=sp.DEVNULL, start_new_session=True))

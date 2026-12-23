@@ -1,8 +1,22 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
+The project is now **AsciiWm**, and the characters leave the wallpaper: the bar, signs, cards and title bars are drawn with them too.
+
+**New**
 - The status bar is drawn from characters that follow the mouse from anywhere on the canvas: gauges turn toward it, a glow runs along the islands, and the clock is brushed aside as you pass. *Settings, Bar* switches back to the plain look.
+- Signs are built from characters, with a lit top and a shaded side. Characters near the mouse light up.
+- Title bars are one line of characters: `+==[ title ]====[x]`. The line is `=` on the focused window and `-` on the others. `title_bar_style = "plain"` in `[decorations]` brings the drawn cross back.
+- Cards, settings, Window Jump and Mission Control have a frame of characters. *Settings, Look, ASCII cards and signs* switches them and the signs back.
+- Six scenes that never stop moving: `castle`, `shrine`, `titan`, `wave`, `phoenix` and `hourglass`. That makes 52.
+- The `letters` scene spells ASCII.
+
+**Changed names**
+- `infinitycastlewm` is now `asciiwm`: the compositor, its service, settings file and repository. The app ID is `io.github.euroysx.AsciiWm`.
+- `castle` is now `awm`, `castlew` is `awmw`, and `CASTLE_*` settings are `AWM_*`. The scene called `castle` keeps its name.
+- It installs in `~/.local/share/asciiwm`. Your notes, places and settings are copied over the first time.
+- Coming from 1.1.0: run that version's `./uninstall.sh`, then `./setup.sh` from this one.
 
 ## 1.1.0
 
