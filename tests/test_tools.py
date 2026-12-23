@@ -15,6 +15,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'lib')]
 import driftlib as dl  # noqa: E402
+import widget_tools  # noqa: E402
 from widgets import desktop_data as dd  # noqa: E402
 from widgets import gadgets  # noqa: E402
 from widgets.extra_models import lot_size  # noqa: E402
@@ -92,6 +93,11 @@ class Tools(unittest.TestCase):
         now = {(1, 1): ('a', 500+tick, 10, False), (2, 1): ('new', 9999, 99, False)}
         self.assertEqual([(r[1], r[2]) for r in gadgets.busiest(before, now, 2)], [('a', 50), ('new', 0)])
         self.assertEqual(gadgets.busiest(before, now, 2, 'memory')[0][1], 'new')
+
+    def test_a_program_that_is_not_installed_is_an_answer_not_a_crash(self):
+        for module in (dl, widget_tools):
+            r = module._run('no-such-program-here')
+            self.assertEqual((r.returncode, r.stdout), (127, ''))
 
     def test_updates(self):
         rows = gadgets.parse_updates('\x1b[1mlinux-cachyos\x1b[0m 1-1 -> 1-2\n:: noise\nnano 8 -> 9\n', 'repo')

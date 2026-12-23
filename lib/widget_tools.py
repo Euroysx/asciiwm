@@ -31,8 +31,12 @@ OFF = '\033[0m' if sys.stdout.isatty() else ''
 
 
 def _run(*cmd, timeout=8, env=None):
-    return sp.run([str(c) for c in cmd], capture_output=True, text=True,
-                  timeout=timeout, env=env, check=False)
+    """Never raises for a program that is not installed: that reads as exit 127, like in a shell."""
+    try:
+        return sp.run([str(c) for c in cmd], capture_output=True, text=True,
+                      timeout=timeout, env=env, check=False)
+    except FileNotFoundError as exc:
+        return sp.CompletedProcess(cmd, 127, '', str(exc))
 
 
 def in_canvas() -> bool:
