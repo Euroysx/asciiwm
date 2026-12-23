@@ -187,6 +187,8 @@ def describe(action):
     a = action.strip()
     if a.endswith('/driftw pick'):
         return ('window', 'Widget picker · open or close a card')
+    if a.endswith('/drift widgets toggle bar'):
+        return ('window', 'Show or hide the status bar')
     if a.endswith('/drift widgets toggle'):
         return ('window', 'Show or hide the pinned widgets')
     if a.endswith('/driftw toggle mission'):
