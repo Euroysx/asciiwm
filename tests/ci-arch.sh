@@ -31,7 +31,7 @@ export PYTHONDONTWRITEBYTECODE=1
 /usr/bin/python3 tests/headless/check.py --jump "$root/asciiwm"
 /usr/bin/python3 tests/headless/fly.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/host.py "$root/asciiwm"
-/usr/bin/python3 tests/headless/soak.py "$root/asciiwm" 12
+/usr/bin/python3 tests/headless/soak.py "$root/asciiwm" 40
 ./uninstall.sh --check
 ./uninstall.sh
 [[ ! -e $root ]]
