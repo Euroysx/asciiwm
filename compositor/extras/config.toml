@@ -1,0 +1,83 @@
+# driftwm example setup, installed by extras/install.sh.
+#
+# Only what differs from the built-in defaults is here: config.reference.toml
+# lists every option, and `driftwm --check-config` checks your edits.
+
+autostart = [
+    # flotsam, when its own service is off. Does nothing if it isn't installed.
+    "systemctl --user -q is-enabled flotsam.service || flotsam",
+    "~/.config/driftwm/scripts/battery_notify.sh", # low-battery alert
+    "~/.config/driftwm/scripts/idle.sh",           # lock before sleep
+    # The sheet of shortcuts at home. Delete this line once you know them.
+    "~/.config/driftwm/scripts/driftwm-decal ~/.config/driftwm/shortcuts.svg --title driftwm-shortcuts",
+]
+
+# The window under the pointer gets the focus, without a click.
+focus_follows_mouse = true
+
+[background]
+type = "tile"
+path = "~/.config/driftwm/wallpapers/seaside.jpg"
+mirror_tile = true   # hides the seams between the copies
+# In place of the lines above, for
+# - a shader:
+#     type = "shader"
+#     path = "~/.config/driftwm/wallpapers/static/dark_sea.glsl"
+# - driftwm's own dot grid:
+#     type = "default"
+
+# For more than one keyboard layout:
+# [input.keyboard]
+# layout = "us,de"
+# options = "grp:caps_toggle"
+# remember_layout_per_window = true
+
+[keybindings]
+# One search over open windows, suspended windows and apps.
+"mod+d" = "exec ~/.config/driftwm/scripts/spotlight.sh"
+"mod+l" = "spawn ~/.config/driftwm/scripts/lock.sh"
+# flotsam's panels; without it these keys do nothing.
+"mod+e" = "spawn flotsam toggleControlCenter"
+"mod+n" = "spawn flotsam toggleNotificationCenter"
+"mod+v" = "spawn flotsam toggleClipboard"
+# The default keys, but the volume stops at 100% and the screen never goes fully dark.
+"XF86AudioRaiseVolume" = "spawn-locked wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"
+"XF86MonBrightnessDown" = "spawn-locked brightnessctl -n1 set 5%-"
+
+# The sheet of shortcuts.
+[[window_rules]]
+title = "driftwm-shortcuts"
+widget = true
+decoration = "none"
+position = [0, 0]
+size = [720, 520]
+
+# Apps that live at home (mod+a), left and right of the sheet. If they are open
+# when you log out, they start again at the next login. `driftwm msg state`
+# lists the app ids of your open windows.
+# [[window_rules]]
+# app_id = "your-notes-app"
+# position = [-660, 0]   # the window's center, Y-up
+# size = [576, 800]
+# restore_windows = "relaunch"
+#
+# [[window_rules]]
+# app_id = "your-messenger"
+# position = [660, 0]
+# size = [576, 800]
+# restore_windows = "relaunch"
+
+# Looks: the frosted glass. The launcher and the island set how see-through they
+# are in their own files: background in ~/.config/fuzzel/fuzzel.ini, and
+# islandBackgroundOpacity in ~/.config/flotsam/userconfig.json.
+
+[[window_rules]]
+app_id = "launcher"   # fuzzel
+blur = true
+
+[[window_rules]]
+app_id = "/^(kitty|foot|Alacritty)$/"
+opacity = 0.75
+blur = true
+decoration = "minimal"   # no title bar
+restore_windows = false  # a restored terminal is only an empty shell
