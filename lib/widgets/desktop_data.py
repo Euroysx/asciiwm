@@ -132,6 +132,29 @@ def sensors():
     return result
 
 
+def cpu_times(text=None):
+    """(idle, total) jiffies; the caller compares two readings."""
+    try:
+        n = [int(v) for v in (read(Path('/proc/stat')) if text is None else text).splitlines()[0].split()[1:9]]
+        return n[3] + n[4], sum(n)
+    except (IndexError, ValueError):
+        return None
+
+
+def memory(text=None):
+    """Used share of RAM, counting reclaimable cache as free."""
+    got = dict(re.findall(r'^(MemTotal|MemAvailable):\s+(\d+)', read(Path('/proc/meminfo')) if text is None else text, re.M))
+    return 1 - int(got['MemAvailable'])/int(got['MemTotal']) if len(got) == 2 else None
+
+
+def battery(root=Path('/sys/class/power_supply')):
+    for p in sorted(root.glob('BAT*')):
+        pct = number(p/'capacity')
+        if pct is not None:
+            return pct, read(p/'status') in ('Charging', 'Full', 'Not charging')
+    return None
+
+
 def gpu():
     cards = [p for p in Path('/sys/bus/pci/devices').glob('*')
              if read(p/'vendor') == '0x10de' and read(p/'class').startswith('0x03')]

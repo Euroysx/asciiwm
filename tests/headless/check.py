@@ -11,6 +11,7 @@ import shutil
 import socket
 import struct
 import subprocess as sp
+import sys
 import tempfile
 import time
 
@@ -169,19 +170,77 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
                             return w
                     return None
                 until(foot_win, 'scratchpad launch')
-                assert not foot_win().get('suspended')
-                msg('action', 'exec', str(root/'drift'), 'scratchpad', 'terminal')
-                until(lambda: foot_win() and foot_win().get('suspended'), 'scratchpad hide')
-                msg('action', 'exec', str(root/'drift'), 'scratchpad', 'terminal')
-                until(lambda: foot_win() and not foot_win().get('suspended'), 'scratchpad summon')
-                print('Scratchpad: launch, hide, summon OK')
+                sys.path.insert(0, str(root))
+                import driftlib as dl
+                pad = foot_win()
+
+                def pad_is(status):
+                    return dl.in_view(foot_win()['position'], foot_win()['size'], state()) is status
+
+                def toggle_pad():
+                    msg('action', 'exec', str(root/'drift'), 'scratchpad', 'terminal')
+
+                until(lambda: pad_is(True), 'scratchpad in view')
+                time.sleep(.5)
+                toggle_pad()
+                until(lambda: pad_is(False), 'scratchpad hide')
+                time.sleep(.5)
+                toggle_pad()
+                until(lambda: pad_is(True), 'scratchpad summon')
+                # The app itself must survive: suspending would close it.
+                assert foot_win()['pid'] == pad['pid'] and not foot_win().get('suspended')
+                print('Scratchpad: launch, hide, summon, same process OK')
+
+                def grab():
+                    out = tmp/'bar.png'
+                    sp.run(['grim', str(out)], env=dict(env, WAYLAND_DISPLAY='wayland-2'), check=True, timeout=6)
+                    image = cairo.ImageSurface.create_from_png(str(out))
+                    at = 29*image.get_stride()
+                    return bytes(image.get_data()[at:at+image.get_stride()])
+
+                msg('zoom', '1')
+                msg('camera', '0', '-20000')  # nothing but the bar on screen
+                until(lambda: abs(state()['camera'][1]+20000) < .01, 'empty canvas')
+                time.sleep(.4)
+                empty = grab()
+                started = time.monotonic()
                 msg('action', 'exec', str(root/'launch'), '--bar')
-                until(lambda: any(l.endswith('-bar') for l in state()['layers']), 'bar maps')
-                msg('action', 'exec', str(root/'driftw'), 'toggle', 'settings')
+                until(lambda: any(n.endswith('-bar') for n in state()['layers']), 'bar maps')
+                took = time.monotonic() - started
+                time.sleep(1.5)
+                drawn = grab()
+                changed = [i//4 for i in range(0, len(empty), 4) if empty[i:i+4] != drawn[i:i+4]]
+                left, right = changed[0], changed[-1]
+                assert left > 20 and abs(left - (1439-right)) <= 2, ('bar is not centred', left, right)
+                top = 44  # canvas offset inside the headless desktop
+                zoom_x, gear_x = left+27, right-27
+                drag(f'wheel:{zoom_x},{top+29},1')
+                until(lambda: state()['zoom'] < .99, 'scroll down zooms out')
+                drag(f'wheel:{zoom_x},{top+29},-1')
+                until(lambda: state()['zoom'] > .99, 'scroll up zooms in')
+                drag(f'click:{zoom_x},{top+29}')
+                until(lambda: state()['zoom'] < .9, 'zoom ring shows everything')
+                time.sleep(.8)
+
+                # Click a window on the radar, using the geometry the bar draws with.
+                st = state()
+                box, wins = dl.view_box(st), st['windows']
+                b = dl.bbox(wins)
+                world = min(b[0], box[0]), min(b[1], box[1]), max(b[2], box[2]), max(b[3], box[3])
+                target = next(w for w in wins if w['id'] == ids[0])
+                rx, ry = dl.world_to_map(*target['position'], dl.map_transform((0, 0, 150, 32), world, pad=4))
+                drag(f'click:{round(left+51+rx)},{round(top+13+ry)}')
+                until(lambda: next(w for w in state()['windows'] if w['id'] == ids[0])['is_focused'] and
+                      abs(state()['zoom']-1) < .001, 'radar click flies to the window')
+                drag(f'menu:{left+126},{top+29}')
+                until(lambda: 'drift-map' in state()['layers'], 'radar right-click opens the map')
+                msg('action', 'exec', str(root/'driftw'), 'toggle', 'map')
+                until(lambda: 'drift-map' not in state()['layers'], 'map closes')
+                drag(f'click:{gear_x},{top+29}')
                 until(lambda: 'drift-settings' in state()['layers'], 'settings maps')
-                msg('action', 'exec', str(root/'driftw'), 'toggle', 'settings')
+                drag(f'click:{gear_x},{top+29}')
                 until(lambda: 'drift-settings' not in state()['layers'], 'settings closes')
-                print('Bar and settings: map, open, close OK')
+                print(f'Bar: up in {took:.1f}s, centred, scroll zoom, radar flight, map and settings clicks OK')
                 return
 
             def picking():
@@ -311,6 +370,14 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
                 print(f'{zoom:g}: entry, {action}, both clipboards and cancel OK', flush=True)
 
 
+def release_mounts(scratch):
+    """Portals started inside the test leave FUSE mounts that block cleanup."""
+    for line in Path('/proc/mounts').read_text().splitlines():
+        where = line.split()[1]
+        if where.startswith(str(scratch) + '/'):
+            sp.run(['fusermount3', '-uz', where], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path, help='driftwm or driftwm.next, beside xwayland-satellite')
@@ -327,3 +394,5 @@ if __name__ == '__main__':
                 log.seek(0)
                 print(log.read()[-1200:].decode(errors='replace'))
                 raise
+            finally:
+                release_mounts(scratch)

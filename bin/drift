@@ -598,78 +598,70 @@ def cmd_fit(argv):
     return 0
 
 
-def _scratch_window(name, spec, st):
-    apps = tuple(a.lower() for a in spec['apps'])
-    for w in st.get('windows', []):
-        if (w.get('app_id') or '').lower() in apps:
-            return w
-    return None
-
-
-def _wait_scratch(name, spec, before, timeout=8.0):
+def _open_scratch(name, spec, before, timeout=8.0):
+    msg('action', 'exec', '/usr/bin/env', 'DRIFT_NO_CASCADE=1', str(ROOT / 'launch'), *spec['cmd'])
     end = time.time() + timeout
     while time.time() < end:
-        st = state() or {}
-        for w in st.get('windows', []):
-            if w['id'] in before:
-                continue
-            if (w.get('app_id') or '').lower() in tuple(a.lower() for a in spec['apps']):
+        for w in (state() or {}).get('windows', []):
+            if w['id'] not in before and (w.get('app_id') or '').lower() in spec['apps']:
                 return w
-        time.sleep(0.15)
+        time.sleep(0.1)
     return None
-
-
-def _center_scratch(w, st):
-    cam = st.get('camera', [0, 0])
-    msg('move', '--id', str(w['id']), str(int(cam[0])), str(int(cam[1])))
 
 
 def cmd_scratchpad(argv):
-    """Toggle a scratchpad: hide it when visible, summon it (centred) when hidden."""
+    """Bring a scratchpad to the middle of the view, or tuck it away again.
+
+    Never `msg suspend`: that closes the app and leaves a stand-in, losing a
+    shell or an unsaved note. Hiding only moves the window off screen."""
+    socket()  # puts driftlib on sys.path
     import driftlib as dl
-    args = argv[2:]
-    if not args or args[0] in ('list', 'status'):
-        st = state() or {}
-        for name, spec in dl.SCRATCHPADS.items():
-            w = _scratch_window(name, spec, st)
-            status = 'hidden' if (w and w.get('suspended')) else ('open' if w else 'not running')
-            print(f'{name:<10} {status:<12} {spec["cmd"]}')
-        return 0
-    name = args[0].lower()
-    if name not in dl.SCRATCHPADS:
-        print('usage: drift scratchpad [%s]' % '|'.join(dl.SCRATCHPADS), file=sys.stderr)
-        return 2
-    spec = dl.SCRATCHPADS[name]
     st = state()
     if not st:
         print('canvas is not running', file=sys.stderr)
         return 1
-    w = _scratch_window(name, spec, st)
-    if w and not w.get('suspended'):
-        msg('suspend', '--id', str(w['id']))
-        print(f'{name} hidden')
+    if not argv[2:] or argv[2] in ('list', 'status'):
+        for name, spec in dl.SCRATCHPADS.items():
+            print(f'{name:<10} {dl.scratch_status(name, st):<8} {spec["cmd"][0]}')
         return 0
-    if w and w.get('suspended'):
-        msg('relaunch', '--id', str(w['id']))
-        for _ in range(30):
-            w2 = _scratch_window(name, spec, state() or {})
-            if w2 and not w2.get('suspended'):
-                w = w2
-                break
-            time.sleep(0.1)
-        msg('focus', '--id', str(w['id']))
-        _center_scratch(w, state() or st)
-        print(f'{name} shown')
+    name = argv[2].lower()
+    if name not in dl.SCRATCHPADS:
+        print('usage: drift scratchpad [%s]' % '|'.join(dl.SCRATCHPADS), file=sys.stderr)
+        return 2
+    zoom, cam = st['zoom'], st['camera']
+    w = dl.scratch_window(name, st)
+
+    def back_to_view():
+        # Focusing may pan and reset the zoom; put the view back in the same flight.
+        msg('camera', str(cam[0]), str(cam[1]))
+        msg('zoom', str(zoom))
+
+    if w and dl.in_view(w['position'], w['size'], st):
+        home = ((dl.read_json(dl.scratch_path(), {}) or {}).get(name) or {}).get('home')
+        x, y = dl.tuck_spot(w, st, home)
+        # Do not leave the keyboard in a window that is no longer on screen.
+        rest = [q for q in st['windows'] if q['id'] != w['id'] and not q.get('is_widget')
+                and not q.get('suspended') and dl.in_view(q['position'], q['size'], st)]
+        if msg('move', '--id', str(w['id']), str(round(x)), str(round(y))) is None:
+            print(f'{name} could not be moved', file=sys.stderr)
+            return 1
+        if rest and w.get('is_focused'):
+            near = min(rest, key=lambda q: abs(q['position'][0]-cam[0]) + abs(q['position'][1]-cam[1]))
+            msg('focus', '--id', str(near['id']))
+        back_to_view()
+        print(f'{name} hidden (still running)')
         return 0
-    before = {q['id'] for q in st.get('windows', [])}
-    msg('action', 'exec', '/usr/bin/env', 'DRIFT_NO_CASCADE=1', str(ROOT / 'launch'), spec['cmd'])
-    w = _wait_scratch(name, spec, before)
+    home = w['position'] if w else None
     if not w:
-        print(f'{name} did not start', file=sys.stderr)
-        return 1
+        w = _open_scratch(name, dl.SCRATCHPADS[name], {q['id'] for q in st['windows']})
+        if not w:
+            print(f'{name} did not start', file=sys.stderr)
+            return 1
+    dl.scratch_save(name, w, home)
+    msg('move', '--id', str(w['id']), str(round(cam[0])), str(round(cam[1])))
     msg('focus', '--id', str(w['id']))
-    _center_scratch(w, state() or st)
-    print(f'{name} open #{w["id"]}')
+    back_to_view()
+    print(f'{name} shown')
     return 0
 
 

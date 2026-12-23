@@ -247,17 +247,9 @@ def refresh():
         layers = st.get('layers', [])
         scene = next((label for ns, label in SCENES.items() if 'drift-' + ns in layers), 'still')
         scene_label.set_text(scene)
-        apps = {a.lower() for spec in dl.SCRATCHPADS.values() for a in spec['apps']}
-        for name, spec in dl.SCRATCHPADS.items():
-            w = next((q for q in st.get('windows', [])
-                      if (q.get('app_id') or '').lower() in tuple(a.lower() for a in spec['apps'])), None)
-            b = scratch_buttons[name]
-            if w and w.get('suspended'):
-                b.set_label(name.capitalize() + ' · hidden')
-            elif w:
-                b.set_label(name.capitalize() + ' · open')
-            else:
-                b.set_label(name.capitalize())
+        for name, b in scratch_buttons.items():
+            status = dl.scratch_status(name, st)
+            b.set_label(name.capitalize() + ('' if status == 'closed' else ' · ' + status))
     return True
 
 
