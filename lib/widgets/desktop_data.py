@@ -195,6 +195,38 @@ def gpu():
     return 'NVIDIA unavailable', None
 
 
+class Gauge:
+    """The graphics card for the bar, without keeping a laptop's card awake.
+
+    Asking an NVIDIA card anything wakes it, so a sleeping one is left alone and an idle
+    one is asked rarely, which gives it time to fall asleep. AMD tells through a file."""
+    REST = 20  # seconds between looks at an idle card
+
+    def __init__(self, root=Path('/sys/bus/pci/devices'), ask=gpu):
+        cards = [p for p in sorted(root.glob('*')) if read(p/'class').startswith('0x03')]
+        self.nvidia = [p for p in cards if read(p/'vendor') == '0x10de']
+        self.amd = next((p for p in cards if (p/'gpu_busy_percent').exists()), None)
+        self.ask, self.last, self.next = ask, None, 0
+
+    def look(self, now):
+        """(name, busy 0-1, VRAM used and total in MB or None, degrees or None), or None without a gauge.
+        busy is None while the card sleeps."""
+        if self.nvidia:
+            if all(read(p/'power/runtime_status') == 'suspended' for p in self.nvidia):
+                self.last, self.next = (self.last[0] if self.last else 'GPU', None, None, None), 0
+            elif now >= self.next:
+                name, got = self.ask()
+                self.last = got and (name, got[0]/100, (got[1], got[2]), got[3])
+                self.next = now + (self.REST if not got or got[0] <= 5 else 0)
+            if self.last:
+                return self.last
+        busy = number(self.amd/'gpu_busy_percent') if self.amd else None
+        if busy is None:
+            return None
+        used, total = (number(self.amd/f'mem_info_vram_{n}') for n in ('used', 'total'))
+        return 'Radeon', busy/100, (used/2**20, total/2**20) if used is not None and total else None, None
+
+
 def matches(windows, query):
     q = query.casefold().strip()
     return [w for w in sorted(windows, key=lambda w: w['id'])

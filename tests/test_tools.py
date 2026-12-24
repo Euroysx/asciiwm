@@ -15,10 +15,12 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'lib')]
 import awmlib as dl  # noqa: E402
-import widget_tools  # noqa: E402
+# Before widget_tools: that puts an installed copy first on the path, and this would test it instead.
 from widgets import desktop_data as dd  # noqa: E402
 from widgets import gadgets  # noqa: E402
 from widgets.extra_models import lot_size  # noqa: E402
+import widget_tools  # noqa: E402
+assert pathlib.Path(dd.__file__).is_relative_to(ROOT), dd.__file__
 
 
 def win(i, app, title='', at=(0, 0)):
@@ -185,6 +187,46 @@ class Connections(unittest.TestCase):
         for reply in (None, {}, {'current': {}}):
             with mock.patch.object(dd, 'ask_json', return_value=reply):
                 self.assertIsNone(dd.forecast({'at': [0, 0]}))
+
+
+class GraphicsCard(unittest.TestCase):
+    def card(self, tmp, **files):
+        p = pathlib.Path(tmp)/'0000:01:00.0'
+        (p/'power').mkdir(parents=True, exist_ok=True)
+        for name, text in files.items():
+            (p/name.replace('runtime', 'power/runtime')).write_text(text)
+        return pathlib.Path(tmp)
+
+    def test_a_sleeping_or_idle_nvidia_card_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.card(tmp, vendor='0x10de\n', **{'class': '0x030000\n'}, runtime_status='suspended\n')
+            load, asked = [80], []
+
+            def ask():
+                asked.append(1)
+                return 'RTX 4050', (load[0], 1024, 6141, 60, '30')
+            g = dd.Gauge(root, ask)
+            self.assertIsNone(g.look(0)[1])
+            self.assertFalse(asked)  # asking would wake it
+            self.card(tmp, runtime_status='active\n')
+            self.assertEqual(g.look(3), ('RTX 4050', .8, (1024, 6141), 60))
+            load[0] = 2
+            g.look(6)
+            for now in (9, 12, 25):
+                g.look(now)
+            self.assertEqual(len(asked), 2)
+            g.look(27)
+            self.assertEqual(len(asked), 3)
+            self.card(tmp, runtime_status='suspended\n')
+            self.assertEqual(g.look(60), ('RTX 4050', None, None, None))
+            self.assertEqual(len(asked), 3)
+
+    def test_amd_and_no_gauge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.card(tmp, vendor='0x8086', **{'class': '0x030000'})
+            self.assertIsNone(dd.Gauge(root).look(0))
+            self.card(tmp, vendor='0x1002', gpu_busy_percent='45', mem_info_vram_used=str(2**30), mem_info_vram_total=str(2**33))
+            self.assertEqual(dd.Gauge(root).look(0), ('Radeon', .45, (1024, 8192), None))
 
 
 class Risk(unittest.TestCase):

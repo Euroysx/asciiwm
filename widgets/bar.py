@@ -7,7 +7,7 @@ Everything is drawn from characters that follow the pointer (bar_skin.py); Setti
   tools   apps, widgets, screenshot, record, clipboard, read text, colours, notes, calculator, focus mode
   middle  the focused window, then every open window as its own icon
   links   weather, network speed, Wi-Fi, Bluetooth, keep awake, updates
-  right   media, CPU, memory, volume, mic, brightness, battery, background, clock, settings, power
+  right   media, CPU, memory, GPU, volume, mic, brightness, battery, background, clock, settings, power
 
 State is pushed by `asciiwm msg subscribe`, so the radar moves with the camera
 and an idle canvas costs nothing. The accent follows the running background and
@@ -78,7 +78,7 @@ ZEN_MARK = 'awm-zen.json'
 CAN_UPDATE = bool(shutil.which('checkupdates'))
 # On a narrow screen the first of these go first; apps, snip, icons, volume, battery, Wi-Fi, clock and power always stay.
 DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'brightness', 'media', 'notes', 'zen', 'weather', 'stats',
-              'mic', 'background', 'updates', 'clipboard', 'date', 'radar', 'record', 'awake', 'bluetooth',
+              'gpu', 'mic', 'background', 'updates', 'clipboard', 'date', 'radar', 'record', 'awake', 'bluetooth',
               'picker')
 
 
@@ -372,7 +372,7 @@ class Bar:
         for island in self.islands:
             row.append(island)
         self.parts = {'radar': self.radar, 'title': self.focus_button, 'apps': self.strip, 'media': self.media,
-                      'stats': self.stats, 'speed': self.speed, 'volume': self.volume, 'battery': self.battery,
+                      'stats': self.stats, 'gpu': self.gpu, 'speed': self.speed, 'volume': self.volume, 'battery': self.battery,
                       'weather': self.weather, 'wifi': self.wifi, 'bluetooth': self.bluetooth, 'awake': self.awake,
                       'updates': self.updates, 'background': self.swatch, 'date': self.date, 'mic': self.mic,
                       'brightness': self.light, 'power': self.power, **self.kit}
@@ -501,6 +501,9 @@ class Bar:
         stats.append(self.cpu_ring)
         stats.append(self.ram_ring)
         self.stats = button(stats, '', lambda: run(AWMW, 'toggle', 'sysmon'))
+        self.gpu_ring = Ring(self, 'developer_board', 'GPU')
+        self.gpu = button(self.gpu_ring, '', self.card('thermal'))
+        self.gpu.set_visible(False)
         self.vol_ring = Ring(self, 'volume_up', 'VOL')
         self.volume = button(self.vol_ring, '', self.mute)
         on_scroll(self.volume, lambda up: self.act(lambda: dd.change('louder' if up else 'quieter')))
@@ -528,7 +531,7 @@ class Bar:
         gear = button(gear, 'Settings', self.card('settings'))
         self.cards.update(sysmon=self.stats, quick=self.light, thermal=self.battery, power=self.power,
                           calendar=day, settings=gear)
-        return self.island(self.media, self.stats, self.volume, self.mic, self.light, self.battery, self.swatch,
+        return self.island(self.media, self.stats, self.gpu, self.volume, self.mic, self.light, self.battery, self.swatch,
                            day, gear, self.power, spacing=2)
 
     # ------------------------------------------------------------ actions
@@ -718,6 +721,7 @@ class Bar:
         open_now = {w.get('app_id') for w in st.get('windows', [])} | set(st.get('layers', []))
         for card, b in self.cards.items():
             lit(b, 'awm-' + card in open_now)
+        lit(self.gpu, 'awm-thermal' in open_now)  # the battery opens the same card
         self.want(radar=True, title=True, stats=True, apps=True, background=True, date=True)
         focused = next((w for w in self.windows if w.get('is_focused')), None)
         name = (focused.get('app_id') or 'Window') if focused else 'AsciiWm'
@@ -865,17 +869,18 @@ class Bar:
 
     # ------------------------------------------------------------ system
     def poll(self):
-        media, light, turn = None, None, 0
+        media, light, turn, card = None, None, 0, dd.Gauge()
         while True:
             if turn % 2 == 0 or self.wake.is_set():
                 media, light = dd.track(self.player), dd.backlight()
             self.wake.clear()
             GLib.idle_add(self.system, dd.cpu_times(), dd.memory(), dd.battery(), dd.audio(dd.SINK), media,
-                          dd.audio(dd.MIC), light, dd.recording(), (RUNTIME / ZEN_MARK).exists())
+                          dd.audio(dd.MIC), light, dd.recording(), (RUNTIME / ZEN_MARK).exists(),
+                          None if 'gpu' in self.hidden else card.look(time.monotonic()))
             turn += 1
             self.wake.wait(3)
 
-    def system(self, cpu, ram, battery, audio, media, mic, light, filming, zen):
+    def system(self, cpu, ram, battery, audio, media, mic, light, filming, zen, gpu):
         self.want(mic=mic, brightness=light is not None)
         if mic:
             self.mic_ring.symbol('mic_off' if mic[1] else 'mic', 'OFF' if mic[1] else 'MIC')
@@ -895,6 +900,13 @@ class Bar:
             self.stats.set_tooltip_text(f'CPU {busy*100:.0f}% · memory {(ram or 0)*100:.0f}%')
         self.cpu = cpu
         self.ram_ring.update(ram or 0, (ram or 0) > .9)
+        self.want(gpu=gpu)
+        if gpu:
+            name, busy, vram, heat = gpu
+            self.gpu_ring.update(busy or 0, (heat or 0) >= 87)
+            self.gpu.set_tooltip_text(f'{name} is asleep to save power' if busy is None else ' · '.join(filter(None, (
+                f'{name} {busy*100:.0f}%', vram and f'video memory {vram[0]/1024:.1f} of {vram[1]/1024:.0f} GB',
+                heat and f'{heat:.0f}°C'))))
         self.want(volume=audio)
         if audio:
             level, muted = audio
