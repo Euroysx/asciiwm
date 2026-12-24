@@ -11,6 +11,9 @@
 - Snips and captures of the view show what you see: the bar, dock, cards and blur too. `awm shot --window` still gives one clean window.
 - Three more scenes that never stop moving, each with one big event on a flick of the mouse: `hollow` (the Six Eyes, and blue and red that fuse into purple), `thunder` (a sleeping swordsman, six strides and a lightning dragon) and `clash` (a beam struggle you lean on). That makes 55.
 
+- The date on the bar is drawn with characters, like the clock. On a bar short of room it goes back to small words first.
+- Weather and updates are on the bar from the start: *city?* until you type one, and a tick when everything is up to date.
+
 **Removed**
 - The candle timer and the MT5 light on the bar, with their *Trading* row in *Settings, Bar*.
 

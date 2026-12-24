@@ -94,6 +94,15 @@ class Painter(unittest.TestCase):
         out = ct.create_string_buffer(W * H * 16)
         self.lib.strip_paint(ct.addressof(out))
 
+    def test_every_english_date_can_be_drawn(self):
+        for text in ('MON TUE WED THU FRI SAT SUN 0123456789 JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC').split():
+            self.assertGreater(self.lib.strip_date_width(text.encode()), 20, text)
+            self.items(skin.Item(skin.ISLAND, 0, 10, 0, 380, 42, 21))
+            blank = self.paint()
+            self.items(skin.Item(skin.ISLAND, 0, 10, 0, 380, 42, 21), skin.Item(skin.DATE, 0, 20, 3, 200, 36, 0, 0xffffff, text.encode()[:8]))
+            self.assertGreater(self.light(self.paint(), 20, 180), self.light(blank, 20, 180), text)
+        self.assertEqual(self.lib.strip_date_width('ZÁŘ'.encode()), 0)  # the bar shows its words instead
+
     def panel(self, **more):
         self.assertTrue(self.lib.strip_open(300, 400, 1))
         self.items(skin.Item(skin.PANEL, 0, 0, 0, 300, 400),
