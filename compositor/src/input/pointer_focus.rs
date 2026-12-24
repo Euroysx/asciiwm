@@ -981,16 +981,7 @@ impl AsciiWm {
             && deco.close_hovered != hovered
         {
             deco.close_hovered = hovered;
-            deco.title_bar = crate::decorations::render_title_bar(
-                deco.width,
-                deco.focused,
-                hovered,
-                deco.scale,
-                &deco.title,
-                deco.pinned,
-                deco.corner_radius,
-                &self.config.decorations,
-            );
+            deco.redraw(&self.config.decorations);
         }
     }
 
@@ -999,16 +990,7 @@ impl AsciiWm {
         for deco in self.decorations.values_mut() {
             if deco.close_hovered {
                 deco.close_hovered = false;
-                deco.title_bar = crate::decorations::render_title_bar(
-                    deco.width,
-                    deco.focused,
-                    false,
-                    deco.scale,
-                    &deco.title,
-                    deco.pinned,
-                    deco.corner_radius,
-                    &self.config.decorations,
-                );
+                deco.redraw(&self.config.decorations);
             }
         }
     }

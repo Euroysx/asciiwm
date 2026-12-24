@@ -40,7 +40,7 @@ A GTK app without a header bar hides its title bar with "minimal" and "none". It
 These are for the title bar that asciiwm draws: on stand-ins, for apps that ask for one, and with
 `decoration = "server"` in a window rule.
 
-<!-- settings: decorations.title_bar_height, decorations.bg_color, decorations.fg_color, decorations.font, decorations.font_size, decorations.font_weight, decorations.title_align, decorations.title_bar_style -->
+<!-- settings: decorations.title_bar_height, decorations.bg_color, decorations.fg_color, decorations.font, decorations.font_size, decorations.font_weight, decorations.title_align, decorations.title_bar_style, decorations.title_bar_glow -->
 
 In `[decorations]`:
 
@@ -91,6 +91,12 @@ Default: `"center"`
 Default: `"plain"`
 
 "plain" or "ascii". With "ascii" the bar is one line of characters, `+==[ title ]====[x]`. The line is `=` on the focused window and `-` on the others. Use a font such as "monospace" with it.
+
+### `title_bar_glow`
+
+Default: `"none"`
+
+A color such as "#ff9f4a" makes the characters of an "ascii" bar swell and glow where the pointer is nearest. "none" keeps them still.
 
 <!-- /settings -->
 

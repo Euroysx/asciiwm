@@ -1362,6 +1362,8 @@ pub struct DecorationConfig {
     pub font_weight: FontWeight,
     pub title_align: TitleAlign,
     pub title_bar_style: TitleBarStyle,
+    /// Colour of the glow that follows the pointer along an ASCII title bar. `None` is no glow.
+    pub title_bar_glow: Option<[u8; 4]>,
     /// What the empty parts of an app show. Per-window `app_background` rules override this.
     pub app_background: AppBackground,
     /// How strong the characters of [`AppBackground::Ascii`] are, from 0.0 to 1.0.
@@ -1388,6 +1390,7 @@ impl Default for DecorationConfig {
             font_weight: FontWeight::Medium,
             title_align: TitleAlign::Center,
             title_bar_style: TitleBarStyle::Plain,
+            title_bar_glow: None,
             app_background: AppBackground::Plain,
             app_background_strength: 0.3,
         }

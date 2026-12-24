@@ -48,6 +48,7 @@ mod sharp_zoom;
 mod stage_window;
 mod suspend_conversion;
 mod suspended;
+mod title_glow;
 mod viewport;
 pub(crate) mod viewport_animation;
 pub(crate) mod window_animation;
@@ -1392,6 +1393,8 @@ pub struct AsciiWm {
     /// Clock for `tick_all_animations`' dt: one per frame, not per output, so
     /// outputs rendering in one iteration don't double-tick.
     pub last_animation_tick: Instant,
+    /// The pointer as the ASCII title bars see it.
+    pub title_glow: title_glow::GlowPointer,
     /// The last [`PointerDelivery`] put on the wire. `None` while the record
     /// can't be trusted — nothing under the cursor, or a grab that does
     /// its own work in `motion` (every asciiwm grab); smithay's click and popup

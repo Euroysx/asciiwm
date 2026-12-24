@@ -26,6 +26,9 @@ corner_radius = 16
 title_bar_height = 30
 font = "monospace"
 title_bar_style = "ascii"
+# The characters of a title bar glow where the mouse is, in the colour of the scene.
+# "none" keeps them still.
+title_bar_glow = "#86e0d1"
 # Characters where an app shows only its plain background: "ascii" or "plain".
 app_background = "ascii"
 app_background_strength = 0.35

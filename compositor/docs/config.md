@@ -184,6 +184,7 @@ See [Home and bookmarks](bookmarks.md#bookmarks).
 | <a id="font_weight"></a>[`font_weight`](appearance.md#font_weight) | `"medium"` |
 | <a id="title_align"></a>[`title_align`](appearance.md#title_align) | `"center"` |
 | <a id="title_bar_style"></a>[`title_bar_style`](appearance.md#title_bar_style) | `"plain"` |
+| <a id="title_bar_glow"></a>[`title_bar_glow`](appearance.md#title_bar_glow) | `"none"` |
 | <a id="app_background"></a>[`app_background`](appearance.md#app_background) | `"plain"` |
 | <a id="app_background_strength"></a>[`app_background_strength`](appearance.md#app_background_strength) | `0.3` |
 | <a id="default_mode"></a>[`default_mode`](appearance.md#default_mode) | `"client"` |

@@ -361,6 +361,19 @@ pub(super) fn parse_decoration_config(
             TitleBarStyle::Plain
         }
     };
+    let title_bar_glow = raw
+        .title_bar_glow
+        .filter(|s| s != "none")
+        .and_then(|s| {
+            let color = parse_color(&s);
+            if color.is_none() {
+                collect_warn(
+                    errors,
+                    format!("config: invalid title_bar_glow color '{s}', using none"),
+                );
+            }
+            color
+        });
     let app_background = raw
         .app_background
         .and_then(|s| parse_app_background(&s, "app_background", errors))
@@ -430,6 +443,7 @@ pub(super) fn parse_decoration_config(
         font_weight,
         title_align,
         title_bar_style,
+        title_bar_glow,
         app_background,
         app_background_strength: clamp_warn(
             raw.app_background_strength

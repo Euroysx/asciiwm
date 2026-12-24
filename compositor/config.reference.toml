@@ -338,6 +338,9 @@
                                  # characters, `+==[ title ]====[x]`. The line is `=` on the
                                  # focused window and `-` on the others. Use a font such as
                                  # "monospace" with it
+# title_bar_glow = "none"        # a color such as "#ff9f4a" makes the characters of an "ascii"
+                                 # bar swell and glow where the pointer is nearest. "none" keeps
+                                 # them still
 
 # # Characters where an app shows only its plain background, "ascii" or "plain". Text,
 # # pictures, lines and small buttons stay as the app draws them. The characters are the lighter
