@@ -116,6 +116,16 @@ class RenderCarryOver(unittest.TestCase):
         kept = tomllib.loads(load_render().render(self.src, self.root))['decorations']
         self.assertEqual({k: kept[k] for k in want}, want)
 
+    def test_a_hash_inside_quotes_is_not_a_comment(self):
+        out = dl.set_config_value('[decorations]\nbg_color = "#202638"  # title # bar\n', 'decorations', 'bg_color', '#000000')
+        self.assertEqual(out, '[decorations]\nbg_color = "#000000"  # title # bar\n')
+
+    def test_the_title_bar_colour_survives_a_reinstall(self):
+        text = self.template.read_text().replace('__AWM_ROOT__', str(self.root))
+        (self.root / 'config.toml').write_text(dl.set_config_value(text, 'decorations', 'bg_color', '#000000'))
+        kept = tomllib.loads(load_render().render(self.src, self.root))
+        self.assertEqual(kept['decorations']['bg_color'], '#000000')
+
     def test_characters_in_apps_survive_a_reinstall(self):
         text = self.template.read_text().replace('__AWM_ROOT__', str(self.root))
         for key, value in (('app_background', 'plain'), ('app_background_strength', 0.6)):
