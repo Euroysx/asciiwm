@@ -19,7 +19,7 @@ def selected(data):
     texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(data))
     image.set_paintable(texture)
     png = data
-    status.set_text(f'{texture.get_width()} × {texture.get_height()}  ·  Alt+P toggles pin')
+    status.set_text(dl.keys(f'{texture.get_width()} × {texture.get_height()}  ·  Alt+P toggles pin'))
     actions[0].set_label('Replace')
     actions[1].set_sensitive(True)
 

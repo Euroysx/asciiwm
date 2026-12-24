@@ -1,5 +1,5 @@
 #!/bin/bash
-# Start only the installed nested compositor. No global environment changes.
+# AsciiWm in a window of the desktop you are in. No global environment changes.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$(readlink -f "$0")")" && pwd)
 : "${XDG_RUNTIME_DIR:?start inside your Wayland session}" "${WAYLAND_DISPLAY:?no parent Wayland display}"
@@ -13,6 +13,9 @@ export XCURSOR_PATH="$root/icons:${XCURSOR_PATH:-${XDG_DATA_HOME:-$HOME/.local/s
 unset DISPLAY WAYLAND_SOCKET HYPRLAND_INSTANCE_SIGNATURE XDG_ACTIVATION_TOKEN ASCIIWM_SOCKET
 exec 9>"$root/.running"
 flock -n 9 || { echo 'AsciiWm is already running or updating' >&2; exit 1; }
+# A new version that setup.sh left while AsciiWm was still running.
+/usr/bin/python3 -c 'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import upgrade; upgrade.promote(Path(sys.argv[1]))' "$root" ||
+  echo 'The update could not be used, starting the version before it' >&2
 # Like other compositors the canvas goes before the apps it draws, or a busy CPU
 # makes it stutter. Reset-on-fork keeps the apps themselves at normal priority.
 # Done a moment later, because priority daemons (ananicy) still take this process

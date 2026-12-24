@@ -83,6 +83,7 @@ if [[ $root != "$default_root" ]]; then
   globals=0
   : > "$root/.standalone"
   put "$here/lib/start" "$root/start" 755
+  put "$here/lib/session" "$root/session" 755
   say "skip  host wiring (prefix install into $root)"
 fi
 

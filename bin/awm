@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""awm — one entry point for the nested AsciiWm canvas.
+"""awm — one entry point for the AsciiWm canvas.
 
   awm status     what is running, where, and under which bar
   awm pointer    check focus, zoom and pointer alignment without clicking
@@ -11,6 +11,8 @@
   awm restart    stop the canvas cleanly and start it again
   awm logs       follow the compositor journal
   awm path       print the live install directory
+  awm lock       lock the screen
+  awm logout     end the login session, when AsciiWm is the window manager
   awm layout     save / load named window layouts
   awm arrange    tidy every window into a grid (or columns / row)
   awm find [q]   focus a window by app or title, no mouse
@@ -39,7 +41,7 @@
                vinyl|jelly|kaleido|highway|bloom|castle
                shrine|titan|wave|phoenix|hourglass
                hollow|thunder|clash
-  awm bg cycle  next preset (Alt + Shift + B)
+  awm bg cycle  next preset
   awm bg image ~/Pictures/x.png [--fixed|--mirror]
   awm bg shader ~/my.glsl     |   awm bg off (layer-shell wallpaper)
 """
@@ -208,7 +210,7 @@ def cmd_pointer():
     except (ImportError, OSError, ValueError):
         threshold = 0
     if isinstance(threshold, (float, int)) and zoom < threshold:
-        print('Map mode: clicks navigate. Alt + 0 returns to app interaction.')
+        print(_dl().keys('Map mode: clicks navigate. Alt + 0 returns to app interaction.'))
     active = hypr('activewindow', default={}) or {}
     if (active.get('class') != 'io.github.euroysx.AsciiWm' or
             str(active.get('pid')) != unit('MainPID')):
@@ -342,7 +344,7 @@ def cmd_keys():
     spec.loader.exec_module(mod)
     data = mod.build(mod.read_bindings())
     titles = {'apps': 'Apps', 'canvas': 'Canvas', 'window': 'Windows',
-              'mouse': 'Mouse', 'gestures': 'Trackpad and touch'}
+              'mouse': 'Mouse', 'gestures': 'Trackpad and touch', 'system': 'System'}
     for key, title in titles.items():
         rows = data.get(key) or []
         if not rows:
@@ -368,10 +370,10 @@ def open_window(token):
 def cmd_apps():
     import shutil
     for key, choices in [('Alt+Enter', 'foot'), ('Alt+D', 'fuzzel'), ('Alt+E', 'dolphin nautilus thunar'),
-                         ('Alt+B', 'firefox firefox-esr chromium'), ('Alt+X', 'gnome-text-editor kate mousepad'),
+                         ('Alt+B', 'firefox firefox-esr chromium'), ('Alt+M', 'gnome-text-editor kate mousepad'),
                          ('Alt+V', 'visual-studio-code-electron code code-oss codium')]:
         app = next((c for c in choices.split() if shutil.which(c, path='/usr/bin:/bin')), None)
-        print(f'{key:12} {app or "picker (optional: " + choices + ")"}')
+        print(f'{_dl().keys(key):12} {app or "picker (optional: " + choices + ")"}')
     return 0
 
 
@@ -405,7 +407,84 @@ def cmd_restart():
 
 
 def cmd_logs():
-    os.execvp('journalctl', ['journalctl', '--user', '-b', '-u', UNIT, '-f', '-o', 'cat'])
+    name = 'asciiwm-session.service' if _dl().is_session() else UNIT
+    os.execvp('journalctl', ['journalctl', '--user', '-b', '-u', name, '-f', '-o', 'cat'])
+
+
+# ---------------------------------------------------------------- as the window manager
+# Each returns once the screen is locked, except hyprlock, which stays until it is open again.
+LOCKERS = (('swaylock', '-f'), ('gtklock', '-d'), ('waylock', '-fork-on-lock'), ('hyprlock',))
+POLKIT = ('polkit-gnome/polkit-gnome-authentication-agent-1', 'polkit-gnome-authentication-agent-1',
+          'polkit-kde-authentication-agent-1', 'hyprpolkitagent/hyprpolkitagent', 'hyprpolkitagent',
+          'mate-polkit/polkit-mate-authentication-agent-1', 'polkit-mate-authentication-agent-1',
+          'x86_64-linux-gnu/polkit-mate/polkit-mate-authentication-agent-1', 'xfce-polkit/xfce-polkit',
+          'lxqt-policykit-agent', 'lxpolkit')
+NOTIFIERS = ('mako', 'dunst', 'swaync', 'fnott')
+
+
+def _dl():
+    socket()  # puts awmlib on sys.path
+    import awmlib
+    return awmlib
+
+
+def _start(*cmd):
+    sp.Popen([str(c) for c in cmd], start_new_session=True, stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+
+
+def _locker():
+    import shutil
+    return next((c for c in LOCKERS if shutil.which(c[0])), None)
+
+
+def cmd_lock():
+    """In a window the desktop around it locks; as the window manager a locker has to."""
+    if not _dl().is_session():
+        session = os.environ.get('XDG_SESSION_ID')
+        return run('loginctl', 'lock-session', *([session] if session else []), check=False).returncode
+    locker = _locker()
+    if not locker:
+        text = 'Install swaylock to lock the screen'
+        print(text, file=sys.stderr)
+        run('notify-send', 'AsciiWm', text, check=False)
+        return 1
+    if locker[0] == 'swaylock' and not any((HOME / p).is_file() for p in ('.config/swaylock/config', '.swaylock/config')):
+        locker += ('-c', '0b0f18')
+    if locker[0] == 'hyprlock':
+        _start(*locker)
+        return 0
+    return sp.run(locker, stdin=sp.DEVNULL).returncode
+
+
+def cmd_logout():
+    if not _dl().is_session():
+        print('AsciiWm is a window here: close it, or log out of the desktop around it.', file=sys.stderr)
+        return 1
+    return 0 if msg('action', 'quit') is not None else 1
+
+
+def cmd_helpers():
+    """What the desktop around the canvas does otherwise: password questions, notifications, lock on sleep."""
+    import shutil
+    if not _dl().is_session():
+        return 0
+    agent = next((p for name in POLKIT for d in ('/usr/lib', '/usr/libexec', '/usr/bin')
+                  if os.path.isfile(p := f'{d}/{name}') and os.access(p, os.X_OK)), None)
+    if agent:
+        _start(agent)
+
+    def bus(method, *args):
+        return run('dbus-send', '--session', '--dest=org.freedesktop.DBus', '--print-reply', '/org/freedesktop/DBus',
+                   'org.freedesktop.DBus.' + method, *args, check=False).stdout
+    name = 'org.freedesktop.Notifications'
+    if 'true' not in bus('NameHasOwner', 'string:' + name) and f'"{name}"' not in bus('ListActivatableNames'):
+        daemon = next((n for n in NOTIFIERS if shutil.which(n)), None)
+        if daemon:
+            _start(daemon)
+    if _locker() and shutil.which('swayidle'):
+        lock = f'{ROOT / "awm"} lock'
+        _start('swayidle', '-w', 'before-sleep', lock, 'lock', lock)
+    return 0
 
 
 SHADERS = ()
@@ -588,7 +667,6 @@ def fit_settle(wid, zoom, wait=0.4, up=0.0, stop=None):
         msg('zoom', '%.4f' % zoom)
 
 
-BAR_ROOM = 58  # px the status bar takes at the top of the view, its margin included
 
 
 def center_plan(win, view, top):
@@ -668,7 +746,7 @@ def cmd_center(argv):
     if not win or not out or win.get('suspended') or st.get('fullscreen'):
         return 0 if msg('action', 'center-window') is not None else 1
     wid, view = str(win['id']), out['size']
-    top = BAR_ROOM if any(n.endswith('-bar') for n in st.get('layers', [])) else 0
+    top = _dl().BAR_ROOM if any(n.endswith('-bar') for n in st.get('layers', [])) else 0
     session = center_session()
     double = center_memory(lambda kept: center_tap(kept, session, wid, now))
     if argv[2:3] == ['--max']:
@@ -853,7 +931,7 @@ def cmd_pan(argv):
     if not want:
         has = current.group(1) if current else 'false (default)'
         print('cursor_pan = %s' % has)
-        print('Alt + Z toggles edge glide for this session; Alt + Ctrl + drag pans.')
+        print(_dl().keys('Alt + Z toggles edge glide for this session; Alt + Ctrl + drag pans.'))
         return 0
     if want not in ('on', 'off', 'toggle'):
         print('usage: awm pan [on|off|toggle]')
@@ -884,7 +962,7 @@ def cmd_pan(argv):
     write(target)
     print('edge glide %s — moving the mouse no longer pans%s'
           % ('on' if target == 'true' else 'off',
-             '' if target == 'true' else '; Alt + Ctrl + drag to pan'))
+             '' if target == 'true' else _dl().keys('; Alt + Ctrl + drag to pan')))
     return 0
 
 
@@ -1509,12 +1587,13 @@ def main(argv):
     if cmd == 'fetch':
         return cmd_fetch(argv)
     if (ROOT / '.standalone').is_file():
-        if cmd in ('restart', '--install-bind', 'logs', 'pointer'):
+        session = _dl().is_session()
+        if cmd in ('restart', '--install-bind', 'pointer') or (cmd == 'logs' and not session):
             print('This command requires the optional Hyprland integration.')
             return 1
         if cmd in ('status', 'doctor'):
             st = state()
-            print('Standalone AsciiWm:', 'running on ' + str(nested_display()) if st else 'stopped')
+            print('AsciiWm:', ('window manager' if session else 'in a window') + ' on ' + str(nested_display()) if st else 'stopped')
             if st:
                 print('windows:', len(st['windows']), 'zoom:', st['zoom'], 'widgets:', len(_widget_state(st)))
             if cmd == 'doctor':
@@ -1533,6 +1612,7 @@ def main(argv):
     table = {'status': cmd_status, 'pointer': cmd_pointer, 'doctor': cmd_doctor, 'keys': cmd_keys, 'apps': cmd_apps,
              'restart': cmd_restart, 'logs': cmd_logs, '--install-bind': cmd_install_bind,
              'path': lambda: print(ROOT) or 0,
+             'lock': cmd_lock, 'logout': cmd_logout, 'helpers': cmd_helpers,
              'sheet': lambda: open_window('alt+slash'),
              'guide': lambda: open_window('--welcome'),
              'fit': lambda: cmd_fit(sys.argv),

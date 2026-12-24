@@ -51,15 +51,25 @@ def parse_config():
     except Exception:
         return {}
     out = {'keys': [], 'mouse': [], 'gestures': []}
+    mod = cfg.get('mod_key', 'alt') + '+'  # no compositor to ask, so not the window manager
+    def real(k):
+        return mod + k[4:] if k.startswith('mod+') else k
     for k, v in cfg.get('keybindings', {}).items():
-        out['keys'].append((k, '', str(v)))
+        out['keys'].append((real(k), '', str(v)))
     for scope, binds in cfg.get('mouse', {}).items():
         for k, v in binds.items():
-            out['mouse'].append((k, scope, str(v)))
+            out['mouse'].append((real(k), scope, str(v)))
     for scope, binds in cfg.get('gestures', {}).items():
         for k, v in binds.items():
-            out['gestures'].append((k, scope, str(v)))
+            out['gestures'].append((real(k), scope, str(v)))
     return out
+
+def is_session():
+    try:
+        import awmlib
+        return awmlib.is_session()
+    except ImportError:
+        return False
 
 def read_bindings():
     sock = ipc_socket()
@@ -152,8 +162,11 @@ MOUSE = {
     'super+trackpad-scroll': 'Super + two-finger scroll',
 }
 
-KEYS = {'return': 'Enter', 'equal': '=', 'minus': '-', 'slash': '/', 'space': 'Space',
-        'tab': 'Tab', 'comma': ',', 'period': '.', 'backslash': '\\', 'grave': '`'}
+KEYS = {'xf86audioraisevolume': 'Volume up', 'xf86audiolowervolume': 'Volume down', 'xf86audiomute': 'Mute',
+        'xf86audiomicmute': 'Mic mute', 'xf86monbrightnessup': 'Brightness up', 'xf86monbrightnessdown': 'Brightness down',
+        'xf86audioplay': 'Play', 'xf86audiopause': 'Pause', 'xf86audionext': 'Next', 'xf86audioprev': 'Previous',
+        'xf86audiostop': 'Stop', 'grave': '`', 'return': 'Enter', 'equal': '=', 'minus': '-', 'slash': '/', 'space': 'Space',
+        'tab': 'Tab', 'comma': ',', 'period': '.', 'backslash': '\\'}
 
 FINGER = {'1': 'One-finger', '2': 'Two-finger', '3': 'Three-finger',
           '4': 'Four-finger', '5': 'Five-finger'}
@@ -167,6 +180,12 @@ def has_touch():
 
 def key_text(k):
     return ' + '.join(KEYS.get(t.lower(), t[:1].upper() + t[1:]) for t in k.split('+'))
+
+def mouse_text(k):
+    mod, _, rest = k.partition('+')
+    if mod in ('super', 'mod3') and 'alt+' + rest in MOUSE:
+        return MOUSE['alt+' + rest].replace('Alt', mod.capitalize())
+    return MOUSE.get(k) or key_text(k)
 
 def gesture_text(k):
     parts = k.split('+')
@@ -183,8 +202,21 @@ def gesture_text(k):
             out.append(p.replace('-', ' '))
     return ' + '.join(out)
 
+DEVICE = {'wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+': 'Louder', 'wpctl set-volume': 'Quieter',
+          'wpctl set-mute @DEFAULT_AUDIO_SINK@': 'Sound off or on', 'wpctl set-mute @DEFAULT_AUDIO_SOURCE@': 'Microphone off or on',
+          'brightnessctl set 5%+': 'Screen brighter', 'brightnessctl set': 'Screen darker',
+          'playerctl play-pause': 'Play or pause', 'playerctl next': 'Next track', 'playerctl previous': 'Previous track',
+          'playerctl stop': 'Stop the music'}
+
 def describe(action):
     a = action.strip()
+    for command, text in DEVICE.items():
+        if a.startswith('spawn-locked ' + command):
+            return ('system', text)
+    if a.endswith('/awm lock'):
+        return ('system', 'Lock the screen')
+    if a.endswith('/awmw toggle power'):
+        return ('system', 'Log out, sleep, restart or shut down')
     if a.endswith('/awmw pick'):
         return ('window', 'Widget picker · open or close a card')
     if a.endswith('/awm widgets toggle bar'):
@@ -259,7 +291,7 @@ def clean(rows):
     return [(k[0], k[1]) for k in order]
 
 def build(data):
-    g = {'apps': [], 'canvas': [], 'window': [], 'mouse': [], 'gestures': []}
+    g = {'apps': [], 'canvas': [], 'window': [], 'mouse': [], 'gestures': [], 'system': []}
     for key, scope, action in data.get('keys', []):
         grp, text = describe(action)
         rows = g[grp if grp in g else 'canvas']
@@ -268,6 +300,8 @@ def build(data):
             rows += [(key_text(key), text), (key_text(key) + ' ' + key_text(key.split('+')[-1]), twice)]
             continue
         rows.append((key_text(key), text))
+    if not is_session():
+        g['system'] = []  # the desktop around the window has these keys
     mrows = [(key, scope) for key, scope, _ in data.get('mouse', [])]
     acts = {key: action for key, _, action in data.get('mouse', [])}
     scopes = {}
@@ -278,7 +312,7 @@ def build(data):
         where = 'window' if 'on-window' in scopes[key] else ('canvas' if 'on-canvas' in scopes[key] else '')
         if key.startswith(('super+', 'ctrl+', 'alt+')) and where:
             text = f'{text} — {where}'
-        g['mouse'].append((MOUSE.get(key) or key_text(key), text))
+        g['mouse'].append((mouse_text(key), text))
     for key, scope, action in data.get('gestures', []):
         text = POINTER_ACTIONS.get(action) or describe(action)[1]
         where = 'window' if scope == 'on-window' else ''
@@ -438,7 +472,7 @@ def main():
     outer.append(Gtk.ScrolledWindow(child=cols, propagate_natural_height=True, propagate_natural_width=True,
                                     max_content_height=max(200, int(view[1]) - 230), max_content_width=int(view[0]) - 90))
     sections = [(title, data[name]) for title, name in (
-        ('Apps', 'apps'), ('Canvas', 'canvas'), ('Windows', 'window'), ('Mouse', 'mouse'), ('Trackpad', 'gestures'))]
+        ('Apps', 'apps'), ('Canvas', 'canvas'), ('Windows', 'window'), ('Mouse', 'mouse'), ('Trackpad', 'gestures'), ('System', 'system'))]
     for column in balance(sections, many):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
         cols.append(box)
@@ -452,12 +486,17 @@ def main():
         '<b>On this canvas:</b> Super shortcuts route into AsciiWm — Super+Enter terminal, Super+E files, Super+W browser, '
         'Super+C code, Super+X editor, Super+Q close, Super+Shift+S snip, Super+/ this sheet; tap Super for the launcher.')
     if (root/'.standalone').is_file():
-        host.set_markup('<b>Standalone:</b> Alt+Enter opens a terminal, Alt+D opens the launcher, Alt+Shift+S snips. Your desktop keeps its own Super shortcuts.')
+        host.set_markup(awmlib.keys(
+            '<b>AsciiWm is your window manager:</b> Alt+Enter opens a terminal, Alt+D finds everything, '
+            'Super+L locks, Super+Shift+E logs out.' if awmlib.is_session() else
+            '<b>In a window:</b> Alt+Enter opens a terminal, Alt+D opens the launcher, Alt+Shift+S snips. '
+            'Your desktop keeps its own Super shortcuts.'))
     outer.append(host)
+    mod = awmlib.mod_name().lower()
     tools = Gtk.Label(xalign=0, css_classes=['host'], wrap=True, max_width_chars=150)
     tools.set_markup(
         '<b>Canvas tools:</b> <tt>awm layout save|load NAME</tt> positions  ·  <tt>awm arrange</tt> tidies the grid  ·  '
-        '<tt>awm find &lt;name&gt;</tt> jumps to a window  ·  <tt>Alt + Shift + B  ·  awm bg list</tt> changes the backdrop  ·  '
+        '<tt>awm find &lt;name&gt;</tt> jumps to a window  ·  <tt>' + key_text(mod + '+shift+b') + '  ·  awm bg list</tt> changes the backdrop  ·  '
         '<tt>awm widgets on|off</tt> shows the clock and the dock')
     outer.append(tools)
 

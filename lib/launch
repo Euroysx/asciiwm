@@ -27,32 +27,36 @@ if os.getenv('XDG_CURRENT_DESKTOP')!='asciiwm':sys.exit('Not launched in AsciiWm
 wl=os.environ['WAYLAND_DISPLAY']; ipc=runtime/'asciiwm'/('ipc-'+wl+'.sock')
 pid,uid=peer(ipc)
 if uid!=os.getuid() or Path(f'/proc/{pid}/exe').resolve()!=root/'asciiwm':sys.exit('Wrong compositor')
-# Keep desktop URL handlers and shell commands in the same profile as the guide.
-for name,d,default in [('XDG_DATA_DIRS','desktop','/usr/local/share:/usr/share'),('PATH','bin','/usr/bin')]:
+# As the window manager this is the only desktop: apps get the login's own services and their usual profiles.
+session=b'--backend\0udev\0' in Path(f'/proc/{pid}/cmdline').read_bytes()
+# In a window, keep desktop URL handlers and shell commands in the same profile as the guide.
+for name,d,default in [] if session else [('XDG_DATA_DIRS','desktop','/usr/local/share:/usr/share'),('PATH','bin','/usr/bin')]:
     prefix=str(root/d)
     os.environ[name]=':'.join([prefix]+[p for p in os.environ.get(name,default).split(':') if p!=prefix])
 if Path(sys.argv[0]).parent==root/'bin': argv.insert(0,Path(sys.argv[0]).name)
 if argv[:1]==[str(root/'launch')]:argv.pop(0)
 # Start the private activation bus only after AsciiWm assigned the children's displays.
 # DBusActivatable GNOME/KDE programs then use the inner, not the host display.
-bus=runtime/f'asciiwm-canvas-{pid}.bus'; addr='unix:path='+str(bus)
-with (runtime/'asciiwm-canvas-bus.lock').open('w') as lock:
-    fcntl.flock(lock,fcntl.LOCK_EX)
-    if not bus.is_socket():
-        e=os.environ.copy(); e.pop('DBUS_SESSION_BUS_ADDRESS',None);e.pop('DBUS_STARTER_ADDRESS',None)
-        pfd=os.pidfd_open(pid)
-        try:
-            guard=sp.Popen([sys.executable,root/'session_bus.py',str(pfd),addr],env=e,
-                           pass_fds=(pfd,),start_new_session=True,stdin=sp.DEVNULL,stdout=sp.DEVNULL)
-        finally:
-            os.close(pfd)
-        for _ in range(150):
-            if bus.is_socket():break
-            if guard.poll() is not None:sys.exit('Private activation bus failed')
-            time.sleep(.02)
-        else:sys.exit('Timed out starting private activation bus')
-os.environ['DBUS_SESSION_BUS_ADDRESS']=addr
-os.environ.pop('DBUS_STARTER_ADDRESS',None);os.environ.pop('DBUS_STARTER_BUS_TYPE',None)
+def private_bus():
+    bus=runtime/f'asciiwm-canvas-{pid}.bus'; addr='unix:path='+str(bus)
+    with (runtime/'asciiwm-canvas-bus.lock').open('w') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        if not bus.is_socket():
+            e=os.environ.copy(); e.pop('DBUS_SESSION_BUS_ADDRESS',None);e.pop('DBUS_STARTER_ADDRESS',None)
+            pfd=os.pidfd_open(pid)
+            try:
+                guard=sp.Popen([sys.executable,root/'session_bus.py',str(pfd),addr],env=e,
+                               pass_fds=(pfd,),start_new_session=True,stdin=sp.DEVNULL,stdout=sp.DEVNULL)
+            finally:
+                os.close(pfd)
+            for _ in range(150):
+                if bus.is_socket():break
+                if guard.poll() is not None:sys.exit('Private activation bus failed')
+                time.sleep(.02)
+            else:sys.exit('Timed out starting private activation bus')
+    os.environ['DBUS_SESSION_BUS_ADDRESS']=addr
+    os.environ.pop('DBUS_STARTER_ADDRESS',None);os.environ.pop('DBUS_STARTER_BUS_TYPE',None)
+if not session:private_bus()
 os.environ.pop('ASCIIWM_SOCKET',None)
 if not argv:sys.exit('Empty application request')
 def profile(name):
@@ -87,7 +91,7 @@ else:
     shortcut={'alt+return':'foot','alt+e':'dolphin','alt+b':'firefox','alt+m':'gnome-text-editor','alt+v':'visual-studio-code-electron'}
     if argv[0] in shortcut:
         import shutil
-        choices={'alt+e':['dolphin','nautilus','thunar'], 'alt+x':['gnome-text-editor','kate','mousepad'],
+        choices={'alt+e':['dolphin','nautilus','thunar'], 'alt+m':['gnome-text-editor','kate','mousepad'],
                  'alt+b':['firefox','firefox-esr','chromium'], 'alt+v':['visual-studio-code-electron','code','code-oss','codium']}
         candidates=choices.get(argv[0],[shortcut[argv[0]]])
         found=next((name for name in candidates if shutil.which(name, path='/usr/bin:/bin')),None)
@@ -98,7 +102,8 @@ else:
     exe=Path(argv[0]).name
     if Path(argv[0]).parent==root/'bin':argv[0]=exe
     if exe=='code':exe='visual-studio-code-electron'
-    if exe in ('firefox','firefox-bin','firefox-esr'):
+    if session:pass  # its usual profile
+    elif exe in ('firefox','firefox-bin','firefox-esr'):
         if len(argv)==1:focus({'firefox','firefox-esr','firefox-awm'})
         argv[1:1]=['--profile',profile('firefox')]
     elif exe in ('code','code-oss','visual-studio-code-electron','codium','cursor','chromium','google-chrome','google-chrome-stable','brave','brave-browser','microsoft-edge-stable'):
