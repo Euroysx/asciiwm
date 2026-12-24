@@ -10,6 +10,9 @@
 - Snips and captures of the view show what you see: the bar, dock, cards and blur too. `awm shot --window` still gives one clean window.
 - Three more scenes that never stop moving, each with one big event on a flick of the mouse: `hollow` (the Six Eyes, and blue and red that fuse into purple), `thunder` (a sleeping swordsman, six strides and a lightning dragon) and `clash` (a beam struggle you lean on). That makes 55.
 
+**Fixed**
+- *Settings, Look* fits a screen 900 pixels high again: seven smaller scene pictures in a row instead of six.
+
 ## 1.4.0
 
 Every card, every sheet and the mouse pointer are drawn with characters now.
