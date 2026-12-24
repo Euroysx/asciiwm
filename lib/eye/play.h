@@ -918,7 +918,6 @@ static void harp(bool first) {
 }
 
 // ---- letters: a solid word made of loose type. Run through it.
-#define LM 24000
 static struct {
     float x, y, vx, vy, hx, hy, shade0;
     char ch, face;
@@ -927,10 +926,13 @@ static int types;
 static void letters(bool first) {
     if (first) {
         static const char words[] = "infinite_canvas:pan;zoom(camera)=>ascii{x,y,z}/*keep_moving*/";
-        if (!type0)
-            type0 = malloc(sizeof *type0 * LM);
+        // room for a word that fills the grid, whatever the screen; the rest goes back below
+        void *room = realloc(type0, sizeof *type0 * GW * GH);
+        if (!room)
+            exit(1);
+        type0 = room;
         cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_A8, GW, GH);
-        if (!type0 || cairo_surface_status(s))
+        if (cairo_surface_status(s))
             exit(1);
         cairo_t *cr = cairo_create(s);
         cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
@@ -954,7 +956,7 @@ static void letters(bool first) {
                 for (int q = 0; q <= deep && layer < 0; q++)
                     if (FACE(i - q, j - (q + 1) / 2))
                         layer = q;
-                if (layer < 0 || types >= LM)
+                if (layer < 0)
                     continue;
                 bool roof = !layer && !FACE(i, j - 1), left = !layer && !FACE(i - 1, j);
                 typeof(type0) t = type0 + types++;
@@ -965,6 +967,8 @@ static void letters(bool first) {
             }
 #undef FACE
         cairo_surface_destroy(s);
+        if (types && (room = realloc(type0, sizeof *type0 * types)))
+            type0 = room;
     }
     float px = mx - lx, py = my - ly, sp = hypotf(px, py), R0 = PH * (.085f + .075f * sat(sp / 60)), busy = 0;
     for (int k = 0; k < types; k++) {

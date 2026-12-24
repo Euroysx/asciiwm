@@ -24,7 +24,7 @@ from rig import Stage, quiet_config
 
 SIZE = (1280, 720)
 MOUSE = ['kaiju', 'dragon', 'clash', 'koi', 'jelly', 'owl']
-CHANGE = ['torii', 'jelly', 'pyramids', 'blackhole', 'bloom', 'dragon', 'kaleido', 'castle']
+CHANGE = ['torii', 'jelly', 'phoenix', 'blackhole', 'bloom', 'dragon', 'kaleido', 'castle']
 # Along the bar and back, then over both title bars: parts of a 1280x720 screen.
 BAR = [(.04, .040), (.22, .034), (.42, .046), (.62, .036), (.80, .046), (.96, .036), (.90, .20), (.72, .222), (.56, .214),
        (.44, .222), (.26, .214), (.08, .222), (.12, .10), (.30, .044), (.52, .040)]
