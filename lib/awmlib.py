@@ -792,10 +792,9 @@ def choose(title: str, rows=None, prompt: str = 'Type to search', wide: int = 54
     with a name and, if you like, about and mark. Returns the row's number, the line, or None.
     The menu of characters shows it; fuzzel does where that is switched off or cannot run."""
     if menu_ascii():
-        layer = '/usr/lib/libgtk4-layer-shell.so'
+        layer = 'libgtk4-layer-shell.so.0'
         env = dict(os.environ)
-        if Path(layer).is_file():
-            env['LD_PRELOAD'] = ':'.join(p for p in (layer, env.get('LD_PRELOAD')) if p)
+        env['LD_PRELOAD'] = ':'.join(p for p in (layer, env.get('LD_PRELOAD')) if p)
         got = sp.run(['/usr/bin/python3', str(root()/'widgets/menu.py'), '--list'], text=True, stdout=sp.PIPE, env=env,
                      input=json.dumps({'title': title, 'rows': rows, 'prompt': prompt}))
         if got.returncode in (0, 2) or got.returncode < 0:  # 2: closed without a choice

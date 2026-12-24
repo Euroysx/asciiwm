@@ -156,7 +156,7 @@ esac"""}.items():
 
     for mode, output in [('client-header', 'seat.h'), ('private-code', 'seat.c')]:
         run('wayland-scanner', mode, HERE/'seat.xml', output)
-    run('cc', '-I.', HERE/'drag.c', 'seat.c', '-lwayland-client', '-o', 'drag')
+    run('cc', '-I.', HERE/'drag.c', 'seat.c', '-I/usr/include/wayland', '-lwayland-client', '-o', 'drag')
     shutil.copy2(binary, root/'asciiwm')
     if (binary.parent/'xwayland-satellite').is_file():
         shutil.copy2(binary.parent/'xwayland-satellite', root/'xwayland-satellite')

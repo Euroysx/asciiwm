@@ -83,7 +83,7 @@ def players():
     # The desktop and the nested compositor may use separate activation buses.
     rt = Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))
     buses = []
-    for path in [rt/'bus', *rt.glob('*-awm-*.bus')]:
+    for path in [rt/'bus', *rt.glob('asciiwm-canvas-*.bus')]:
         try:
             if path.is_socket() and path.stat().st_uid == os.getuid():
                 buses.append('unix:path=' + str(path))
@@ -143,7 +143,7 @@ def sensors():
         t = number(p/'temp1_input') if key else None
         if t is not None:
             result[key] = max(t / 1000, result.get(key, -273))
-    for p in Path('/sys/class/power_supply').glob('BAT*'):
+    for p in batteries():
         pct = number(p/'capacity')
         if pct is not None:
             result['battery'] = (pct, read(p/'status'))
@@ -171,8 +171,14 @@ def memory(text=None):
     return 1 - int(got['MemAvailable'])/int(got['MemTotal']) if len(got) == 2 else None
 
 
+def batteries(root=Path('/sys/class/power_supply')):
+    """The computer's own batteries, whatever the kernel calls them, not those of a mouse or headset."""
+    return [p for p in sorted(root.glob('*')) if read(p/'scope') != 'Device' and
+            (read(p/'type') == 'Battery' or p.name.startswith('BAT'))]
+
+
 def battery(root=Path('/sys/class/power_supply')):
-    for p in sorted(root.glob('BAT*')):
+    for p in batteries(root):
         pct = number(p/'capacity')
         if pct is not None:
             return pct, read(p/'status') in ('Charging', 'Full', 'Not charging')

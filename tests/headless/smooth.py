@@ -54,6 +54,16 @@ def exercise(tmp, binary, log, pictures):
         assert awm.poll() is None
         print('Scene detail: light, full OK')
 
+        # Each needs the layer-shell library loaded first, from wherever this distribution keeps it.
+        for command, layer in ((f'{stage.root}/awmw toggle settings', 'settings'), (f'{stage.root}/launch alt+d', 'menu'),
+                               (f'{stage.root}/awmw toggle mission', 'jump')):
+            before = set(stage.state()['layers'])
+            stage.msg('action', 'exec', command)
+            until(lambda: set(stage.state()['layers']) - before, layer + ' as a layer of the screen', 20)
+            stage.msg('action', 'exec', command)
+            until(lambda: set(stage.state()['layers']) <= before, layer + ' closes', 20)
+        print('Settings, app menu, Mission Control: open and close OK')
+
 
 def main():
     pictures = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None

@@ -56,7 +56,7 @@ class Film:
         self.s, self.out = stage, out
         for args in (('client-header', 'seat.h'), ('private-code', 'seat.c')):
             stage.run('wayland-scanner', args[0], HERE/'seat.xml', args[1])
-        stage.run('cc', '-I.', demo.REPO/'tools/glide.c', 'seat.c', '-lwayland-client', '-o', 'glide')
+        stage.run('cc', '-I.', demo.REPO/'tools/glide.c', 'seat.c', '-I/usr/include/wayland', '-lwayland-client', '-o', 'glide')
 
     def glide(self, stops, seconds):
         """Start the mouse; the returned function waits for it to finish."""

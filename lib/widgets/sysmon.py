@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import ASCII, Card, chars, figure, label, row, rounded_rect, cairo_rgba, TEAL, ORANGE, BLUE  # noqa: E402
+from desktop_data import batteries  # noqa: E402
 from gi.repository import GLib, Gtk  # noqa: E402
 
 HOME = Path.home()
@@ -46,7 +47,7 @@ def read_net():
 
 def read_battery():
     try:
-        for p in sorted(Path('/sys/class/power_supply').glob('BAT*')):
+        for p in batteries():
             pct = (p / 'capacity').read_text().strip()
             status = (p / 'status').read_text().strip()
             return pct, status
