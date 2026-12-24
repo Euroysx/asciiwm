@@ -15,8 +15,9 @@
 - New apps open at the mouse, whole inside the view and clear of the status bar. For the middle of the view as before, set `window_placement = "center"` in `config.toml`.
 - **Alt + C** puts the window under the status bar instead of behind it. A window that filled the screen gives up the strip the bar takes. Tap C twice to maximize the window there, and twice again to go back.
 - Snips and captures of the view show what you see: the bar, dock, cards and blur too. `awm shot --window` still gives one clean window.
-- Three more scenes that never stop moving, each with one big event on a flick of the mouse: `hollow` (the Six Eyes, and blue and red that fuse into purple), `thunder` (a sleeping swordsman, six strides and a lightning dragon) and `clash` (a beam struggle you lean on). That makes 55.
-
+- Three more scenes that never stop moving, each with one big event on a flick of the mouse: `hollow` (the Six Eyes, and blue and red that fuse into purple), `thunder` (a sleeping swordsman, six strides and a lightning dragon) and `clash` (a beam struggle you lean on).
+- A new scene, `angler`: you are the light on the end of the line, and all there is to see is what you shine on.
+- The [live page](https://euroysx.github.io/asciiwm/) is a small canvas of its own: drag it, zoom, move its windows, take the tour, or type in its terminal.
 - A GPU gauge on the bar for every graphics card in the computer: NVIDIA, AMD, Intel, and boards with VideoCore, Mali, Adreno or Vivante graphics. The ring shows the busiest, the words tell about each. It never wakes a sleeping laptop card. *Thermals* lists all of them too.
 - The date on the bar is drawn with characters, like the clock. On a bar short of room it goes back to small words first.
 - *Keep awake* stays on after a restart or a new login, until you switch it off.

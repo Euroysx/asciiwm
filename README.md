@@ -2,45 +2,70 @@
 
 # AsciiWm
 
-**Your Linux desktop on an infinite canvas, drawn in characters. In a window of the desktop you already use, or as the window manager itself.**
+**Your Linux desktop on an infinite canvas, drawn in characters.<br>And something behind your windows can see your mouse.**
+
+[![A camera flies between four named places on the desktop while a dragon, a titan, koi, a kraken and an eye take turns behind the windows](docs/media/hero.webp)](https://euroysx.github.io/asciiwm/)
+
+*One take, real windows. Everything behind them is made of letters.*
+
+### [▶ Fly around it in your browser](https://euroysx.github.io/asciiwm/)
+
+[Install](#install) · [Creatures](#scenes-made-of-letters-that-watch-your-mouse) · [First five minutes](#first-five-minutes) · [Guide](docs/GUIDE.md)
 
 [![ci](https://github.com/Euroysx/asciiwm/actions/workflows/ci.yml/badge.svg)](https://github.com/Euroysx/asciiwm/actions/workflows/ci.yml)
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-86e0d1)](LICENSE)
 [![distributions](https://github.com/Euroysx/asciiwm/actions/workflows/distros.yml/badge.svg)](#what-it-runs-on)
-[![Root is optional](https://img.shields.io/badge/root-optional-ffc27a)](#install)
-
-![A tour flying between four named places on the canvas](docs/media/tour.webp)
-
-*Real apps, one take: filmed with `awm record --tour`.*
-
-**[Play with the backgrounds in your browser](https://euroysx.github.io/asciiwm/)**
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-86e0d1)](LICENSE)
 
 </div>
 
-Zoom out and see everything you have open. Give each area a name you can read from far away. Press **Alt + T** and the camera flies you through it.
+Your screen is a window onto a desktop without edges. Put work where you can find it again, give each place a name you can read from far away, zoom out to see it all, and press one key to fly through it.
 
-AsciiWm is a Wayland compositor with its own bar, tools, cards and moving scenes. `./setup.sh` asks how you want it:
-
-1. **In a window** of your desktop (tested under Hyprland and Sway). Your own desktop, bar and shortcuts stay exactly as they are. AsciiWm's shortcuts use **Alt**.
-2. **As the window manager**, like Hyprland, Sway or niri: you choose AsciiWm on the login screen. Its shortcuts use **Super**, and the key sheet, guide and menus say so.
-
-- **Nothing to undo.** One folder, no edits to your config, root only if packages are missing. Only the window manager adds one file for the login screen, which asks for your password; `./uninstall.sh` takes it away again.
-- **Real windows.** Browsers, terminals, editors and games run natively, not as screenshots.
-- **Not a virtual machine and not a sandbox.** Apps run as you, at native speed.
+- **Real windows.** Browsers, terminals, editors and games run natively, at full speed. It is a Wayland compositor, not a virtual machine.
+- **Your way in.** Open it [in a window](#install) of the desktop you have, or choose it on the login screen like Hyprland, Sway or niri.
+- **Nothing to undo.** One folder, no edits to your config, and `./uninstall.sh` takes it away again.
+- **Old PCs welcome.** It runs [without a graphics card](#old-pc-new-pc), and draws nothing while nothing moves.
 
 ## Scenes made of letters that watch your mouse
 
-**[Try them in your browser](https://euroysx.github.io/asciiwm/)**: the same C code, compiled for the web, following your own mouse.
+These are not videos. Each one is a small C program that draws itself from characters, live, and knows where your pointer is. **Click one to play with it in your browser**: it is the same code.
 
-![Six scenes reacting to a moving mouse: a monster over a city, a dragon, two fighters pushing beams at each other, koi in a pond, jellyfish and an owl](docs/media/mouse.webp)
+<table>
+<tr>
+<td width="50%" valign="top"><a href="https://euroysx.github.io/asciiwm/#whale"><img src="docs/media/scenes/whale.webp" width="100%" alt="A whale turning toward a light"></a><br><b>whale</b> follows the light you carry, and has to swim wide to turn.</td>
+<td width="50%" valign="top"><a href="https://euroysx.github.io/asciiwm/#dragon"><img src="docs/media/scenes/dragon.webp" width="100%" alt="A dragon chasing a burning pearl under the moon"></a><br><b>dragon</b> hunts the burning pearl. You are the pearl.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://euroysx.github.io/asciiwm/#spider"><img src="docs/media/scenes/spider.webp" width="100%" alt="A spider crossing its web toward the pointer"></a><br><b>spider</b> feels every touch of the web, and comes to look.</td>
+<td width="50%" valign="top"><a href="https://euroysx.github.io/asciiwm/#ufo"><img src="docs/media/scenes/ufo.webp" width="100%" alt="A flying saucer lifting a cow with its beam"></a><br><b>ufo</b> is yours to fly. Park the beam over a cow.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://euroysx.github.io/asciiwm/#koi"><img src="docs/media/scenes/koi.webp" width="100%" alt="Koi swimming toward ripples in a pond"></a><br><b>koi</b> come to the ripples. They think you have food.</td>
+<td width="50%" valign="top"><a href="https://euroysx.github.io/asciiwm/#matrix"><img src="docs/media/scenes/matrix.webp" width="100%" alt="Green rain bending around the pointer"></a><br><b>matrix</b> has to flow around you.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://euroysx.github.io/asciiwm/#eye"><img src="docs/media/scenes/eye.webp" width="100%" alt="A red eye following the pointer"></a><br><b>eye</b> watches you. Only you.</td>
+<td width="50%" valign="top"><a href="https://euroysx.github.io/asciiwm/#kraken"><img src="docs/media/scenes/kraken.webp" width="100%" alt="Tentacles reaching for a small submarine"></a><br><b>kraken</b> reaches for the little submarine. Guess who steers it.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://euroysx.github.io/asciiwm/#titan"><img src="docs/media/scenes/titan.webp" width="100%" alt="A giant looking over a wall, his eyes on the pointer"></a><br><b>titan</b> looks over the wall. His eyes never leave you.</td>
+<td width="50%" valign="top"><a href="https://euroysx.github.io/asciiwm/#angler"><img src="docs/media/scenes/angler.webp" width="100%" alt="An anglerfish lit only by the light on its line"></a><br><b>angler</b> comes closer when you hold still. You are the light on its line.</td>
+</tr>
+</table>
 
-Each one is drawn live from characters. The monster goes for your helicopter, the dragon hunts the pointer, the koi come to look, and you decide who wins the beam struggle. Most go to sleep when you stop.
+Most go to sleep when you stop moving. There are many more:
+
+<details>
+<summary><b>The rest of them, in one picture</b></summary>
+
+![A wall of scenes, all drawn in ASCII](docs/media/scenes.webp)
+
+</details>
 
 ### Change the scene, keep your work
 
 ![Eight scenes changing behind an open editor and a clock](docs/media/change.webp)
 
-**Alt + Shift + B** goes to the next one, `awm bg set owl` to the one you want. Windows stay where they are and the bar takes on the scene's colour.
+**Alt + Shift + B** goes to the next one, `awm bg set titan` to the one you want. Windows stay where they are and the bar takes on the scene's colour.
 
 ### Not only the wallpaper
 
@@ -50,13 +75,6 @@ The bar, app menu, Mission Control, cards, sheets, signs, title bars and the mou
 
 Prefer it plain? Each part has a switch in Settings; title bars have `title_bar_style` in `config.toml`.
 
-<details>
-<summary>All the scenes in one picture</summary>
-
-![A wall of scenes, all drawn in ASCII](docs/media/scenes.webp)
-
-</details>
-
 ## Install
 
 ```sh
@@ -64,6 +82,11 @@ git clone https://github.com/Euroysx/asciiwm
 cd asciiwm
 ./setup.sh
 ```
+
+The installer asks how you want it:
+
+1. **In a window** of your desktop (tested under Hyprland and Sway). Your own desktop, bar and shortcuts stay exactly as they are. AsciiWm's shortcuts use **Alt**.
+2. **As the window manager**: you choose AsciiWm on the login screen, and its shortcuts use **Super**. This adds one file for the login screen, which asks for your password.
 
 ![The installer: a banner, a checklist and a progress bar, all drawn with characters](docs/media/install.webp)
 
