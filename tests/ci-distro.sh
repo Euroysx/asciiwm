@@ -26,10 +26,10 @@ else
     /usr/bin/python3 tests/headless/smooth.py "$root/asciiwm" &&
     ./setup.sh </dev/null && ./uninstall.sh && [[ ! -e $root ]]'
 fi
-if command -v useradd >/dev/null; then useradd -m guest; else adduser -D guest; fi
-mkdir -p /run/guest && chown guest /run/guest && chmod 700 /run/guest
-cp -R "$src" /home/guest/awm && chown -R guest /home/guest/awm
-printf '%s\n' 'set -euo pipefail' 'cd ~/awm' "$job" > /home/guest/job.sh
-su -s /bin/bash guest -c "env -i HOME=/home/guest USER=guest PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
-  PYTHONDONTWRITEBYTECODE=1 XDG_RUNTIME_DIR=/run/guest bash /home/guest/job.sh"
+if command -v useradd >/dev/null; then useradd -m you; else adduser -D you; fi
+mkdir -p /run/you && chown you /run/you && chmod 700 /run/you
+cp -R "$src" /home/you/awm && chown -R you /home/you/awm
+printf '%s\n' 'set -euo pipefail' 'cd ~/awm' "$job" > /home/you/job.sh
+su -s /bin/bash you -c "env -i HOME=/home/you USER=you PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
+  PYTHONDONTWRITEBYTECODE=1 XDG_RUNTIME_DIR=/run/you bash /home/you/job.sh"
 echo "$(. /etc/os-release; echo "$PRETTY_NAME"): ${1:-everything} OK"
