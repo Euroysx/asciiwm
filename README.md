@@ -43,7 +43,7 @@ There are 55. Each one is drawn live from characters: the owl and the skull look
 
 ![A sign, title bars and terminals drawn with characters](docs/media/build.webp)
 
-The bar, app menu, signs, card frames, title bars and the mouse pointer are characters too. Settings has 28 pointers to pick from, or use any you have installed. The focused window has a double line: `+==[ flight.py ]====[x]`. The bar's gauges turn toward the mouse and its clock is brushed aside as you pass. Prefer it plain? Each part has a switch in Settings; title bars have `title_bar_style` in `config.toml`.
+The bar, app menu, Mission Control, cards, sheets, signs, title bars and the mouse pointer are characters too. Settings has 28 pointers to pick from, or use any you have installed. The focused window has a double line: `+==[ flight.py ]====[x]`. The bar's gauges turn toward the mouse and its clock is brushed aside as you pass. Prefer it plain? Each part has a switch in Settings; title bars have `title_bar_style` in `config.toml`.
 
 <details>
 <summary>All the scenes in one picture</summary>
@@ -111,7 +111,7 @@ Tours follow the [van Wijk and Nuij](https://doi.org/10.1109/INFVIS.2003.1249004
 | | |
 | --- | --- |
 | ![Mission Control with previews](docs/media/mission.webp) | ![Settings with a picture of every scene](docs/media/settings.webp) |
-| **Mission Control.** A preview of every app, one letter or click to fly there. | **Settings.** Everything applies at once, is checked before saving, and survives updates. |
+| **Mission Control.** Every window as a picture made of characters. It clears under the mouse, so you can read what is there. One letter or click flies you to it. | **Settings.** Everything applies at once, is checked before saving, and survives updates. |
 | ![Todo, focus timer and calendar cards](docs/media/plan.webp) | ![An editor and two terminals](docs/media/build.webp) |
 | **Cards.** Todo, notes, focus timer, calendar, weather, Wi-Fi, Bluetooth, mixer, OCR, colour picker, processes and more: **Alt + Shift + I**. | **Your apps.** Layouts and views saved by name, scratchpads, tidy-up with `awm arrange`. |
 

@@ -243,5 +243,21 @@ class TradingClock(unittest.TestCase):
         self.assertEqual(*(re.search(r"^ZEN_MARK = (.+)$", t, re.M)[1] for t in (source, cli)))
 
 
+class KeySheet(unittest.TestCase):
+    def test_columns_are_even_and_lose_nothing(self):
+        try:
+            import keysheet
+        except (ImportError, ValueError):
+            self.skipTest('needs GTK 4')
+        sections = [('Apps', [(f'a{n}', '') for n in range(8)]), ('Canvas', [(f'c{n}', '') for n in range(41)]),
+                    ('Empty', []), ('Windows', [(f'w{n}', '') for n in range(30)]), ('Mouse', [('m', '')])]
+        for count in (1, 2, 3):
+            columns = keysheet.balance(sections, count)
+            self.assertLessEqual(len(columns), count)
+            self.assertEqual([r for c in columns for _t, rows in c for r in rows], [r for _t, rows in sections for r in rows])
+            long = [sum(len(rows) + 2 for _t, rows in c) for c in columns]
+            self.assertLess(max(long) - min(long), 14, long)
+
+
 if __name__ == '__main__':
     sys.exit(unittest.main())

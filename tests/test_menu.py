@@ -75,7 +75,7 @@ class MenuTest(unittest.TestCase):
     def test_the_menu_can_write_every_title(self):
         source = (ROOT/'lib/eye/strip.c').read_text()
         have = source.split('letters[] = "')[1].split('"')[0]
-        for title in ('APPS', 'CARDS', 'WINDOWS', 'CANVAS', 'NAME', 'SETTINGS'):
+        for title in ('APPS', 'CARDS', 'WINDOWS', 'CANVAS', 'NAME', 'SETTINGS', 'MISSION', 'JUMP', 'KEYS', 'GUIDE', 'SNIPS', 'MAP'):
             self.assertLessEqual(set(title), set(have))
             self.assertLessEqual(len(title), 8)
 

@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kit import Card, label, row, rounded_rect, cairo_rgba, TEAL, ORANGE, BLUE  # noqa: E402
+from kit import ASCII, Card, chars, figure, label, row, rounded_rect, cairo_rgba, TEAL, ORANGE, BLUE  # noqa: E402
 from gi.repository import GLib, Gtk  # noqa: E402
 
 HOME = Path.home()
@@ -64,6 +64,9 @@ def fmt_rate(bps: float) -> str:
 
 
 def spark(cr, w, h, values, color, peak=None):
+    if ASCII:
+        chars.plot(cr, w, h, values, color, peak)
+        return
     cr.set_source_rgba(*cairo_rgba(color, 0.10))
     cr.rectangle(0, 0, w, h)
     cr.fill()
@@ -89,7 +92,7 @@ def main():
 
     cpu_line = row(spacing=8)
     card.body.append(cpu_line)
-    cpu_v = label('—', 'big')
+    cpu_v = figure('—', 50)
     cpu_line.append(cpu_v)
     cpu_tag = label('CPU', 'tiny')
     cpu_tag.set_valign(Gtk.Align.END)

@@ -4,7 +4,7 @@ import os, subprocess, sys, shutil
 from pathlib import Path
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, Gdk, GLib
+from gi.repository import Gtk, Gdk, GLib, Pango
 
 root = Path(__file__).resolve().parent
 
@@ -317,7 +317,27 @@ window, .sheet { border-radius:0; border-color:transparent; }
 .brand, .title, .head, button, entry { font-family:'JetBrains Mono','DejaVu Sans Mono',monospace; }
 .title { font-size:18px; letter-spacing:0; }
 button, entry { border-radius:0; }
+.key, .desc { font-size:10.5px; }
+.host { font-size:10px; }
 """
+
+
+def balance(sections, count):
+    """The sections over so many columns, about equally long. A long one goes on in the next column."""
+    whole = sum(len(rows) + 2 for _title, rows in sections if rows)
+    high, columns = -(-whole // count) + 1, [[]]
+    left = high
+    for title, rows in sections:
+        rows = list(rows)
+        while rows:
+            if left < 5 and len(columns) < count:
+                columns.append([])
+                left = high
+            take = len(rows) if len(columns) == count or len(rows) + 2 <= left + 2 else left - 2
+            columns[-1].append((title, rows[:take]))
+            left -= take + 2
+            rows, title = rows[take:], title.removesuffix(' …') + ' …'
+    return columns
 
 
 def fits(words, key, text):
@@ -327,14 +347,17 @@ def fits(words, key, text):
 
 def main():
     GLib.set_prgname('awm-keysheet')
+    os.environ.setdefault('GSK_RENDERER', 'cairo')
     Gtk.init()
     prov = Gtk.CssProvider()
-    ascii_look = False
+    ascii_look, lib, view = False, None, (1920, 1036)
     try:
         sys.path[:0] = [str(root), str(root/'widgets')]
         import awmlib
         import chars
         ascii_look = awmlib.cards_ascii()
+        lib = chars.painter() if ascii_look else None
+        view = awmlib.viewport()
     except ImportError:
         pass
     prov.load_from_string(CSS + (ASCII if ascii_look else ''))
@@ -358,24 +381,32 @@ def main():
     win.add_controller(esc)
 
     outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, css_classes=['sheet'])
-    win.set_child(chars.framed(outer) if ascii_look else outer)
 
     head = Gtk.Box(spacing=10)
     outer.append(head)
     left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-    left.append(Gtk.Label(label='AWM   /   KEYBOARD', xalign=0, css_classes=['brand']))
-    left.append(Gtk.Label(label='Every binding, live', xalign=0, css_classes=['title']))
+    if lib:
+        word = chars.heading('KEYS', lib), 'KEYS'
+        word[0].set_halign(Gtk.Align.START)
+        left.append(word[0])
+        win.set_child(chars.dressed(outer, word=word, lib=lib))
+    else:
+        left.append(Gtk.Label(label='AWM   /   KEYBOARD', xalign=0, css_classes=['brand']))
+        left.append(Gtk.Label(label='Every binding, live', xalign=0, css_classes=['title']))
+        win.set_child(chars.framed(outer) if ascii_look else outer)
     left.set_hexpand(True)
     head.append(left)
     search = Gtk.Entry(placeholder_text='Find a key or what it does', width_chars=30, valign=Gtk.Align.START)
     head.append(search)
-    btn = Gtk.Button(label='[x]' if ascii_look else 'Esc', valign=Gtk.Align.START)
+    btn = Gtk.Button(label='[x]' if ascii_look else 'Esc', valign=Gtk.Align.START, css_classes=['close'] if lib else [])
     btn.connect('clicked', lambda *_: win.close())
     head.append(btn)
 
     data = build(read_bindings())
 
     shown = []
+    many = 3 if view[0] >= 1400 else 2
+    room = max(24, int((view[0] - 190) / many - 200) // 7)  # letters of a description
 
     def section(title, rows, parent):
         if not rows:
@@ -387,23 +418,26 @@ def main():
             k = Gtk.Label(label=key, xalign=0, css_classes=['key'])
             k.set_size_request(118, -1)
             d = Gtk.Label(label=text, xalign=0, css_classes=['desc'])
+            if ascii_look:  # these letters are wider
+                d.set_ellipsize(Pango.EllipsizeMode.END)
+                d.set_width_chars(min(len(text), room))
+                d.set_tooltip_text(text if len(text) > room else None)
             grid.attach(k, 0, i, 1, 1)
             grid.attach(d, 1, i, 1, 1)
             shown.append((key, text, k, d))
         parent.append(grid)
 
     cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=22)
-    outer.append(cols)
-    c1 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
-    c2 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
-    c3 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
-    for c in (c1, c2, c3):
-        cols.append(c)
-    section('Apps', data['apps'], c1)
-    section('Canvas', data['canvas'], c1)
-    section('Windows', data['window'], c2)
-    section('Mouse', data['mouse'], c2)
-    section('Trackpad', data['gestures'], c3)
+    # Never taller than the screen: what does not fit scrolls.
+    outer.append(Gtk.ScrolledWindow(child=cols, propagate_natural_height=True, propagate_natural_width=True,
+                                    max_content_height=max(200, int(view[1]) - 230), max_content_width=int(view[0]) - 90))
+    sections = [(title, data[name]) for title, name in (
+        ('Apps', 'apps'), ('Canvas', 'canvas'), ('Windows', 'window'), ('Mouse', 'mouse'), ('Trackpad', 'gestures'))]
+    for column in balance(sections, many):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        cols.append(box)
+        for title, rows in column:
+            section(title, rows, box)
 
     outer.append(Gtk.Separator())
     host = Gtk.Label(xalign=0, css_classes=['host'], wrap=True, max_width_chars=150)
