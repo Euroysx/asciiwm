@@ -7,8 +7,7 @@ Everything is drawn from characters that follow the pointer (bar_skin.py); Setti
   tools   apps, widgets, screenshot, record, clipboard, read text, colours, notes, calculator, focus mode
   middle  the focused window, then every open window as its own icon
   links   weather, network speed, Wi-Fi, Bluetooth, keep awake, updates
-  right   media, CPU, memory, volume, mic, brightness, battery, background, candle timer, MT5, clock,
-          settings, power
+  right   media, CPU, memory, volume, mic, brightness, battery, background, clock, settings, power
 
 State is pushed by `asciiwm msg subscribe`, so the radar moves with the camera
 and an idle canvas costs nothing. The accent follows the running background and
@@ -77,8 +76,8 @@ MAX_ICONS = 9
 ZEN_MARK = 'awm-zen.json'
 # On a narrow screen the first of these go first; apps, snip, icons, volume, battery, Wi-Fi, clock and power always stay.
 DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'brightness', 'media', 'notes', 'zen', 'weather', 'stats',
-              'mic', 'background', 'updates', 'clipboard', 'date', 'radar', 'record', 'candle', 'awake', 'bluetooth',
-              'picker', 'mt5')
+              'mic', 'background', 'updates', 'clipboard', 'date', 'radar', 'record', 'awake', 'bluetooth',
+              'picker')
 
 
 def css(p, accent):
@@ -103,7 +102,6 @@ window {{ background: transparent; }}
 .island button.hot label {{ color: {WARN}; }}
 .island button.tool {{ padding: 0 4px; }}
 .island button.tool .glyph {{ font-size: 18px; }}
-.island .timer {{ font-size: 12px; font-weight: 700; font-feature-settings: 'tnum'; }}
 .island button.app.focused {{ background: alpha({accent}, .22); }}
 .dash {{ background: {p['dim']}; border-radius: 2px; min-height: 3px; min-width: 4px;
         transition: min-width 220ms cubic-bezier(.2,.9,.3,1.2), background 160ms ease; }}
@@ -121,7 +119,6 @@ def ascii_css(p, accent):
 .island label {{ font-family: 'JetBrains Mono','DejaVu Sans Mono',monospace; }}
 .island .main {{ font-size: 11px; font-weight: 700; }}
 .island .sub {{ font-size: 9px; }}
-.island .timer {{ font-size: 11px; }}
 .island .num {{ font-size: 8px; }}
 .island .glyph {{ font-family: 'Material Symbols Rounded'; }}
 .island button {{ border-radius: 4px; }}
@@ -332,7 +329,6 @@ class Bar:
         self.stream = None
         self.hidden = dl.bar_hidden()
         self.rings, self.cards, self.menus = [], {}, {}
-        self.frame = self.chosen_frame()
 
         win = self.win = Gtk.Window(title='AsciiWm Bar', decorated=False, resizable=False)
         families = {f.get_name() for f in win.get_pango_context().list_families()}
@@ -376,7 +372,7 @@ class Bar:
                       'stats': self.stats, 'speed': self.speed, 'volume': self.volume, 'battery': self.battery,
                       'weather': self.weather, 'wifi': self.wifi, 'bluetooth': self.bluetooth, 'awake': self.awake,
                       'updates': self.updates, 'background': self.swatch, 'date': self.date, 'mic': self.mic,
-                      'brightness': self.light, 'candle': self.candle, 'mt5': self.mt5, 'power': self.power, **self.kit}
+                      'brightness': self.light, 'power': self.power, **self.kit}
         self.want(power=True, **dict.fromkeys(self.kit, True))
         self.dress()
 
@@ -516,16 +512,7 @@ class Bar:
         self.battery.set_visible(False)
         self.swatch = button(Gtk.Box(css_classes=['swatch'], valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER),
                              '', lambda: run(AWM, 'bg', 'cycle'))
-        self.frame_ring, self.left_text = Ring(self), label('timer')
-        timer = Gtk.Box(spacing=5)
-        timer.append(self.frame_ring)
-        timer.append(self.left_text)
-        self.candle = button(timer, '', lambda: self.next_frame(1))
-        on_press(self.candle, 3, lambda *_: self.next_frame(-1))
-        self.mt5_ring = Ring(self, 'candlestick_chart', 'MT5')
-        self.mt5 = button(self.mt5_ring, '', self.card('watch'))
-        on_press(self.mt5, 3, lambda *_: self.go_terminal())
-        for w in (self.mic, self.light, self.candle, self.mt5):
+        for w in (self.mic, self.light):
             w.set_visible(False)
         self.power = button(label('glyph' if self.symbols else 'word', 'power_settings_new' if self.symbols else 'OFF'),
                             'Lock, sleep, restart, shut down', self.card('power'))
@@ -536,10 +523,10 @@ class Bar:
         gear = label('glyph' if self.symbols else 'main', 'tune' if self.symbols else '⚙')
         day = button(clock, 'Calendar', self.card('calendar'))
         gear = button(gear, 'Settings', self.card('settings'))
-        self.cards.update(sysmon=self.stats, quick=self.light, thermal=self.battery, watch=self.mt5, power=self.power,
+        self.cards.update(sysmon=self.stats, quick=self.light, thermal=self.battery, power=self.power,
                           calendar=day, settings=gear)
         return self.island(self.media, self.stats, self.volume, self.mic, self.light, self.battery, self.swatch,
-                           self.candle, self.mt5, day, gear, self.power, spacing=2)
+                           day, gear, self.power, spacing=2)
 
     # ------------------------------------------------------------ actions
     def go(self, wid):
@@ -562,45 +549,12 @@ class Bar:
     def play(self, action):
         self.act(lambda: dd.playback(self.player, action))
 
-    def go_terminal(self):
-        win = next((w for w in self.windows if (w.get('app_id') or '').lower() == 'terminal64.exe'), None)
-        if win:
-            self.go(win['id'])
-
     def mute_mic(self):
         def flip():
             now = dd.audio(dd.MIC)
             if now:
                 dd.change('mic', not now[1])
         self.act(flip)
-
-    # ------------------------------------------------------------ candle timer
-    @staticmethod
-    def chosen_frame():
-        frame = dl.prefs().get('candle')
-        return frame if isinstance(frame, str) and frame in dd.FRAMES else 'M15'
-
-    def next_frame(self, step):
-        names = list(dd.FRAMES)
-        self.frame = names[(names.index(self.frame) + step) % len(names)]
-        self.show_candle()
-        self.fit()
-        self.act(lambda: dl.set_pref('candle', self.frame))
-
-    def show_candle(self):
-        left, done = dd.candle(self.frame, time.time())
-        self.frame_ring.number(self.frame)
-        self.frame_ring.update(done, left <= 15)
-        text = dd.countdown(left)
-        self.left_text.set_width_chars(8 if dd.FRAMES[self.frame] > 14400 else 7 if dd.FRAMES[self.frame] > 3600 else 5)
-        self.left_text.set_text(text)
-        self.candle.set_tooltip_text(f'{self.frame} candle closes in {text} (UTC) · click for the next timeframe')
-
-    def beat(self):
-        if self.candle.get_visible():
-            self.show_candle()
-        GLib.timeout_add(int((1 - time.time() % 1) * 1000) + 15, self.beat)
-        return False
 
     def mute(self):
         def flip():
@@ -787,7 +741,7 @@ class Bar:
         width = dl.viewport(self.st)[0]
         shown = {name for name, on in self.wanted.items() if on and name not in self.hidden}
         key = (width, frozenset(shown), len(self.apps), self.more.get_child().get_text(), self.date.get_text(),
-               self.sky_text.get_text(), self.frame)
+               self.sky_text.get_text())
         self.touch()
         if key == self.fitted:
             return
@@ -829,27 +783,20 @@ class Bar:
 
     def link_poll(self):
         turn, last, wifi, bt, cable = 0, None, None, None, False
-        installed = mt5 = dd.terminal_installed()
         while True:
             if turn % 4 == 0:
                 wifi, bt, cable = dd.wifi(), dd.bluetooth(), dd.wired()
-                mt5 = dd.terminal_running(dl.prefs().get('mt5_prefix')) if installed else None
             now, total = time.monotonic(), dd.traffic()
             speed = tuple(max(0, a-b)/(now-last[0]) for a, b in zip(total, last[1])) if last else (0, 0)
             last = now, total
             known = dl.read_json(dl.awm_state() / 'weather.json', {}) or {}
             waiting = (dl.read_json(dl.awm_state() / 'updates.json', {}) or {}).get('rows') or []
-            GLib.idle_add(self.link_show, wifi, bt, cable, speed, known, waiting, bool(dd.awake_pid()),
-                          mt5)
+            GLib.idle_add(self.link_show, wifi, bt, cable, speed, known, waiting, bool(dd.awake_pid()))
             turn += 1
             self.link_wake.wait(3)
             self.link_wake.clear()
 
-    def link_show(self, wifi, bt, cable, speed, known, waiting, awake, mt5):
-        self.want(candle=mt5 is not None, mt5=mt5 is not None)
-        self.mt5_ring.update(1, not mt5)
-        self.mt5.set_tooltip_text(('MT5 is running' if mt5 else 'MT5 is closed, so no EA is running') +
-                                  ' · click for your status commands, right-click to fly there')
+    def link_show(self, wifi, bt, cable, speed, known, waiting, awake):
         active = next((n for n in (wifi or {}).get('networks', []) if n['active']), None)
         self.want(wifi=wifi is not None or cable, bluetooth=bt is not None, speed=speed, weather=known.get('data'),
                   awake=True, updates=waiting)
@@ -1029,8 +976,6 @@ class Bar:
         watch(GLib.PRIORITY_HIGH, signal.SIGTERM, self.loop.quit)
         self.show(dl.state() or {})
         self.tick()
-        self.show_candle()
-        self.beat()
         self.win.present()
         self.prefs_file = Gio.File.new_for_path(str(dl.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.prefs_file.connect('changed', self.prefs_changed)
