@@ -61,7 +61,7 @@ import widget_tools as wt  # noqa: E402
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
 CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
-TOP, WIDTH, THUMB = 58, 396, (54, 33)  # TOP clears the status bar, so its gear can close this again
+TOP, WIDTH, THUMB = 58, 396, (42, 26)  # TOP clears the status bar, so its gear can close this again
 
 PAGES = {'look': 'Look', 'mouse': 'Mouse', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
 
@@ -414,7 +414,7 @@ class Settings:
             self.controls['bg-' + name] = b
             self.pictures[path] = pic
             thumbs.append(b)
-        self.even(thumbs, 6)
+        self.even(thumbs, 7, 2)  # the whole page has to fit a screen 900 high
         self.section('App windows')
         self.switches([
             self.switch('glass', 'See-through', self.set_glass, 'Show the background through every app'),
