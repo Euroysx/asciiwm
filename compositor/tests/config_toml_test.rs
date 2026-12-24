@@ -1588,6 +1588,43 @@ fn toml_decoration_opacity_and_blur_round_trip() {
 }
 
 #[test]
+fn toml_app_background_is_read_for_all_windows_and_for_one() {
+    use asciiwm::config::{AppBackground, AppliedWindowRule, effective_ascii_ink};
+    let plain = Config::from_toml("").unwrap().decorations;
+    assert_eq!(effective_ascii_ink(None, &plain, false), None);
+
+    let toml = r##"
+        [decorations]
+        bg_color = "#ffffff"
+        fg_color = "#101010"
+        app_background = "ascii"
+        app_background_strength = 0.5
+        [[window_rules]]
+        app_id = "chart"
+        app_background = "plain"
+    "##;
+    let config = Config::from_toml(toml).unwrap();
+    let ink = effective_ascii_ink(None, &config.decorations, false).unwrap();
+    // Whichever is the lighter goes on dark apps.
+    assert_eq!((ink.light[0], ink.dark[0], ink.strength), (0xff, 0x10, 0.5));
+    assert_eq!(effective_ascii_ink(None, &config.decorations, true), None);
+    let rule = AppliedWindowRule::from(&config.window_rules[0]);
+    assert_eq!(rule.app_background, Some(AppBackground::Plain));
+    assert_eq!(
+        effective_ascii_ink(Some(&rule), &config.decorations, false),
+        None
+    );
+
+    let (config, warnings) =
+        Config::from_toml_collect("[decorations]\napp_background = \"letters\"\n").unwrap();
+    assert_eq!(config.decorations.app_background, AppBackground::Plain);
+    assert!(
+        warnings.iter().any(|w| w.contains("letters")),
+        "{warnings:?}"
+    );
+}
+
+#[test]
 fn toml_decoration_opacity_above_one_clamps_with_a_warning() {
     let toml = r#"
         [decorations]

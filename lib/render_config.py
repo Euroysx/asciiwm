@@ -2,7 +2,9 @@
 import os
 from pathlib import Path
 import re
+import subprocess as sp
 import sys
+import tempfile
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -13,8 +15,28 @@ BACKGROUND = re.compile(r'(?ms)^\[background\][ \t]*\n.*?(?=^\[|\Z)')
 EFFECTS = re.compile(r'(?ms)^\[effects\][ \t]*\n.*?(?=^\[|\Z)')
 KEPT = (('zoom', 'step'), ('', 'focus_follows_mouse'), ('navigation.edge_pan', 'cursor_pan'),
         ('decorations', 'title_bar_height'), ('decorations', 'corner_radius'), ('cursor', 'theme'), ('cursor', 'size'),
-        ('decorations', 'opacity'), ('decorations', 'opacity_focused'), ('decorations', 'blur'))
+        ('decorations', 'opacity'), ('decorations', 'opacity_focused'), ('decorations', 'blur'),
+        ('decorations', 'app_background'), ('decorations', 'app_background_strength'))
 CAMERA_SPEED = re.compile(r'(?m)^[ \t]*camera_speed[ \t]*=[^\n]*$')
+
+# Settings younger than the compositor that may still be running. It would refuse the whole
+# file, so they wait as comments until upgrade.py starts the new one.
+YOUNG = re.compile(r'(?m)^(?=app_background)')
+WAITS = '#next '
+
+
+def let_wait(text, root):
+    binary = root / 'asciiwm'
+    if not binary.is_file() or not YOUNG.search(text):
+        return text
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = Path(tmp) / 'config.toml'
+        probe.write_text('[decorations]\napp_background = "ascii"\n')
+        try:
+            known = sp.run([binary, '--config', probe, '--check-config'], capture_output=True, timeout=8).returncode == 0
+        except (OSError, sp.SubprocessError):
+            known = False
+    return text if known else YOUNG.sub(WAITS, text)
 
 
 def keep_values(text, old_text):
@@ -50,7 +72,7 @@ def render(source, root, keep=True):
         text = keep_values(text, old_text)
     if source.name == 'asciiwm.toml' and not (root / 'xwayland-satellite').is_file():
         text = text.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')
-    return text
+    return let_wait(text, root) if source.name == 'asciiwm.toml' else text
 
 
 if __name__ == '__main__':

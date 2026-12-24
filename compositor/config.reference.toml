@@ -339,6 +339,14 @@
                                  # focused window and `-` on the others. Use a font such as
                                  # "monospace" with it
 
+# # Characters where an app shows only its plain background, "ascii" or "plain". Text,
+# # pictures, lines and small buttons stay as the app draws them. The characters are the lighter
+# # of `bg_color` and `fg_color` on a dark app and the darker one on a light app, and they fade
+# # out when you zoom out. The window rule `app_background` wins over it. Fullscreen windows,
+# # widgets and windows with the decoration "none" are left out.
+# app_background = "plain"
+# app_background_strength = 0.3  # how clearly they show, from 0.0 to 1.0
+
 # # Who draws the title bar of a window without a rule:
 # #   "client"  — the app. One that asks asciiwm for a title bar, such as Alacritty, gets
 # #               asciiwm's own
@@ -923,6 +931,8 @@
 # #                             "none" — nobody, and no shadow, corners or border, also if a rule sets them
 # #   opacity               — from 0.0 to 1.0. It stays the same with and without the focus (default:
 # #                           `opacity` and `opacity_focused` of `[decorations]`)
+# #   app_background        — "ascii" draws characters on the plain background of the app, "plain" doesn't
+# #                           (default: `app_background` of `[decorations]`)
 # #   blur                  — `true` blurs what is behind the window. It costs GPU time, less when zoomed out.
 # #                           `false` doesn't undo `blur` of `[decorations]`
 # #   border_width          — in pixels. 0 is no border. Not with the decoration "none"

@@ -1048,7 +1048,7 @@ impl AsciiWm {
         if self.config.effects.animation_speed >= 1.0 {
             return;
         }
-        let corner_clip = self.render.corner_clip_shader.clone();
+        let corner_clip = self.render.clip_program(capture.chrome.ink);
         let flatten_scale = self.resize_bake_scale(window, id, capture.pixels.geometry.size);
         let Some(mut backend) = self.backend.take() else {
             return;
@@ -1151,6 +1151,7 @@ impl AsciiWm {
             return crate::render::BakeChrome {
                 bare: true,
                 corner_radius: [0.0; 4],
+                ink: None,
             };
         }
         let radius = asciiwm::config::effective_corner_radius(
@@ -1169,6 +1170,11 @@ impl AsciiWm {
         crate::render::BakeChrome {
             bare: false,
             corner_radius,
+            ink: asciiwm::config::effective_ascii_ink(
+                applied.as_ref(),
+                &self.config.decorations,
+                false,
+            ),
         }
     }
 
@@ -1293,12 +1299,12 @@ impl AsciiWm {
         // actually had. Everything is still intact here (pre-`cleanup_surface_state`),
         // and the rects are surface-origin-local for the bake. A fullscreen window
         // has no chrome live, so it bakes bare.
-        let corner_clip = self.render.corner_clip_shader.clone();
         let border_shader = self.render.border_shader.clone();
         let shadow_shader = self.render.shadow_shader.clone();
         // A bare window bakes with no clip, no border and no shadow, matching the
         // nothing it draws live.
         let policy = self.baked_chrome_policy(surface, fullscreen_output.is_some());
+        let corner_clip = self.render.clip_program(policy.ink);
         let chrome = if policy.bare {
             None
         } else {

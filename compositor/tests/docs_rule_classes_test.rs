@@ -86,6 +86,7 @@ fn rows() -> Vec<Row> {
         row!(layer_order, "1", "2"),
         row!(decoration, "\"server\"", "\"minimal\""),
         row!(opacity, "0.5", "0.9"),
+        row!(app_background, "\"ascii\"", "\"plain\""),
         row!(blur, "true", "false"),
         row!(border_width, "1", "2"),
         row!(border_color, "\"#112233\"", "\"#445566\""),

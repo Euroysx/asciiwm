@@ -184,6 +184,8 @@ See [Home and bookmarks](bookmarks.md#bookmarks).
 | <a id="font_weight"></a>[`font_weight`](appearance.md#font_weight) | `"medium"` |
 | <a id="title_align"></a>[`title_align`](appearance.md#title_align) | `"center"` |
 | <a id="title_bar_style"></a>[`title_bar_style`](appearance.md#title_bar_style) | `"plain"` |
+| <a id="app_background"></a>[`app_background`](appearance.md#app_background) | `"plain"` |
+| <a id="app_background_strength"></a>[`app_background_strength`](appearance.md#app_background_strength) | `0.3` |
 | <a id="default_mode"></a>[`default_mode`](appearance.md#default_mode) | `"client"` |
 | <a id="border_width"></a>[`border_width`](appearance.md#border_width) | `0` |
 | <a id="border_color"></a>[`border_color`](appearance.md#border_color) | `"#333333"` |
@@ -329,6 +331,6 @@ Fields: [`top_left`](monitors.md#top_left), [`top_right`](monitors.md#top_right)
 
 ## Window rules
 
-Fields: [`app_id`](window-rules.md#app_id), [`title`](window-rules.md#title), [`position`](rules-placement.md#position), [`size`](rules-placement.md#size), [`fullscreen`](rules-placement.md#fullscreen), [`focus_on_open`](rules-placement.md#focus_on_open), [`output`](rules-placement.md#output), [`pinned_to_screen`](rules-placement.md#pinned_to_screen), [`widget`](rules-placement.md#widget), [`preserve_aspect_ratio`](rules-placement.md#preserve_aspect_ratio), [`layer_order`](rules-placement.md#layer_order), [`decoration`](rules-look.md#decoration), [`opacity`](rules-look.md#opacity), [`blur`](rules-look.md#blur), [`border_width`](rules-look.md#border_width), [`border_color`](rules-look.md#border_color), [`border_color_focused`](rules-look.md#border_color_focused), [`corner_radius`](rules-look.md#corner_radius), [`shadow`](rules-look.md#shadow), [`pass_keys`](rules-input.md#pass_keys), [`pass_mouse`](rules-input.md#pass_mouse), [`suspend_on_close`](rules-placement.md#suspend_on_close), [`restore_windows`](rules-placement.md#restore_windows)
+Fields: [`app_id`](window-rules.md#app_id), [`title`](window-rules.md#title), [`position`](rules-placement.md#position), [`size`](rules-placement.md#size), [`fullscreen`](rules-placement.md#fullscreen), [`focus_on_open`](rules-placement.md#focus_on_open), [`output`](rules-placement.md#output), [`pinned_to_screen`](rules-placement.md#pinned_to_screen), [`widget`](rules-placement.md#widget), [`preserve_aspect_ratio`](rules-placement.md#preserve_aspect_ratio), [`layer_order`](rules-placement.md#layer_order), [`decoration`](rules-look.md#decoration), [`opacity`](rules-look.md#opacity), [`app_background`](rules-look.md#app_background), [`blur`](rules-look.md#blur), [`border_width`](rules-look.md#border_width), [`border_color`](rules-look.md#border_color), [`border_color_focused`](rules-look.md#border_color_focused), [`corner_radius`](rules-look.md#corner_radius), [`shadow`](rules-look.md#shadow), [`pass_keys`](rules-input.md#pass_keys), [`pass_mouse`](rules-input.md#pass_mouse), [`suspend_on_close`](rules-placement.md#suspend_on_close), [`restore_windows`](rules-placement.md#restore_windows)
 
 <!-- /settings -->

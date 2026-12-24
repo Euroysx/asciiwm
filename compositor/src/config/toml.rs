@@ -333,6 +333,8 @@ pub(super) struct DecorationFileConfig {
     pub font_weight: Option<String>,
     pub title_align: Option<String>,
     pub title_bar_style: Option<String>,
+    pub app_background: Option<String>,
+    pub app_background_strength: Option<f64>,
 }
 
 /// Flexible `pass_keys` / `pass_mouse` TOML value: `true`/`false` OR a list of
@@ -411,6 +413,8 @@ pub(super) struct WindowRuleFile {
     pub decoration: Option<String>,
     pub blur: Option<bool>,
     pub opacity: Option<f64>,
+    /// `"ascii"` or `"plain"`; omit to inherit `[decorations] app_background`.
+    pub app_background: Option<String>,
     /// `true` — forward all keys to the app (game-friendly).
     /// `["mod+q", "ctrl+q"]` — forward only those combos; all others stay active.
     /// Omit or `false` — compositor handles everything normally (default).

@@ -26,6 +26,9 @@ corner_radius = 16
 title_bar_height = 30
 font = "monospace"
 title_bar_style = "ascii"
+# Characters where an app shows only its plain background: "ascii" or "plain".
+app_background = "ascii"
+app_background_strength = 0.35
 
 [cursor]
 # A mouse pointer drawn with characters: asciiwm-arrow, -outline, -matrix, -fade, -cross,
@@ -148,6 +151,11 @@ disable_defaults = ["keys"]
 [mouse.anywhere]
 "alt+wheel-scroll" = "zoom"
 "alt+ctrl+left" = "pan-viewport"
+
+# --- AsciiWm's own cards bring their own characters -------------------------
+[[window_rules]]
+app_id = "awm-*"
+app_background = "plain"
 
 # --- signs: names on the canvas floor, moved with Alt + left drag ----------
 [[window_rules]]

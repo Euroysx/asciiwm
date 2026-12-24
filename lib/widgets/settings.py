@@ -61,7 +61,7 @@ import widget_tools as wt  # noqa: E402
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
 CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
-TOP, WIDTH, THUMB = 58, 396, (42, 26)  # TOP clears the status bar, so its gear can close this again
+TOP, WIDTH, THUMB = 58, 396, (42, 25)  # TOP clears the status bar, so its gear can close this again
 
 PAGES = {'look': 'Look', 'mouse': 'Mouse', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
 
@@ -421,6 +421,13 @@ class Settings:
             self.switch('blur', 'Blur background', lambda on: dl.tune({('decorations', 'blur'): on}),
                         'Soften what is behind see-through apps, so text stays readable')])
         self.slider('see-through', 'Amount', 0, 70, 1, dl.see_through, 'How much of the background shows through apps')
+        self.switches([
+            self.switch('apps-ascii', 'ASCII in apps',
+                        lambda on: dl.tune({('decorations', 'app_background'): 'ascii' if on else 'plain'}),
+                        'Characters on the plain background of every app, never on its text or pictures')])
+        self.slider('apps-strength', 'Strength', 10, 100, 1,
+                    lambda v: dl.tune({('decorations', 'app_background_strength'): round(v / 100, 2)}),
+                    'How clearly the characters in apps show')
         self.group('Window frames', 'frame')
         self.switches([
             self.switch('cards-ascii', 'ASCII cards', lambda on: dl.set_pref('cards_ascii', on),
@@ -742,7 +749,8 @@ class Settings:
     def read_config(self):
         try:
             self.stamp = CONFIG.stat().st_mtime_ns
-            data = tomllib.loads(CONFIG.read_text())
+            text = CONFIG.read_text()
+            data = tomllib.loads(text)
         except (OSError, ValueError):
             self.stamp = 0
             return
@@ -759,6 +767,17 @@ class Settings:
         if 'see-through' not in self.waiting:
             self.controls['see-through'].set_value(through)
             self.caption('see-through')
+        waits = '\n#next app_background' in text  # the running canvas is older than this panel
+        drawn = frame.get('app_background') == 'ascii'
+        dl.show_switch(self.controls['apps-ascii'], drawn)
+        self.controls['apps-ascii'].set_sensitive(not waits)
+        self.controls['apps-ascii'].get_parent().set_tooltip_text(
+            'Starts working when the canvas is next opened' if waits else
+            'Characters on the plain background of every app, never on its text or pictures')
+        self.controls['apps-strength'].set_sensitive(drawn)
+        if 'apps-strength' not in self.waiting:
+            self.controls['apps-strength'].set_value(100*float(frame.get('app_background_strength', .35)))
+            self.caption('apps-strength')
         dl.show_switch(self.controls['hover'], bool(data.get('focus_follows_mouse', False)))
         edge = data.get('navigation', {}).get('edge_pan', {})
         dl.show_switch(self.controls['edge'], bool(edge.get('cursor_pan', False)))

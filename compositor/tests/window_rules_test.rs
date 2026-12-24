@@ -20,6 +20,7 @@ fn bare_rule(app_id: Option<&str>, title: Option<&str>) -> WindowRule {
         decoration: None,
         blur: false,
         opacity: None,
+        app_background: None,
         pass_keys: PassKeys::None,
         pass_mouse: PassMouse::None,
         border_width: None,

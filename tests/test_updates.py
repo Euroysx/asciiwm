@@ -44,6 +44,18 @@ class Updates(unittest.TestCase):
         self.assertEqual((self.root / 'asciiwm.previous').read_bytes(), b'old')
         self.assertEqual(self.mock_run.call_count, 2)
 
+    def test_settings_for_the_new_compositor_wait_for_it(self):
+        waiting = '[decorations]\n#next app_background = "ascii"\n# a note\n'
+        self.config.write_text(waiting)
+        self.stage()
+        self.assertEqual(self.config.read_text(), waiting)
+        self.assertTrue(upgrade.promote(self.root))
+        self.assertEqual(self.config.read_text(), waiting.replace('#next ', ''))
+        self.config.write_text(waiting)
+        self.mock_run.return_value = Mock(returncode=1)
+        upgrade.wake_settings(self.root)
+        self.assertEqual(self.config.read_text(), waiting)
+
     def test_corrupt_or_stale_update(self):
         for target in (self.current, self.candidate):
             self.current.write_bytes(b'old')

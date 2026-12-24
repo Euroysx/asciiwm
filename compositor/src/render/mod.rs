@@ -56,10 +56,11 @@ pub use screenshot::capture_region_to_png;
 #[cfg(test)]
 pub(crate) use screenshot::{MAX_DIM, MAX_TILE, PngStream, render_bands, render_region};
 pub use shader_chunks::ShaderChunkCache;
+pub(crate) use shaders::ClipProgram;
 #[cfg(test)]
 pub(crate) use shaders::{BG_TEX_UNIFORMS, BG_UNIFORMS};
 pub use shaders::{
-    BorderPhysKey, FillCacheEntry, ShadowPhysKey, compile_border_shader,
+    BorderPhysKey, FillCacheEntry, ShadowPhysKey, compile_ascii_clip_shader, compile_border_shader,
     compile_corner_clip_shader, compile_fill_shader, compile_shadow_shader,
 };
 #[cfg(test)]
@@ -219,7 +220,7 @@ use smithay::backend::renderer::{
         memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
         surface::WaylandSurfaceRenderElement,
     },
-    gles::{GlesRenderer, GlesTexProgram},
+    gles::GlesRenderer,
 };
 use smithay::output::Output;
 use smithay::reexports::wayland_server::Resource;
@@ -281,7 +282,7 @@ fn compose_lock_frame<R: AsciiRenderer>(
 fn push_corner_clipped_elements<R: AsciiRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
     elems: Vec<WaylandSurfaceRenderElement<R>>,
-    shader: &GlesTexProgram,
+    shader: &ClipProgram,
     geometry: Rectangle<f64, Logical>,
     corner_radius: [f32; 4],
     zoom: f64,

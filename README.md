@@ -43,7 +43,7 @@ There are 55. Each one is drawn live from characters: the owl and the skull look
 
 ![A sign, title bars and terminals drawn with characters](docs/media/build.webp)
 
-The bar, app menu, Mission Control, cards, sheets, signs, title bars and the mouse pointer are characters too. Settings has 28 pointers to pick from, or use any you have installed. The focused window has a double line: `+==[ flight.py ]====[x]`. The bar's gauges turn toward the mouse and its clock is brushed aside as you pass. Prefer it plain? Each part has a switch in Settings; title bars have `title_bar_style` in `config.toml`.
+The bar, app menu, Mission Control, cards, sheets, signs, title bars and the mouse pointer are characters too. So is the empty background of every app, from the terminal to the browser, without touching its text or pictures. Settings has 28 pointers to pick from, or use any you have installed. The focused window has a double line: `+==[ flight.py ]====[x]`. The bar's gauges turn toward the mouse and its clock is brushed aside as you pass. Prefer it plain? Each part has a switch in Settings; title bars have `title_bar_style` in `config.toml`.
 
 <details>
 <summary>All the scenes in one picture</summary>

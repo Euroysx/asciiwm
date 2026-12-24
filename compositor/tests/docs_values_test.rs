@@ -24,10 +24,11 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use asciiwm::config::{
-    ACTION_NAMES, AccelProfile, Action, BackgroundKind, CanvasSize, Config, DecorationMode,
-    Direction, FocusPlacement, FontWeight, GpuScope, LayoutSwitch, ModKey, OutputMode,
-    OutputPosition, PassKeys, PassList, PassMouse, RenderGpu, RestoreWindows, TitleAlign, TitleBarStyle,
-    TrackpadState, WidgetKind, WindowPlacement, ZoomMin, parse_action, parse_mouse_action,
+    ACTION_NAMES, AccelProfile, Action, AppBackground, BackgroundKind, CanvasSize, Config,
+    DecorationMode, Direction, FocusPlacement, FontWeight, GpuScope, LayoutSwitch, ModKey,
+    OutputMode, OutputPosition, PassKeys, PassList, PassMouse, RenderGpu, RestoreWindows,
+    TitleAlign, TitleBarStyle, TrackpadState, WidgetKind, WindowPlacement, ZoomMin, parse_action,
+    parse_mouse_action,
 };
 use regex::Regex;
 use smithay::utils::Transform;
@@ -542,6 +543,15 @@ fn listed_values_are_the_variants_and_load() {
         }),
         |c| Some(c.decorations.title_bar_style),
     ));
+    check!(row(
+        "app_background",
+        Form::Setting("decorations"),
+        names!(AppBackground {
+            AppBackground::Plain => "plain",
+            AppBackground::Ascii => "ascii",
+        }),
+        |c| Some(c.decorations.app_background),
+    ));
     check!(Row {
         body: background,
         ..row(
@@ -863,6 +873,13 @@ fn limits_in_the_text_are_the_limits_the_loader_applies() {
             Some(RANGE_UPPER),
             Some(RANGE_LOWER),
             |c| c.decorations.opacity,
+        ),
+        clamp(
+            "app_background_strength",
+            Form::Setting("decorations"),
+            Some(RANGE_UPPER),
+            Some(RANGE_LOWER),
+            |c| c.decorations.app_background_strength,
         ),
         clamp(
             "opacity",

@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use asciiwm::config::AsciiInk;
 use smithay::backend::renderer::{
     element::{Element, Kind, utils::RescaleRenderElement},
     gles::{
@@ -797,6 +798,58 @@ pub fn compile_corner_clip_shader(renderer: &mut GlesRenderer) -> Option<GlesTex
             tracing::error!("Failed to compile corner clip shader: {e}");
             None
         }
+    }
+}
+
+/// [`compile_corner_clip_shader`] with characters on the empty parts of the app.
+/// A program of its own, so windows without them pay nothing.
+pub fn compile_ascii_clip_shader(renderer: &mut GlesRenderer) -> Option<GlesTexProgram> {
+    let src = CORNER_CLIP_SRC.replacen("//_DEFINES_", "//_DEFINES_\n#define ASCII", 1);
+    let uniforms: Vec<_> = CORNER_CLIP_UNIFORMS
+        .iter()
+        .cloned()
+        .chain(["ascii_light", "ascii_dark"].map(|name| UniformName {
+            name: Cow::Borrowed(name),
+            type_: UniformType::_4f,
+        }))
+        .collect();
+    match renderer.compile_custom_texture_shader(&src, &uniforms) {
+        Ok(shader) => Some(shader),
+        Err(e) => {
+            tracing::error!("Failed to compile ASCII app shader: {e}");
+            None
+        }
+    }
+}
+
+/// The program an app's content is clipped with, and the ink of its characters
+/// when it is the one that draws them.
+#[derive(Clone, Debug)]
+pub(crate) struct ClipProgram {
+    pub program: GlesTexProgram,
+    pub ink: Option<AsciiInk>,
+}
+
+impl ClipProgram {
+    /// The plain clip, which draws no characters.
+    pub fn plain(program: &GlesTexProgram) -> Self {
+        Self {
+            program: program.clone(),
+            ink: None,
+        }
+    }
+
+    /// `clip` and what else the program reads.
+    pub fn uniforms(&self, mut clip: Vec<Uniform<'static>>) -> Vec<Uniform<'static>> {
+        if let Some(ink) = self.ink {
+            let rgba = |c: [u8; 4]| {
+                let [r, g, b, _] = c.map(|v| f32::from(v) / 255.0);
+                (r, g, b, ink.strength)
+            };
+            clip.push(Uniform::new("ascii_light", rgba(ink.light)));
+            clip.push(Uniform::new("ascii_dark", rgba(ink.dark)));
+        }
+        clip
     }
 }
 

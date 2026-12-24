@@ -76,7 +76,7 @@ fn push_layer_chrome<R: AsciiRenderer>(
         super::push_corner_clipped_elements(
             target,
             surface_elements,
-            ccs,
+            &super::ClipProgram::plain(ccs),
             inner_logical,
             [r, r, r, r],
             zoom,

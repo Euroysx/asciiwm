@@ -15,10 +15,10 @@ use super::toml::{
     WindowRuleFile, ZoomMinFile,
 };
 use super::types::{
-    BackendConfig, CanvasSize, DecorationConfig, DecorationMode, EffectsConfig, FocusPlacement,
-    FontWeight, GpuScope, HotCorners, ModKey, OutputConfig, OutputMode, OutputOutlineSettings,
-    OutputPosition, PassList, Pattern, RenderGpu, RestoreWindows, TitleAlign, TitleBarStyle, WidgetKind,
-    WindowRule, ZoomMin,
+    AppBackground, BackendConfig, CanvasSize, DecorationConfig, DecorationMode, EffectsConfig,
+    FocusPlacement, FontWeight, GpuScope, HotCorners, ModKey, OutputConfig, OutputMode,
+    OutputOutlineSettings, OutputPosition, PassList, Pattern, RenderGpu, RestoreWindows,
+    TitleAlign, TitleBarStyle, WidgetKind, WindowRule, ZoomMin,
 };
 use crate::canvas::{CanvasBounds, POSITION_LIMIT};
 
@@ -361,6 +361,10 @@ pub(super) fn parse_decoration_config(
             TitleBarStyle::Plain
         }
     };
+    let app_background = raw
+        .app_background
+        .and_then(|s| parse_app_background(&s, "app_background", errors))
+        .unwrap_or(defaults.app_background);
 
     DecorationConfig {
         bg_color: resolve_color(raw.bg_color, defaults.bg_color, "bg_color", errors),
@@ -426,6 +430,30 @@ pub(super) fn parse_decoration_config(
         font_weight,
         title_align,
         title_bar_style,
+        app_background,
+        app_background_strength: clamp_warn(
+            raw.app_background_strength
+                .unwrap_or(defaults.app_background_strength),
+            0.0,
+            1.0,
+            "decorations.app_background_strength",
+            errors,
+        ),
+    }
+}
+
+/// `None` for an unknown name, which warns and leaves the setting unset.
+fn parse_app_background(s: &str, what: &str, errors: &mut Warnings) -> Option<AppBackground> {
+    match s {
+        "ascii" => Some(AppBackground::Ascii),
+        "plain" => Some(AppBackground::Plain),
+        other => {
+            collect_warn(
+                errors,
+                format!("config: unknown {what} '{other}', ignoring"),
+            );
+            None
+        }
     }
 }
 
@@ -604,6 +632,9 @@ pub(super) fn parse_window_rule(
         }
         parsed
     });
+    let app_background = r
+        .app_background
+        .and_then(|s| parse_app_background(&s, "window rule app_background", errors));
     Some(WindowRule {
         app_id,
         title,
@@ -619,6 +650,7 @@ pub(super) fn parse_window_rule(
         decoration,
         blur: r.blur.unwrap_or(false),
         opacity,
+        app_background,
         pass_keys,
         pass_mouse,
         border_width,

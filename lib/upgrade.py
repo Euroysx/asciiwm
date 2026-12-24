@@ -3,6 +3,7 @@
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess as sp
@@ -41,6 +42,21 @@ def stage(root, source):
     print('AsciiWm update staged for the next cold start; no clients closed.')
 
 
+def wake_settings(root):
+    """Settings only the new compositor knows wait in the config behind '#next ' (render_config.py)."""
+    config = root / 'config.toml'
+    text = config.read_text()
+    awake = re.sub(r'(?m)^#next ', '', text)
+    if awake == text:
+        return
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        candidate = Path(tmp) / 'config.toml'
+        candidate.write_text(awake)
+        candidate.chmod(config.stat().st_mode & 0o777)
+        if not sp.run([root / 'asciiwm', '--config', candidate, '--check-config'], timeout=8).returncode:
+            candidate.replace(config)
+
+
 def promote(root):
     manifest = root / 'asciiwm.next.sha256'
     if not manifest.exists():
@@ -55,6 +71,7 @@ def promote(root):
         backup.replace(root / backup.name)
     candidate.replace(current)
     manifest.unlink(missing_ok=True)
+    wake_settings(root)
     return True
 
 

@@ -94,6 +94,30 @@ Default: `"plain"`
 
 <!-- /settings -->
 
+## Characters in apps
+
+Where an app shows only its plain background, asciiwm can draw characters.
+
+<!-- settings: decorations.app_background, decorations.app_background_strength -->
+
+In `[decorations]`:
+
+### `app_background`
+
+Default: `"plain"`
+
+Characters where an app shows only its plain background, "ascii" or "plain". Text, pictures, lines and small buttons stay as the app draws them. The characters are the lighter of `bg_color` and `fg_color` on a dark app and the darker one on a light app, and they fade out when you zoom out. The window rule `app_background` wins over it. Fullscreen windows, widgets and windows with the decoration "none" are left out.
+
+### `app_background_strength`
+
+Default: `0.3`
+
+How clearly they show, from 0.0 to 1.0.
+
+<!-- /settings -->
+
+`app_background = "plain"` in a [window rule](rules-look.md#characters-in-the-app) leaves one app out.
+
 ## Corners and shadow
 
 <!-- settings: decorations.corner_radius, decorations.shadow -->

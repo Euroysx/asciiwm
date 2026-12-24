@@ -65,6 +65,26 @@ in `[background]`. Only layer surfaces on the layer Overlay come on top of a ful
 Leave games solid. With a transparent fullscreen window, asciiwm draws the canvas below it in
 every frame and can't hand the picture of the app straight to the monitor.
 
+## Characters in the app
+
+<!-- settings: window_rules.app_background -->
+
+In each `[[window_rules]]` entry:
+
+### `app_background`
+
+"ascii" draws characters on the plain background of the app, "plain" doesn't (default: `app_background` of `[decorations]`).
+
+<!-- /settings -->
+
+**Example: a chart without characters**
+
+```toml
+[[window_rules]]
+app_id = "terminal64.exe"
+app_background = "plain"
+```
+
 ## Border, corners and shadow
 
 <!-- settings: window_rules.border_width, window_rules.border_color, window_rules.border_color_focused, window_rules.corner_radius, window_rules.shadow -->
