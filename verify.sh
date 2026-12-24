@@ -31,7 +31,7 @@ for pair in config/asciiwm.toml:config.toml config/atlas.glsl:atlas.glsl \
             lib/eye/eye-start:eye-start lib/launch:launch lib/toggle:toggle lib/rollback:rollback \
             lib/keysheet.py:keysheet.py lib/panel.py:panel.py \
             lib/awmlib.py:awmlib.py lib/widget_tools.py:widget_tools.py \
-            lib/session_bus.py:session_bus.py lib/upgrade.py:upgrade.py lib/snip.py:snip.py lib/picker.py:picker.py lib/tour.py:tour.py lib/record.py:record.py lib/pointers.py:pointers.py bin/awm:awm bin/awmw:awmw \
+            lib/session_bus.py:session_bus.py lib/upgrade.py:upgrade.py lib/snip.py:snip.py lib/picker.py:picker.py lib/tour.py:tour.py lib/record.py:record.py lib/pointers.py:pointers.py bin/awm:awm bin/awmw:awmw bin/awmfetch:awmfetch \
             widgets/hud.py:widgets/hud.py widgets/dock.py:widgets/dock.py widgets/bar.py:widgets/bar.py; do
   src=${pair%%:*}; dst=${pair##*:}; tmp=$(subst "$here/$src") || { no "$dst" "template failed"; continue; }
   cmp -s "$tmp" "$root/$dst"; pass "$dst" $? "matches repo"

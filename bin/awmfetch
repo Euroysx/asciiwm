@@ -1,0 +1,1101 @@
+#!/bin/sh
+# awmfetch: this computer on one card, drawn with characters. Part of AsciiWm.
+# https://github.com/Euroysx/asciiwm   GPL-3.0-or-later
+#
+# One file for any Linux and any CPU. It needs /bin/sh, nothing to build or install:
+# it reads /proc and /sys itself, and a tool that is missing only costs its row.
+# Rules that keep it that way: POSIX sh only (no local, no arrays, no [[ ]], and | in
+# quotes inside ${ }, where Korn shells read it as "or"), at most 32-bit sums, plain
+# ASCII out, every value cleaned before it is printed, no network, no root.
+
+VERSION=1
+PATH=${PATH:-/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/run/current-system/sw/bin}
+[ -n "${ZSH_VERSION:-}" ] && emulate sh
+LC_ALL=C
+export LC_ALL PATH
+unset IFS
+NL='
+'
+TAB='	'
+ROWS='os host kernel uptime packages shell terminal desktop scene screen cpu gpu memory swap disk battery colors'
+sys=${AWMFETCH_ROOT:-}  # the tests put a made-up computer here
+
+usage() {
+  cat <<EOF
+awmfetch: this computer on one card, drawn with characters
+
+  awmfetch                    the card
+  awmfetch --word TEXT        big letters of your own (default: your distribution)
+  awmfetch --no-word          no big letters
+  awmfetch --color COLOUR     #RRGGBB, R,G,B, or: auto, always, never
+  awmfetch --only LIST        only these rows, such as os,cpu,memory
+  awmfetch --hide LIST        without these rows
+  awmfetch --plain            "name: value" lines for scripts
+  awmfetch --version
+
+Rows: $ROWS
+EOF
+}
+
+die() {
+  printf 'awmfetch: %s\n' "$1" >&2
+  exit 2
+}
+
+# ---- text. These work on R, so no value needs a process of its own.
+first() { # the first line of a file
+  R=
+  [ -r "$1" ] && [ ! -d "$1" ] && { IFS= read -r R < "$1"; } 2>/dev/null
+  [ -n "$R" ]
+}
+
+swap() { # every $1 becomes $2
+  t=$R
+  R=
+  while :; do
+    case $t in
+      *"$1"*) R=$R${t%%"$1"*}$2; t=${t#*"$1"} ;;
+      *) R=$R$t; return ;;
+    esac
+  done
+}
+
+clean() { # printable ASCII only, single spaces, none at the ends
+  case $R in
+    *[!\ -~]*)
+      t=$R
+      R=
+      while [ -n "$t" ]; do
+        rest=${t#?}
+        [ "$rest" = "$t" ] && break
+        c=${t%"$rest"}
+        t=$rest
+        case $c in
+          [\ -~]) R=$R$c ;;
+          "$TAB") R="$R " ;;
+        esac
+      done ;;
+  esac
+  while :; do
+    case $R in
+      ' '*) R=${R# } ;;
+      *' ') R=${R% } ;;
+      *'  '*) swap '  ' ' ' ;;
+      *) return ;;
+    esac
+  done
+}
+
+cut_to() { # at most $1 characters
+  [ ${#R} -le "$1" ] && return
+  while [ ${#R} -gt $(($1 > 3 ? $1 - 3 : $1)) ]; do R=${R%?}; done
+  [ "$1" -gt 3 ] && R=$R...
+}
+
+number() { case $1 in '' | *[!0-9]*) return 1 ;; esac; }
+
+plain_number() { # digits without leading zeros, which would mean octal
+  R=$1
+  while :; do case $R in 0?*) R=${R#0} ;; *) return ;; esac; done
+}
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+want() { case " $show " in *" $1 "*) return 0 ;; esac; return 1; }
+
+add() { # row, value, and for a gauge its percentage and what a high one means
+  R=$2
+  clean
+  [ -n "$R" ] && rows="$rows$1|${3:-}|${4:-}|$R$NL"
+}
+
+size() { # MiB as text
+  if [ "$1" -lt 1024 ]; then R="$1 MiB"
+  elif [ "$1" -lt 102400 ]; then R="$(($1 / 1024)).$(($1 % 1024 * 10 / 1024)) GiB"
+  elif [ "$1" -lt 1048576 ]; then R="$(($1 / 1024)) GiB"
+  else R="$(($1 / 1048576)).$(($1 % 1048576 / 1024 * 10 / 1024)) TiB"
+  fi
+}
+
+mib() { # KiB to MiB, also where the shell counts in 32 bits
+  plain_number "$1"
+  case $R in ??????????*) R=$((${R%???} * 125 / 128)) ;; *) R=$((R / 1024)) ;; esac
+}
+
+# ---- what the computer is
+read_release() { # name=value lines, never run as code
+  while IFS= read -r line || [ -n "$line" ]; do
+    R=${line#*=}
+    case $R in \"*\") R=${R#\"}; R=${R%\"} ;; \'*\') R=${R#\'}; R=${R%\'} ;; esac
+    case $line in
+      ID=*) clean; id=$R ;;
+      NAME=*) clean; name=$R ;;
+      PRETTY_NAME=*) swap '\' ''; clean; pretty=$R ;;
+      VERSION_ID=*) clean; release=$R ;;
+      ANSI_COLOR=*) clean; ansi=$R ;;
+      DISTRIB_ID=*) clean; [ -n "$id" ] || id=$R; [ -n "$name" ] || name=$R ;;
+      DISTRIB_DESCRIPTION=*) clean; [ -n "$pretty" ] || pretty=$R ;;
+    esac
+  done < "$1"
+}
+
+get_os() {
+  id='' name='' pretty='' release='' ansi=''
+  for f in etc/os-release usr/lib/os-release etc/lsb-release etc/openwrt_release; do
+    [ -n "$pretty$name" ] && break
+    [ -r "$sys/$f" ] && [ ! -d "$sys/$f" ] && read_release "$sys/$f"
+  done
+  if [ -z "$pretty$name" ]; then  # from before os-release, or too small to have one
+    for f in redhat-release slackware-version gentoo-release SuSE-release alpine-release \
+      debian_version arch-release system-release issue; do
+      [ -e "$sys/etc/$f" ] || continue
+      first "$sys/etc/$f"
+      clean
+      case $f in
+        slackware-version) id=slackware ;;
+        gentoo-release) id=gentoo ;;
+        SuSE-release) id=suse ;;
+        alpine-release) id=alpine R="Alpine Linux $R" ;;
+        debian_version) id=debian R="Debian $R" ;;
+        arch-release) id=arch R='Arch Linux' ;;
+        issue) R=${R%%\\*}; clean ;;
+      esac
+      [ -n "$R" ] || continue
+      pretty=$R
+      break
+    done
+  fi
+  if [ -z "$pretty$name" ]; then
+    if have getprop && [ -d "$sys/system" ]; then
+      id=android pretty="Android $(getprop ro.build.version.release 2>/dev/null)"
+    elif [ -x "$sys/usr/bin/crux" ]; then id=crux pretty=$([ -n "$sys" ] || crux 2>/dev/null)
+    elif [ -z "$sys" ] && have busybox; then id=busybox pretty=BusyBox
+    else id=linux pretty=Linux
+    fi
+  fi
+  # Two that call themselves Debian.
+  if [ -e "$sys/etc/rpi-issue" ] && [ "$id" = debian ]; then id=raspbian pretty="Raspberry Pi OS $release"
+  elif [ -e "$sys/usr/bin/pveversion" ]; then id=proxmox pretty="Proxmox VE on $pretty"
+  fi
+  [ -n "$pretty" ] || pretty="$name $release"
+  os=$pretty
+}
+
+spelled() { # the word for the big letters
+  R=${id:-$name}
+  R=${R%%[!A-Za-z0-9]*}
+  case $R in
+    ol) R=oracle ;;
+    amzn) R=amazon ;;
+    linuxmint) R=mint ;;
+    raspbian) R=raspi ;;
+    ?*linux) R=${R%linux} ;;
+    '' | Linux) R=linux ;;
+  esac
+  word=$R
+}
+
+junk() { # what makers leave in fields they forgot to fill in
+  case $1 in
+    '' | [Nn]one | [Uu]nknown | [Dd]efault* | *O.E.M* | *OEM* | *[Tt]o\ [Bb]e\ [Ff]illed* | [Ss]ystem\ [Pp]roduct* | \
+      [Ss]ystem\ [Vv]ersion* | [Ss]ystem\ [Mm]anufacturer* | [Ss]ystem\ [Nn]ame* | [Nn]ot\ * | N/A | [Ii][Nn][Vv][Aa][Ll][Ii][Dd]* | \
+      *[Uu]ndefined* | [Tt][Bb][Dd] | Type1* | 0 | 0.* | 1.0 | 0123456789* | xxx* | XXX*) return 0 ;;
+  esac
+  case $1 in *[A-Za-z0-9]*) return 1 ;; esac
+  return 0
+}
+
+get_host() {
+  d=$sys/sys/class/dmi/id
+  maker='' model=''
+  if first "$sys/proc/device-tree/model" || first "$sys/sys/firmware/devicetree/base/model"; then
+    clean
+    model=$R
+  fi
+  if [ -z "$model" ]; then
+    first "$d/sys_vendor"; clean; maker=$R
+    first "$d/product_name"; clean; model=$R
+    first "$d/product_version"; clean
+    case $maker in [Ll][Ee][Nn][Oo][Vv][Oo]) junk "$R" || model=$R ;; esac
+    if junk "$model"; then
+      first "$d/board_name"; clean; model=$R
+      first "$d/board_vendor"; clean; maker=$R
+      junk "$model" && model=''
+    fi
+    junk "$maker" && maker=''
+    case $maker in
+      ASUS*) maker=ASUS ;;
+      Micro-Star*) maker=MSI ;;
+      Gigabyte*) maker=Gigabyte ;;
+      Hewlett*) maker=HP ;;
+      LENOVO) maker=Lenovo ;;
+      Dell*) maker=Dell ;;
+      Apple*) maker=Apple ;;
+      Google*) maker=Google ;;
+      Microsoft*) maker=Microsoft ;;
+      innotek*) maker='' ;;
+      *) maker=${maker%%,*}; maker=${maker% [Ii][Nn][Cc]*} ;;
+    esac
+    [ -n "$maker" ] && case $model in "$maker"* | '') ;; *) model="$maker $model" ;; esac
+  fi
+  if [ -z "$model" ]; then
+    first "$sys/proc/sys/kernel/osrelease"
+    case $R in *[Mm]icrosoft*) model='Windows Subsystem for Linux' ;; esac
+    [ "$id" = android ] && model=$(getprop ro.product.model 2>/dev/null)
+  fi
+  add host "$model"
+}
+
+get_kernel() {
+  machine=$(uname -m 2>/dev/null)
+  first "$sys/proc/sys/kernel/osrelease" || R=$(uname -r 2>/dev/null)
+  add kernel "$R $machine"
+}
+
+get_uptime() {
+  first "$sys/proc/uptime" || return
+  s=${R%%[!0-9]*}
+  number "$s" || return
+  d=$((s / 86400)) h=$((s % 86400 / 3600)) m=$((s % 3600 / 60))
+  R=
+  [ $d = 1 ] && R='1 day '
+  [ $d -gt 1 ] && R="$d days "
+  [ $h -gt 0 ] && R="$R$h h "
+  add uptime "$R$m min"
+}
+
+# ---- packages: read the databases, because asking the managers can take a second
+files() { # how many of these exist
+  [ -e "$1" ] || [ -L "$1" ] || return 1
+  R=$#
+}
+
+lines() { # how many lines of a file match
+  [ -r "$2" ] || return 1
+  R=$(grep -c "$1" "$2" 2>/dev/null)
+  number "$R" && [ "$R" -gt 0 ]
+}
+
+counted() { found="$found${found:+, }$R $1"; }
+
+remember() { # a slow count: name, state of its database, command. Counted again when the state changes.
+  store=${XDG_CACHE_HOME:-${HOME:-/nonexistent}/.cache}/awmfetch-$1
+  if [ -n "$2" ] && [ -O "$store" ] 2>/dev/null && first "$store" && [ "${R#* }" = "$2" ]; then
+    R=${R%% *}
+    number "$R" && [ "$R" -gt 0 ] && return 0
+  fi
+  R=$("$3" 2>/dev/null)
+  number "$R" && [ "$R" -gt 0 ] || return 1
+  if [ -n "$2" ] && [ -d "${store%/*}" ] && [ ! -L "$store" ]; then
+    { printf '%s %s\n' "$R" "$2" > "$store"; } 2>/dev/null
+  fi
+  return 0
+}
+
+count_rpm() { rpm -qa | grep -vc '^gpg-pubkey'; }
+count_nix() { nix-store -qR /run/current-system/sw | grep -c .; }
+count_xbps() { xbps-query -l | grep -c '^ii'; }
+count_paludis() { cave print-ids --matching '*/*::/' | grep -c .; }
+
+get_packages() {
+  found=
+  v=$sys/var
+  files "$v"/lib/pacman/local/*/ && counted pacman
+  if lines '^Status: .* installed$' "$v/lib/dpkg/status" || files "$v"/lib/dpkg/status.d/*; then counted dpkg; fi
+  for f in "$sys/usr/lib/sysimage/rpm" "$v/lib/rpm"; do
+    for db in rpmdb.sqlite Packages.db Packages; do
+      [ -s "$f/$db" ] && have rpm && [ -z "$sys" ] || continue
+      remember rpm "$(stat -Lc '%y %s' "$f/$db" "$f/$db-wal" 2>/dev/null | tr '\n' ' ')" count_rpm && counted rpm
+      break 2
+    done
+  done
+  for f in "$sys/lib/apk/db/installed" "$sys/usr/lib/apk/db/installed"; do
+    lines '^P:' "$f" && counted apk && break
+  done
+  for f in "$sys/usr/lib/opkg/status" "$v/lib/opkg/status"; do
+    lines '^Package:' "$f" && counted opkg && break
+  done
+  if [ -z "$sys" ]; then
+    if have xbps-query; then R=$(count_xbps 2>/dev/null); number "$R" && [ "$R" -gt 0 ] && counted xbps; fi
+    if have nix-store && [ -L /run/current-system ]; then
+      remember nix "$(readlink /run/current-system 2>/dev/null)" count_nix && counted nix
+    fi
+    if have cave; then R=$(count_paludis 2>/dev/null); number "$R" && [ "$R" -gt 0 ] && counted paludis; fi
+  fi
+  files "$v"/db/pkg/*/*/ && counted portage
+  if files "$v"/lib/pkgtools/packages/* || files "$v"/log/packages/*; then counted pkgtools; fi
+  files "$v"/lib/eopkg/package/*/ && counted eopkg
+  files "$v"/lib/pisi/package/*/ && counted pisi
+  files "$v"/db/kiss/installed/*/ && counted kiss
+  [ -s "$v/lib/pkg/db" ] && [ "$id" = crux ] && lines '^$' "$v/lib/pkg/db" && counted pkgutils
+  files "$sys"/usr/local/tce.installed/* && counted tce
+  files "$sys"/usr/share/clear/bundles/* && counted swupd
+  files "$sys"/Programs/*/ && counted Programs
+  files "$sys"/run/current-system/profile/share/info && [ -d "$sys/gnu/store" ] && have guix && [ -z "$sys" ] &&
+    R=$(guix package -p /run/current-system/profile -I 2>/dev/null | grep -c .) && [ "$R" -gt 0 ] && counted guix
+  n=0
+  files "$v"/lib/flatpak/app/*/ && n=$R
+  [ -n "${HOME:-}" ] && files "$HOME"/.local/share/flatpak/app/*/ && n=$((n + R))
+  R=$n
+  [ "$n" -gt 0 ] && counted flatpak
+  files "$v"/lib/snapd/snaps/*.snap && files "$sys"/snap/*/current && counted snap
+  files "$sys"/home/linuxbrew/.linuxbrew/Cellar/*/ && counted brew
+  add packages "$found"
+}
+
+# ---- who started this
+family() { # the shell and terminal above this process
+  shell='' terminal='' poor=''
+  p=${PPID:-0} n=0
+  while [ "$n" -lt 20 ] && number "$p" && [ "$p" -gt 0 ]; do
+    n=$((n + 1)) name='' up=''
+    [ -r "$sys/proc/$p/status" ] || break
+    while IFS= read -r line; do
+      case $line in
+        Name:*) R=${line#Name:}; clean; name=$R ;;
+        PPid:*) R=${line#PPid:}; clean; up=$R; break ;;
+      esac
+    done < "$sys/proc/$p/status"
+    [ "$p" = 1 ] && [ -z "$sys" ] && [ -n "$shell$poor" ] && break
+    p=$up
+    name=${name#.}
+    name=${name%-wrap*}
+    case $name in
+      bash | zsh | fish | nu | ksh* | mksh | oksh | loksh | yash | tcsh | csh | elvish | xonsh | ion | osh | ysh | pwsh | rc | es)
+        [ -n "$shell" ] || shell=$name ;;
+      sh | ash | dash | busybox) [ -n "$poor" ] || poor=$name ;;
+      '' | sudo* | su | doas | env | script | awm | awmfetch | time | timeout | watch | runuser | setpriv | flatpak* | bwrap | unshare) ;;
+      login | agetty | getty | systemd | init | runit* | s6-* | openrc* | Relay* | SessionLeader) break ;;
+      *) terminal=$name; break ;;
+    esac
+  done
+  [ -n "$shell" ] || shell=$poor
+  [ -n "$shell" ] || shell=${SHELL##*/}
+}
+
+get_shell() {
+  R=
+  case $shell in
+    bash | zsh | fish | nu)
+      for R in $("$shell" --version 2>/dev/null </dev/null); do
+        case $R in [0-9]*.*) R=${R%%[!0-9.]*}; break ;; *) R='' ;; esac
+      done ;;
+  esac
+  add shell "$shell $R"
+}
+
+get_terminal() {
+  R=$terminal
+  case ${TERM_PROGRAM:-} in
+    vscode) R='VS Code' ;;
+    zed) R=Zed ;;
+  esac
+  case $R in
+    'VS Code' | Zed) ;;
+    tmux*) R=tmux ;;
+    screen | SCREEN) R='GNU screen' ;;
+    sshd* | dropbear) R=ssh ;;
+    gnome-terminal*) R='GNOME Terminal' ;;
+    kgx | gnome-console) R='GNOME Console' ;;
+    ptyxis*) R=Ptyxis ;;
+    konsole) R=Konsole ;;
+    yakuake) R=Yakuake ;;
+    alacritty) R=Alacritty ;;
+    wezterm*) R=WezTerm ;;
+    xfce4-terminal*) R='Xfce Terminal' ;;
+    mate-terminal*) R='MATE Terminal' ;;
+    lxterminal) R=LXTerminal ;;
+    qterminal) R=QTerminal ;;
+    terminator) R=Terminator ;;
+    tilix) R=Tilix ;;
+    cosmic-term) R='COSMIC Terminal' ;;
+    '')
+      if [ -n "${WT_SESSION:-}" ]; then R='Windows Terminal'
+      elif [ -n "${TERM_PROGRAM:-}" ]; then R=$TERM_PROGRAM
+      elif [ -n "${SSH_CONNECTION:-}" ]; then R=ssh
+      else case ${TERM:-} in linux) R='Linux console' ;; dumb) R='' ;; *) R=${TERM:-} ;; esac
+      fi ;;
+  esac
+  add terminal "$R"
+}
+
+get_desktop() {
+  de=${XDG_CURRENT_DESKTOP:-}
+  case $de in [Uu]buntu:* | pop:* | zorin:* | [Ee]ndless:* | X-Generic:*) de=${de#*:} ;; esac
+  de=${de%%:*}
+  [ -n "$de" ] || de=${XDG_SESSION_DESKTOP:-}
+  if [ -z "$de" ]; then
+    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then de=Hyprland
+    elif [ -n "${SWAYSOCK:-}" ]; then de=sway
+    elif [ -n "${NIRI_SOCKET:-}" ]; then de=niri
+    elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+      for f in "$sys"/proc/[0-9]*/comm; do  # plain window managers do not say who they are
+        first "$f" || continue
+        case $R in
+          i3 | bspwm | dwm | awesome | openbox | fluxbox | blackbox | icewm | jwm | herbstluftwm | qtile | xmonad* | spectrwm | \
+            fvwm* | cwm | twm | ctwm | ratpoison | stumpwm | leftwm | enlightenment | wmaker | pekwm | river | labwc | wayfire | \
+            dwl | cage | weston | Hyprland | sway | niri | kwin_x11 | kwin_wayland | xfwm4 | marco | mutter | muffin | metacity)
+            de=$R
+            break ;;
+        esac
+      done
+      [ -n "$de" ] || de=${DESKTOP_SESSION##*/}
+    fi
+  fi
+  case $de in
+    asciiwm)
+      de=AsciiWm
+      R=
+      [ -x "$awm/asciiwm" ] && R=$("$awm/asciiwm" --version 2>/dev/null </dev/null)
+      de="AsciiWm ${R##* }" ;;
+    KDE | plasma) de="KDE Plasma ${KDE_SESSION_VERSION:-}" ;;
+    X-Cinnamon) de=Cinnamon ;;
+    XFCE) de=Xfce ;;
+    sway) de=Sway ;;
+    '') return ;;
+  esac
+  R=${XDG_SESSION_TYPE:-}
+  case $R in
+    wayland) R=Wayland ;;
+    x11) R=X11 ;;
+    *) if [ -n "${WAYLAND_DISPLAY:-}" ]; then R=Wayland; elif [ -n "${DISPLAY:-}" ]; then R=X11; else R=; fi ;;
+  esac
+  case $de in AsciiWm*) R= ;; esac
+  add desktop "$de${R:+ ($R)}"
+}
+
+get_scene() { # only inside the canvas
+  [ "${XDG_CURRENT_DESKTOP:-}" = asciiwm ] && [ -r "$awm/config.toml" ] || return
+  part=
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $part$line in
+      '[background]'*) part=y ;;
+      y'['*) break ;;
+      y'path = "'*) R=${line#*\"}; R=${R%%\"*}; R=${R##*/}; add scene "${R%.*}"; break ;;
+    esac
+  done < "$awm/config.toml"
+}
+
+get_screen() {
+  out=
+  for d in "$sys"/sys/class/drm/card*-*; do
+    first "$d/status" && [ "$R" = connected ] && first "$d/modes" || continue
+    c=${d##*/card}
+    out="$out${out:+, }$R ${c#*-}"
+  done
+  add screen "$out"
+}
+
+# ---- parts
+arm_core() { # CPU implementer and part
+  case $1:$2 in
+    0x41:0xb76) R=ARM1176 ;;
+    0x41:0xc05) R=Cortex-A5 ;; 0x41:0xc07) R=Cortex-A7 ;; 0x41:0xc08) R=Cortex-A8 ;; 0x41:0xc09) R=Cortex-A9 ;;
+    0x41:0xc0d | 0x41:0xc0e) R=Cortex-A17 ;; 0x41:0xc0f) R=Cortex-A15 ;;
+    0x41:0xd03) R=Cortex-A53 ;; 0x41:0xd04) R=Cortex-A35 ;; 0x41:0xd05) R=Cortex-A55 ;; 0x41:0xd07) R=Cortex-A57 ;;
+    0x41:0xd08) R=Cortex-A72 ;; 0x41:0xd09) R=Cortex-A73 ;; 0x41:0xd0a) R=Cortex-A75 ;; 0x41:0xd0b) R=Cortex-A76 ;;
+    0x41:0xd0c) R=Neoverse-N1 ;; 0x41:0xd0d) R=Cortex-A77 ;; 0x41:0xd40) R=Neoverse-V1 ;; 0x41:0xd41) R=Cortex-A78 ;;
+    0x41:0xd44) R=Cortex-X1 ;; 0x41:0xd46) R=Cortex-A510 ;; 0x41:0xd47) R=Cortex-A710 ;; 0x41:0xd48) R=Cortex-X2 ;;
+    0x41:0xd49) R=Neoverse-N2 ;; 0x41:0xd4b) R=Cortex-A78C ;; 0x41:0xd4d) R=Cortex-A715 ;; 0x41:0xd4e) R=Cortex-X3 ;;
+    0x41:0xd4f) R=Neoverse-V2 ;; 0x41:0xd80) R=Cortex-A520 ;; 0x41:0xd81) R=Cortex-A720 ;; 0x41:0xd82) R=Cortex-X4 ;;
+    0x41:0xd84) R=Neoverse-V3 ;; 0x41:0xd85) R=Cortex-X925 ;; 0x41:0xd87) R=Cortex-A725 ;; 0x41:0xd8e) R=Neoverse-N3 ;;
+    0x41:*) R="ARM $2" ;;
+    0x42:*) R=Broadcom ;;
+    0x43:*) R='Cavium ThunderX' ;;
+    0x46:*) R='Fujitsu A64FX' ;;
+    0x48:*) R='HiSilicon Kunpeng' ;;
+    0x4e:*) R=NVIDIA ;;
+    0x51:0x001) R='Qualcomm Oryon' ;;
+    0x51:*) R='Qualcomm Kryo' ;;
+    0x61:*) R='Apple Silicon' ;;
+    0xc0:*) R=AmpereOne ;;
+    *) R= ;;
+  esac
+}
+
+threads() { # "0-3,6" is five
+  n=0
+  first "$sys/sys/devices/system/cpu/online" || return
+  t=$R,
+  while [ -n "$t" ]; do
+    a=${t%%,*}
+    t=${t#*,}
+    b=${a#*-}
+    a=${a%-*}
+    number "$a" && number "$b" || { n=0; return; }
+    n=$((n + b - a + 1))
+  done
+}
+
+get_cpu() {
+  [ -r "$sys/proc/cpuinfo" ] || return
+  cpu='' cores='' maker='' blocks=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [ -z "$line" ]; then
+      blocks=$((blocks + 1))
+      # Every core says the same, except on ARM with big and small ones.
+      [ -n "$cpu" ] && [ -z "$cores" ] && break
+      [ "$blocks" -ge 16 ] && break
+      continue
+    fi
+    R=${line#*:}
+    clean
+    v=$R
+    R=${line%%:*}
+    clean
+    case $R in
+      'model name' | 'Model Name' | 'cpu model' | cpu | CPU | uarch)
+        case $v in ARMv* | AArch64* | '') ;; *) [ -n "$cpu" ] || cpu=$v ;; esac ;;
+      'CPU implementer') maker=$v ;;
+      'CPU part')
+        arm_core "$maker" "$v"
+        [ -n "$R" ] && case " + $cores + " in *" + $R + "*) ;; *) cores="$cores${cores:+ + }$R" ;; esac ;;
+      vendor_id) [ "$v" = IBM/S390 ] && cpu='IBM Z' ;;
+      isa) isa=$v ;;
+      Hardware | 'system type') [ -n "$soc" ] || soc=$v ;;
+    esac
+  done < "$sys/proc/cpuinfo"
+  R=${cpu:-${cores:-${soc:-${isa:+RISC-V ${isa%%_*}}}}}
+  for w in '(R)' '(r)' '(TM)' '(tm)' ' CPU' ' Processor'; do swap "$w" ''; done
+  R=${R%% @*}
+  R=${R%% with *}
+  R=${R%% w/ *}
+  R=${R%%, altivec*}
+  case $R in *\ [0-9]-Core | *\ [0-9][0-9]-Core | *\ [0-9][0-9][0-9]-Core) R=${R% *} ;; esac
+  case $R in [0-9]*' Gen '*) R=${R#*' Gen '} ;; esac
+  clean
+  cpu=$R
+  [ -n "$cpu" ] || cpu=$(uname -m 2>/dev/null)
+  threads
+  [ "$n" -gt 1 ] && cpu="$cpu, $n threads"
+  fast=0
+  for f in "$sys"/sys/devices/system/cpu/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do
+    first "$f" && number "$R" && [ "$R" -gt "$fast" ] && fast=$R
+  done
+  [ "$fast" -ge 100000 ] && cpu="$cpu, $((fast / 1000000)).$((fast % 1000000 / 100000)) GHz"
+  add cpu "$cpu"
+}
+
+gpu_maker() {
+  case $1 in
+    10de) R=NVIDIA ;;
+    1002 | 1022) R=AMD ;;
+    8086) R=Intel ;;
+    1af4) R=Virtio ;;
+    15ad) R=VMware ;;
+    80ee) R=VirtualBox ;;
+    1234) R=QEMU ;;
+    1b36) R='Red Hat' ;;
+    1414) R=Hyper-V ;;
+    1a03) R=ASPEED ;;
+    102b) R=Matrox ;;
+    1013) R=Cirrus ;;
+    0014) R=Loongson ;;
+    1ed5) R='Moore Threads' ;;
+    *) R= ;;
+  esac
+}
+
+get_gpu() {
+  ids=
+  for d in "$sys"/sys/bus/pci/devices/*; do
+    first "$d/class" || continue
+    case $R in 0x03*) ;; *) continue ;; esac
+    first "$d/vendor"; v=${R#0x}
+    first "$d/device"; ids="$ids $v:${R#0x}"
+  done
+  names=
+  if [ -n "$ids" ] && have awk; then
+    for f in "$sys/usr/share/hwdata/pci.ids" "$sys/usr/share/misc/pci.ids" "$sys/usr/share/pci.ids" \
+      "$sys/run/current-system/sw/share/hwdata/pci.ids" "$sys/run/current-system/sw/share/pci.ids"; do
+      [ -r "$f" ] || continue
+      names=$(awk -v ids="$ids" '
+        BEGIN { n = split(ids, want, " "); for (i = 1; i <= n; i++) { split(want[i], p, ":"); maker[p[1]] = 1; left[want[i]] = 1; if (!(want[i] in seen)) { seen[want[i]] = 1; todo++ } } }
+        /^[0-9a-f]/ { now = substr($0, 1, 4); on = now in maker; if (!on && $1 == "ffff") exit; next }
+        on && /^\t[0-9a-f]/ { id = now ":" substr($0, 2, 4); if (id in left) { print id " " substr($0, 8); if (--todo == 0) exit } }
+      ' "$f" 2>/dev/null)
+      break
+    done
+  fi
+  for x in $ids; do
+    gpu_maker "${x%:*}"
+    v=$R R=
+    case $NL$names in *"$NL$x "*) R=$NL$names; R=${R#*"$NL$x "}; R=${R%%"$NL"*} ;; esac
+    case $R in *\[*\]*) R=${R##*\[}; R=${R%%\]*} ;; esac
+    if [ -z "$R" ]; then R="${v:-PCI} graphics ($x)"
+    else case $R in "$v"*) ;; *) R="$v $R" ;; esac
+    fi
+    add gpu "$R"
+  done
+  [ -n "$ids" ] && return
+  for d in "$sys"/sys/class/drm/card[0-9]*; do  # no PCI: phones, boards, Apple
+    case ${d##*/} in *-*) continue ;; esac
+    [ -r "$d/device/uevent" ] || continue
+    while IFS= read -r line; do
+      case $line in DRIVER=*)
+        R=${line#DRIVER=}
+        case $R in
+          panfrost | panthor | lima | mali*) R="ARM Mali ($R)" ;;
+          msm*) R="Qualcomm Adreno ($R)" ;;
+          v3d | vc4*) R='Broadcom VideoCore' ;;
+          asahi) R='Apple Silicon' ;;
+          simple-framebuffer | *-dcp | *-drm | *display*) R= ;;
+        esac
+        case $NL$rows in *"${NL}gpu|||$R$NL"*) ;; *) add gpu "$R" ;; esac ;;
+      esac
+    done < "$d/device/uevent"
+  done
+}
+
+get_memory() {
+  [ -r "$sys/proc/meminfo" ] || return
+  total=0 avail='' free=0 stotal=0 sfree=0
+  while read -r k v _; do
+    number "$v" || continue
+    case $k in
+      MemTotal:) total=$v ;;
+      MemAvailable:) avail=$v ;;
+      MemFree: | Buffers: | Cached: | SReclaimable:) free=$((free + v)) ;;
+      Shmem:) free=$((free - v)) ;;
+      SwapTotal:) stotal=$v ;;
+      SwapFree:) sfree=$v ;;
+    esac
+  done < "$sys/proc/meminfo"
+  [ "$total" -gt 0 ] || return
+  want memory && used memory "$((total - ${avail:-$free}))" "$total"
+  want swap && [ "$stotal" -gt 0 ] && used swap "$((stotal - sfree))" "$stotal"
+}
+
+used() { # row, used KiB, all KiB
+  mib "$2"; u=$R
+  mib "$3"; a=$R
+  [ "$a" -gt 0 ] || return
+  size "$u"; u_text=$R
+  size "$a"
+  [ "${u_text#* }" = "${R#* }" ] && u_text=${u_text% *}
+  # Halve both first where 32 bits would not hold a hundred times the size.
+  while [ "$a" -gt 20000000 ]; do a=$((a / 2)) u=$((u / 2)); done
+  add "$1" "$u_text of $R" "$((u * 100 / a))" full
+}
+
+get_disk() {
+  have df || return
+  keep=
+  # An immutable system has a small read-only root; its real disk is elsewhere.
+  for m in / /sysroot /nix /var /home; do
+    [ -d "$m" ] || continue
+    line=$(df -Pk "$m" 2>/dev/null)
+    line=${line##*"$NL"}
+    set -f
+    # shellcheck disable=SC2086
+    set -- $line
+    set +f
+    [ $# -ge 6 ] || continue
+    while [ $# -gt 6 ]; do shift; done  # a device name with spaces
+    number "$2" && number "$3" && [ "$2" != 0 ] || continue
+    [ -n "$keep" ] || keep="$3 $2"
+    case $1 in tmpfs | ramfs | rootfs | none | composefs* | airootfs | cowspace | /dev/loop*) continue ;; esac
+    keep="$3 $2"
+    break
+  done
+  [ -n "$keep" ] && used disk "${keep% *}" "${keep#* }"
+}
+
+get_battery() {
+  for d in "$sys"/sys/class/power_supply/*; do
+    first "$d/type" && [ "$R" = Battery ] || continue
+    first "$d/scope" && [ "$R" = Device ] && continue  # of a mouse or a headset
+    first "$d/capacity" && number "$R" || continue
+    plain_number "$R"
+    v=$R
+    [ "$v" -gt 100 ] && v=100
+    first "$d/status"
+    case $R in Charging | Discharging | Full) R=" $R" ;; Not*) R=' plugged in' ;; *) R= ;; esac
+    case $R in ' Charging') R=' charging' ;; ' Discharging') R= ;; ' Full') R=' full' ;; esac
+    add battery "$v%$R" "$v" empty
+  done
+}
+
+# ---- colour
+rgb() { # R,G,B or #RRGGBB into r g b
+  case $1 in
+    \#??????)
+      t=${1#?}
+      case $t in *[!0-9A-Fa-f]*) return 1 ;; esac
+      r=${t%????} b=${t#????} g=${t#??}
+      g=${g%??}
+      r=$((0x$r)) g=$((0x$g)) b=$((0x$b)) ;;
+    *[!0-9\,]* | *,*,*,* | '') return 1 ;;
+    ?*,?*,?*)
+      plain_number "${1%%,*}"; r=$R
+      t=${1#*,}
+      plain_number "${t%,*}"; g=$R
+      plain_number "${t#*,}"; b=$R
+      [ ${#r} -le 3 ] && [ ${#g} -le 3 ] && [ ${#b} -le 3 ] && [ "$r" -le 255 ] && [ "$g" -le 255 ] && [ "$b" -le 255 ] ;;
+    *) return 1 ;;
+  esac
+}
+
+cube() { if [ "$1" -lt 48 ]; then q=0; elif [ "$1" -lt 115 ]; then q=1; else q=$((($1 - 35) / 40)); fi; }
+
+paint() { # r g b, as well as this terminal can: R
+  case $depth in
+    0) R= ;;
+    24) R="${E}38;2;$1;$2;$3m" ;;
+    8)
+      cube "$1"; n=$((16 + 36 * q))
+      cube "$2"; n=$((n + 6 * q))
+      cube "$3"; R="${E}38;5;$((n + q))m" ;;
+    *)
+      m=$1
+      [ "$2" -gt "$m" ] && m=$2
+      [ "$3" -gt "$m" ] && m=$3
+      n=$((30 + ($1 * 5 > m * 3) + 2 * ($2 * 5 > m * 3) + 4 * ($3 * 5 > m * 3)))
+      [ "$m" -gt 0 ] || n=30
+      R="${E}0;${n}m"
+      [ "$m" -gt 200 ] && R="${E}1;${n}m" ;;
+  esac
+}
+
+toward() { # r g b mixed with grey level $1, $2 per cent of it
+  paint $(((r * (100 - $2) + $1 * $2) / 100)) $(((g * (100 - $2) + $1 * $2) / 100)) $(((b * (100 - $2) + $1 * $2) / 100))
+}
+
+colours() {
+  depth=0
+  case $colour in
+    never) ;;
+    *)
+      if [ "$colour" = always ] || { [ -z "${NO_COLOR:-}" ] && [ -t 1 ]; }; then
+        case ${COLORTERM:-}:${TERM:-dumb} in
+          truecolor:* | 24bit:* | *:*-direct | *:xterm-kitty | *:foot* | *:alacritty* | *:*ghostty* | *:wezterm*) depth=24 ;;
+          *:*256color*) depth=8 ;;
+          *:dumb | *:vt[0-9]*) [ "$colour" = always ] && depth=4 ;;
+          *) depth=4 ;;
+        esac
+      fi ;;
+  esac
+  off='' E=''
+  if [ $depth != 0 ]; then
+    E=$(printf '\033[')
+    off="${E}0m"
+  fi
+  if [ -z "$own" ]; then
+    case $ansi in  # the distribution's own colour comes first
+      *38\;2\;*)
+        t=${ansi#*38;2;}
+        R=$t
+        swap ';' ,
+        rgb "$R" && own=$R ;;
+    esac
+  fi
+  if [ -z "$own" ]; then
+    case $id in
+      debian) own=215,40,95 ;;
+      ubuntu) own=233,84,32 ;;
+      linuxmint) own=120,200,90 ;;
+      raspbian) own=205,35,85 ;;
+      alpine) own=45,125,170 ;;
+      arch*) own=23,147,209 ;;
+      gentoo) own=150,140,215 ;;
+      opensuse* | sles | suse) own=115,186,37 ;;
+      rhel | centos | redhat* | ol) own=225,50,50 ;;
+      pop) own=72,185,199 ;;
+      kali | slackware) own=70,130,220 ;;
+      manjaro) own=53,191,92 ;;
+      openwrt) own=0,170,220 ;;
+      proxmox) own=229,112,0 ;;
+      android) own=61,220,132 ;;
+      *)
+        t=${ansi##*;}
+        case $t in
+          31 | 91) own=225,70,70 ;; 32 | 92) own=90,190,100 ;; 33 | 93) own=220,180,70 ;; 34 | 94) own=80,130,225 ;;
+          35 | 95) own=190,100,210 ;; 36 | 96) own=60,180,200 ;; *) own=134,224,209 ;;
+        esac ;;
+    esac
+  fi
+  rgb "$own"
+  while [ $(((r * 2 + g * 5 + b) / 8)) -lt 90 ]; do  # too dark to read on a dark terminal
+    r=$((r + (255 - r) / 8 + 1)) g=$((g + (255 - g) / 8 + 1)) b=$((b + (255 - b) / 8 + 1))
+  done
+  paint "$r" "$g" "$b"; face=$R
+  toward 255 55; roof=$R
+  toward 0 48; wall=$R
+  toward 128 60; line=$R
+  paint 235 185 85; warm=$R
+  paint 240 95 95; hot=$R
+}
+
+# ---- drawing
+glyph() { # five rows of a letter, joined with /
+  case $1 in
+    [Aa]) G='###/#.#/###/#.#/#.#' ;; [Bb]) G='##./#.#/##./#.#/##.' ;; [Cc]) G='###/#../#../#../###' ;;
+    [Dd]) G='##./#.#/#.#/#.#/##.' ;; [Ee]) G='###/#../##./#../###' ;; [Ff]) G='###/#../##./#../#..' ;;
+    [Gg]) G='###/#../#.#/#.#/###' ;; [Hh]) G='#.#/#.#/###/#.#/#.#' ;; [Ii]) G='###/.#./.#./.#./###' ;;
+    [Jj]) G='..#/..#/..#/#.#/###' ;; [Kk]) G='#.#/#.#/##./#.#/#.#' ;; [Ll]) G='#../#../#../#../###' ;;
+    [Mm]) G='#...#/##.##/#.#.#/#...#/#...#' ;; [Nn]) G='#..#/##.#/#.##/#..#/#..#' ;;
+    [Oo]) G='###/#.#/#.#/#.#/###' ;; [Pp]) G='###/#.#/###/#../#..' ;; [Qq]) G='###/#.#/#.#/###/..#' ;;
+    [Rr]) G='###/#.#/##./#.#/#.#' ;; [Ss]) G='###/#../###/..#/###' ;; [Tt]) G='###/.#./.#./.#./.#.' ;;
+    [Uu]) G='#.#/#.#/#.#/#.#/###' ;; [Vv]) G='#.#/#.#/#.#/#.#/.#.' ;; [Ww]) G='#...#/#...#/#.#.#/##.##/#...#' ;;
+    [Xx]) G='#.#/#.#/.#./#.#/#.#' ;; [Yy]) G='#.#/#.#/###/.#./.#.' ;; [Zz]) G='###/..#/.#./#../###' ;;
+    0) G='###/#.#/#.#/#.#/###' ;; 1) G='##./.#./.#./.#./###' ;; 2) G='###/..#/###/#../###' ;;
+    3) G='###/..#/###/..#/###' ;; 4) G='#.#/#.#/###/..#/..#' ;; 5) G='###/#../###/..#/###' ;;
+    6) G='###/#../###/#.#/###' ;; 7) G='###/..#/..#/..#/..#' ;; 8) G='###/#.#/###/#.#/###' ;;
+    9) G='###/#.#/###/..#/###' ;; -) G='.../.../###/.../...' ;; _) G='.../.../.../.../###' ;;
+    .) G='./././././#' ; G='././././#' ;; !) G='#/#/#/./#' ;; +) G='.../.#./###/.#./...' ;; :) G='./#/./#/.' ;;
+    \') G='#/#/././.' ;; /) G='..#/..#/.#./#../#..' ;; ' ') G='../../../../..' ;; *) G='###/..#/.#./.../.#.' ;;
+  esac
+}
+
+spell() { # the word in $1 columns: p1 to p5, $wide, $scale
+  wide=0
+  [ -n "$word" ] || return
+  p1='' p2='' p3='' p4='' p5=''
+  t=$word
+  while [ -n "$t" ]; do
+    c=${t%"${t#?}"}
+    t=${t#?}
+    glyph "$c"
+    p1=$p1${G%%/*}. G=${G#*/}
+    p2=$p2${G%%/*}. G=${G#*/}
+    p3=$p3${G%%/*}. G=${G#*/}
+    p4=$p4${G%%/*}. G=${G#*/}
+    p5=$p5$G.
+  done
+  wide=$((${#p1} * 2)) scale=2
+  [ $wide -gt "$1" ] && wide=${#p1} scale=1
+  if [ $wide -gt "$1" ]; then wide=0; fi
+}
+
+draw_word() { # lit from above, with a shaded side
+  above='' n=0
+  for now in "$p1" "$p2" "$p3" "$p4" "$p5" ''; do
+    if [ $scale = 2 ]; then R=$now; swap '#' '@@'; swap . '..'; now=$R; fi
+    n=$((n + 1))
+    [ $n = 6 ] && [ $scale = 1 ] && break
+    text='' part='' k=$wide a=$above w=$now was=.
+    while [ $k -gt 0 ]; do
+      k=$((k - 1))
+      x=${w%"${w#?}"} y=${a%"${a#?}"}
+      w=${w#?} a=${a#?}
+      case $x:$y in
+        [@#]:[@#]) to=$face ch='#' ;;
+        [@#]:*) to=$roof ch='@' ;;
+        *) if [ "$was" = @ ]; then to=$wall ch=/; else to=$part ch=' '; fi ;;
+      esac
+      [ "$to" = "$part" ] || text=$text$off$to part=$to
+      text=$text$ch
+      was=$y
+    done
+    put "$text$off" "$wide"
+    above=$now
+  done
+}
+
+blanks() { # $1 spaces, or of $2: S
+  S='' k=$1
+  while [ "$k" -ge 8 ]; do S="$S${2:-        }" k=$((k - 8)); done
+  while [ "$k" -gt 0 ]; do S="$S${3:- }" k=$((k - 1)); done
+}
+
+put() { # one line between the sides: text and how many columns it takes
+  blanks $((inner - $2))
+  card="$card$line|$off  $1$S$line|$off$NL"
+}
+
+gauge() { # percentage, what a high one means: R, $bar columns
+  full=$(($1 * 16 / 100))
+  [ "$1" -gt 0 ] && [ $full = 0 ] && full=1
+  [ $full -gt 16 ] && full=16
+  to=$face
+  if [ "$2" = full ]; then
+    [ "$1" -ge 75 ] && to=$warm
+    [ "$1" -ge 90 ] && to=$hot
+  else
+    [ "$1" -le 30 ] && to=$warm
+    [ "$1" -le 15 ] && to=$hot
+  fi
+  blanks $full '########' '#'
+  R="${line}[$to$S"
+  blanks $((16 - full)) '--------' -
+  R="$R$off$wall$S$off$line]$off "
+}
+
+draw() {
+  left=11  # columns of a name
+  bar=19
+  tall=0 most=0 IFS=$NL
+  set -f
+  for row in $rows; do
+    tall=$((tall + 1))
+    R=${row#*"|"*"|"*"|"}
+    n=$((left + ${#R}))
+    case $row in *'|full|'* | *'|empty|'*) n=$((n + bar + 5)) ;; esac
+    [ $n -gt $most ] && most=$n
+  done
+  unset IFS
+  room=$((columns - 7))  # between the sides and their margins
+  [ $room -gt 94 ] && room=94
+  spell $room
+  R="$user@$machine_name"
+  cut_to $((room > 12 ? room - 10 : 2))
+  title=$R
+  inner=$most
+  [ $wide -gt $inner ] && inner=$wide
+  [ $((${#title} + 12)) -gt $inner ] && inner=$((${#title} + 12))
+  [ $inner -lt 40 ] && inner=40
+  [ $inner -gt $room ] && inner=$room
+  inner=$((inner + 2))
+  # What does not fit in the window scrolls away, and the top is the best part.
+  airy=1
+  [ $wide -gt 0 ] && tall=$((tall + 6))
+  if [ $((tall + 9)) -gt "$height" ]; then airy=0; fi
+  if [ $wide -gt 0 ] && [ $((tall + 3)) -gt "$height" ]; then wide=0; fi
+
+  blanks $((inner - ${#title} - 9)) ======== =
+  card="$line+==[ $off$roof$title$off$line ]$S==[x]+$off$NL"
+  [ $airy = 1 ] && put '' 0
+  if [ $wide -gt 0 ]; then
+    draw_word
+    [ $airy = 1 ] && put '' 0
+  fi
+  IFS=$NL
+  for row in $rows; do
+    unset IFS
+    name=${row%%"|"*}
+    t=${row#*"|"}
+    pct=${t%%"|"*}
+    t=${t#*"|"}
+    kind=${t%%"|"*}
+    R=${t#*"|"}
+    blanks $((left - ${#name}))
+    text=$face$name$off$S n=$left
+    if [ -n "$pct" ]; then
+      v=$R
+      [ "$kind" = full ] && v="$v, $pct%"
+      if [ $((inner - 2 - left)) -ge $((bar + ${#v})) ]; then
+        gauge "$pct" "$kind"
+        text=$text$R n=$((n + bar))
+      fi
+      R=$v
+    fi
+    cut_to $((inner - 2 - n))
+    put "$text$R" $((n + ${#R}))
+  done
+  unset IFS
+  set +f
+  if [ $airy = 1 ]; then
+    put '' 0
+    if want colors && [ $depth != 0 ]; then
+      text='' x='##'
+      [ $inner -lt 36 ] && x='#'
+      for n in 0 1 2 3 4 5 6 7; do text="$text${E}3${n}m$x"; done
+      text="$text$off "
+      for n in 0 1 2 3 4 5 6 7; do
+        if [ $depth = 4 ]; then text="$text${E}1;3${n}m$x"; else text="$text${E}9${n}m$x"; fi
+      done
+      put "$text$off" $((16 * ${#x} + 1))
+      put '' 0
+    fi
+  fi
+  blanks $((inner - 13)) -------- -
+  card="$card$line+$S---[ AsciiWm ]-+$off"
+}
+
+# ---- start
+show=$ROWS plain=0 word='' spell_it=1 colour=auto own=''
+soc='' isa=''
+while [ $# -gt 0 ]; do
+  case $1 in
+    --*=*) t=${1%%=*} v=${1#*=}; shift; set -- "$t" "$v" "$@" ;;
+  esac
+  case $1 in
+    --word | --color | --colour | --only | --hide) [ $# -ge 2 ] || die "$1 needs a value" ;;
+  esac
+  case $1 in
+    -h | --help) usage; exit 0 ;;
+    -V | --version) printf 'awmfetch %s\n' "$VERSION"; exit 0 ;;
+    --plain) plain=1 ;;
+    --no-word) spell_it=0 ;;
+    --word)
+      R=$2
+      clean
+      [ -n "$R" ] || die '--word needs letters'
+      word=$R spell_it=1
+      shift ;;
+    --color | --colour)
+      case $2 in auto | always | never) colour=$2 ;; *) rgb "$2" || die "not a colour: $2"; own=$2 ;; esac
+      shift ;;
+    --only | --hide)
+      R=$2
+      swap , ' '
+      clean
+      asked=" $R "
+      set -f
+      for x in $R; do case " $ROWS " in *" $x "*) ;; *) die "no such row: $x (there are: $ROWS)" ;; esac; done
+      set +f
+      R=
+      for x in $show; do
+        case $asked in *" $x "*) y=--only ;; *) y=--hide ;; esac
+        [ "$y" = "$1" ] && R="$R $x"
+      done
+      show=$R
+      shift ;;
+    *) die "unknown option: $1 (try --help)" ;;
+  esac
+  shift
+done
+
+awm=${AWM_ROOT:-${XDG_DATA_HOME:-${HOME:-}/.local/share}/asciiwm-hypr}
+rows=
+get_os
+[ $spell_it = 1 ] && [ -z "$word" ] && spelled
+user=$(id -un 2>/dev/null) || user=
+R=${user:-${USER:-${LOGNAME:-user}}}
+clean
+user=$R
+first "$sys/proc/sys/kernel/hostname" || R=$(uname -n 2>/dev/null)
+clean
+machine_name=${R:-linux}
+
+want os && add os "$os"
+want host && get_host
+want kernel && get_kernel
+want uptime && get_uptime
+want packages && get_packages
+if want shell || want terminal; then family; fi
+want shell && get_shell
+want terminal && get_terminal
+want desktop && get_desktop
+want scene && get_scene
+want screen && get_screen
+want cpu && get_cpu
+want gpu && get_gpu
+if want memory || want swap; then get_memory; fi
+want disk && get_disk
+want battery && get_battery
+
+if [ $plain = 1 ]; then
+  card="user: $user@$machine_name"
+  IFS=$NL
+  set -f
+  for row in $rows; do card="$card$NL${row%%"|"*}: ${row#*"|"*"|"*"|"}"; done
+else
+  height=999 columns=${COLUMNS:-}
+  number "$columns" && [ "$columns" -gt 0 ] && [ ${#columns} -le 5 ] || columns=100
+  if [ -t 1 ]; then
+    { R=$(stty size <&3 2>/dev/null); } 3>&1
+    t=${R%% *} v=${R##* }
+    if number "$t" && number "$v" && [ "$v" -gt 0 ]; then height=$t columns=$v
+    else columns=80
+    fi
+    [ "$height" -gt 0 ] || height=999
+  fi
+  plain_number "$columns"
+  columns=$R
+  if [ "$columns" -lt 28 ]; then columns=28; fi
+  colours
+  draw
+fi
+printf '%s\n' "$card" 2>/dev/null
+exit 0
