@@ -15,6 +15,7 @@
 
 - A GPU gauge on the bar for every graphics card in the computer: NVIDIA, AMD, Intel, and boards with VideoCore, Mali, Adreno or Vivante graphics. The ring shows the busiest, the words tell about each. It never wakes a sleeping laptop card. *Thermals* lists all of them too.
 - The date on the bar is drawn with characters, like the clock. On a bar short of room it goes back to small words first.
+- *Keep awake* stays on after a restart or a new login, until you switch it off.
 - Weather and updates are on the bar from the start: *city?* until you type one, and a tick when everything is up to date.
 
 **Removed**

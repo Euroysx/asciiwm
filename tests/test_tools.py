@@ -171,7 +171,7 @@ class Connections(unittest.TestCase):
         self.assertTrue(all(len(dd.rate(10**i)) <= 4 for i in range(12)))
 
     def test_keep_awake_never_trusts_a_reused_pid(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, XDG_RUNTIME_DIR=tmp):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, XDG_RUNTIME_DIR=tmp, XDG_STATE_HOME=tmp+'/state'):
             dd.awake_file().parent.mkdir()
             dd.awake_file().write_text(str(os.getpid()))
             self.assertIsNone(dd.awake_pid())
@@ -179,6 +179,23 @@ class Connections(unittest.TestCase):
                 dd.keep_awake(False)
             kill.assert_not_called()
             self.assertFalse(dd.awake_file().exists())
+
+    def test_keep_awake_comes_back_until_it_is_switched_off(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, XDG_RUNTIME_DIR=tmp, XDG_STATE_HOME=tmp+'/state'), \
+                mock.patch.object(dd, 'AWAKE', ('sh', '-c', 'exec sleep 60', '--who=AsciiWm')):
+            self.assertFalse(dd.awake_again())  # never switched on
+            with mock.patch.object(dd, 'awake_pid', side_effect=lambda: dd.number(dd.awake_file())):
+                self.assertTrue(dd.keep_awake(True))
+                first = dd.awake_pid()
+                self.assertFalse(dd.awake_again())  # still held
+                os.kill(first, 9)  # what the end of AsciiWm does to it
+                os.waitpid(first, 0)
+                dd.awake_file().unlink()
+                self.assertTrue(dd.awake_again())
+                self.assertNotEqual(dd.awake_pid(), first)
+                dd.keep_awake(False)
+                self.assertFalse(dd.awake_again())
 
     def test_weather(self):
         self.assertEqual([dd.sky(c)[0] for c in (0, 3, 61, 95, 1234)],

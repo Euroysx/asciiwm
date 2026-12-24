@@ -478,12 +478,14 @@ class Bar:
         return self.island(*self.link_parts, spacing=2)
 
     @staticmethod
-    def flip_awake():
+    def canvas_pid():
         try:
-            owner = dl._peer_pid(Path(SOCK))
+            return dl._peer_pid(Path(SOCK))
         except OSError:
-            owner = None
-        dd.keep_awake(not dd.awake_pid(), owner)
+            return None
+
+    def flip_awake(self):
+        dd.keep_awake(not dd.awake_pid(), self.canvas_pid())
 
     def right(self):
         self.media_ring = Ring(self, 'music_note', 'PLAY')
@@ -801,6 +803,10 @@ class Bar:
         while True:
             if turn % 4 == 0:
                 wifi, bt, cable = dd.wifi(), dd.bluetooth(), dd.wired()
+                try:
+                    dd.awake_again(self.canvas_pid())
+                except OSError:
+                    pass
             now, total = time.monotonic(), dd.traffic()
             speed = tuple(max(0, a-b)/(now-last[0]) for a, b in zip(total, last[1])) if last else (0, 0)
             last = now, total
