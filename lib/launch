@@ -62,11 +62,12 @@ def focus(names):
     for w in windows:
         if (w.get('app_id') or '').lower() in names:
             msg(ipc,'focus','--id',str(w['id'])); sys.exit(0)
+sheet=False  # the guide and the key sheet open in the middle
 if argv[0] in ('--hud','--dock','--bar'):
     os.environ['AWM_NO_CASCADE']='1'
     argv=['/usr/bin/python3',str(root/'widgets'/('hud.py' if argv[0]=='--hud' else 'dock.py' if argv[0]=='--dock' else 'bar.py'))]
 elif argv[0]=='--welcome':
-    os.environ['AWM_NO_CASCADE']='1'  # sheets stay in the middle
+    os.environ['AWM_NO_CASCADE']='1'; sheet=True
     argv=['/usr/bin/python3',str(root/'panel.py')]
 elif argv[0]=='alt+d':
     os.environ['AWM_NO_CASCADE']='1'  # for the menu itself, not for what it opens
@@ -80,7 +81,7 @@ elif argv[0]=='alt+slash':
         w=sheets[0]
         msg(ipc,'close','--id',str(w['id'])) if w.get('is_focused') else msg(ipc,'focus','--id',str(w['id']))
         sys.exit(0)
-    os.environ['AWM_NO_CASCADE']='1'
+    os.environ['AWM_NO_CASCADE']='1'; sheet=True
     argv=['/usr/bin/python3',str(root/'keysheet.py')]
 else:
     shortcut={'alt+return':'foot','alt+e':'dolphin','alt+b':'firefox','alt+m':'gnome-text-editor','alt+v':'visual-studio-code-electron'}
@@ -157,16 +158,68 @@ def _cascade(sock,before):
                 except Exception: return
                 break
         return
-if (os.getenv('AWM_NO_CASCADE')!='1' and os.getenv('XDG_CURRENT_DESKTOP')=='asciiwm'
-        and not (runtime/'awm-no-cascade').exists()):
+BAR_ROOM=58  # px the status bar takes at the top of the view, its margin included
+def _spot(at,size,view,others):
+    """Centre for a window at the pointer: whole in the view, not exactly on top of another."""
+    (left,bottom,right,top),(w,h)=view,size
+    def keep(x,y):
+        # one that is too big keeps its title in sight: left and top edges win
+        return max(min(x,right-w/2),left+w/2),min(max(y,bottom+h/2),top-h/2)
+    x,y=keep(*at)
+    dx=32 if x<(left+right)/2 else -32
+    dy=32 if y<(bottom+top)/2 else -32
+    for _ in range(12):
+        if not any(abs(x-ox)<8 and abs(y-oy)<8 for ox,oy in others): break
+        x,y=keep(x+dx,y+dy)
+    return x,y
+def _at_pointer(sock,before,sheet=False):
+    """The compositor opens a window at the pointer. Afterwards: cap one that hides the whole
+    view, and bring it back to the pointer if its size changed or the bar covers it.
+    A sheet goes to the middle instead."""
+    def state(): return json.loads(msg(sock,'--json','state'))['Ok']['State']
+    for _ in range(90):
+        time.sleep(.05)
+        new=[w for w in state()['windows'] if w['id'] not in before]
+        if new: break
+    else: return
+    at=json.loads(msg(sock,'--json','cursor'))['Ok']['Cursor']['canvas']
+    wid,first=new[-1]['id'],new[-1]['size']
+    if sheet:
+        cam=state()['camera']; msg(sock,'move','--id',str(wid),str(round(cam[0])),str(round(cam[1])))
+        return
+    time.sleep(.45)  # let the app settle its own size first
+    st=state(); w=next(q for q in st['windows'] if q['id']==wid)
+    outs=st.get('outputs') or []
+    wide,high=next((o for o in outs if o.get('active')),outs[0] if outs else {}).get('size') or (1920,1036)
+    z=st['zoom']; cx,cy=st['camera']; hw,hh=wide/2/z,high/2/z
+    ww,wh=w['size']
+    # an app that reopens at full-viewport size leaves no canvas in sight
+    if ww*wh>.55*4*hw*hh:
+        msg(sock,'resize','--id',str(wid),str(int(min(ww,1200))),str(int(min(wh,800))))
+        time.sleep(.1)
+        w=next(q for q in state()['windows'] if q['id']==wid); ww,wh=w['size']
+    bar=BAR_ROOM/z if any(n.endswith('-bar') for n in st.get('layers',[])) else 0
+    view=(cx-hw,cy-hh,cx+hw,cy+hh-bar)
+    x,y=w['position']
+    if [ww,wh]==list(first) and x-ww/2>=view[0]-1 and x+ww/2<=view[2]+1 and y-wh/2>=view[1]-1 and y+wh/2<=view[3]+1:
+        return
+    x,y=_spot((at['x'],at['y']),(ww,wh),view,[o['position'] for o in st['windows'] if o['id']!=wid])
+    msg(sock,'move','--id',str(wid),str(round(x)),str(round(y)))
+def _placement():
+    import tomllib
+    try: return tomllib.loads((root/'config.toml').read_text()).get('window_placement')
+    except (OSError,ValueError): return None
+if (os.getenv('XDG_CURRENT_DESKTOP')=='asciiwm' and not (runtime/'awm-no-cascade').exists()
+        and (os.getenv('AWM_NO_CASCADE')!='1' or sheet)):
+    place=(lambda *a:_at_pointer(*a,sheet)) if _placement()=='cursor' else None if sheet else _cascade
     try: before={w['id'] for w in json.loads(msg(ipc,'--json','state'))['Ok']['State']['windows']}
     except Exception: before=set()
     try:
-        if os.fork()==0:
+        if place and os.fork()==0:
             os.setsid()
             devnull=os.open(os.devnull,os.O_RDWR)
             for fd in (1,2): os.dup2(devnull,fd)
-            try: _cascade(ipc,before)
+            try: place(ipc,before)
             finally: os._exit(0)
     except OSError: pass
 os.execvp(argv[0],argv)
