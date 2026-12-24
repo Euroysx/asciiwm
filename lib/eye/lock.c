@@ -1128,7 +1128,8 @@ int main(int argc, char **argv) {
             if (getppid() != self)
                 _exit(FAILED);
             close(tell_locked[0]);
-            close(done[1]);
+            if (done[1] >= 0)
+                close(done[1]);
             said = tell_locked[1];
             _exit(draw());
         }
@@ -1143,6 +1144,7 @@ int main(int argc, char **argv) {
             if (write(done[1], &ok, 1) < 0) {
             }
             close(done[1]);
+            done[1] = -1; // its number belongs to another file from now on
         }
         int state = 0;
         if (worker < 0 || waitpid(worker, &state, 0) < 0)
@@ -1150,7 +1152,11 @@ int main(int argc, char **argv) {
         rc = WIFEXITED(state) ? WEXITSTATUS(state) : FAILED;
         if (rc == OPENED || rc == NO_DISPLAY || rc == NO_PROTOCOL || (rc == REFUSED && !was_locked))
             break;
+#ifdef LOCK_TEST_PASSWORD
+        fprintf(stderr, "stopped (%d), starting again\n", state);
+#else
         syslog(LOG_USER | LOG_ERR, "the lock screen stopped (%d), starting again without the scene", state);
+#endif
         plain = true;
         usleep(MIN(2000, 150 * (round + 1)) * 1000);
     }
