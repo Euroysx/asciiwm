@@ -1,10 +1,11 @@
 #!/usr/bin/python3
-"""Film the scenes on a private desktop: tools/showcase.py ASCIIWM OUTDIR [hero|mouse|change|bar|install]
+"""Film the scenes on a private desktop: tools/showcase.py ASCIIWM OUTDIR [hero|mouse|change|bar|lock|install]
 
 hero    one take: the tour flies through four places while the scene behind them changes
 mouse   one clip per scene while a scripted mouse moves over it
 change  one take: apps stay open while the scene behind them changes
 bar     the mouse passes the status bar and two title bars
+lock    the screen locks over open windows, refuses a wrong password and opens for the right one
 install ./setup.sh in a terminal, from an empty home folder; needs bwrap and takes minutes
 
 The mouse, the home folder and every window belong to a throwaway Sway. Nothing
@@ -22,6 +23,7 @@ import time
 
 import demo
 from check import HERE, until, verify_peer
+import lock
 from rig import Stage, quiet_config
 
 SIZE = (1280, 720)
@@ -164,6 +166,38 @@ class Film:
         moved()
         filmed()
 
+    def lock(self, seconds=15.0):
+        d, s = demo.Demo(self.s), self.s
+        lock.build(s.tmp, s.root/'awm-lock')  # with the password of the tests
+        code = demo.write(s.home/'canvas/flight.py', (demo.REPO/'lib/tour.py').read_text())
+        demo.write(s.home/'.vimrc', 'syntax on\nset number noshowmode laststatus=0 noruler\ncolorscheme habamax\n'
+                                    'hi Normal ctermbg=NONE guibg=NONE\n')
+        d.at(s.open(demo.term('flight.py', f'exec vim +118 {code}', (420, 440)), 'term'), -400, 0)
+        d.widget('todo', 400, 60)
+        s.msg('action', 'exec', f'{s.root}/launch --bar')
+        until(lambda: 'asciiwm-bar' in s.state()['layers'], 'bar', 15)
+        self.scene('titan')
+        d.view(0, -30, .95)
+        path = [(.62, .30), (.80, .22), (.86, .50), (.66, .30), (.30, .16), (.14, .40), (.30, .62), (.52, .66), (.72, .60),
+                (.80, .40), (.78, .34), (.78, .34), (.78, .34), (.78, .34), (.70, .26), (.60, .30)]
+        self.glide([path[0]] * 2, .3)()
+        time.sleep(2)
+        screen = lock.Lock(s, 'wayland-2')
+        filmed, started = self.record('lock', seconds), time.monotonic()
+        moved = self.glide(path, seconds)
+
+        def at(second):
+            time.sleep(max(0, started + second - time.monotonic()))
+        at(1.8)
+        screen.start('titan', demo_colour('titan'))
+        at(8.2)
+        screen.type('-d', '95', 'open sesame', '-k', 'Return')
+        at(11.0)
+        screen.type('-d', '95', lock.SECRET, '-k', 'Return')
+        screen.opens()
+        moved()
+        filmed()
+
     def bar(self, seconds=9.0):
         d, s = demo.Demo(self.s), self.s
         code = demo.write(s.home/'canvas/scene.h', (demo.REPO/'lib/eye/legends.h').read_text())
@@ -229,6 +263,12 @@ class Film:
         filmed()
 
 
+def demo_colour(name):
+    sys.path.insert(0, str(demo.REPO/'lib'))
+    import awmlib
+    return awmlib.BACKDROPS[name][1].lstrip('#')
+
+
 def demo_layers():
     sys.path.insert(0, str(demo.REPO/'lib'))
     import awmlib
@@ -238,7 +278,7 @@ def demo_layers():
 def main():
     binary, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    only = sys.argv[3:] or ['hero', 'mouse', 'change', 'bar', 'install']
+    only = sys.argv[3:] or ['hero', 'mouse', 'change', 'bar', 'lock', 'install']
     os.environ['TZ'] = 'UTC'
     for what in only:
         with tempfile.TemporaryDirectory(prefix='awm-film.', ignore_cleanup_errors=True) as tmp:

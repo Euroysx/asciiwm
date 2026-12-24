@@ -159,6 +159,8 @@ kbd {
 pre#lines { overflow-x: auto; font: 1rem/1.7 var(--mono); }
 .keys { display: grid; gap: .55rem; }
 .keys div { display: grid; grid-template-columns: 13.5rem 1fr; }
+.keys.narrow div { grid-template-columns: 1fr; }
+.keys.narrow dd { color: var(--soft); }
 .plain { padding: 0; list-style: none; font-size: .875rem; line-height: 1.75; }
 .plain li::before { content: "[ok] "; color: var(--accent); }
 table { border-spacing: 0 .5rem; font-size: .8125rem; line-height: 1.4; }
