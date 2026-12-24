@@ -10,6 +10,7 @@ do_deploy=1
 do_hypr=0
 prefix=0
 preflight_only=0
+use=''  # window or session; asked when nothing says which
 while (($#)); do
   case $1 in
     --prefix) root=${2:?missing prefix}; prefix=1; shift 2 ;;
@@ -18,9 +19,13 @@ while (($#)); do
     --build-only) do_deploy=0; shift ;;
     --skip-build) mode=skip; shift ;;
     --check) preflight_only=1; shift ;;
+    --window) use=window; shift ;;
+    --session) use=session; shift ;;
     --hypr) do_hypr=1; shift ;;
     --no-hypr) do_hypr=0; shift ;;
-    -h|--help) printf '%s\n' 'Usage: ./setup.sh [--check] [--prefix DIR | --hypr] [--cache DIR]' '                  [--rebuild | --skip-build] [--build-only]' 'Default: standalone Wayland window; no host config changes.'; exit 0 ;;
+    -h|--help) printf '%s\n' 'Usage: ./setup.sh [--window | --session] [--check] [--prefix DIR | --hypr]' '                  [--cache DIR] [--rebuild | --skip-build] [--build-only]' \
+      '  --window   AsciiWm in a window of the desktop you have. Shortcuts use Alt.' '  --session  AsciiWm as the window manager, chosen on the login screen. Shortcuts use Super.' \
+      'Without either it asks. When it cannot ask, it keeps what is installed, or takes --window.'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -28,6 +33,33 @@ say(){ printf '\033[36m==>\033[0m %s\n' "$*"; }
 warn(){ printf '\033[33m[!]\033[0m %s\n' "$*"; }
 die(){ printf '\033[31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
 have(){ command -v "$1" >/dev/null 2>&1; }
+
+# One install does both; the choice is only whether the login screen offers it.
+ask_use(){ # ask_use <window|session: what Enter keeps>
+  local answer number=1
+  if [[ $1 == session ]]; then number=2; fi
+  cat <<'TEXT'
+
+How do you want to use AsciiWm?
+
+  1) Inside the desktop you have now, in a window
+     Nothing else changes. Shortcuts use Alt, because your desktop keeps Super.
+
+  2) As the window manager itself, like Hyprland, Sway or niri
+     You choose AsciiWm on the login screen. Shortcuts use Super.
+     Adds one file for the login screen, which asks for your password.
+     Your other desktops stay, and it still runs in a window too.
+
+TEXT
+  while :; do
+    read -r -p "1 or 2 [$number]: " answer || { echo; answer=''; }
+    case ${answer:-$number} in
+      1) use=window; return ;;
+      2) use=session; return ;;
+      *) echo 'Type 1 or 2.' ;;
+    esac
+  done
+}
 
 # The compositor's own source is in compositor/. Only the Rust libraries it uses are
 # downloaded, as one archive that is checked against this sum and built offline.
@@ -64,6 +96,7 @@ if ((do_hypr)); then
   fi
 fi
 [[ $EUID != 0 ]] || die 'Run as a normal desktop user, not root'
+[[ -z $use ]] || ((do_deploy && !do_hypr)) || die '--window and --session do not go with --hypr or --build-only'
 [[ $root =~ ^/[a-zA-Z0-9_./+-]+$ && $cache =~ ^/[a-zA-Z0-9_./+-]+$ ]] || die 'Use absolute install/cache paths without spaces or shell punctuation'
 [[ $root == "$(realpath -m "$root")" && $root != / && $root != "$HOME" ]] || die 'Use a dedicated, canonical install directory'
 [[ $cache == "$(realpath -m "$cache")" && $cache != / && $cache != "$HOME" && $cache != "$root" ]] || die 'Choose a separate dedicated build cache'
@@ -94,9 +127,20 @@ if ((do_deploy)); then
 fi
 if [[ $mode == skip ]] && ! "$root/asciiwm" --version >/dev/null 2>&1; then die 'No working compositor for --skip-build'; fi
 if ((preflight_only)); then say 'dependency checks passed (no changes made)'; exit 0; fi
+if ((do_deploy && !do_hypr)); then
+  now=window
+  if "$here/lib/login.sh" status "$root" >/dev/null; then now=session; fi
+  if [[ -z $use && -t 0 && -t 1 ]]; then ask_use "$now"; fi
+  use=${use:-$now}
+fi
 mkdir -p -m 700 "$cache" "$root"
 exec 9>>"$root/.running"
-flock -n 9 || die 'Close the standalone canvas or wait for setup to finish'
+live=0
+if ! flock -n 9; then
+  # The window manager cannot be closed to update it: its files change now, the compositor at the next login.
+  [[ -e $root/.session ]] && ! flock -n "$root/.session" true || die 'Close the standalone canvas or wait for setup to finish'
+  live=1
+fi
 printf '%s\n' "$cache" > "$cache/.awm-cache"
 exec 8>>"$cache/.building"
 flock -n 8 || die 'Another build is using this cache'
@@ -227,7 +271,7 @@ case $mode in
       if [[ -f $root/asciiwm && $root -ef ${XDG_DATA_HOME:-$HOME/.local/share}/asciiwm-hypr ]]; then
         status=$(systemctl --user is-active asciiwm.service 2>/dev/null || :)
       fi
-      if [[ $status != inactive && $status != failed ]]; then
+      if ((live)) || [[ $status != inactive && $status != failed ]]; then
         # An unavailable user bus is not proof that the compositor has stopped.
         python3 "$here/lib/upgrade.py" "$root" "$cache/out/asciiwm"
       else
@@ -253,6 +297,19 @@ if ((!do_deploy)); then
   say "Build only: $root/asciiwm"
 elif ((do_hypr)); then
   say 'Installed for Hyprland: Ctrl + Super + D'
+elif [[ $use == session ]]; then
+  "$here/lib/login.sh" add "$root" || die "Installed, but the login screen does not offer it yet. Run ./setup.sh --session again, or start $root/session on a text console."
+  more=()
+  have swaylock || have gtklock || have waylock || have hyprlock || more+=(swaylock)
+  have wpctl || more+=(wireplumber)
+  for tool in swayidle brightnessctl playerctl; do have "$tool" || more+=("$tool"); done
+  if ((${#more[@]})); then say "Worth adding for the lock screen, sound, brightness and media keys: ${more[*]}"; fi
+  if ((live)); then say 'Updated. Log out and in again to finish.'
+  elif [[ -e /etc/systemd/system/display-manager.service || ! -d /run/systemd/system ]]; then
+    say 'Installed. Log out and choose AsciiWm on the login screen. Super + / shows every shortcut.'
+  else say "Installed. No login screen here: log in on a text console and run $root/session"; fi
+  say "In a window of another desktop: $root/start"
 else
+  "$here/lib/login.sh" remove "$root" || die 'Installed, but the entry on the login screen is still there. Run ./setup.sh --window again.'
   say "Installed. In a Wayland desktop run: $root/start"
 fi

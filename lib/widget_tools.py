@@ -236,7 +236,7 @@ WIDGET_TITLES = {
     'bluetooth': 'Bluetooth · headphones and other devices',
     'weather': 'Weather · now and the next five days',
     'risk': 'Risk calculator · lot size from your stop',
-    'power': 'Power · lock, sleep, restart, shut down',
+    'power': 'Power · lock, log out, sleep, restart, shut down',
     'clipboard': 'Clipboard · history and favorites',
     'ocr': 'OCR · copy text from screen',
     'pin': 'Pin screenshot · floating reference',
@@ -246,8 +246,8 @@ WIDGET_TITLES = {
     'services': 'Services · systemd and Docker',
     'quick': 'Quick controls · volume, mic, brightness',
     'media': 'Media · Spotify and playback',
-    'jump': 'Window Jump · overview and previews (Alt+J)',
-    'mission': 'Mission Control · all windows with previews (Alt+Shift+J)',
+    'jump': 'Window Jump · overview and previews',
+    'mission': 'Mission Control · all windows with previews',
     'settings': 'Settings · canvas, widgets and scratchpads',
     'radar': 'Window radar · search and jump',
     'thermal': 'Thermals · GPU, VRAM, CPU, battery',
@@ -652,7 +652,7 @@ _awmw "$@"''')
 HELP = '''awmw — canvas widgets and quick tools
 
   list                     deployed widgets and whether they run
-  pick                     open the widget picker (Alt+Shift+I)
+  pick                     open the widget picker
   toggle NAME              open or close one widget
   open NAME                start or focus a widget on the canvas
   close NAME               close one

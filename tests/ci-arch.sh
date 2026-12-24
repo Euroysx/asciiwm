@@ -19,7 +19,7 @@ cat > /home/guest/job.sh <<'JOB'
 set -euo pipefail
 cd ~/awm
 root=$HOME/.local/share/asciiwm
-shellcheck --severity=error ./*.sh tests/*.sh tools/*.sh lib/start lib/eye/build.sh
+shellcheck --severity=error ./*.sh tests/*.sh tools/*.sh lib/start lib/session lib/login.sh lib/eye/build.sh
 shellcheck --severity=warning --exclude=SC3067 bin/awmfetch
 /usr/bin/python3 -m unittest discover -s tests
 lua tests/snip_route.lua
@@ -33,9 +33,18 @@ export PYTHONDONTWRITEBYTECODE=1
 /usr/bin/python3 tests/headless/fly.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/host.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/soak.py "$root/asciiwm" 40
+# As the window manager: the login entry comes, stays when nobody is there to ask, and goes.
+export AWM_SESSIONS_DIR=$HOME/sessions
+mkdir "$AWM_SESSIONS_DIR"
+./setup.sh --session
+./setup.sh </dev/null
+grep -qxF "Exec=$root/session" "$AWM_SESSIONS_DIR/asciiwm.desktop"
+./setup.sh --window
+[[ ! -e $AWM_SESSIONS_DIR/asciiwm.desktop ]]
+./setup.sh --session
 ./uninstall.sh --check
 ./uninstall.sh
-[[ ! -e $root ]]
+[[ ! -e $root && ! -e $AWM_SESSIONS_DIR/asciiwm.desktop ]]
 echo 'clean Arch: install, tests and removal OK'
 JOB
 exec setpriv --reuid guest --regid guest --init-groups env -i HOME=/home/guest USER=guest PATH=/usr/bin:/bin \

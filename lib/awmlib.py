@@ -54,7 +54,7 @@ WIDGET_SIZES = {
     'procs': (392, 440), 'layouts': (360, 420), 'watch': (600, 400),
     'colors': (340, 372), 'updates': (408, 440),
     'wifi': (372, 440), 'bluetooth': (352, 372), 'weather': (352, 356), 'risk': (352, 440),
-    'power': (300, 256),
+    'power': (300, 292),
 }
 
 
@@ -182,6 +182,41 @@ def canvas_env() -> dict:
     e = dict(os.environ)
     e.setdefault('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
     return e
+
+
+def is_session(pid: int | None = None) -> bool:
+    """Is AsciiWm the window manager of this login, not a window on another desktop?"""
+    try:
+        sock = ipc_socket() if pid is None else None
+        pid = pid or (_peer_pid(Path(sock)) if sock else 0)
+        return bool(pid) and b'--backend\0udev\0' in Path(f'/proc/{pid}/cmdline').read_bytes()
+    except OSError:
+        return False
+
+
+_mod_cache = None
+
+
+def mod_name() -> str:
+    """The key that starts every shortcut, asked from the running compositor: Alt or Super."""
+    global _mod_cache
+    if _mod_cache:
+        return _mod_cache
+    reply = (canvas_json('bindings') or {}).get('Ok') or {}
+    key = (reply.get('Bindings') or {}).get('mod_key')
+    if key:
+        _mod_cache = key.capitalize()
+        return _mod_cache
+    try:
+        key = tomllib.loads((root()/'config.toml').read_text()).get('mod_key')
+    except (OSError, ValueError):
+        key = None
+    return str(key or 'alt').capitalize()
+
+
+def keys(text: str) -> str:
+    """Shortcuts in a text are written with Alt; say the key that works here."""
+    return re.sub(r'\bAlt\b', mod_name(), text)
 
 
 def canvas_msg(*args, timeout=5) -> str | None:
@@ -1132,6 +1167,9 @@ def find_widget_window(name: str, st: dict | None = None) -> dict | None:
 
 
 # ------------------------------------------------------------------ placement
+BAR_ROOM = 58  # px the status bar takes at the top of the view, its margin included
+
+
 def widget_target(name: str, st: dict | None = None) -> tuple[float, float]:
     """Where a new widget should sit: display widgets on a left rail,
     interactive ones in the emptiest spot near the view centre."""
@@ -1169,9 +1207,10 @@ def widget_target(name: str, st: dict | None = None) -> tuple[float, float]:
             return area
         dx = max(0, hw - w/2 - 12)
         dy = max(0, hh - h/2 - 12)
-        sx, sy = min(198, dx), min(212, dy)
-        points = [(cx+x, cy+y) for y in (sy, -sy) for x in (-sx, sx)]
-        points.extend((cx+x, cy+y) for y in (dy, -dy, 0) for x in (-dx, dx, 0))
+        top = max(0, dy - BAR_ROOM / z) if 'asciiwm-bar' in st.get('layers', []) else dy
+        sx = min(198, dx)
+        points = [(cx+x, cy+y) for y in (min(212, top), -min(212, dy)) for x in (-sx, sx)]
+        points.extend((cx+x, cy+y) for y in (top, -dy, 0) for x in (-dx, dx, 0))
         return tuple(map(round, min(points, key=rank)))
     best = None
     for gy in range(5):
