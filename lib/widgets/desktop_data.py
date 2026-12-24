@@ -1,5 +1,4 @@
 """On-demand Linux desktop integrations. No shell, no stored window titles or metadata."""
-import math
 import os
 from pathlib import Path
 import re
@@ -445,25 +444,7 @@ def degrees(celsius, unit='C'):
     return f'{celsius*9/5+32 if unit == "F" else celsius:.0f}°'
 
 
-# ------------------------------------------------------------------ trading clock
-FRAMES = {'M1': 60, 'M5': 300, 'M15': 900, 'M30': 1800, 'H1': 3600, 'H4': 14400, 'D1': 86400}
-
-
-def candle(frame, now):
-    """(seconds left, part done) of the current candle, counted in UTC."""
-    size = FRAMES[frame]
-    past = now % size
-    return max(1, math.ceil(size - past)), past/size
-
-
-def countdown(seconds):
-    return f'{seconds//3600}:{seconds//60%60:02d}:{seconds%60:02d}' if seconds >= 3600 else f'{seconds//60}:{seconds%60:02d}'
-
-
-def terminal_installed(home=None):
-    return next((home or Path.home()).glob('.wine*/drive_c/Program Files*/*/terminal64.exe'), None) is not None
-
-
+# ------------------------------------------------------------------ trading terminal
 def terminal_running(prefix=None, proc=Path('/proc')):
     """Is MetaTrader 5 running, and in this Wine prefix if one is named? Only looks, never touches it."""
     want = Path(prefix).expanduser().resolve() if prefix else None

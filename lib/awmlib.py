@@ -673,7 +673,6 @@ def set_pref(key: str, value) -> None:
 BAR_GROUPS = {
     'Tools': {'launcher': 'Apps', 'picker': 'Widgets', 'snip': 'Screenshot', 'record': 'Record', 'clipboard': 'Clipboard',
               'ocr': 'Read text', 'colors': 'Colours', 'notes': 'Notes', 'calc': 'Calculator', 'zen': 'Focus mode'},
-    'Trading': {'candle': 'Candle timer', 'mt5': 'MT5 status'},
     'Canvas': {'radar': 'Radar', 'title': 'Title', 'apps': 'App icons', 'background': 'Background'},
     'Status': {'media': 'Media', 'stats': 'CPU, RAM', 'speed': 'Net speed', 'wifi': 'Wi-Fi', 'bluetooth': 'Bluetooth',
                'weather': 'Weather', 'updates': 'Updates', 'awake': 'Keep awake', 'volume': 'Volume', 'mic': 'Mic',

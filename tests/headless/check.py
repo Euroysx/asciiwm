@@ -1016,28 +1016,13 @@ runpy.run_path(script, run_name='__main__')
                 drag(f'wheel:{islands(2)[1][0]+20},{top+29},1')
                 until(lambda: (tmp/'media.log').read_text().count('light -c') == lights+1, 'brightness scroll')
 
-                # The trading parts appear once a terminal is installed. Its stand-in is only a sleep.
+                # The power card warns while a trading terminal runs. Its stand-in is only a sleep.
                 prefix = home/'.wine-demo'
-                app = prefix/'drive_c/Program Files/MT5/terminal64.exe'
-                app.parent.mkdir(parents=True)
-                app.write_text('')
-                assert dd.terminal_installed(home) and not dd.terminal_running(prefix)
+                assert not dd.terminal_running(prefix)
                 with sp.Popen(['terminal64.exe', '60'], executable='/usr/bin/sleep', env=dict(env, WINEPREFIX=str(prefix))) as sleeper:
                     until(lambda: dd.terminal_running(prefix), 'terminal seen')
                     assert not dd.terminal_running(home/'.wine-other'), 'another prefix counted'
                     sleeper.terminate()
-                for marker in rt.glob('awm-bar-*.pid'):
-                    os.kill(int(marker.read_text()), 15)
-                until(lambda: not layer('-bar'), 'bar gone for a restart')
-                msg('action', 'exec', str(root/'launch'), '--bar')
-                until(lambda: layer('-bar'), 'bar back')
-                only('candle')
-                time.sleep(3.5)
-                x = islands(2)[1][0] + 20
-                drag(f'click:{x},{top+29}')
-                until(lambda: kept('panel').get('candle') == 'M30', 'next timeframe')
-                drag(f'menu:{x},{top+29}')
-                until(lambda: kept('panel').get('candle') == 'M15', 'previous timeframe')
                 only('power')
                 drag(f'click:{islands(2)[1][1]-20},{top+29}')
                 until(lambda: open_card('power'), 'power card opens from the bar')
@@ -1055,7 +1040,7 @@ runpy.run_path(script, run_name='__main__')
                     until(lambda: heard('session suspend'), 'sleep on the second click')
                     assert not heard('session reboot') and not heard('session poweroff')
                 only(*dl.BAR_PARTS)
-                print('Bar status: mic, brightness, candle timer, MT5 and power OK')
+                print('Bar status: mic, brightness and power OK')
 
                 # A new compositor has no marker file. Widgets and Alt+1-4 places must come back.
                 msg('bookmark', '2', '1234', '567')

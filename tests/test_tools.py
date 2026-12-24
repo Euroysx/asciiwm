@@ -206,16 +206,7 @@ class Risk(unittest.TestCase):
                 self.size(*bad)
 
 
-class TradingClock(unittest.TestCase):
-    def test_candles_count_down_in_utc(self):
-        noon = 1766491200  # 12:00:00 UTC
-        self.assertEqual(dd.candle('M15', noon), (900, 0))
-        self.assertEqual(dd.candle('M15', noon + 899.5)[0], 1)
-        self.assertEqual(dd.candle('H4', noon + 3600), (10800, .25))
-        self.assertEqual(dd.candle('D1', noon)[0], 43200)
-        self.assertEqual([dd.countdown(s) for s in (9, 60, 899, 3599, 3600, 43200)],
-                         ['0:09', '1:00', '14:59', '59:59', '1:00:00', '12:00:00'])
-
+class TradingTerminal(unittest.TestCase):
     def test_terminal_is_matched_by_program_and_prefix(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc = pathlib.Path(tmp)
