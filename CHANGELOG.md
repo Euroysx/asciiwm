@@ -4,13 +4,30 @@
 
 **New**
 - `awmfetch`, or `awm fetch`: this computer on one card, with the distribution spelled in big letters in its own colour. One shell script for any Linux, also without the rest of AsciiWm.
-- The mouse pointer is drawn with characters. There are 28: `arrow`, `outline`, `matrix`, `fade`, `cross`, `block`, `sword`, `wand`, `bolt`, `pencil`, `plane`, `candle`, `target`, `rocket`, `fish`, `ghost`, `skull`, `heart`, `comet`, `cat`, `bull`, `ufo`, `invader`, `eye`, `ninja`, `snake`, `gem` and `rose`, each with its own hand, text, busy, grab and resize shapes.
-- *Settings, Mouse* picks one, or any pointer theme installed on the computer, in four sizes. It changes at once, and a row of shapes lets you try it. *System* brings your usual pointer back.
+- 22 more mouse pointers, 28 in all: `sword`, `wand`, `bolt`, `pencil`, `plane`, `candle`, `target`, `rocket`, `fish`, `ghost`, `skull`, `heart`, `comet`, `cat`, `bull`, `ufo`, `invader`, `eye`, `ninja`, `snake`, `gem` and `rose`.
 - *Settings, Look, See-through* shows the background through every app, as much as you like, with or without *Blur background*. Focus mode gives windows back the look they had.
 - **Alt + C** puts the window under the status bar instead of behind it. A window that filled the screen gives up the strip the bar takes.
 - Snips and captures of the view show what you see: the bar, dock, cards and blur too. `awm shot --window` still gives one clean window.
-- Hover focus and edge pan moved from *Control* to *Mouse*.
 - Three more scenes that never stop moving, each with one big event on a flick of the mouse: `hollow` (the Six Eyes, and blue and red that fuse into purple), `thunder` (a sleeping swordsman, six strides and a lightning dragon) and `clash` (a beam struggle you lean on). That makes 55.
+
+## 1.4.0
+
+Every card, every sheet and the mouse pointer are drawn with characters now.
+
+**New**
+- Mission Control (Alt+Shift+J) and Window Jump (Alt+J) show each window as a picture made of characters. It clears under the mouse, so you can read what is there.
+- All cards, the keyboard sheet, the guide, recent captures, the minimap, the dock and the small clock have the look of the settings panel: characters that follow the mouse and lie still when it does.
+- Buttons, switches, sliders, bars, check boxes, lines and charts are characters too. The clock, focus timer and system monitor have big solid digits.
+- Taking a snip shows a frame of characters outside the area, with a fine line on its exact edge.
+- The mouse pointer is drawn with characters. There are six: `arrow`, `outline`, `matrix`, `fade`, `cross` and `block`, each with its own hand, text, busy, grab and resize shapes.
+- *Settings, Mouse* picks one, or any pointer theme installed on the computer, in four sizes. It changes at once, and a row of shapes lets you try it. *System* brings your usual pointer back.
+- Hover focus and edge pan moved from *Control* to *Mouse*.
+
+**Fixed**
+- The guide and the keyboard sheet were taller than a 900 pixel high screen, so the close button was out of reach. They fit now, and open in the middle.
+- New windows could be moved partly off screens smaller than 1920 by 1080.
+
+**Lighter:** cards and sheets open sooner. *Settings, Look, ASCII cards* brings the plain look back.
 
 ## 1.3.0
 

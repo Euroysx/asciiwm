@@ -48,6 +48,8 @@ LAUNCH = str(ROOT / 'launch')
 signal.signal(signal.SIGCHLD, signal.SIG_IGN)
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 GLib.set_prgname('asciiwm.dock')
+CHILD_ENV = dict(os.environ)
+os.environ.setdefault('GSK_RENDERER', 'cairo')
 Gtk.init()
 sys.path[:0] = [str(ROOT), str(ROOT / 'widgets')]
 import awmlib  # noqa: E402
@@ -92,7 +94,7 @@ LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
 
 bar = Gtk.Box(spacing=8, css_classes=['bar'])
 bar.set_halign(Gtk.Align.CENTER)
-win.set_child(chars.framed(bar) if ASCII else bar)
+win.set_child(chars.dressed(bar) if ASCII else bar)
 
 APPS = [
     ('TERMINAL', 'alt+return', ''),
@@ -111,7 +113,7 @@ def run(token):
     # has its own D-Bus and signal handling that clipboard providers should not inherit.
     command = ([str(ROOT / 'asciiwm'), 'msg', 'action', 'exec', str(ROOT / 'awm'), 'snip']
                if token == 'snip' else [LAUNCH, token])
-    env = dict(os.environ)
+    env = dict(CHILD_ENV)
     if token == 'widgets':
         command = [str(ROOT / 'awmw'), 'pick']
     if token == 'snip':

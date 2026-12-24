@@ -108,6 +108,8 @@ def _spawn(name: str) -> int:
     env = dict(os.environ)
     env.setdefault('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
     env['NO_AT_BRIDGE'] = '1'  # skip AT-SPI; avoids a ~2s DBus timeout during GTK init
+    if dl.cards_ascii():
+        env.setdefault('GSK_RENDERER', 'cairo')  # opens sooner and draws the characters with less work
     p = sp.Popen([PY, str(script)] + (['--mission'] if name == 'mission' else []), start_new_session=True, env=env,
                  stdin=sp.DEVNULL, stdout=log, stderr=log, close_fds=True)
     if name == 'map':  # jump publishes its own PID only after acquiring the lock

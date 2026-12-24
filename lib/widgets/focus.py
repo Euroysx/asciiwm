@@ -10,7 +10,7 @@ from pathlib import Path
 import cairo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kit import Card, label, row, cairo_rgba, TEAL, ORANGE, MUTED  # noqa: E402
+from kit import ASCII, Card, chars, figure, label, row, cairo_rgba, TEAL, ORANGE, MUTED  # noqa: E402
 from gi.repository import GLib, Gtk, Gdk  # noqa: E402
 
 SOUND = '/usr/share/sounds/freedesktop/stereo/complete.oga'
@@ -65,7 +65,7 @@ def main():
     center = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0,
                      valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
     overlay.add_overlay(center)
-    time_l = label('25:00', 'big')
+    time_l = figure('25:00', 50)
     time_l.set_xalign(0.5)
     center.append(time_l)
     mode_l = label('FOCUS', 'tiny')
@@ -113,7 +113,13 @@ def main():
             cr.arc(cx + r * math.cos(ang), cy + r * math.sin(ang), 5, 0, 2 * math.pi)
             cr.fill()
 
-    ring.set_draw_func(draw)
+    if ASCII and chars.painter():  # the skin draws it
+        def part():
+            total = total_for(state['mode'])
+            return 1 - max(0.0, state['remaining']) / total, TEAL if state['mode'] == 'work' else ORANGE
+        ring.ring = part
+    else:
+        ring.set_draw_func(draw)
 
     def refresh():
         rem = max(0, int(math.ceil(state['remaining'])))

@@ -256,7 +256,13 @@ esac"""}.items():
                 msg('action', 'exec', str(root/'awmw'), 'toggle', 'mission')
                 until(lambda: 'awm-mission' not in state()['layers'], 'mission close')
                 assert abs(state()['zoom']-1) < .001
-                print('Mission Control: open, thumbnails, close, view unchanged OK')
+                msg('action', 'exec', str(root/'awmw'), 'toggle', 'mission')
+                until(lambda: 'awm-mission' in state()['layers'], 'mission again')
+                time.sleep(.8)
+                run('wtype', 'd', env_extra={'WAYLAND_DISPLAY': 'wayland-2'})
+                until(lambda: next(w for w in state()['windows'] if w['id'] == ids[2])['is_focused'], 'a letter goes to its window')
+                until(lambda: 'awm-mission' not in state()['layers'], 'mission gone')
+                print('Mission Control: open, thumbnails, close, letter, view unchanged OK')
                 before = {w['id'] for w in state()['windows']}
                 msg('action', 'exec', str(root/'awm'), 'scratchpad', 'terminal')
                 def foot_win():
@@ -281,7 +287,8 @@ esac"""}.items():
                 until(lambda: pad_is(False), 'scratchpad hide')
                 time.sleep(.5)
                 toggle_pad()
-                until(lambda: pad_is(True), 'scratchpad summon')
+                # It is moved first and focused second: only then does the view stay where it is put.
+                until(lambda: pad_is(True) and foot_win()['is_focused'], 'scratchpad summon')
                 # The app itself must survive: suspending would close it.
                 assert foot_win()['pid'] == pad['pid'] and not foot_win().get('suspended')
                 print('Scratchpad: launch, hide, summon, same process OK')
@@ -780,6 +787,11 @@ runpy.run_path(script, run_name='__main__')
                     push('Install in terminal')
                     until(lambda: any(w['title'] == 'Updates' and w['app_id'] == 'foot' for w in state()['windows']),
                           'install terminal')
+                    for w in state()['windows']:  # it would lie over the next card
+                        if w['title'] == 'Updates' and w['app_id'] == 'foot':
+                            msg('close', '--id', str(w['id']))
+                    until(lambda: not any(w['title'] == 'Updates' and w['app_id'] == 'foot' for w in state()['windows']),
+                          'terminal closed')
                 print('Cards: processes, places, layouts, watch, colours and updates OK')
 
                 # Connections, against the pretend network above.
@@ -1097,6 +1109,10 @@ runpy.run_path(script, run_name='__main__')
                 print(run(root/'awm', 'doctor').decode().strip())
                 run(root/'awm', 'sheet')
                 until(lambda: b'awm-keysheet' in msg('--json', 'state'), 'keyboard sheet')
+                time.sleep(1)
+                now = json.loads(msg('--json', 'state'))['Ok']['State']
+                for w in (w for w in now['windows'] if w['app_id'] in ('awm-guide', 'awm-keysheet')):
+                    assert all(size < room for size, room in zip(w['size'], now['outputs'][0]['size'])), ('too big', w)
                 if sp.run([root/'start'], env=env, timeout=3, stderr=log).returncode == 0:
                     raise RuntimeError('duplicate startup accepted')
                 for name in ('clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs',

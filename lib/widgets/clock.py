@@ -5,13 +5,13 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kit import Card, label, row, MUTED  # noqa: E402
+from kit import Card, figure, label, row, MUTED  # noqa: E402
 from gi.repository import GLib, Gtk  # noqa: E402
 
 
 def main():
     card = Card('clock', 'AWM   /   CLOCK', 'Local time', (286, 214))
-    time_l = label('--:--', 'big')
+    time_l = figure('--:--')
     right = row(spacing=4)
     right.set_valign(Gtk.Align.END)
     sec_l = label(':--', 'mid', markup=False)
