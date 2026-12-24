@@ -30,7 +30,7 @@ packages(){
     apt-get) echo build-essential git curl ca-certificates libarchive-tools pkg-config patch util-linux xz-utils \
       libdisplay-info-dev libgbm-dev libegl1 libgles2 libgl1-mesa-dri libseat-dev libudev-dev libinput-dev \
       libxkbcommon-dev libdrm-dev libwayland-dev libwayland-bin wayland-protocols libcairo2-dev libjson-c-dev \
-      python3 python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 gir1.2-gtk4layershell-1.0 \
+      python3 python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 gir1.2-gtk4layershell-1.0 libgtk4-layer-shell0 \
       dbus dbus-bin wl-clipboard fuzzel foot libnotify-bin fonts-dejavu-core grim ffmpeg ;;
     dnf) echo gcc make git curl bsdtar patch pkgconf-pkg-config util-linux diffutils findutils xz rust cargo \
       libdisplay-info-devel mesa-libgbm-devel mesa-libEGL mesa-libGLES mesa-dri-drivers libseat-devel systemd-devel \
@@ -49,7 +49,7 @@ packages(){
       gtk4 gtk4-layer-shell dbus wl-clipboard fuzzel foot libnotify dejavu-fonts-ttf grim ffmpeg \
       xorg-server-xwayland xwayland-satellite ;;
     apk) echo bash build-base git curl libarchive-tools pkgconf patch flock coreutils findutils diffutils util-linux-misc xz rust cargo \
-      libdisplay-info-dev mesa-dev mesa-egl mesa-gles mesa-dri-gallium seatd-dev eudev-dev libinput-dev \
+      libdisplay-info-dev mesa-dev mesa-egl mesa-gles mesa-dri-gallium libseat-dev eudev-dev libinput-dev \
       libxkbcommon-dev libdrm-dev wayland-dev wayland-protocols cairo-dev json-c-dev python3 py3-gobject3 py3-cairo \
       gtk4.0 gtk4-layer-shell dbus wl-clipboard fuzzel foot libnotify font-dejavu grim ffmpeg xwayland xwayland-satellite ;;
   esac

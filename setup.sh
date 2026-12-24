@@ -148,8 +148,9 @@ def gtk():
     import gi
     gi.require_version('Gtk4LayerShell', '1.0')
     gi.require_version('Gtk', '4.0')
-    from gi.repository import Gtk, Gtk4LayerShell  # noqa: F401
-    return Gtk.get_minor_version() >= 12
+    from gi.repository import Gtk, Gtk4LayerShell
+    # Importing does not load the library itself, asking it something does.
+    return Gtk.get_minor_version() >= 12 and Gtk4LayerShell.get_major_version() >= 1
 
 
 check('Python 3.11 or newer as /usr/bin/python3', lambda: sys.version_info >= (3, 11))
@@ -162,7 +163,6 @@ PY
     have wayland-scanner && have cc && have pkg-config && pkg-config --exists wayland-client cairo json-c wayland-protocols ||
       extra+=('moving backgrounds and the bar of characters (wayland-scanner, wayland-protocols, cairo, json-c)')
     have grim || extra+=('screenshots (grim)')
-    have Xwayland || extra+=('X11 apps (Xwayland)')
     if have fc-list && [[ -z $(fc-list 'DejaVu Sans Mono') ]]; then extra+=('the font of the scenes (DejaVu Sans Mono)'); fi
   fi
 }

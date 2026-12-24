@@ -33,7 +33,7 @@ jobs:
           - {name: Ubuntu 26.04, image: 'ubuntu:26.04'}
           - {name: Fedora, image: 'fedora:latest'}
           - {name: openSUSE Tumbleweed, image: 'opensuse/tumbleweed'}
-          - {name: Void Linux, image: 'ghcr.io/void-linux/void-glibc-full'}
+          - {name: Void Linux, image: 'ghcr.io/void-linux/void-glibc-full', first: 'xbps-install -Syu xbps && xbps-install -yu && xbps-install -y bash'}
           - {name: Alpine edge (musl), image: 'alpine:edge', first: 'apk add --no-cache bash'}
           - {name: Debian 13 on ARM, image: 'debian:trixie', on: ubuntu-24.04-arm}
     steps:
