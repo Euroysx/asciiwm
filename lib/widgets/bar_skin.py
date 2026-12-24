@@ -15,7 +15,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import GLib, Gtk  # noqa: E402
 
-ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD, RULE, CHECK, RING = range(14)
+ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD, RULE, CHECK, RING, DATE = range(15)
 LIT, FLAT, OFF, PICTURE, HELD = 1, 2, 4, 8, 16  # flags of a panel's BUTTON
 FRAME_TIME = 1 / 62  # a 144 Hz screen gains nothing from more
 REST, MOVING = .034, .012  # seconds between looks at the pointer
@@ -41,6 +41,7 @@ def load(path):
         lib.strip_ping.argtypes, lib.strip_ping.restype = [ct.c_float] * 2, None
         lib.strip_paint.argtypes, lib.strip_paint.restype = [ct.c_void_p], None
         lib.strip_clock_width.argtypes, lib.strip_clock_width.restype = [ct.c_char_p], ct.c_float
+        lib.strip_date_width.argtypes, lib.strip_date_width.restype = [ct.c_char_p], ct.c_float
         lib.strip_picture.argtypes = [ct.c_void_p] * 2 + [ct.c_int] * 2 + [ct.c_float] * 3
         lib.strip_picture.restype = None
         lib.strip_word_width.argtypes, lib.strip_word_width.restype = [ct.c_int], ct.c_float

@@ -18,6 +18,7 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -74,6 +75,7 @@ WARN = '#ff838b'
 SHELL_COLORS = dl.shell_colors()
 MAX_ICONS = 9
 ZEN_MARK = 'awm-zen.json'
+CAN_UPDATE = bool(shutil.which('checkupdates'))
 # On a narrow screen the first of these go first; apps, snip, icons, volume, battery, Wi-Fi, clock and power always stay.
 DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'brightness', 'media', 'notes', 'zen', 'weather', 'stats',
               'mic', 'background', 'updates', 'clipboard', 'date', 'radar', 'record', 'awake', 'bluetooth',
@@ -345,7 +347,8 @@ class Bar:
         self.style = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(win.get_display(), self.style,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
-        self.wanted, self.fitted = {}, None
+        self.wanted, self.fitted, self.drawn_date = {}, None, ''
+        self.idle = ()  # shown, but with nothing to tell: these step aside first
         row = self.row = Gtk.Box(spacing=8)
         lib = skin.load(ROOT / 'bar-strip.so')
         self.ascii = bool(lib) and dl.bar_ascii()
@@ -610,7 +613,7 @@ class Bar:
                     if b and isinstance(child, Gtk.Button):
                         found.append(Item(skin.BUTTON, 0, *b))
                     if b and isinstance(child, (Gtk.Label, Gtk.Image)) and b[2] > 0:
-                        found.append(Item(skin.QUIET, 0, *b, .12 if child is self.time else .20))
+                        found.append(Item(skin.QUIET, 0, *b, .12 if child is self.time or child is self.date and self.drawn_date else .20))
                     walk(child)
                 child = child.get_next_sibling()
 
@@ -637,6 +640,13 @@ class Bar:
         b = bounds(self.time)
         if b:
             found.append(Item(skin.CLOCK, 0, *b, 0, skin.rgb(c['text']), self.time.get_text().encode()))
+        b = self.drawn_date and bounds(self.date)
+        if b:
+            x = b[0]
+            for part in self.drawn_date.split():  # the day stands out between its week day and month
+                found.append(Item(skin.DATE, 0, x, b[1], b[2], b[3], 0,
+                                  skin.rgb(self.accent if part.isdigit() else c['text']), part.encode()[:8]))
+                x += self.skin.lib.strip_date_width(part.encode() + b' ') - 1
         return found
 
     def icon(self, app_id):
@@ -741,13 +751,14 @@ class Bar:
         width = dl.viewport(self.st)[0]
         shown = {name for name, on in self.wanted.items() if on and name not in self.hidden}
         key = (width, frozenset(shown), len(self.apps), self.more.get_child().get_text(), self.date.get_text(),
-               self.sky_text.get_text())
+               self.sky_text.get_text(), self.ascii, self.idle)
         self.touch()
         if key == self.fitted:
             return
         self.fitted = key
-        for drop in (None, *DROP_ORDER):
+        for drop in (None, 'wide date', *self.idle, *DROP_ORDER):
             shown.discard(drop)
+            self.draw_date(room=drop is None)
             for name, w in self.parts.items():
                 w.set_visible(name in shown)
             self.links.set_visible(any(w.get_visible() for w in self.link_parts))
@@ -790,7 +801,8 @@ class Bar:
             speed = tuple(max(0, a-b)/(now-last[0]) for a, b in zip(total, last[1])) if last else (0, 0)
             last = now, total
             known = dl.read_json(dl.awm_state() / 'weather.json', {}) or {}
-            waiting = (dl.read_json(dl.awm_state() / 'updates.json', {}) or {}).get('rows') or []
+            pending = dl.read_json(dl.awm_state() / 'updates.json', {}) or {}
+            waiting = (pending.get('rows') or []) if pending.get('time') else None
             GLib.idle_add(self.link_show, wifi, bt, cable, speed, known, waiting, bool(dd.awake_pid()))
             turn += 1
             self.link_wake.wait(3)
@@ -798,8 +810,8 @@ class Bar:
 
     def link_show(self, wifi, bt, cable, speed, known, waiting, awake):
         active = next((n for n in (wifi or {}).get('networks', []) if n['active']), None)
-        self.want(wifi=wifi is not None or cable, bluetooth=bt is not None, speed=speed, weather=known.get('data'),
-                  awake=True, updates=waiting)
+        self.want(wifi=wifi is not None or cable, bluetooth=bt is not None, speed=speed, weather=True,
+                  awake=True, updates=CAN_UPDATE)
         if active and not cable:
             self.wifi_ring.symbol('wifi', 'WIFI')
             self.wifi_ring.update(active['signal']/100, active['signal'] < 25)
@@ -830,12 +842,24 @@ class Bar:
             self.sky_glyph.set_text(glyph)
             self.sky_text.set_text(dd.degrees(now['temp'], known.get('unit', 'C')))
             self.weather.set_tooltip_text(f'{text} · {known["place"]["name"]}')
+        else:
+            self.sky_glyph.set_visible(self.symbols)
+            self.sky_glyph.set_text('partly_cloudy_day')
+            self.sky_text.set_text('…' if known.get('place') else 'city?')
+            self.weather.set_tooltip_text('Weather · waiting for the forecast' if known.get('place') else
+                                          'Weather · click and type your city')
+        self.idle = (() if data else ('weather',)) + (() if waiting else ('updates',))
         self.awake_ring.update(1 if awake else 0)
         self.awake.set_tooltip_text('Staying awake · click to allow sleep again' if awake else
                                     'Keep awake · click to hold off lock, screen-off and sleep')
         if waiting:
             self.up_ring.number(str(len(waiting)) if len(waiting) < 1000 else '1k')
             self.updates.set_tooltip_text(f'{len(waiting)} updates waiting')
+        else:
+            self.up_ring.text.set_css_classes(['glyph' if self.symbols else 'word'])
+            self.up_ring.symbol('update' if waiting is None else 'check', 'NEW?' if waiting is None else 'OK')
+            self.updates.set_tooltip_text('Updates · click to check for the first time' if waiting is None else
+                                          'Everything is up to date')
         self.fit()
         return False
 
@@ -960,7 +984,16 @@ class Bar:
         # Drawn from characters, the clock is wider than the words it stands in for.
         self.time.set_size_request(round(self.skin.lib.strip_clock_width(now.encode())) if self.ascii else -1, -1)
         self.date.set_text(time.strftime('%a %d %b'))
+        self.draw_date()
         self.touch()
+
+    def draw_date(self, room=True):
+        """Characters for the date too, unless the bar is short of room or its letters are not among them."""
+        text = self.date.get_text().upper().replace('.', '')
+        wide = self.skin.lib.strip_date_width(text.encode()) if self.ascii and room else 0
+        self.drawn_date = text if wide else ''
+        self.date.set_opacity(0 if wide else 1)
+        self.date.set_size_request(round(wide) + 3 if wide else -1, -1)
 
     def tick(self):
         self.tell_time()

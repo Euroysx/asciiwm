@@ -539,8 +539,8 @@ class Settings:
                    self.button('bar-few', 'Essentials', lambda: self.do(lambda: dl.set_pref(
                        'bar_hide', sorted(set(dl.BAR_PARTS) - dl.BAR_FEW))),
                        tip='Only the parts you need every day')], 2)
-        self.body.append(label('Parts with nothing to show hide themselves, like media when nothing plays or weather '
-                               'before you pick a city. If the bar gets too wide, the least important go first.', 'dim',
+        self.body.append(label('Parts with nothing to show hide themselves, like media when nothing plays. '
+                               'If the bar gets too wide, the least important go first.', 'dim',
                                wrap=True, max_width_chars=48))
 
     @staticmethod

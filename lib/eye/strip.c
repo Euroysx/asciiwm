@@ -12,7 +12,7 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-enum { ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD, RULE, CHECK, RING };
+enum { ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD, RULE, CHECK, RING, DATE };
 struct item {
     int32_t kind, flags;  // flags: 1 = the part that matters (focused window), 2 = asleep
                           // on a panel's BUTTON: 1 = lit, 2 = no surface, 4 = disabled, 8 = picture,
@@ -419,7 +419,7 @@ EXPORT float strip_clock_width(const char *s) {
 }
 
 // A panel's name, 5 by 7 dots a letter. Only the letters they need.
-static const char letters[] = "SETINGAPCRDWOVMKYJU";
+static const char letters[] = "SETINGAPCRDWOVMKYJUHFBL";
 static const unsigned char shapes[][7] = {{15, 16, 16, 14, 1, 1, 30}, {31, 16, 16, 30, 16, 16, 31},
                                           {31, 4, 4, 4, 4, 4, 4},     {14, 4, 4, 4, 4, 4, 14},
                                           {17, 25, 21, 19, 17, 17, 17}, {14, 17, 16, 23, 17, 17, 14},
@@ -429,7 +429,9 @@ static const unsigned char shapes[][7] = {{15, 16, 16, 14, 1, 1, 30}, {31, 16, 1
                                           {14, 17, 17, 17, 17, 17, 14}, {17, 17, 17, 17, 17, 10, 4},
                                           {17, 27, 21, 21, 17, 17, 17}, {17, 18, 20, 24, 20, 18, 17},
                                           {17, 17, 10, 4, 4, 4, 4},   {7, 2, 2, 2, 2, 18, 12},
-                                          {17, 17, 17, 17, 17, 17, 14}};
+                                          {17, 17, 17, 17, 17, 17, 14},
+                                          {17, 17, 17, 31, 17, 17, 17}, {31, 16, 16, 30, 16, 16, 16},
+                                          {30, 17, 17, 30, 17, 17, 30}, {16, 16, 16, 16, 16, 16, 31}};
 static void word(uint32_t *out, const struct item *q) {
     float x = q->x + 2, top = q->y + q->h / 2 - 3 * DY;
     for (const char *s = q->text; s < q->text + sizeof q->text && *s; s++, x += 5 * DX + 3.4f) {
@@ -440,6 +442,34 @@ static void word(uint32_t *out, const struct item *q) {
                     dot(out, q, x + c * DX, top + r * DY, r * 31 + c * 7 + *s);
     }
 }
+
+// The date beside the clock: letters and numbers from finer dots, on the same middle line.
+#define SX 3.f
+#define SY 3.5f
+static float date_step(char c) { return c >= '0' && c <= '9' ? 4 * SX + 2.6f : c == ' ' ? 9 : 5 * SX + 2.6f; }
+static void date(uint32_t *out, const struct item *q) {
+    float x = q->x + 2, top = q->y + q->h / 2 - 3 * SY;
+    for (const char *s = q->text; s < q->text + sizeof q->text && *s; x += date_step(*s++)) {
+        bool digit = *s >= '0' && *s <= '9';
+        const char *at = digit ? NULL : strchr(letters, *s);
+        if (!digit && !at)
+            continue;
+        const unsigned char *shape = digit ? digits[*s - '0'] : shapes[at - letters];
+        for (int r = 0, wide = digit ? 4 : 5; r < 7; r++)
+            for (int c = 0; c < wide; c++)
+                if (shape[r] >> (wide - 1 - c) & 1)
+                    dot(out, q, x + c * SX, top + r * SY, r * 31 + c * 7 + *s);
+    }
+}
+// How wide a date is, or 0 if it has a letter that cannot be drawn.
+EXPORT float strip_date_width(const char *s) {
+    float w = 1;
+    for (; *s; w += date_step(*s++))
+        if (*s != ' ' && (*s < '0' || *s > '9') && !strchr(letters, *s))
+            return 0;
+    return w;
+}
+
 EXPORT float strip_word_width(int n) { return n * (5 * DX + 3.4f) + 1; }
 
 // ---- the controls of a panel
@@ -671,6 +701,8 @@ EXPORT void strip_paint(uint32_t *out) {
             clock_face(out, q);
         else if (q->kind == WORD)
             word(out, q);
+        else if (q->kind == DATE)
+            date(out, q);
         else if (q->kind == BUTTON && tall)
             button(out, q);
         else if (q->kind == SLIDER)
