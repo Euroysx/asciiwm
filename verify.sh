@@ -77,6 +77,10 @@ pass "asciiwm config" $? "--check-config"
 if ((prefix)); then
   cmp -s "$here/lib/start" "$root/start" && [[ -x $root/start ]] && [[ -f $root/.standalone ]]
   pass "standalone launcher" $? "installed"
+  cmp -s "$here/lib/session" "$root/session" && [[ -x $root/session ]]
+  pass "session launcher" $? "installed"
+  if entry=$("$here/lib/login.sh" status "$root"); then ok "login screen" "$entry"
+  else ok "login screen" "no entry: AsciiWm runs in a window"; fi
 fi
 if ((prefix)) || [[ ${1:-} == --no-hypr ]]; then
   if ((fail)); then echo "$fail check(s) failed"; exit 1; fi
