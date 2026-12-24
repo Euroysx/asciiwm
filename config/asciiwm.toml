@@ -7,12 +7,10 @@ autostart = ["__AWM_ROOT__/launch --welcome",
              "__AWM_ROOT__/awm sign --restore",
              "__AWM_ROOT__/eye-start"]
 
-# Placement: "auto" (dock beside the focused window) drops windows outside the
-# viewport once the canvas is scrolled, and "cursor" inherits wherever the
-# pointer was left (a corner parks the window half off screen). "center" opens
-# at focus_placement and moves the camera to it, so a new window is always
-# fully visible.
-window_placement = "center"
+# Where a new app opens: "cursor" at the mouse, always whole inside the view, which
+# stays where it is; "center" in the middle, stepped off the other windows; "auto"
+# beside the focused window, which can be out of view on a scrolled canvas.
+window_placement = "cursor"
 focus_placement = "center"
 # Give keyboard focus to the window under the pointer without raising it.
 focus_follows_mouse = true
