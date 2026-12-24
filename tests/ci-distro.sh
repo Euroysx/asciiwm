@@ -5,7 +5,12 @@ set -euo pipefail
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 [[ $EUID == 0 && ( -n ${CI:-} || -n ${AWM_THROWAWAY:-} ) ]] || { echo 'For a throwaway container only' >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
-"$src/lib/deps.sh" install </dev/null
+# A mirror can be half way through an update.
+for try in 1 2 3 4; do
+  if "$src/lib/deps.sh" install </dev/null; then break; fi
+  [[ $try != 4 ]] || { echo 'The packages could not be installed' >&2; exit 1; }
+  sleep $((try * 60))
+done
 # The private desktop of the tests.
 case $("$src/lib/deps.sh" command) in
   pacman*) pacman -S --needed --noconfirm sway ;;
@@ -16,7 +21,8 @@ case $("$src/lib/deps.sh" command) in
   apk*) apk add sway ;;
 esac
 # A container may not hand out the priority some distributions give sway: a copy has none.
-cp "$(command -v sway)" /usr/local/bin/sway
+sway=$(command -v sway)
+cp "$sway" "$sway.plain" && mv -f "$sway.plain" "$sway"
 if [[ ${1:-} == packages ]]; then
   # The preflight alone, as a user, in a minute instead of twenty.
   job='./setup.sh --check'
