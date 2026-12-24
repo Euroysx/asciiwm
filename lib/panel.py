@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 import os, subprocess, gi, sys, signal
 from pathlib import Path
-sys.path[:0]=[str(Path(__file__).resolve().parent/'widgets')]
+sys.path[:0]=[str(Path(__file__).resolve().parent),str(Path(__file__).resolve().parent/'widgets')]
 launcher=str(Path(__file__).resolve().parent/'launch')
 signal.signal(signal.SIGCHLD,signal.SIG_IGN)
 os.environ.pop('AWM_NO_CASCADE',None)  # not for the apps started from here
@@ -30,8 +30,11 @@ separator { background:#2c384d; margin:6px 0; }
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER+1)
 loop=GLib.MainLoop()
 lib=None
+keys=str  # shortcuts below are written with Alt; awmlib knows the key that works here
+session=False
 try:
     import awmlib, chars
+    keys=awmlib.keys; session=awmlib.is_session()
     lib=chars.painter() if awmlib.cards_ascii() else None
 except ImportError:
     pass
@@ -44,17 +47,17 @@ w.set_child(chars.dressed(box,word=word,lib=lib) if lib else box)
 def row():
     r=Gtk.Box(spacing=14); box.append(r); return r
 def label(r,text,style,expand=False):
-    r.append(Gtk.Label(label=text,xalign=0,hexpand=expand,css_classes=[style]))
+    r.append(Gtk.Label(label=keys(text),xalign=0,hexpand=expand,css_classes=[style]))
 def button(r,text,style,fn):
-    b=Gtk.Button(label=text,hexpand=style!='close',css_classes=[style]); b.connect('clicked',lambda *_: fn()); r.append(b)
+    b=Gtk.Button(label=keys(text),hexpand=style!='close',css_classes=[style]); b.connect('clicked',lambda *_: fn()); r.append(b)
 def table(pairs):
     """Two side by side, so the guide fits on a small screen."""
     g=Gtk.Grid(column_spacing=16,row_spacing=7); box.append(g)
     half=-(-len(pairs)//2)
-    for i,(text,keys) in enumerate(pairs):
+    for i,(text,shortcut) in enumerate(pairs):
         at=i//half*2
         g.attach(Gtk.Label(label=text,xalign=0,hexpand=True,css_classes=['hint'],margin_start=14 if at else 0),at,i%half,1,1)
-        g.attach(Gtk.Label(label=keys,xalign=1,css_classes=['key']),at+1,i%half,1,1)
+        g.attach(Gtk.Label(label=keys(shortcut),xalign=1,css_classes=['key']),at+1,i%half,1,1)
 r=row()
 if lib: r.append(word[0]); label(r,'','brand',True)
 else: label(r,'AWM   /   CANVAS','brand',True)
@@ -74,7 +77,7 @@ r=row()
 button(r,'Firefox    Alt + B','secondary',lambda:start('alt+b'))
 button(r,'Keyboard    Alt + /','secondary',lambda:start('alt+slash'))
 button(r,'Guide    Alt + H','secondary',lambda:start('--welcome'))
-label(box,'AsciiWm uses separate browser and messaging profiles.','hint')
+label(box,'Super + L locks the screen. Super + Shift + E logs out.' if session else 'AsciiWm uses separate browser and messaging profiles.','hint')
 box.append(Gtk.Separator())
 table([('Move / resize a window','Alt + left / right drag'),('Show all windows','Alt + W'),('Reset zoom','Alt + 0'),('Overview 25% / map 10%','Alt + 9 / Alt + 8'),('Fit / pin / suspend','Alt + X / P / S'),('Text editor','Alt + M'),('Bookmarks 1-4','Alt + 1…4'),('Tour / record / name a place','Alt + T / Shift + R / N'),('Snip / full capture','Alt + Shift + S / P'),('Full keyboard sheet','Alt + /'),('Recent captures','Alt + Shift + G')])
 box.append(Gtk.Separator())

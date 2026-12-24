@@ -676,7 +676,7 @@ def recording():
 
 
 def leave(how):
-    """Lock, sleep, restart or shut down the whole PC."""
-    session = os.environ.get('XDG_SESSION_ID')
-    return cmd(*{'lock': ('loginctl', 'lock-session', *([session] if session else [])), 'sleep': ('systemctl', 'suspend'),
+    """Lock, log out, sleep, restart or shut down the whole PC."""
+    awm = str(Path(__file__).resolve().parent.parent/'awm')
+    return cmd(*{'lock': (awm, 'lock'), 'logout': (awm, 'logout'), 'sleep': ('systemctl', 'suspend'),
                  'restart': ('systemctl', 'reboot'), 'off': ('systemctl', 'poweroff')}[how], timeout=10) is not None

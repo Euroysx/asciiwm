@@ -435,7 +435,7 @@ class Settings:
             self.switch('cards-ascii', 'ASCII cards', lambda on: dl.set_pref('cards_ascii', on),
                         'Characters that follow the pointer here, on signs, and on every card and sheet you open'),
             self.switch('menu-ascii', 'ASCII menus', lambda on: dl.set_pref('menu_ascii', on),
-                        'Alt+D and every other list, drawn from characters that follow the pointer')])
+                        dl.keys('Alt+D and every other list, drawn from characters that follow the pointer'))])
 
     def page_mouse(self):
         self.pointer = None  # (theme, size) on show
@@ -537,7 +537,7 @@ class Settings:
         self.section('Status bar')
         self.switches([
             self.switch('bar', 'Show the bar', lambda on: run(AWM, 'widgets', 'on' if on else 'off', 'bar'),
-                        'Show the status bar · Alt+`'),
+                        dl.keys('Show the status bar · Alt+`')),
             self.switch('bar-ascii', 'ASCII, follows mouse', lambda on: dl.set_pref('bar_ascii', on),
                         'Draw the bar from characters that follow the pointer')])
         for group, parts in dl.BAR_GROUPS.items():
@@ -567,7 +567,7 @@ class Settings:
         self.body.append(self.about)
         self.section('Start-up')
         box = self.switch('reopen', 'Bring my widgets back after a restart', lambda on: dl.set_pref('reopen', on),
-                          'Open widgets and the Alt+1 to Alt+4 places return with AsciiWm')
+                          dl.keys('Open widgets and the Alt+1 to Alt+4 places return with AsciiWm'))
         self.body.append(box)
         self.section('Settings backup')
         self.saved = label('', 'dim')

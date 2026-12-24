@@ -130,6 +130,7 @@ def everything(st):
     """What Alt+D finds besides apps: windows, cards, scenes and the shortcuts, each with its key."""
     import keysheet
     import widget_tools
+    session = dl.is_session()
     found, tools, commands = [], str(dl.root()/'awmw'), str(dl.root()/'awm')
     for w in st.get('windows', []):
         app = w.get('app_id') or ''
@@ -147,7 +148,9 @@ def everything(st):
                            action=f'exec {commands} bg set {name}'))
     seen = set()
     for key, _scope, action in keysheet.read_bindings().get('keys', []):
-        text = keysheet.describe(action)[1]
+        group, text = keysheet.describe(action)
+        if group == 'system' and (not session or key.lower().startswith('xf86')):
+            continue
         if action in seen or action.endswith('/launch alt+d') or text.startswith('Run: '):
             continue
         seen.add(action)
