@@ -22,7 +22,7 @@ def exercise(tmp, binary, log):
     stage.install(quiet_config)
     for mode, output in (('client-header', 'seat.h'), ('private-code', 'seat.c')):
         stage.run('wayland-scanner', mode, HERE/'seat.xml', output)
-    stage.run('cc', '-I.', HERE/'drag.c', 'seat.c', '-lwayland-client', '-o', 'drag')
+    stage.run('cc', '-I.', HERE/'drag.c', 'seat.c', '-I/usr/include/wayland', '-lwayland-client', '-o', 'drag')
 
     def hover(where):
         with socket.socket(socket.AF_UNIX) as sock:

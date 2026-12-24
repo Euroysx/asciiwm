@@ -285,9 +285,9 @@ class Jump:
 
 
 if __name__ == '__main__':
-    lib = '/usr/lib/libgtk4-layer-shell.so'
+    lib = 'libgtk4-layer-shell.so.0'
     preload = os.environ.get('LD_PRELOAD', '')
-    if Path(lib).is_file() and 'libgtk4-layer-shell' not in preload:
+    if 'libgtk4-layer-shell' not in preload:
         os.execve(sys.executable, [sys.executable, *sys.argv],
                   dict(os.environ, LD_PRELOAD=lib + (':' + preload if preload else '')))
     import gi

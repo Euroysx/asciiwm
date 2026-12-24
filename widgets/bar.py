@@ -25,13 +25,13 @@ import sys
 import threading
 import time
 
-LIB = '/usr/lib/libgtk4-layer-shell.so'
-if Path(LIB).is_file() and 'libgtk4-layer-shell' not in os.environ.get('LD_PRELOAD', ''):
+LIB = 'libgtk4-layer-shell.so.0'
+if 'libgtk4-layer-shell' not in os.environ.get('LD_PRELOAD', ''):
     _env = dict(os.environ)
     _env['LD_PRELOAD'] = LIB + (':' + _env['LD_PRELOAD'] if _env.get('LD_PRELOAD') else '')
     os.execve(sys.executable, [sys.executable] + sys.argv, _env)
 # Only the bar needs layer-shell: do not preload it in anything started from here.
-_rest = ':'.join(p for p in os.environ.pop('LD_PRELOAD', '').split(':') if p and p != LIB)
+_rest = ':'.join(p for p in os.environ.pop('LD_PRELOAD', '').split(':') if p and 'libgtk4-layer-shell' not in p)
 if _rest:
     os.environ['LD_PRELOAD'] = _rest
 

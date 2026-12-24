@@ -503,16 +503,16 @@ def take_turn(lock, title):
 
 
 if __name__ == '__main__':
-    LIB = '/usr/lib/libgtk4-layer-shell.so'
+    LIB = 'libgtk4-layer-shell.so.0'
     preload = os.environ.get('LD_PRELOAD', '')
     asked = sys.argv[1:] == ['--list']  # choose() has its own way back to fuzzel
-    if (asked or dl.menu_ascii()) and Path(LIB).is_file() and LIB not in preload:
+    if (asked or dl.menu_ascii()) and 'libgtk4-layer-shell' not in preload:
         os.execve(sys.executable, [sys.executable, *sys.argv],
                   dict(os.environ, LD_PRELOAD=LIB + (':' + preload if preload else '')))
     # Apps started from here get none of this.
     for name in ('AWM_NO_CASCADE', 'LD_PRELOAD'):
         os.environ.pop(name, None)
-    rest = ':'.join(p for p in preload.split(':') if p and p != LIB)
+    rest = ':'.join(p for p in preload.split(':') if p and 'libgtk4-layer-shell' not in p)
     if rest:
         os.environ['LD_PRELOAD'] = rest
     spec = json.load(sys.stdin) if asked else None

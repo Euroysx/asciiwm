@@ -75,8 +75,8 @@ elif argv[0]=='--welcome':
     argv=['/usr/bin/python3',str(root/'panel.py')]
 elif argv[0]=='alt+d':
     os.environ['AWM_NO_CASCADE']='1'  # for the menu itself, not for what it opens
-    layer='/usr/lib/libgtk4-layer-shell.so'  # set here, it need not start itself a second time
-    if Path(layer).is_file():os.environ['LD_PRELOAD']=':'.join(filter(None,[layer,os.getenv('LD_PRELOAD')]))
+    # Set here, it need not start itself a second time. By name: each distribution has its own folder.
+    os.environ['LD_PRELOAD']=':'.join(filter(None,['libgtk4-layer-shell.so.0',os.getenv('LD_PRELOAD')]))
     argv=['/usr/bin/python3',str(root/'widgets/menu.py')]
 elif argv[0]=='alt+slash':
     sheets=[w for w in json.loads(msg(ipc,'--json','state'))['Ok']['State']['windows']
@@ -91,8 +91,11 @@ else:
     shortcut={'alt+return':'foot','alt+e':'dolphin','alt+b':'firefox','alt+m':'gnome-text-editor','alt+v':'visual-studio-code-electron'}
     if argv[0] in shortcut:
         import shutil
-        choices={'alt+e':['dolphin','nautilus','thunar'], 'alt+m':['gnome-text-editor','kate','mousepad'],
-                 'alt+b':['firefox','firefox-esr','chromium'], 'alt+v':['visual-studio-code-electron','code','code-oss','codium']}
+        choices={'alt+e':['dolphin','nautilus','thunar','nemo','pcmanfm-qt','pcmanfm','caja','cosmic-files'],
+                 'alt+m':['gnome-text-editor','kate','mousepad','gedit','xed','pluma','featherpad'],
+                 'alt+b':['firefox','firefox-esr','librewolf','zen-browser','chromium','chromium-browser','google-chrome-stable','google-chrome',
+                          'brave','brave-browser','vivaldi-stable','epiphany','falkon'],
+                 'alt+v':['visual-studio-code-electron','code','code-oss','codium','zed','zeditor']}
         candidates=choices.get(argv[0],[shortcut[argv[0]]])
         found=next((name for name in candidates if shutil.which(name, path='/usr/bin:/bin')),None)
         if not found:
@@ -105,8 +108,12 @@ else:
     if session:pass  # its usual profile
     elif exe in ('firefox','firefox-bin','firefox-esr'):
         if len(argv)==1:focus({'firefox','firefox-esr','firefox-awm'})
-        argv[1:1]=['--profile',profile('firefox')]
-    elif exe in ('code','code-oss','visual-studio-code-electron','codium','cursor','chromium','google-chrome','google-chrome-stable','brave','brave-browser','microsoft-edge-stable'):
+        # A snap may not look into hidden folders, only into its own.
+        snap=Path.home()/'snap/firefox/common'
+        if snap.is_dir() and Path('/snap/bin/firefox').exists():
+            (snap/'asciiwm').mkdir(mode=0o700,exist_ok=True); argv[1:1]=['--profile',str(snap/'asciiwm')]
+        else:argv[1:1]=['--profile',profile('firefox')]
+    elif exe in ('code','code-oss','visual-studio-code-electron','codium','cursor','chromium','chromium-browser','google-chrome','google-chrome-stable','brave','brave-browser','vivaldi-stable','microsoft-edge-stable'):
         argv[1:1]=['--user-data-dir='+profile(exe),'--ozone-platform=wayland']
         os.environ.pop('VSCODE_IPC_HOOK_CLI',None)
     elif exe in ('zapzap','spotify'):
