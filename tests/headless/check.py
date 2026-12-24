@@ -397,6 +397,7 @@ esac"""}.items():
                 time.sleep(.5)
                 drag(f'click:{vol_x},{top+29}')
                 until(lambda: heard('set-mute @DEFAULT_AUDIO_SINK@ 0'), 'second click unmutes')
+                drag('move:720,500')  # new windows open at the mouse: keep them off the bar
                 for i in range(11-len(order)):
                     count = len(state()['windows'])
                     msg('action', 'exec', f'foot -a demo -T More-{i} -w 620x380 sleep 600')
