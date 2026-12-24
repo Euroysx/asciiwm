@@ -301,9 +301,9 @@ build_asciiwm(){
   shim=$(mktemp -d "$src/.awm-smithay.XXXXXX")
   link=$(mktemp -d "$src/.awm-winit.XXXXXX")
   cp -a "$src/vendor/smithay/." "$shim/"
-  ( cd "$shim" && patch --batch --forward -p1 < "$here/build/pointer-enter.patch" ) || die "pointer patch failed"
+  ( cd "$shim" && patch --silent --batch --forward -p1 < "$here/build/pointer-enter.patch" ) || die "pointer patch failed"
   cp -a "$src/vendor/winit-wayland/." "$link/"
-  ( cd "$link" && patch --batch --forward -p1 < "$here/build/host-link.patch" ) || die "host link patch failed"
+  ( cd "$link" && patch --silent --batch --forward -p1 < "$here/build/host-link.patch" ) || die "host link patch failed"
   local jobs total
   jobs=$(build_jobs)
   say "building from source, offline, $jobs at a time"

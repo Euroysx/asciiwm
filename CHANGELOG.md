@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 **New**
+- `./setup.sh` finds what your PC is missing, shows the command and asks before it installs it: on Arch, Debian, Ubuntu, Fedora, openSUSE, Void and Alpine, and distributions based on them. `--yes` does not ask. It draws itself with characters, with a progress bar; in a log or with `NO_COLOR` it prints plain lines.
+- No Rust, or one that is too old? Setup uses the official one for the build, checksum-verified, without installing it. ARM 64 and musl work too.
+- Scenes draw with less detail when they cannot keep up, instead of stuttering. `awm bg detail auto|full|light` decides.
 - AsciiWm can be your window manager, chosen on the login screen like Hyprland, Sway or niri. `./setup.sh` asks: in a window, or as the window manager. There every shortcut uses **Super** instead of Alt, and the key sheet, guide and menus show it. With a lock screen, log out, and the volume, brightness, media and Print keys.
 - Every app has characters on its background: terminals, browsers, file managers, whatever toolkit they use, dark or light. Text, pictures and buttons stay clean. *Settings, Look, ASCII in apps* switches it and sets how strong it is; a window rule with `app_background = "plain"` leaves one app out.
 - Title bars follow the mouse like the status bar: their characters swell and glow where it is nearest, in the colour of the scene, and a short trail stays behind. *Settings, Look, Titles follow mouse* switches it.
@@ -23,6 +26,14 @@
 - The candle timer and the MT5 light on the bar, with their *Trading* row in *Settings, Bar*.
 
 **Fixed**
+- The canvas draws at the refresh rate of the monitor it is on, and follows when you move it to another. It used to assume 60 Hz.
+- Without a graphics card, apps no longer get characters on their background: that alone could cost two thirds of the frames.
+- Settings, the app menu and Mission Control open as layers of the screen on every distribution, not only where libraries are in `/usr/lib`.
+- Batteries with other names than `BAT0` show on the bar; the one in a wireless mouse does not.
+- The shortcuts for browser, files and editor know many more programs, and Firefox from a snap.
+- Setup no longer stops when only the helper for X11 apps cannot be fetched, and a new installation passes its own check.
+- The word of the `letters` scene is whole on 4K and larger screens.
+- Scenes stay smooth when the PC has been on for days.
 - Cards no longer open with their top under the status bar.
 - A long window title no longer pushes the ends of the bar, with its power button, off the screen.
 - *Settings, Look* fits a screen 900 pixels high again: seven smaller scene pictures in a row instead of six.
