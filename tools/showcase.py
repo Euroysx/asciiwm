@@ -1,8 +1,10 @@
 #!/usr/bin/python3
-"""Film the scenes on a private desktop: tools/showcase.py ASCIIWM OUTDIR [mouse|change]
+"""Film the scenes on a private desktop: tools/showcase.py ASCIIWM OUTDIR [mouse|change|bar|install]
 
 mouse   one clip per scene while a scripted mouse moves over it
 change  one take: apps stay open while the scene behind them changes
+bar     the mouse passes the status bar and two title bars
+install ./setup.sh in a terminal, from an empty home folder; needs bwrap and takes minutes
 
 The mouse, the home folder and every window belong to a throwaway Sway. Nothing
 is drawn over the films, so what they show is what the canvas showed.
@@ -21,8 +23,11 @@ from check import HERE, until, verify_peer
 from rig import Stage, quiet_config
 
 SIZE = (1280, 720)
-MOUSE = ['owl', 'dragon', 'skull', 'letters', 'eye', 'lighthouse']
-CHANGE = ['sakura', 'titan', 'koi', 'shrine', 'wave', 'phoenix', 'highway', 'castle']
+MOUSE = ['kaiju', 'dragon', 'clash', 'koi', 'jelly', 'owl']
+CHANGE = ['torii', 'jelly', 'pyramids', 'blackhole', 'bloom', 'dragon', 'kaleido', 'castle']
+# Along the bar and back, then over both title bars: parts of a 1280x720 screen.
+BAR = [(.04, .040), (.22, .034), (.42, .046), (.62, .036), (.80, .046), (.96, .036), (.90, .20), (.72, .222), (.56, .214),
+       (.44, .222), (.26, .214), (.08, .222), (.12, .10), (.30, .044), (.52, .040)]
 # Stops the mouse passes, as parts of the screen. The curve between them is smooth.
 PATHS = {
     'owl': [(.50, .50), (.16, .28), (.30, .78), (.62, .86), (.86, .52), (.74, .16), (.50, .50)],
@@ -31,6 +36,10 @@ PATHS = {
     'letters': [(.05, .30), (.28, .52), (.46, .40), (.64, .60), (.90, .44), (.97, .80), (.97, .88)],
     'eye': [(.50, .50), (.08, .50), (.30, .10), (.75, .14), (.94, .55), (.60, .92), (.50, .50)],
     'lighthouse': [(.55, .40), (.88, .26), (.74, .62), (.40, .72), (.30, .20), (.70, .12), (.55, .40)],
+    'kaiju': [(.70, .30), (.90, .20), (.80, .62), (.55, .50), (.30, .16), (.62, .12), (.86, .40)],
+    'clash': [(.50, .50), (.30, .44), (.72, .52), (.24, .58), (.80, .42), (.36, .50), (.50, .50)],
+    'koi': [(.20, .30), (.44, .24), (.74, .34), (.80, .66), (.52, .78), (.24, .64), (.34, .40)],
+    'jelly': [(.50, .60), (.26, .44), (.40, .20), (.70, .26), (.84, .60), (.58, .82), (.36, .60)],
 }
 WANDER = [(.62, .42), (.80, .28), (.90, .60), (.66, .86), (.36, .90), (.12, .70), (.08, .30), (.36, .10), (.66, .14),
           (.92, .30), (.86, .74), (.58, .90), (.62, .42)]
@@ -101,6 +110,47 @@ class Film:
             self.glide(PATHS[name], seconds)()
             filmed()
 
+    def bar(self, seconds=9.0):
+        d, s = demo.Demo(self.s), self.s
+        code = demo.write(s.home/'canvas/scene.h', (demo.REPO/'lib/eye/legends.h').read_text())
+        demo.write(s.home/'.vimrc', 'syntax on\nset number noshowmode laststatus=0 noruler\ncolorscheme habamax\n'
+                                    'hi Normal ctermbg=NONE guibg=NONE\n')
+        d.at(s.open(demo.term('scene.h', f'exec vim +60 {code}', (560, 380)), 'term'), -310, -20)
+        d.at(s.open(demo.term('notes', 'printf "\\n  zoom out until it makes sense\\n"; exec sleep 9999', (560, 380)), 'term'), 310, -20)
+        s.msg('action', 'exec', f'{s.root}/launch --bar')
+        until(lambda: 'asciiwm-bar' in s.state()['layers'], 'bar', 15)
+        self.scene('dragon')
+        d.view(0, 0, 1)
+        self.glide([BAR[0]] * 2, .3)()
+        time.sleep(3)
+        filmed = self.record('bar', seconds)
+        self.glide(BAR, seconds)()
+        filmed()
+
+    def install(self):
+        """The real thing: an empty home, packages already there, Rust and the libraries downloaded."""
+        s, home = self.s, self.s.tmp/'guest'
+        home.mkdir()
+        sp.run(['git', 'clone', '-q', demo.REPO, home/'asciiwm'], check=True)
+        seen = home/'seen'
+        script = demo.write(s.tmp/'install.sh', 'sleep 1.5\ncd ~/asciiwm\nprintf "\\033[36m~/asciiwm $\\033[0m ./setup.sh"\nsleep 1\necho\n'
+                                                'date +%s.%N > ~/seen\n./setup.sh --window\ndate +%s.%N >> ~/seen\nsleep 9999\n')
+        box = (f'bwrap --dev-bind / / --tmpfs /home --bind {home} /home/you --ro-bind {script} /home/you/.go --chdir /home/you '
+               '--setenv HOME /home/you --unsetenv AWM_ROOT --unsetenv TMPDIR --setenv AWM_BUILD_JOBS 10 '
+               '--setenv COLORTERM truecolor bash /home/you/.go')
+        wid = s.open(f'foot -a term -T install -w 900x600 {box}', 'term')
+        s.msg('move', '--id', str(wid), '0', '0')
+        s.msg('camera', '0', '0')
+        self.glide([(.98, .98)] * 2, .2)()
+        began = time.time()
+        film = sp.Popen([s.root/'awm', 'record', self.out/'install.mp4', '--fps', '30', '--seconds', '1500'], env=s.env)
+        until(lambda: seen.exists() and len(seen.read_text().split()) == 2, 'setup ends', 1400)
+        time.sleep(3)
+        sp.run([s.root/'awm', 'record'], env=s.env, check=True)
+        film.wait(60)
+        begin, end = map(float, seen.read_text().split())
+        (self.out/'install.txt').write_text(f'{begin - began:.2f} {end - began:.2f}\n')
+
     def change(self, each=1.5):
         d, s = demo.Demo(self.s), self.s
         code = demo.write(s.home/'canvas/flight.py', (demo.REPO/'lib/tour.py').read_text())
@@ -134,7 +184,7 @@ def demo_layers():
 def main():
     binary, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    only = sys.argv[3:] or ['mouse', 'change']
+    only = sys.argv[3:] or ['mouse', 'change', 'bar', 'install']
     os.environ['TZ'] = 'UTC'
     for what in only:
         with tempfile.TemporaryDirectory(prefix='awm-film.', ignore_cleanup_errors=True) as tmp:
@@ -142,7 +192,7 @@ def main():
             with (tmp/'log').open('w+') as log:
                 stage = Stage(tmp, binary, log, SIZE, gpu=True)
                 stage.env['TZ'] = 'UTC'
-                stage.install(lambda text: quiet_config(text) + '\n[cursor]\nsize = 40\n')
+                stage.install(lambda text: quiet_config(text).replace('\nsize = 32\n', '\nsize = 40\n', 1))
                 demo.write(stage.home/'.config/foot/foot.ini', demo.FOOT)
                 try:
                     with stage.up(mhz=60000):

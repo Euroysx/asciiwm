@@ -18,6 +18,7 @@ from check import until  # noqa: E402
 from rig import Stage, quiet_config  # noqa: E402
 
 SIZE = (1600, 900)
+SCENE = 'torii'  # what a new installation starts with
 FOOT = '''font=DejaVu Sans Mono:size=11
 pad=14x10
 [colors-dark]
@@ -147,7 +148,7 @@ def main():
                     ws = [w for w in stage.state()['windows']]
                     print(len(ws), 'windows')
                     if not only or 'stills' in only:
-                        d.scene('sakura')
+                        d.scene(SCENE)
                         d.view(1350, -640, .27)
                         d.still(out/'overview.png')
                         d.view(0, 160, .8)
@@ -178,7 +179,7 @@ def main():
                         stage.msg('action', 'exec', f'{stage.root}/awmw toggle mission')
                         until(lambda: 'awm-mission' not in stage.state()['layers'], 'mission close')
                     if not only or 'tour' in only:
-                        d.scene('sakura')
+                        d.scene(SCENE)
                         d.view(1350, -640, .27)
                         print(stage.awm('tour', '--dry').stdout)
                         film = sp.run([stage.root/'awm', 'record', out/'tour.mp4', '--fps', '30', '--tour'],
