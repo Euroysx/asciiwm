@@ -1,6 +1,7 @@
 #!/usr/bin/python3
-"""Film the scenes on a private desktop: tools/showcase.py ASCIIWM OUTDIR [mouse|change|bar|install]
+"""Film the scenes on a private desktop: tools/showcase.py ASCIIWM OUTDIR [hero|mouse|change|bar|install]
 
+hero    one take: the tour flies through four places while the scene behind them changes
 mouse   one clip per scene while a scripted mouse moves over it
 change  one take: apps stay open while the scene behind them changes
 bar     the mouse passes the status bar and two title bars
@@ -9,6 +10,7 @@ install ./setup.sh in a terminal, from an empty home folder; needs bwrap and tak
 The mouse, the home folder and every window belong to a throwaway Sway. Nothing
 is drawn over the films, so what they show is what the canvas showed.
 """
+import json
 import math
 import os
 from pathlib import Path
@@ -23,13 +25,21 @@ from check import HERE, until, verify_peer
 from rig import Stage, quiet_config
 
 SIZE = (1280, 720)
-MOUSE = ['kaiju', 'dragon', 'clash', 'koi', 'jelly', 'owl']
-CHANGE = ['torii', 'jelly', 'phoenix', 'blackhole', 'bloom', 'dragon', 'kaleido', 'castle']
+MOUSE = ['whale', 'dragon', 'spider', 'ufo', 'koi', 'matrix', 'eye', 'kraken', 'titan', 'angler']
+CHANGE = ['ufo', 'whale', 'eye', 'koi', 'dragon', 'matrix', 'kraken', 'titan']
+HERO = ['dragon', 'titan', 'koi', 'kraken', 'eye']
 # Along the bar and back, then over both title bars: parts of a 1280x720 screen.
 BAR = [(.04, .040), (.22, .034), (.42, .046), (.62, .036), (.80, .046), (.96, .036), (.90, .20), (.72, .222), (.56, .214),
        (.44, .222), (.26, .214), (.08, .222), (.12, .10), (.30, .044), (.52, .040)]
 # Stops the mouse passes, as parts of the screen. The curve between them is smooth.
 PATHS = {
+    'whale': [(.74, .34), (.86, .56), (.62, .74), (.34, .60), (.28, .32), (.52, .22), (.76, .36)],
+    'spider': [(.60, .40), (.80, .24), (.86, .62), (.58, .80), (.30, .64), (.36, .30), (.62, .44)],
+    'ufo': [(.24, .34), (.40, .42), (.40, .42), (.62, .34), (.80, .42), (.80, .42), (.56, .28)],
+    'matrix': [(.50, .50), (.74, .34), (.80, .66), (.50, .76), (.22, .60), (.28, .28), (.54, .46)],
+    'kraken': [(.62, .34), (.82, .30), (.72, .56), (.46, .44), (.26, .28), (.40, .18), (.64, .30)],
+    'titan': [(.50, .62), (.20, .40), (.36, .18), (.70, .16), (.86, .48), (.62, .56), (.46, .42)],
+    'angler': [(.44, .52), (.50, .55), (.54, .52), (.68, .42), (.52, .58), (.36, .46), (.48, .54)],
     'owl': [(.50, .50), (.16, .28), (.30, .78), (.62, .86), (.86, .52), (.74, .16), (.50, .50)],
     'dragon': [(.62, .50), (.84, .30), (.66, .16), (.36, .30), (.24, .62), (.46, .80), (.62, .50)],
     'skull': [(.50, .45), (.12, .40), (.30, .85), (.70, .80), (.92, .35), (.60, .12), (.50, .45)],
@@ -110,6 +120,50 @@ class Film:
             self.glide(PATHS[name], seconds)()
             filmed()
 
+    def hero(self, seconds=15.0):
+        d, s = demo.Demo(self.s), self.s
+        code = demo.write(s.home/'canvas/flight.py', (demo.REPO/'lib/tour.py').read_text())
+        demo.write(s.home/'.vimrc', 'syntax on\nset number noshowmode laststatus=0 noruler\ncolorscheme habamax\n'
+                                    'hi Normal ctermbg=NONE guibg=NONE\n')
+        demo.write(s.home/'.local/state/awm/todo.json', json.dumps([
+            dict(id=i, text=t, done=i < 3) for i, t in enumerate(['Zoom out until it makes sense', 'Name the places', 'Film the tour', 'Go outside'], 1)]))
+        life = ('av://lavfi:life=s=200x160:mold=12:r=20:ratio=0.12:seed=7:death_color=0x2b4a7a:life_color=0x86e0d1,'
+                'scale=400:320:flags=neighbor')
+        # Two windows to a place, one on each side: the middle belongs to whoever lives behind them.
+        x, y, side = 0, 0, 500
+        d.at(s.open(demo.term('flight.py', f'exec vim +118 {code}', (400, 400)), 'term'), x-side, y)
+        d.at(s.open(demo.term('notes', 'printf "\\n  do not look behind the windows\\n"; exec sleep 9999', (400, 260)), 'term'), x+side, y+60)
+        d.sign('BUILD', x, y-330, 150)
+        x, y = 2500, 100
+        d.widget('todo', x-side, y)
+        d.widget('calendar', x+side, y)
+        d.sign('PLAN', x, y-330, 150)
+        x, y = 100, -1500
+        d.at(s.open(f'mpv --no-config --osc=no --ao=null --vo=wlshm --title=Life {life}', 'mpv', 25), x-side, y)
+        d.widget('stopwatch', x+side, y)
+        d.sign('PLAY', x, y-330, 150)
+        x, y = 2500, -1400
+        d.widget('sysmon', x-side, y)
+        d.widget('world', x+side, y)
+        d.sign('WATCH', x, y-330, 150)
+        s.awm('sign', '--restore')
+        until(lambda: sum(w['app_id'] == 'awm-sign' for w in s.state()['windows']) == 4, 'signs', 15)
+        s.msg('action', 'exec', f'{s.root}/launch --bar')
+        until(lambda: 'asciiwm-bar' in s.state()['layers'], 'bar', 15)
+        self.scene(HERO[0])
+        d.view(0, -60, .84)
+        self.glide([WANDER[0]] * 2, .3)()
+        time.sleep(2.5)
+        filmed, started = self.record('hero', seconds), time.monotonic()
+        moved = self.glide(WANDER, seconds)
+        time.sleep(.6)
+        s.msg('action', 'exec', f'{s.root}/awm tour signs --hold 1.5')
+        for n, name in enumerate(HERO[1:], 1):
+            time.sleep(max(0, started + n * seconds / len(HERO) - time.monotonic()))
+            s.awm('bg', 'set', name)
+        moved()
+        filmed()
+
     def bar(self, seconds=9.0):
         d, s = demo.Demo(self.s), self.s
         code = demo.write(s.home/'canvas/scene.h', (demo.REPO/'lib/eye/legends.h').read_text())
@@ -184,7 +238,7 @@ def demo_layers():
 def main():
     binary, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    only = sys.argv[3:] or ['mouse', 'change', 'bar', 'install']
+    only = sys.argv[3:] or ['hero', 'mouse', 'change', 'bar', 'install']
     os.environ['TZ'] = 'UTC'
     for what in only:
         with tempfile.TemporaryDirectory(prefix='awm-film.', ignore_cleanup_errors=True) as tmp:

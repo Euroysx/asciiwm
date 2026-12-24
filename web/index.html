@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AsciiWm: your Linux desktop on an infinite canvas</title>
-<meta name="description" content="Move your mouse over the backgrounds of AsciiWm, live in your browser. They are the same C code the desktop runs.">
+<meta name="description" content="A Linux desktop without edges, drawn in characters, with creatures behind your windows that see your mouse. Fly around it in your browser.">
 <meta property="og:title" content="AsciiWm: your Linux desktop on an infinite canvas">
-<meta property="og:description" content="Backgrounds made of letters that follow your mouse. Try them live.">
+<meta property="og:description" content="Something behind your windows can see your mouse. Fly around it in your browser.">
 <meta property="og:image" content="https://euroysx.github.io/asciiwm/media/social.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="dark">
@@ -17,55 +17,105 @@
 <script type="module" src="page.js"></script>
 </head>
 <body>
-<header class="stage" id="stage">
-  <canvas id="live" role="img" aria-label="A background drawn from characters that follows the pointer"></canvas>
-  <div class="caption">
-    <div>
-      <h1>AsciiWm puts your Linux desktop on an infinite canvas.</h1>
-      <p id="hint">This is <b id="name" aria-live="polite">letters</b>, one of its backgrounds, running live. Move your mouse over it.</p>
-    </div>
-    <div class="controls">
-      <button type="button" id="next">Next background <kbd>B</kbd></button>
-      <a class="main" href="https://github.com/Euroysx/asciiwm">Get it on GitHub</a>
-    </div>
-  </div>
+<canvas id="live" role="img" aria-label="A background drawn from characters that follows the pointer"></canvas>
+
+<header id="bar">
+  <a class="brand" href="#home">[ AsciiWm ]</a>
+  <nav aria-label="Places">
+    <a href="#scenes">creatures</a>
+    <a href="#desktop">desktop</a>
+    <a href="#install">install</a>
+  </nav>
+  <span class="gap"></span>
+  <button type="button" id="closed" hidden></button>
+  <button type="button" id="next" title="Next background">behind you: <b id="name" aria-live="polite">dragon</b> <kbd>B</kbd></button>
+  <button type="button" id="tour" class="free-only" title="Fly through every place">tour <kbd>T</kbd></button>
+  <button type="button" id="all" class="free-only" title="See everything, or go back">see all <kbd>W</kbd> <span id="zoom">100%</span></button>
+  <a class="hub" href="https://github.com/Euroysx/asciiwm">GitHub</a>
 </header>
-<nav class="strip" id="strip" aria-label="Backgrounds"></nav>
 
-<main>
-  <section>
-    <h2>Change it without touching your work</h2>
-    <p><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> goes to the next one. Your windows stay where they are, and the bar takes on the colour of the scene.</p>
-    <picture>
-      <source srcset="media/change-still.webp" media="(prefers-reduced-motion: reduce)">
-      <img src="media/change.webp" width="960" height="540" loading="lazy" alt="Eight backgrounds changing behind an open editor and a clock while the mouse moves">
-    </picture>
-  </section>
-
-  <section>
-    <h2>Zoom out and see everything you have open</h2>
-    <p>Name each area, then press <kbd>Alt</kbd> <kbd>T</kbd> and the camera flies you through them. Browsers, terminals and editors on the canvas are real windows.</p>
-    <picture>
-      <source srcset="media/overview.webp" media="(prefers-reduced-motion: reduce)">
-      <img src="media/tour.webp" width="960" height="540" loading="lazy" alt="A tour flying between four named places on the canvas">
-    </picture>
-  </section>
-
-  <section>
-    <h2>Install</h2>
-    <p>AsciiWm runs as a window of the Wayland desktop you already use. It lives in one folder, needs no root to run, and leaves your config alone. The installer finds what is missing and asks before adding it; the <a href="https://github.com/Euroysx/asciiwm#what-it-runs-on">README</a> lists the distributions it is tested on.</p>
-    <div class="code">
-<pre id="install">git clone https://github.com/Euroysx/asciiwm
-cd asciiwm
-./setup.sh
-~/.local/share/asciiwm/start</pre>
-      <button type="button" id="copy">Copy</button>
+<main id="world">
+  <section class="place" id="home" data-at="0 0 1360 770" data-scene="dragon">
+    <div class="sign" data-text="AsciiWm" data-box="0 408 760"></div>
+    <div class="intro" data-box="4 566 700">
+      <h1>Your Linux desktop on an infinite canvas.</h1>
+      <p>Real windows, no edges, everything drawn in characters. And something behind them that sees your mouse.</p>
+      <div class="buttons">
+        <a class="main" href="#install">Install it</a>
+        <a href="#scenes">Meet the creatures</a>
+      </div>
     </div>
+    <article class="win" id="shell" data-title="you@canvas" data-box="800 396 560">
+      <div class="log" role="log" data-scroll></div>
+      <form><label for="line">$</label><input id="line" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type a command, for example help"></form>
+    </article>
+    <p class="how free-only" data-box="800 306 560">This page works like the desktop: drag the canvas, turn the wheel, move the windows.</p>
+  </section>
+
+  <section class="place" id="scenes" data-at="1980 -260 1420 830" data-scene="matrix">
+    <h2 class="sign" data-text="CREATURES" data-box="0 20 760"><span>Creatures</span></h2>
+    <p class="lead" data-box="820 24 600">They are not videos. Each one is a C program that draws itself from letters and knows where your mouse is. Pick one to meet it.</p>
+    <div class="wall" id="wall" data-box="0 190 1420"></div>
+  </section>
+
+  <section class="place" id="stage" data-at="1980 1000 1200 780">
+    <article class="win" data-title="behind you" data-box="200 570 800">
+      <div class="who"><p><b id="who">dragon</b> <span id="what"></span></p>
+        <div class="buttons"><button type="button" id="prev">back</button><button type="button" id="on">next</button><a href="#scenes">all ten</a></div></div>
+      <div class="strip" id="strip" data-scroll aria-label="Every background"></div>
+    </article>
+  </section>
+
+  <section class="place" id="desktop" data-at="60 1180 1480 940" data-scene="whale">
+    <h2 class="sign" data-text="DESKTOP" data-box="0 20 640"><span>Desktop</span></h2>
+    <p class="lead" data-box="700 24 780">Put work where you can find it again. Name the places, zoom out to see them all, and let the camera fly you there. Browsers, terminals, editors and games are real windows at native speed.</p>
+    <article class="win" data-title="one take, filmed on the desktop" data-box="0 190 900">
+      <video data-src="media/hero.mp4" poster="media/poster-hero.webp" width="960" height="540" muted loop playsinline preload="none" role="img" aria-label="The camera flies between places named BUILD, PLAN, PLAY and WATCH while a dragon, a titan, koi, a kraken and an eye take turns behind the windows"></video>
+    </article>
+    <article class="win" data-title="the bar feels the mouse too" data-box="930 190 550">
+      <video data-src="media/bar.mp4" poster="media/poster-bar.webp" width="960" height="324" muted loop playsinline preload="none" role="img" aria-label="Characters on the status bar and title bars swell and glow under the mouse"></video>
+    </article>
+    <article class="win" data-title="keys" data-box="930 440 550">
+      <dl class="keys">
+        <div><dt><kbd>Super</kbd> <kbd>D</kbd></dt><dd>find and open anything</dd></div>
+        <div><dt><kbd>Super</kbd> <kbd>W</kbd></dt><dd>see everything you have open</dd></div>
+        <div><dt><kbd>Super</kbd> <kbd>N</kbd></dt><dd>name this place</dd></div>
+        <div><dt><kbd>Super</kbd> <kbd>T</kbd></dt><dd>take the tour</dd></div>
+        <div><dt><kbd>Super</kbd> <kbd>Shift</kbd> <kbd>B</kbd></dt><dd>next creature</dd></div>
+        <div><dt><kbd>Super</kbd> <kbd>/</kbd></dt><dd>every other key</dd></div>
+      </dl>
+      <p class="note">In a window of another desktop, read Alt for Super.</p>
+    </article>
+  </section>
+
+  <section class="place" id="install" data-at="-1780 180 1420 860" data-scene="ufo">
+    <h2 class="sign" data-text="INSTALL" data-box="0 20 580"><span>Install</span></h2>
+    <p class="lead" data-box="640 24 780">In a window of the desktop you have, or as the window manager itself. The installer asks which, finds what is missing, and shows the command before it runs it.</p>
+    <article class="win" data-title="three lines" data-box="0 190 640">
+      <pre id="lines">git clone https://github.com/Euroysx/asciiwm
+cd asciiwm
+./setup.sh</pre>
+      <div class="buttons"><button type="button" class="main" id="copy">Copy</button><a href="https://github.com/Euroysx/asciiwm#install">Read more first</a></div>
+    </article>
+    <article class="win" data-title="setup.sh" data-box="670 190 750">
+      <video data-src="media/install.mp4" poster="media/poster-install.webp" width="960" height="680" muted loop playsinline preload="none" role="img" aria-label="The installer, drawn in characters: a checklist, a progress bar and a closing card"></video>
+    </article>
+    <article class="win" data-title="tested on" data-box="0 478 310">
+      <ul class="plain"><li>Arch Linux</li><li>Debian 13, also on ARM</li><li>Ubuntu 26.04</li><li>Fedora</li><li>openSUSE Tumbleweed</li><li>Void Linux</li><li>Alpine edge</li></ul>
+    </article>
+    <article class="win" data-title="frames a second" data-box="330 478 310">
+      <table>
+        <tr><th scope="row">Intel graphics, 1080p, 240 Hz</th><td>233</td></tr>
+        <tr><th scope="row">Intel graphics, 4K, 144 Hz</th><td>153</td></tr>
+        <tr><th scope="row">No graphics card, 2 cores, 1080p, 60 Hz</th><td>50</td></tr>
+      </table>
+      <p class="note">Four terminals, flying over a moving scene.</p>
+    </article>
   </section>
 </main>
 
 <footer>
-  <p>The backgrounds above are <a href="https://github.com/Euroysx/asciiwm/tree/main/lib/eye">plain C</a>, compiled to WebAssembly for this page. <a href="https://github.com/Euroysx/asciiwm/blob/main/LICENSE">GPL-3.0-or-later</a>.</p>
+  <p>The creatures are <a href="https://github.com/Euroysx/asciiwm/tree/main/lib/eye">plain C</a>, compiled to WebAssembly for this page. <a href="https://github.com/Euroysx/asciiwm/blob/main/LICENSE">GPL-3.0-or-later</a>.</p>
 </footer>
 </body>
 </html>

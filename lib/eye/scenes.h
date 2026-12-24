@@ -7,7 +7,7 @@ enum scene { EYE, SKULL, INK, MATRIX, TORII, PEAKS, KNOT,
              PLASMA, FROST, FOX, PINBALL,
              VINYL, JELLY, KALEIDO, HIGHWAY, BLOOM, CASTLE,
              SHRINE, TITAN, WAVE, PHOENIX, HOURGLASS,
-             HOLLOW, THUNDER, CLASH, SCENES };
+             HOLLOW, THUNDER, CLASH, ANGLER, SCENES };
 static enum scene mode = EYE;
 static const char *names[] = {"eye", "skull", "ink", "matrix", "torii", "peaks", "knot",
                               "blackhole", "whale", "wheat", "forest", "swarm", "city",
@@ -17,7 +17,7 @@ static const char *names[] = {"eye", "skull", "ink", "matrix", "torii", "peaks",
                               "plasma", "frost", "fox", "pinball",
                               "vinyl", "jelly", "kaleido", "highway", "bloom", "castle",
                               "shrine", "titan", "wave", "phoenix", "hourglass",
-                              "hollow", "thunder", "clash"};
+                              "hollow", "thunder", "clash", "angler"};
 static const char *layers[] = {"awm-vermilion", "awm-skull", "awm-ink",  "awm-matrix",
                                "awm-torii",     "awm-peaks", "awm-knot",
                                "awm-blackhole", "awm-whale", "awm-wheat", "awm-forest", "awm-swarm", "awm-city",
@@ -30,7 +30,7 @@ static const char *layers[] = {"awm-vermilion", "awm-skull", "awm-ink",  "awm-ma
                                "awm-plasma", "awm-frost", "awm-fox", "awm-pinball",
                                "awm-vinyl", "awm-jelly", "awm-kaleido", "awm-highway", "awm-bloom", "awm-castle",
                                "awm-shrine", "awm-titan", "awm-wave", "awm-phoenix", "awm-hourglass",
-                               "awm-hollow", "awm-thunder", "awm-clash"};
+                               "awm-hollow", "awm-thunder", "awm-clash", "awm-angler"};
 static bool choose(const char *path) {
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;

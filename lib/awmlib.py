@@ -542,6 +542,7 @@ BACKDROPS = {
     'hollow': ('awm-hollow', '#a56bff'),
     'thunder': ('awm-thunder', '#ffd23a'),
     'clash': ('awm-clash', '#5fc8ff'),
+    'angler': ('awm-angler', '#5ce6e0'),
 }
 STILL_ACCENT = '#86e0d1'
 
