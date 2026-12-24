@@ -54,6 +54,7 @@ def main():
     ap.add_argument('--scene', default='castle')
     ap.add_argument('--plain', action='store_true', help='no characters behind apps')
     ap.add_argument('--mhz', type=int)
+    ap.add_argument('--hz', type=int, help='refresh rate of the test screen, 60 otherwise')
     ap.add_argument('--floor', type=float, default=0, help='fail below this many frames per second')
     args = ap.parse_args()
     if args.cores:
@@ -71,6 +72,10 @@ def main():
             stage.install(config)
             stage.env['WAYLAND_DEBUG'] = 'client'
             with stage.up(mhz=args.mhz) as awm:
+                if args.hz:
+                    sp.run(['swaymsg', '-s', next(stage.rt.glob('sway-ipc.*')), '--',
+                            f'output HEADLESS-1 mode --custom {args.size}@{args.hz}Hz'], env=stage.env, check=True, stdout=log)
+                    time.sleep(2)
                 import json
                 import socket
                 ipc = socket.socket(socket.AF_UNIX)
