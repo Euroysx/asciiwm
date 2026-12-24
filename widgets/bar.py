@@ -869,7 +869,7 @@ class Bar:
 
     # ------------------------------------------------------------ system
     def poll(self):
-        media, light, turn, card = None, None, 0, dd.Gauge()
+        media, light, turn, card = None, None, 0, dd.Graphics()
         while True:
             if turn % 2 == 0 or self.wake.is_set():
                 media, light = dd.track(self.player), dd.backlight()
@@ -901,12 +901,9 @@ class Bar:
         self.cpu = cpu
         self.ram_ring.update(ram or 0, (ram or 0) > .9)
         self.want(gpu=gpu)
-        if gpu:
-            name, busy, vram, heat = gpu
-            self.gpu_ring.update(busy or 0, (heat or 0) >= 87)
-            self.gpu.set_tooltip_text(f'{name} is asleep to save power' if busy is None else ' · '.join(filter(None, (
-                f'{name} {busy*100:.0f}%', vram and f'video memory {vram[0]/1024:.1f} of {vram[1]/1024:.0f} GB',
-                heat and f'{heat:.0f}°C'))))
+        if gpu:  # the ring is the busiest card; the words tell about every one
+            self.gpu_ring.update(max(card['busy'] or 0 for card in gpu), any((card['heat'] or 0) >= 87 for card in gpu))
+            self.gpu.set_tooltip_text('\n'.join(map(dd.gpu_text, gpu)))
         self.want(volume=audio)
         if audio:
             level, muted = audio

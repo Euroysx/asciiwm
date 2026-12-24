@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import re
 import subprocess as sp
+import time
 
 
 def cmd(*args, bus=None, timeout=1.5):
@@ -178,53 +179,207 @@ def battery(root=Path('/sys/class/power_supply')):
     return None
 
 
-def gpu():
-    cards = [p for p in Path('/sys/bus/pci/devices').glob('*')
-             if read(p/'vendor') == '0x10de' and read(p/'class').startswith('0x03')]
-    if cards and all(read(p/'power/runtime_status') == 'suspended' for p in cards):
-        return 'Sleeping', None
-    fields = 'name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw'
-    raw = cmd('nvidia-smi', '--query-gpu='+fields, '--format=csv,noheader,nounits')
-    if raw:
+MAKERS = {'0x10de': 'NVIDIA', '0x1002': 'AMD', '0x8086': 'Intel', '0x1af4': 'Virtual', '0x15ad': 'VMware', '0x1a03': 'ASPEED'}
+CHIPS = {'v3d': 'VideoCore', 'msm': 'Adreno', 'adreno': 'Adreno', 'panfrost': 'Mali', 'panthor': 'Mali', 'lima': 'Mali',
+         'etnaviv': 'Vivante', 'asahi': 'Apple GPU', 'powervr': 'PowerVR', 'tegra-gr3d': 'Tegra'}
+NOT_CARDS = {'', 'vgem', 'vkms', 'evdi', 'vfio-pci', 'faux_driver'}  # no graphics hardware, or handed to a virtual machine
+
+
+def card_name(dev, ids=('/usr/share/hwdata/pci.ids', '/usr/share/misc/pci.ids')):
+    """What people call this graphics card, from the list of PCI names every distribution has."""
+    vendor, device, driver = read(dev/'vendor'), read(dev/'device'), (dev/'driver').resolve().name
+    maker = MAKERS.get(vendor)
+    if not vendor:
+        return next((name for key, name in CHIPS.items() if driver.startswith(key)), driver)
+    for path in ids:
         try:
-            name, busy, used, total, temp, watts = raw.splitlines()[0].split(', ')
-            short = name.replace('NVIDIA GeForce ', '').replace(' Laptop GPU', '')
-            return short, (float(busy), float(used), float(total), float(temp), watts)
-        except (ValueError, IndexError):
-            pass
-    return 'NVIDIA unavailable', None
+            with open(path, encoding='utf-8', errors='replace') as lines:
+                mine = False
+                for line in lines:
+                    if line[0] not in '\t#\n':
+                        if mine:
+                            break
+                        mine = line.startswith(vendor[2:] + ' ')
+                    elif mine and line.startswith('\t' + device[2:] + ' '):
+                        full = line.split(None, 1)[1].strip()
+                        name = re.sub(r'.*\[(.+)\].*', r'\1', full)
+                        name = re.sub(r'^GeForce | (Max-Q|Mobile|Laptop GPU|Series)\b.*$|(?<=\dM) Graphics$', '', name).strip()
+                        if len(name) > 28:  # one number can stand for a row of models
+                            name = name[:27].rpartition('/')[0].strip() + '/…' if '/' in name[:27] else name[:27] + '…'
+                        return name if '[' in full else f'{maker or ""} {name}'.strip()
+        except OSError:
+            continue
+    return f'{maker} graphics' if maker else driver
 
 
-class Gauge:
-    """The graphics card for the bar, without keeping a laptop's card awake.
-
-    Asking an NVIDIA card anything wakes it, so a sleeping one is left alone and an idle
-    one is asked rarely, which gives it time to fall asleep. AMD tells through a file."""
-    REST = 20  # seconds between looks at an idle card
-
-    def __init__(self, root=Path('/sys/bus/pci/devices'), ask=gpu):
-        cards = [p for p in sorted(root.glob('*')) if read(p/'class').startswith('0x03')]
-        self.nvidia = [p for p in cards if read(p/'vendor') == '0x10de']
-        self.amd = next((p for p in cards if (p/'gpu_busy_percent').exists()), None)
-        self.ask, self.last, self.next = ask, None, 0
-
-    def look(self, now):
-        """(name, busy 0-1, VRAM used and total in MB or None, degrees or None), or None without a gauge.
-        busy is None while the card sleeps."""
-        if self.nvidia:
-            if all(read(p/'power/runtime_status') == 'suspended' for p in self.nvidia):
-                self.last, self.next = (self.last[0] if self.last else 'GPU', None, None, None), 0
-            elif now >= self.next:
-                name, got = self.ask()
-                self.last = got and (name, got[0]/100, (got[1], got[2]), got[3])
-                self.next = now + (self.REST if not got or got[0] <= 5 else 0)
-            if self.last:
-                return self.last
-        busy = number(self.amd/'gpu_busy_percent') if self.amd else None
-        if busy is None:
+def ask_nvidia(slots):
+    """{slot: reading} from NVIDIA's own tool. What an old card cannot tell is None."""
+    def value(text):
+        try:
+            return float(text)
+        except ValueError:
             return None
-        used, total = (number(self.amd/f'mem_info_vram_{n}') for n in ('used', 'total'))
-        return 'Radeon', busy/100, (used/2**20, total/2**20) if used is not None and total else None, None
+    raw = cmd('nvidia-smi', '-i', ','.join(slots), '--format=csv,noheader,nounits', '--query-gpu='
+              'pci.bus_id,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw', timeout=4)
+    got = {}
+    for line in (raw or '').splitlines():
+        cells = line.split(', ')
+        if len(cells) == 6:
+            busy, used, total, heat, watts = map(value, cells[1:])
+            got[cells[0].lower()[-12:]] = {'busy': busy if busy is None else busy/100, 'heat': heat, 'watts': watts,
+                                           'vram': (used, total) if used is not None and total else None}
+    return got
+
+
+def engine_use(text):
+    """(client, {engine: (busy, out of or None for nanoseconds, how many)}) from one DRM fdinfo file."""
+    got = dict(re.findall(r'^(drm-[^:\s]+):\s*(\S+)', text, re.M))
+    engines = {}
+    for key, raw in got.items():
+        kind, _, name = key[4:].partition('-')
+        if kind == 'cycles' and f'drm-total-cycles-{name}' in got:
+            whole = got[f'drm-total-cycles-{name}']
+        elif kind == 'engine' and not name.startswith('capacity-'):
+            whole = None
+        else:
+            continue
+        many = got.get(f'drm-engine-capacity-{name}', '1')
+        if raw.isdigit() and many.isdigit() and (whole is None or whole.isdigit()):
+            engines[name] = int(raw), whole and int(whole), max(1, int(many))
+    return got.get('drm-client-id'), engines
+
+
+class Graphics:
+    """Every graphics card in the computer, whoever made it, without keeping a laptop's card awake.
+
+    NVIDIA's driver only answers its own tool, and answering wakes the card: one that sleeps is left
+    alone and an idle one is asked rarely. AMD has a file for the whole card. For all others the kernel
+    counts, for each program, the time it kept the card busy; Intel can also tell how long it rested."""
+    REST = 20  # seconds between questions to an idle NVIDIA card
+    RESCAN = 60  # a card in a dock can come and go
+
+    def __init__(self, drm='/sys/class/drm', pci='/sys/bus/pci/devices', proc='/proc', ask=ask_nvidia):
+        self.drm, self.pci, self.proc, self.ask = Path(drm), Path(pci), Path(proc), ask
+        self.cards, self.scanned, self.names = {}, None, {}
+        self.nvidia, self.due = {}, {}
+        self.clients, self.counted, self.rested, self.at = {}, set(), {}, None
+
+    def scan(self):
+        found = {p.resolve() for p in self.drm.glob('renderD*/device')}
+        found |= {p.resolve() for p in self.pci.glob('*') if read(p/'vendor') == '0x10de' and read(p/'class').startswith('0x03')}
+        self.cards = {}
+        for dev in sorted(found):
+            driver = (dev/'driver').resolve().name if (dev/'driver').exists() else ''
+            if driver not in NOT_CARDS:
+                self.cards[dev] = driver, {p.name for p in dev.glob('drm/*')}
+                if dev not in self.names:
+                    self.names[dev] = card_name(dev)
+
+    def programs(self, cards):
+        """{card: how busy its busiest engine is, 0-1} by adding up the programs we may look at."""
+        owner = {node: dev for dev in cards for node in self.cards[dev][1]}
+        now, fresh, spent, seen = time.monotonic_ns(), {}, {}, set()
+        root = str(self.proc)
+        for folder in (f'{root}/{pid}' for pid in os.listdir(root) if pid.isdigit()):
+            try:
+                files = os.listdir(folder + '/fd')
+            except OSError:
+                continue
+            for fd in files:
+                try:
+                    path = os.readlink(f'{folder}/fd/{fd}')
+                except OSError:
+                    continue
+                dev = owner.get(path[9:]) if path.startswith('/dev/dri/') else None
+                if not dev:
+                    continue
+                client, engines = engine_use(read(Path(folder, 'fdinfo', fd)))
+                if not client or not engines or (dev, client) in fresh:
+                    continue
+                seen.add(dev)
+                was = self.clients.get((dev, client), {})
+                fresh[dev, client] = {}
+                for name, (busy, whole, many) in engines.items():
+                    before = was.get(name)
+                    if not was and whole is None and dev in self.counted:
+                        before = 0, None  # it started since the last look, and so did its count
+                    if before:
+                        busy = max(busy, before[0])  # a driver may briefly tell less than it did
+                        run, out_of = spent.get((dev, name), (0, 0))
+                        span = (whole - before[1] if whole is not None and before[1] is not None else now - self.at) * many
+                        spent[dev, name] = run + busy - before[0], max(out_of, span)
+                    fresh[dev, client][name] = busy, whole
+        first, self.clients, self.counted, self.at = self.at is None, fresh, seen, now
+        if first:
+            return {}
+        use = dict.fromkeys(seen, 0.0)
+        for (dev, _), (run, out_of) in spent.items():
+            if out_of > 0:
+                use[dev] = max(use[dev], min(1.0, run/out_of))
+        return use
+
+    def resting(self, dev, now):
+        """How busy an Intel card is by the time it did not rest, for kernels that do not count programs."""
+        files = [*dev.glob('drm/card*/gt/gt*/rc6_residency_ms'), *dev.glob('tile*/gt*/gtidle/idle_residency_ms')]
+        idle = [v for v in map(number, files or dev.glob('drm/card*/power/rc6_residency_ms')) if v is not None]
+        was, self.rested[dev] = self.rested.get(dev), (now, idle)
+        if not idle or not was or len(was[1]) != len(idle) or now <= was[0]:
+            return None
+        return max(0.0, min(1.0, 1 - min(b - a for a, b in zip(was[1], idle)) / (now - was[0]) / 1000))
+
+    def look(self, now, patient=True):
+        """One dict for each card: name, asleep, busy 0-1, vram (used, all) in MB, heat in degrees, watts.
+        What a card does not tell is None. busy is also None the first time for cards that only count."""
+        if self.scanned is None or now - self.scanned >= self.RESCAN:
+            self.scan()
+            self.scanned = now
+        cards = []
+        for dev, (driver, _) in self.cards.items():
+            cards.append((dev, driver, dict(name=self.names[dev], asleep=read(dev/'power/runtime_status') == 'suspended',
+                                            busy=None, vram=None, heat=None, watts=None)))
+        awake = [(dev, driver, card) for dev, driver, card in cards if not card['asleep']]
+        for dev, _, card in cards:
+            if card['asleep']:
+                self.due.pop(dev, None)
+                self.nvidia.pop(dev, None)
+                self.rested.pop(dev, None)
+        ask = [dev for dev, driver, _ in awake if driver == 'nvidia' and (not patient or now >= self.due.get(dev, 0))]
+        if ask:
+            got = self.ask([dev.name for dev in ask])
+            for dev in ask:
+                self.nvidia[dev] = got.get(dev.name, {})
+                self.due[dev] = now + (0 if (self.nvidia[dev].get('busy') or 0) > .05 else self.REST)
+        count = []
+        for dev, driver, card in awake:
+            if driver == 'nvidia':
+                card.update(self.nvidia.get(dev, {}))
+                continue
+            busy = number(dev/'gpu_busy_percent')
+            card['busy'] = None if busy is None else min(1.0, busy/100)
+            if busy is None and read(dev/'profiling') != '0':  # a Mali whose counters are off would say 0
+                count.append((dev, card))
+            used, total = (number(dev/f'mem_info_vram_{n}') for n in ('used', 'total'))
+            card['vram'] = (used/2**20, total/2**20) if used is not None and total else None
+            heat = next((v for v in map(number, sorted(dev.glob('hwmon/hwmon*/temp*_input'))) if v is not None), None)
+            watts = next((v for n in ('average', 'input') for v in map(number, dev.glob(f'hwmon/hwmon*/power1_{n}'))
+                          if v is not None), None)
+            card['heat'], card['watts'] = heat and heat/1000, watts and watts/1e6
+        use = self.programs([dev for dev, _ in count]) if count else {}
+        for dev, card in count:
+            rest = self.resting(dev, now)
+            card['busy'] = use.get(dev, rest)
+        return [card for _, _, card in cards]
+
+
+def gpu_text(card):
+    """One line about a card."""
+    if card['asleep']:
+        return f"{card['name']} · asleep to save power"
+    busy, vram, heat, watts = (card[k] for k in ('busy', 'vram', 'heat', 'watts'))
+    return ' · '.join(filter(None, (
+        card['name'], 'load unknown' if busy is None else f'{busy*100:.0f}%',
+        vram and f'video memory {vram[0]/1024:.1f} of {vram[1]/1024:.0f} GB', heat and f'{heat:.0f}°C',
+        watts and f'{watts:.0f} W')))
 
 
 def matches(windows, query):
