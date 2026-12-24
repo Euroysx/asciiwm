@@ -751,6 +751,16 @@ pub enum TitleBarStyle {
     Ascii,
 }
 
+/// What the empty parts of an app show: where it draws one flat colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AppBackground {
+    /// What the app draws.
+    #[default]
+    Plain,
+    /// Characters in the app's own colour, lighter on a dark app and darker on a light one.
+    Ascii,
+}
+
 /// Where a centering navigation parks the focused window in the viewport.
 ///
 /// Deliberately not [`Direction`]'s vocabulary: `[outputs.hot_corners]` already
@@ -1029,6 +1039,8 @@ pub struct WindowRule {
     pub decoration: Option<DecorationMode>,
     pub blur: bool,
     pub opacity: Option<f64>,
+    /// `None` means inherit `[decorations] app_background`.
+    pub app_background: Option<AppBackground>,
     pub pass_keys: PassKeys,
     /// Which compositor `[mouse.*]` bindings are forwarded to the app instead
     /// of being handled by the compositor. Resolved against the window under
@@ -1088,6 +1100,8 @@ pub struct AppliedWindowRule {
     pub decoration: Option<DecorationMode>,
     pub blur: bool,
     pub opacity: Option<f64>,
+    /// `None` means inherit `[decorations] app_background`.
+    pub app_background: Option<AppBackground>,
     pub pass_keys: PassKeys,
     pub pass_mouse: PassMouse,
     /// Explicit window position requested by the matching rule(s).
@@ -1151,6 +1165,9 @@ impl AppliedWindowRule {
         if let Some(op) = rule.opacity {
             self.opacity = Some(op);
         }
+        if rule.app_background.is_some() {
+            self.app_background = rule.app_background;
+        }
         if let Some(pos) = rule.position {
             self.position = Some(pos);
         }
@@ -1206,6 +1223,7 @@ impl From<&WindowRule> for AppliedWindowRule {
             decoration: rule.decoration.clone(),
             blur: rule.blur,
             opacity: rule.opacity,
+            app_background: rule.app_background,
             pass_keys: rule.pass_keys.clone(),
             pass_mouse: rule.pass_mouse.clone(),
             position: rule.position,
@@ -1344,6 +1362,10 @@ pub struct DecorationConfig {
     pub font_weight: FontWeight,
     pub title_align: TitleAlign,
     pub title_bar_style: TitleBarStyle,
+    /// What the empty parts of an app show. Per-window `app_background` rules override this.
+    pub app_background: AppBackground,
+    /// How strong the characters of [`AppBackground::Ascii`] are, from 0.0 to 1.0.
+    pub app_background_strength: f64,
 }
 
 impl Default for DecorationConfig {
@@ -1366,8 +1388,66 @@ impl Default for DecorationConfig {
             font_weight: FontWeight::Medium,
             title_align: TitleAlign::Center,
             title_bar_style: TitleBarStyle::Plain,
+            app_background: AppBackground::Plain,
+            app_background_strength: 0.3,
         }
     }
+}
+
+/// The two colours characters are drawn in on an app, and how strongly.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AsciiInk {
+    /// On a dark app.
+    pub light: [u8; 4],
+    /// On a light app.
+    pub dark: [u8; 4],
+    pub strength: f32,
+}
+
+impl AsciiInk {
+    /// How far a change in the app reaches, in logical px: a cell and its margin
+    /// in `corner_clip.glsl`, plus the pixel its samples blend in.
+    pub const REACH: (f64, f64) = (22.0, 28.0);
+
+    /// A small number that tells two inks apart, 1 to 251.
+    pub fn mark(&self) -> u8 {
+        let sum = (self.light.iter().chain(&self.dark))
+            .chain(&self.strength.to_bits().to_le_bytes())
+            .fold(7u32, |sum, &v| (sum * 31 + u32::from(v)) % 251);
+        sum as u8 + 1
+    }
+}
+
+/// The characters on an app's empty parts, or `None` to leave it as it is.
+/// Fullscreen windows and widgets always are: a game or a video there keeps
+/// its direct way to the screen, and a widget draws itself.
+pub fn effective_ascii_ink(
+    applied: Option<&AppliedWindowRule>,
+    decorations: &DecorationConfig,
+    is_fullscreen: bool,
+) -> Option<AsciiInk> {
+    let wanted = applied
+        .and_then(|r| r.app_background)
+        .unwrap_or(decorations.app_background);
+    if wanted == AppBackground::Plain
+        || is_fullscreen
+        || applied.is_some_and(|r| r.is_widget())
+        || decorations.app_background_strength <= 0.0
+    {
+        return None;
+    }
+    let luma = |c: [u8; 4]| 3 * u32::from(c[0]) + 6 * u32::from(c[1]) + u32::from(c[2]);
+    let (bg, fg) = (decorations.bg_color, decorations.fg_color);
+    let (dark, light) = if luma(bg) < luma(fg) {
+        (bg, fg)
+    } else {
+        (fg, bg)
+    };
+    Some(AsciiInk {
+        light,
+        dark,
+        strength: decorations.app_background_strength as f32,
+    })
 }
 
 /// Effective border width for a window. `decoration = "none"` hard-vetoes the

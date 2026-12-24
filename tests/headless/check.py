@@ -480,6 +480,12 @@ s.run()
                     press('corners', .1)
                     until(lambda: tuned('decorations', 'corner_radius') < 6, 'corner slider')
                     assert type(tuned('decorations', 'corner_radius')) is int
+                    press('apps-ascii')
+                    until(lambda: tuned('decorations', 'app_background') == 'plain', 'characters in apps off')
+                    press('apps-ascii')
+                    until(lambda: tuned('decorations', 'app_background') == 'ascii', 'characters in apps on')
+                    press('apps-strength', .9)
+                    until(lambda: tuned('decorations', 'app_background_strength') > .7, 'strength slider')
                     press('reset-frame')
                     until(lambda: (tuned('decorations', 'title_bar_height'), tuned('decorations', 'corner_radius')) ==
                           (30, 16), 'frame reset')

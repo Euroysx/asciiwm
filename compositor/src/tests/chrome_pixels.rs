@@ -2660,3 +2660,152 @@ fn with_the_default_max_a_zoom_out_and_back_redraws_the_same_frame() {
 
     assert_same_pixels(&before, &scene.frame());
 }
+
+// ---- characters on the empty parts of an app
+
+const ASCII: &str = "[background]\ntype = \"none\"\n[decorations]\nshadow = false\n\
+    bg_color = \"#000000\"\nfg_color = \"#ffffff\"\n";
+const APP: (u16, u16) = (400, 300);
+
+/// A flat app of `paper` with a paragraph, a one pixel line, and a small button.
+fn app(paper: [u8; 3]) -> Vec<u8> {
+    let (w, h) = (i32::from(APP.0), i32::from(APP.1));
+    let ink = paper.map(|v| if v < 128 { 230 } else { 20 });
+    let button = paper.map(|v| if v < 128 { v + 30 } else { v - 30 });
+    let mut buf = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let text =
+                (20..200).contains(&x) && (20..90).contains(&y) && (y - 20) % 18 < 9 && x % 7 == 2;
+            let line = y == 201 || x == 301;
+            let rgb = if text || line {
+                ink
+            } else if (40..72).contains(&x) && (230..260).contains(&y) {
+                button
+            } else {
+                paper
+            };
+            buf.extend([rgb[2], rgb[1], rgb[0], 255]);
+        }
+    }
+    buf
+}
+
+/// The app drawn with `toml`, cut out of the frame.
+fn drawn_app(toml: &str, app_id: &str, pixels: &[u8]) -> Option<RgbaImage> {
+    let mut scene = Scene::new(toml, OUTPUT_LOGICAL, 1.0, |f| {
+        let id = f.add_client();
+        super::map_window_shm(
+            f,
+            id,
+            app_id,
+            APP,
+            (i32::from(APP.0), i32::from(APP.1)),
+            pixels,
+        );
+    })?;
+    let window = window_by_app_id(&mut scene.f, app_id).expect("the app mapped");
+    let at = window_position(&mut scene.f, &window);
+    let origin = viewport_region(&scene.output).loc;
+    let frame = scene.frame();
+    Some(
+        image::imageops::crop_imm(
+            &frame,
+            (at.x - origin.x) as u32,
+            (at.y - origin.y) as u32,
+            u32::from(APP.0),
+            u32::from(APP.1),
+        )
+        .to_image(),
+    )
+}
+
+fn changed(a: &RgbaImage, b: &RgbaImage) -> Vec<(u32, u32)> {
+    a.enumerate_pixels()
+        .filter(|&(x, y, p)| p != b.get_pixel(x, y))
+        .map(|(x, y, _)| (x, y))
+        .collect()
+}
+
+#[test]
+#[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
+fn characters_fill_only_the_empty_parts_of_an_app() {
+    let _gl = gl::lock();
+    let on = format!("{ASCII}app_background = \"ascii\"\n");
+    for (paper, lighter) in [
+        ([30, 32, 40], true),
+        ([250, 250, 248], false),
+        ([0, 0, 0], true),
+    ] {
+        let pixels = app(paper);
+        let Some(plain) = drawn_app(ASCII, "app", &pixels) else {
+            return;
+        };
+        let ascii = drawn_app(&on, "app", &pixels).unwrap();
+        let cells = changed(&plain, &ascii);
+        let share = cells.len() as f64 / f64::from(APP.0) / f64::from(APP.1);
+        assert!((0.03..0.35).contains(&share), "{share} of the app has ink");
+        for (x, y) in cells {
+            let (was, now) = (plain.get_pixel(x, y), ascii.get_pixel(x, y));
+            assert_eq!(was.0[..3], paper, "({x}, {y}) is empty in the app");
+            assert_eq!(now[3], 255);
+            assert_eq!(now[1] > was[1], lighter, "({x}, {y}) {was:?} to {now:?}");
+            // A cell with a margin of 2 px around the text, the lines and the button.
+            assert!(
+                !((18..202).contains(&x) && (18..85).contains(&y)),
+                "text at ({x}, {y})"
+            );
+            assert!(
+                !(199..=203).contains(&y) && !(299..=303).contains(&x),
+                "line at ({x}, {y})"
+            );
+            assert!(
+                !((38..74).contains(&x) && (228..262).contains(&y)),
+                "button at ({x}, {y})"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
+fn pictures_and_apps_that_opt_out_have_no_characters() {
+    let _gl = gl::lock();
+    let on = format!("{ASCII}app_background = \"ascii\"\n");
+    let flat = app([30, 32, 40]);
+    let picture = pattern(i32::from(APP.0), i32::from(APP.1));
+    let none = format!("{on}app_background_strength = 0.0\n");
+    let rule = |what: &str| format!("{on}[[window_rules]]\napp_id = \"app\"\n{what}\n");
+    for (toml, pixels) in [
+        (on.clone(), &picture),
+        (none, &flat),
+        (rule("app_background = \"plain\""), &flat),
+        (rule("widget = true"), &flat),
+    ] {
+        let Some(plain) = drawn_app(ASCII, "app", pixels) else {
+            return;
+        };
+        let got = drawn_app(&toml, "app", pixels).unwrap();
+        // A widget may be placed elsewhere, never drawn differently.
+        assert_eq!(changed(&plain, &got).len(), 0, "{toml}");
+    }
+    let only_one =
+        format!("{ASCII}[[window_rules]]\napp_id = \"app\"\napp_background = \"ascii\"\n");
+    let plain = drawn_app(ASCII, "app", &flat).unwrap();
+    assert!(!changed(&plain, &drawn_app(&only_one, "app", &flat).unwrap()).is_empty());
+}
+
+#[test]
+#[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
+fn windows_with_characters_are_drawn_alike_in_frame_and_capture() {
+    let _gl = gl::lock();
+    let on = format!("{ASCII}corner_radius = 9\napp_background = \"ascii\"\n");
+    for scale in SCALES {
+        frame_and_capture_agree(scale, &on, |f, scale| {
+            let id = f.add_client();
+            let t = texels(APP, scale);
+            let flat = super::render_pixels::solid_bgra(t.0, t.1, [40, 32, 30, 255], false);
+            super::map_window_shm(f, id, "app", APP, t, &flat);
+        });
+    }
+}

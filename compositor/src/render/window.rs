@@ -103,12 +103,12 @@ pub(super) fn push_window<R: AsciiRenderer>(
         )),
         (geo.size.w as f64, geo.size.h as f64).into(),
     );
-    let clipped = match (chrome.content_clip(), render.corner_clip_shader.as_ref()) {
+    let clipped = match (chrome.content_clip(), render.clip_program(chrome.ink())) {
         (Some(radii), Some(shader)) => {
             push_corner_clipped_elements(
                 target,
                 elems,
-                shader,
+                &shader,
                 geometry,
                 radii,
                 place.zoom,

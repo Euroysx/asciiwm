@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use asciiwm::canvas::CanvasBounds;
+use asciiwm::config::AsciiInk;
 use smithay::backend::renderer::element::Id;
 use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 use smithay::backend::renderer::gles::element::PixelShaderElement;
@@ -9,6 +10,7 @@ use smithay::reexports::wayland_server::backend::ObjectId;
 use smithay::utils::{Logical, Size};
 
 use crate::decorations::DecorationKey;
+use crate::render::ClipProgram;
 
 use super::CaptureOutputState;
 
@@ -21,6 +23,8 @@ pub struct RenderCache {
     pub border_shader: Option<GlesPixelProgram>,
     pub fill_shader: Option<GlesPixelProgram>,
     pub corner_clip_shader: Option<GlesTexProgram>,
+    /// The same with characters on the app's empty parts.
+    pub ascii_clip_shader: Option<GlesTexProgram>,
     pub background_shader: Option<GlesPixelProgram>,
     /// The canvas period of `background_shader`'s camera use, where the
     /// compositor knows it (the built-in dot grid). Set with the program.
@@ -111,6 +115,7 @@ impl RenderCache {
             border_shader: None,
             fill_shader: None,
             corner_clip_shader: None,
+            ascii_clip_shader: None,
             background_shader: None,
             background_shader_period: None,
             background_is_animated: false,
@@ -153,6 +158,7 @@ impl RenderCache {
         self.border_shader = crate::render::compile_border_shader(renderer);
         self.fill_shader = crate::render::compile_fill_shader(renderer);
         self.corner_clip_shader = crate::render::compile_corner_clip_shader(renderer);
+        self.ascii_clip_shader = crate::render::compile_ascii_clip_shader(renderer);
         let (blur_down, blur_up, blur_mask) = crate::render::compile_blur_shaders(renderer);
         self.blur_down_shader = blur_down;
         self.blur_up_shader = blur_up;
@@ -160,6 +166,17 @@ impl RenderCache {
         // The blur's wrap mode is a property of the GL context, and this is a
         // new one.
         self.blur_wrap_mode = None;
+    }
+
+    /// The program to clip an app with, drawing `ink`'s characters if it has any.
+    pub(crate) fn clip_program(&self, ink: Option<AsciiInk>) -> Option<ClipProgram> {
+        match (ink, &self.ascii_clip_shader) {
+            (Some(ink), Some(program)) => Some(ClipProgram {
+                program: program.clone(),
+                ink: Some(ink),
+            }),
+            _ => self.corner_clip_shader.as_ref().map(ClipProgram::plain),
+        }
     }
 
     pub fn remove_capture_state(&mut self, output_name: &str) {

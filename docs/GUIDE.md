@@ -19,6 +19,18 @@ Everything the [README](../README.md) leaves out.
 - It uses no network and no root. The only file it writes is a package count in `~/.cache` on RPM systems and NixOS, where counting is slow.
 - `tests/fetch-distros.py` runs it inside real images of more than 50 distributions and compares its package count with their own package managers.
 
+## Characters in apps
+
+The canvas draws them itself, so no app needs a theme for it. A cell gets a character only where the app shows one flat colour in it and around it. Text, pictures, lines and small buttons stay as the app drew them. The characters lie still and fade out as you zoom out. Fullscreen windows have none, so games and films are untouched.
+
+To leave one app out, add this to `config.toml` and press **Alt + R**. `asciiwm msg state` shows the names.
+
+```toml
+[[window_rules]]
+app_id = "firefox"
+app_background = "plain"
+```
+
 ## Long-running apps
 
 `AWM_PROTECT` takes a comma-separated list of app IDs that AsciiWm must never move,
@@ -36,7 +48,7 @@ default, so nothing is special-cased for anyone.
 - Alt+Shift+S snips a region, Alt+Shift+P captures the canvas, Alt+Shift+G browses recent captures, Alt+Shift+B cycles the background. Both capture shortcuts save private PNGs in the Pictures `Screenshots` folder and copy to **both** the desktop and AsciiWm clipboards. Clipboard managers may retain copies. For file only, run `awm snip --no-copy`. Escape cancels selection.
 - **Alt + Shift + I** opens the widget picker. Open widgets appear first, marked **[x]**. Click a row or press Enter to toggle it. The small pinned clock (`hud`), canvas clock (`clock`) and dock (`dock`) are independent. **Alt + I** toggles the pinned clock and dock as a pair.
 - **Alt + `** shows or hides the status bar: zoom ring and live radar (click to fly, scroll to zoom), the focused window with an icon per open window, then media, CPU, memory, GPU (NVIDIA and AMD), volume, battery, background, clock and settings. The accent follows the background. It is drawn from characters that follow the mouse and lie still when it does; *ASCII, follows mouse* on the settings panel's Bar page switches to a plain look.
-- The settings panel (the bar's gear, or `awmw toggle settings`) has six pages. *Look*: background pictures, *See-through* apps with an amount and *Blur background*, window frames, and *ASCII cards*, which changes this panel and the signs at once and every card and sheet you open from then on, and *ASCII menus*, which switches Alt+D and the other lists between characters and fuzzel. The panel's characters follow the mouse like the bar's. *Mouse*: a pointer drawn with characters or any installed one, its size, a row of shapes to try it on, hover focus and edge pan. *Control*: flight speed, effects, zoom step, volume, brightness and power mode. *Widgets*: every widget as an on/off button and the scratchpads. *Bar*: which parts the bar shows. *System*: health check, settings backup and restore, and start-up. Changes are checked before they are saved and survive a re-install; `./install.sh --force` restores the shipped values.
+- The settings panel (the bar's gear, or `awmw toggle settings`) has six pages. *Look*: background pictures, *See-through* apps with an amount and *Blur background*, *ASCII in apps*, which draws characters wherever an app shows only its plain background, window frames, and *ASCII cards*, which changes this panel and the signs at once and every card and sheet you open from then on, and *ASCII menus*, which switches Alt+D and the other lists between characters and fuzzel. The panel's characters follow the mouse like the bar's. *Mouse*: a pointer drawn with characters or any installed one, its size, a row of shapes to try it on, hover focus and edge pan. *Control*: flight speed, effects, zoom step, volume, brightness and power mode. *Widgets*: every widget as an on/off button and the scratchpads. *Bar*: which parts the bar shows. *System*: health check, settings backup and restore, and start-up. Changes are checked before they are saved and survive a re-install; `./install.sh --force` restores the shipped values.
 - Everyday tools, from that panel or **Alt + Shift + I**: *Processes*, *Places and layouts* (never moves or starts `.exe` windows, or apps listed in `AWM_PROTECT`), *Watch* (your own status commands from `~/.config/awm/watch.json`), *Colours* (HEX, RGB, MQL5) and *Updates*.
 - One-click tools on the bar: apps, widgets, screenshot (right-click for the whole view), record, clipboard, read text, colours, notes, calculator and focus mode, plus microphone, brightness and a *Power* card (lock, sleep, restart, shut down; all but the lock need a second click). A lit button means its card is open. The *Power* card warns while MetaTrader 5 runs. Name its Wine prefix as `"mt5_prefix"` in `~/.local/state/awm/panel.json` if you have several.
 - Connections: *Wi-Fi* (join, leave; passwords are piped to NetworkManager, never put on a command line), *Bluetooth* (needs `bluetoothctl`), *Weather* (open-meteo.com, only after you type a city) and a *Risk calculator* for lot sizes. The bar shows Wi-Fi, Bluetooth, network speed, weather (*city?* until you click it and type one), waiting updates (a tick when there are none) and a keep-awake button, and drops the least important parts on a narrow screen.

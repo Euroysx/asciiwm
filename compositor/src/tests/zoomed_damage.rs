@@ -929,3 +929,96 @@ fn the_void_leaves_no_stale_pixels_as_the_windows_box_moves_under_a_still_camera
         );
     }
 }
+
+/// Whether a cell has a character depends on what is around it, so a letter the
+/// app draws, and says is all that changed, changes pixels it said nothing about.
+fn assert_typing_leaves_no_stale_characters(scale: Option<f64>, zoom: f64) {
+    let _gl = gl::lock();
+    let toml = "[background]\ntype = \"none\"\n[decorations]\nshadow = false\n\
+                bg_color = \"#000000\"\nfg_color = \"#ffffff\"\n\
+                app_background = \"ascii\"\napp_background_strength = 1.0\n";
+    let Some(mut scene) = Scene::on_output(toml, scale, zoom, Content::Opaque) else {
+        return;
+    };
+    let (w, h) = (i32::from(TOP.0), i32::from(TOP.1));
+    let mut pixels = super::render_pixels::solid_bgra(w, h, [40, 30, 20, 255], false);
+    let (client, surface) = (scene.client, scene.top_surface.clone());
+    commit_content(&mut scene.f, client, &surface, TOP, &pixels, &[]);
+    let mut last = scene.assert_frame_matches_a_full_redraw("the empty app");
+    for (n, (x, y)) in [(120, 90), (131, 90), (60, 41), (7, 150)]
+        .into_iter()
+        .enumerate()
+    {
+        for row in y..y + 9 {
+            for column in x..x + 3 {
+                let i = ((row * w + column) * 4) as usize;
+                pixels[i..i + 4].fill(255);
+            }
+        }
+        let window = scene.f.client(client).window(&surface);
+        window.attach_shm_buffer_changed((w, h), &pixels, (x, y, 3, 9));
+        window.commit();
+        scene.f.double_roundtrip(client);
+        let now = scene.assert_frame_matches_a_full_redraw(&format!("letter {n}"));
+        assert!(now != last, "letter {n} shows");
+        last = now;
+    }
+}
+
+#[test]
+#[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
+fn typing_over_characters_leaves_no_stale_ones() {
+    assert_typing_leaves_no_stale_characters(None, 1.0);
+}
+
+#[test]
+#[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
+fn typing_over_characters_leaves_no_stale_ones_zoomed() {
+    assert_typing_leaves_no_stale_characters(None, 0.77);
+    assert_typing_leaves_no_stale_characters(None, 1.6);
+}
+
+#[test]
+#[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
+fn typing_over_characters_leaves_no_stale_ones_at_a_fractional_scale() {
+    assert_typing_leaves_no_stale_characters(Some(1.5), 1.0);
+}
+
+/// An idle app commits nothing, so only the settings themselves can repaint it.
+#[test]
+#[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
+fn a_reload_of_the_characters_repaints_an_idle_app() {
+    let _gl = gl::lock();
+    let toml = |more: &str| {
+        format!(
+            "[background]\ntype = \"none\"\n[decorations]\nshadow = false\n\
+             bg_color = \"#000000\"\nfg_color = \"#ffffff\"\n{more}"
+        )
+    };
+    let Some(mut scene) = Scene::new(&toml(""), 1.0, Content::Opaque) else {
+        return;
+    };
+    let pixels = super::render_pixels::solid_bgra(
+        i32::from(TOP.0),
+        i32::from(TOP.1),
+        [40, 30, 20, 255],
+        false,
+    );
+    let (client, surface) = (scene.client, scene.top_surface.clone());
+    commit_content(&mut scene.f, client, &surface, TOP, &pixels, &[]);
+    let plain = scene.assert_frame_matches_a_full_redraw("plain");
+    let mut last = plain.clone();
+    for more in [
+        "app_background = \"ascii\"\n",
+        "app_background = \"ascii\"\napp_background_strength = 0.8\n",
+        "app_background = \"ascii\"\napp_background_strength = 0.79\n",
+    ] {
+        reload(&mut scene, &toml(more));
+        let now = scene.assert_frame_matches_a_full_redraw(more);
+        assert!(now != last, "{more} shows");
+        last = now;
+    }
+    reload(&mut scene, &toml(""));
+    let again = scene.assert_frame_matches_a_full_redraw("plain again");
+    assert!(again == plain, "the app is as it was");
+}

@@ -3,6 +3,7 @@
 ## Unreleased
 
 **New**
+- Every app has characters on its background: terminals, browsers, file managers, whatever toolkit they use, dark or light. Text, pictures and buttons stay clean. *Settings, Look, ASCII in apps* switches it and sets how strong it is; a window rule with `app_background = "plain"` leaves one app out.
 - `awmfetch`, or `awm fetch`: this computer on one card, with the distribution spelled in big letters in its own colour. One shell script for any Linux, also without the rest of AsciiWm.
 - 22 more mouse pointers, 28 in all: `sword`, `wand`, `bolt`, `pencil`, `plane`, `candle`, `target`, `rocket`, `fish`, `ghost`, `skull`, `heart`, `comet`, `cat`, `bull`, `ufo`, `invader`, `eye`, `ninja`, `snake`, `gem` and `rose`.
 - *Settings, Look, See-through* shows the background through every app, as much as you like, with or without *Blur background*. Focus mode gives windows back the look they had.

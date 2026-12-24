@@ -25,6 +25,8 @@ use smithay::backend::renderer::multigpu::gbm::GbmGlesBackend;
 use crate::backend::udev::{MultiGpuFrame, MultiGpuRenderer, MultiGpuRendererError};
 use crate::render::bridge::GlesBridge;
 use crate::render::renderer::{AsGlesFrame, AsciiRenderer};
+use crate::render::shaders::ClipProgram;
+use asciiwm::config::AsciiInk;
 
 /// Render element that tiles a texture across an area using a custom GLSL shader.
 /// Behaves like `PixelShaderElement` for element tracking (stable ID, area-based
@@ -1216,7 +1218,7 @@ pub(super) fn clip_uniforms(
 ///   output pixel wide at any canvas zoom.
 pub struct RoundedCornerElement<R: AsciiRenderer> {
     inner: WaylandSurfaceRenderElement<R>,
-    shader: GlesTexProgram,
+    shader: ClipProgram,
     geometry: Rectangle<f64, Logical>,
     corner_radius: [f32; 4],
     output_scale: f64,
@@ -1226,7 +1228,7 @@ pub struct RoundedCornerElement<R: AsciiRenderer> {
 impl<R: AsciiRenderer> RoundedCornerElement<R> {
     pub fn new(
         inner: WaylandSurfaceRenderElement<R>,
-        shader: GlesTexProgram,
+        shader: ClipProgram,
         geometry: Rectangle<f64, Logical>,
         corner_radius: [f32; 4],
         output_scale: f64,
@@ -1308,7 +1310,7 @@ impl<R: AsciiRenderer> RoundedCornerElement<R> {
             clip.clip.size.h as f32 / aa_scale,
         );
 
-        vec![
+        self.shader.uniforms(vec![
             Uniform::new("aa_scale", aa_scale),
             Uniform::new("geo_size", geo_size_logical),
             Uniform::new(
@@ -1328,7 +1330,7 @@ impl<R: AsciiRenderer> RoundedCornerElement<R> {
                 },
             ),
             Uniform::new("sample_bounds", clip.sample_bounds),
-        ]
+        ])
     }
 }
 
@@ -1362,8 +1364,23 @@ impl<R: AsciiRenderer> Element for RoundedCornerElement<R> {
         let damage = self.inner.damage_since(scale, commit);
         let mut geo = painted_rect(self.geometry, scale);
         geo.loc -= self.geometry(scale).loc;
+        // Whether a cell has a character depends on the whole cell and a little
+        // around it, so a letter typed there changes pixels the app didn't touch.
+        let reach = if self.shader.ink.is_some() {
+            Point::from((
+                (AsciiInk::REACH.0 * scale.x).ceil() as i32,
+                (AsciiInk::REACH.1 * scale.y).ceil() as i32,
+            ))
+        } else {
+            Point::default()
+        };
         damage
             .into_iter()
+            .map(|mut rect: Rectangle<i32, Physical>| {
+                rect.loc -= reach;
+                rect.size += (reach.x * 2, reach.y * 2).into();
+                rect
+            })
             .filter_map(|rect| rect.intersection(geo))
             .collect()
     }
@@ -1414,8 +1431,15 @@ impl<R: AsciiRenderer> Element for RoundedCornerElement<R> {
             .collect()
     }
 
+    /// Only the damage tracker reads this: the content is drawn with the
+    /// surface's own. The ink is mixed in far below what can be seen, so that
+    /// switching the characters or changing them repaints an app that is idle.
     fn alpha(&self) -> f32 {
-        self.inner.alpha()
+        let alpha = self.inner.alpha();
+        match self.shader.ink {
+            Some(ink) => alpha - f32::from(ink.mark()) * 2e-7,
+            None => alpha,
+        }
     }
     fn kind(&self) -> Kind {
         self.inner.kind()
@@ -1447,7 +1471,10 @@ impl RenderElement<GlesRenderer> for RoundedCornerElement<GlesRenderer> {
             self.inner.texture(),
             WaylandSurfaceTexture::Texture(texture) if texture.is_y_inverted()
         );
-        frame.override_default_tex_program(self.shader.clone(), self.compute_uniforms(y_inverted));
+        frame.override_default_tex_program(
+            self.shader.program.clone(),
+            self.compute_uniforms(y_inverted),
+        );
         let result = self
             .inner
             .draw(frame, src, dst, damage, opaque_regions, user_data);
@@ -1456,6 +1483,10 @@ impl RenderElement<GlesRenderer> for RoundedCornerElement<GlesRenderer> {
     }
 
     fn underlying_storage(&self, renderer: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
+        // A monitor showing the app's own buffer would show it without characters.
+        if self.shader.ink.is_some() {
+            return None;
+        }
         self.inner.underlying_storage(renderer)
     }
 }
@@ -1491,9 +1522,10 @@ impl<'render> RenderElement<MultiGpuRenderer<'render>>
                 .is_some_and(|texture| texture.is_y_inverted()),
             WaylandSurfaceTexture::SolidColor(_) => false,
         };
-        frame
-            .as_gles_frame()
-            .override_default_tex_program(self.shader.clone(), self.compute_uniforms(y_inverted));
+        frame.as_gles_frame().override_default_tex_program(
+            self.shader.program.clone(),
+            self.compute_uniforms(y_inverted),
+        );
         let result = self
             .inner
             .draw(frame, src, dst, damage, opaque_regions, user_data);
@@ -1505,6 +1537,9 @@ impl<'render> RenderElement<MultiGpuRenderer<'render>>
         &self,
         renderer: &mut MultiGpuRenderer<'render>,
     ) -> Option<UnderlyingStorage<'_>> {
+        if self.shader.ink.is_some() {
+            return None;
+        }
         self.inner.underlying_storage(renderer)
     }
 }

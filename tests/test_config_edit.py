@@ -116,6 +116,27 @@ class RenderCarryOver(unittest.TestCase):
         kept = tomllib.loads(load_render().render(self.src, self.root))['decorations']
         self.assertEqual({k: kept[k] for k in want}, want)
 
+    def test_characters_in_apps_survive_a_reinstall(self):
+        text = self.template.read_text().replace('__AWM_ROOT__', str(self.root))
+        for key, value in (('app_background', 'plain'), ('app_background_strength', 0.6)):
+            text = dl.set_config_value(text, 'decorations', key, value)
+        (self.root / 'config.toml').write_text(text)
+        kept = tomllib.loads(load_render().render(self.src, self.root))
+        self.assertEqual((kept['decorations']['app_background'], kept['decorations']['app_background_strength']),
+                         ('plain', 0.6))
+
+    def test_an_older_compositor_gets_a_config_it_can_read(self):
+        binary = self.root / 'asciiwm'
+        for answer, young in ((1, None), (0, 'ascii')):
+            binary.write_text(f'#!/bin/sh\nexit {answer}\n')
+            binary.chmod(0o755)
+            out = load_render().render(self.src, self.root)
+            data = tomllib.loads(out)
+            self.assertEqual(data['decorations'].get('app_background'), young)
+            self.assertEqual('\n#next app_background = "ascii"' in out, young is None)
+            own = [r for r in data['window_rules'] if r['app_id'] == 'awm-*']
+            self.assertEqual([r.get('app_background') for r in own], ['plain' if young else None])
+
     def test_every_shipped_background_has_a_tile(self):
         shipped = {p.stem for p in (ROOT / 'config' / 'backgrounds').glob('*.jpg')}
         self.assertEqual(shipped, set(dl.BACKDROPS))

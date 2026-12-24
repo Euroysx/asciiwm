@@ -1962,6 +1962,26 @@ impl Window {
         self.shm_buffer = Some((file, pool, buffer));
     }
 
+    /// [`Self::attach_shm_buffer`] by a client that says only `(x, y, w, h)` of it
+    /// changed.
+    pub fn attach_shm_buffer_changed(
+        &mut self,
+        size: (i32, i32),
+        pixels: &[u8],
+        changed: (i32, i32, i32, i32),
+    ) {
+        let (w, h) = size;
+        let file = shm_file(pixels);
+        let pool = self
+            .shm
+            .create_pool(file.as_fd(), pixels.len() as i32, &self.qh, ());
+        let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &self.qh, ());
+        self.surface.attach(Some(&buffer), 0, 0);
+        self.surface
+            .damage_buffer(changed.0, changed.1, changed.2, changed.3);
+        self.shm_buffer = Some((file, pool, buffer));
+    }
+
     pub fn attach_null(&self) {
         self.surface.attach(None, 0, 0);
     }

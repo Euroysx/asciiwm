@@ -9,7 +9,7 @@ use smithay::backend::renderer::element::memory::{
 use smithay::backend::renderer::element::texture::{TextureBuffer, TextureRenderElement};
 use smithay::backend::renderer::element::{Element as _, Kind, RenderElement};
 use smithay::backend::renderer::gles::{
-    GlesPixelProgram, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformValue,
+    GlesPixelProgram, GlesRenderer, GlesTexture, Uniform, UniformValue,
 };
 use smithay::backend::renderer::utils::{RendererSurfaceStateUserData, import_surface};
 use smithay::backend::renderer::{Bind as _, Color32F, Frame as _, Offscreen, Renderer as _};
@@ -19,12 +19,14 @@ use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Size, Transform
 use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
 
 use asciiwm::canvas::{CanvasLoc, round_loc_and_size};
+use asciiwm::config::AsciiInk;
 use asciiwm::stage::ElementId;
 
 use crate::state::SuspendedWindow;
 
 use super::bridge::GlesBridge;
 use super::renderer::AsciiRenderer;
+use super::shaders::ClipProgram;
 use super::{
     OutputRenderElements, TrimmedElement, WindowRenderAnimation, WindowTransformElement,
     painted_rect, shaders,
@@ -230,6 +232,7 @@ impl ClosePixels {
 pub(crate) struct BakeChrome {
     pub bare: bool,
     pub corner_radius: [f32; 4],
+    pub ink: Option<AsciiInk>,
 }
 
 /// The content a window is about to replace, cloned while a compositor resize
@@ -378,7 +381,7 @@ pub(crate) fn resize_crossfade(
     pixels: &ClosePixels,
     new_size: Size<i32, Logical>,
     flatten_scale: f64,
-    corner_clip: Option<&GlesTexProgram>,
+    corner_clip: Option<&ClipProgram>,
     chrome: BakeChrome,
 ) -> Option<ResizeCrossfade> {
     let flatten_scale = flatten_scale.max(1.0);
@@ -482,7 +485,7 @@ pub(crate) struct CloseChrome<'a> {
     /// Per-corner radii in logical px, `(tl, tr, br, bl)`; the top pair is 0
     /// under an SSD bar, matching the live clip.
     pub corner_radius: [f32; 4],
-    pub corner_clip: Option<&'a GlesTexProgram>,
+    pub corner_clip: Option<&'a ClipProgram>,
     pub border_shader: Option<&'a GlesPixelProgram>,
     pub border_width: i32,
     pub border_color: [u8; 4],
@@ -794,7 +797,10 @@ fn flatten(
         }
         match chrome.corner_clip {
             Some(clip) => {
-                frame.override_default_tex_program(clip.clone(), clip_uniforms);
+                frame.override_default_tex_program(
+                    clip.program.clone(),
+                    clip.uniforms(clip_uniforms),
+                );
                 bake_draw(&mut frame, &content_element, scale, bake_rect);
                 frame.clear_tex_program_override();
             }
@@ -1058,6 +1064,7 @@ mod resize_capture_tests {
         BakeChrome {
             bare: true,
             corner_radius: [0.0; 4],
+            ink: None,
         }
     }
 

@@ -8,7 +8,7 @@
 //! usable area — in one pure function is what stops them drifting.
 
 use asciiwm::canvas::Coverage;
-use asciiwm::config::{AppliedWindowRule, DecorationConfig, DecorationMode};
+use asciiwm::config::{AppliedWindowRule, AsciiInk, DecorationConfig, DecorationMode};
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::memory::{
     MemoryRenderBuffer, MemoryRenderBufferRenderElement,
@@ -371,6 +371,8 @@ pub(crate) struct WindowChrome {
     fullscreen: bool,
     border_color: [u8; 4],
     border_color_focused: [u8; 4],
+    /// The characters on the content's empty parts, `None` for the app as it is.
+    ink: Option<AsciiInk>,
 }
 
 impl WindowChrome {
@@ -397,6 +399,8 @@ impl WindowChrome {
                 applied.as_ref(),
                 config,
             ),
+            ink: asciiwm::config::effective_ascii_ink(applied.as_ref(), config, fullscreen)
+                .filter(|_| !matches!(mode, DecorationMode::None)),
             applied,
             key,
             bar_height: config.title_bar_height,
@@ -498,7 +502,15 @@ impl WindowChrome {
 
     /// See [`DrawnChrome::content_clip`].
     pub(crate) fn content_clip(&self) -> Option<[f32; 4]> {
-        self.drawn.content_clip(self.bare, self.fullscreen)
+        self.drawn
+            .content_clip(self.bare, self.fullscreen)
+            // The characters come with the clip, also where nothing needs cutting.
+            .or_else(|| self.ink.map(|_| [0.0; 4]))
+    }
+
+    /// The characters on the empty parts of the window's content.
+    pub(crate) fn ink(&self) -> Option<AsciiInk> {
+        self.ink
     }
 
     /// What this pass draws of the border and shadow; `focused` picks the
