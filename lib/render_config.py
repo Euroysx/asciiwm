@@ -14,7 +14,8 @@ BACKGROUND = re.compile(r'(?ms)^\[background\][ \t]*\n.*?(?=^\[|\Z)')
 # The settings panel tunes these live; an install must not quietly undo it.
 EFFECTS = re.compile(r'(?ms)^\[effects\][ \t]*\n.*?(?=^\[|\Z)')
 KEPT = (('zoom', 'step'), ('', 'focus_follows_mouse'), ('navigation.edge_pan', 'cursor_pan'),
-        ('decorations', 'title_bar_height'), ('decorations', 'corner_radius'), ('cursor', 'theme'), ('cursor', 'size'),
+        ('decorations', 'bg_color'), ('decorations', 'title_bar_height'), ('decorations', 'corner_radius'),
+        ('cursor', 'theme'), ('cursor', 'size'),
         ('decorations', 'opacity'), ('decorations', 'opacity_focused'), ('decorations', 'blur'),
         ('decorations', 'app_background'), ('decorations', 'app_background_strength'))
 CAMERA_SPEED = re.compile(r'(?m)^[ \t]*camera_speed[ \t]*=[^\n]*$')

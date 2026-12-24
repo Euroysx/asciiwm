@@ -641,7 +641,7 @@ def set_config_value(text: str, table: str, key: str, value) -> str:
         if s.startswith('[') and s.endswith(']'):
             end = j
             break
-    key_re = re.compile(r'^(\s*)%s(\s*=\s*)([^#\n]*?)(\s*#.*)?$' % re.escape(key))
+    key_re = re.compile(r'^(\s*)%s(\s*=\s*)("(?:[^"\\]|\\.)*"|\'[^\']*\'|[^#\n]*?)(\s*#.*)?$' % re.escape(key))
     for j in range(start + 1, end):
         m = key_re.match(lines[j])
         if m:
