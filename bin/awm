@@ -978,6 +978,7 @@ def cmd_bg(argv):
 
 
 def change_background(argv):
+    import awmlib as dl
     args = argv[2:]
     cfgp = ROOT / 'config.toml'
     text = cfgp.read_text()
@@ -993,6 +994,13 @@ def change_background(argv):
                 print(scene + ': ' + ('tracking' if active else 'still / inactive'))
         print('presets: %s' % ', '.join(PRESETS))
         print('images : awm bg image <file> [--fixed|--mirror]   (tiles the canvas)')
+        print('detail : %s   (awm bg detail auto|full|light)' % dl.scene_detail())
+        return 0
+    if args[0] == 'detail':
+        if len(args) > 1 and not dl.set_scene_detail(args[1]):
+            print('Usage: awm bg detail auto|full|light', file=sys.stderr)
+            return 2
+        print('detail: ' + dl.scene_detail())
         return 0
     if args[0] == 'list':
         print('Background presets:')

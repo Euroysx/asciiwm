@@ -53,7 +53,7 @@ impl Way {
                 f.state().pending_mode_changes.clear();
             }
             Way::HostResize => {
-                crate::backend::winit::host_resized(f.state(), output, output_mode(), 2.0)
+                crate::backend::winit::host_resized(f.state(), output, output_mode(), 2.0, 60_000)
             }
         }
     }
@@ -221,7 +221,7 @@ fn every_way_an_output_changes_gives_the_same_follow_ups() {
 fn the_nested_host_resizing_the_window_configures_a_fullscreen_window_to_the_new_size() {
     let mut s = bar_and_fullscreen();
 
-    crate::backend::winit::host_resized(s.f.state(), &s.output, (2560, 1440).into(), 1.0);
+    crate::backend::winit::host_resized(s.f.state(), &s.output, (2560, 1440).into(), 1.0, 60_000);
     s.f.double_roundtrip(s.id);
 
     assert_eq!(
@@ -240,7 +240,7 @@ fn a_host_resize_event_of_the_same_size_and_scale_sends_the_window_and_the_bar_n
     let mut s = bar_and_fullscreen();
     let before = (s.window_configures(), s.bar_sizes(), s.bar_scales());
 
-    crate::backend::winit::host_resized(s.f.state(), &s.output, output_mode(), 1.0);
+    crate::backend::winit::host_resized(s.f.state(), &s.output, output_mode(), 1.0, 60_000);
     s.f.double_roundtrip(s.id);
 
     assert_eq!(
@@ -264,7 +264,7 @@ fn output_management_reports_the_size_and_scale_the_host_resized_the_output_to()
     let mut f = Fixture::new();
     let output = f.add_output(1, OUTPUT);
 
-    crate::backend::winit::host_resized(f.state(), &output, (2560, 1440).into(), 2.0);
+    crate::backend::winit::host_resized(f.state(), &output, (2560, 1440).into(), 2.0, 60_000);
     crate::backend::winit::notify_output_head(f.state(), &output);
 
     assert_eq!(head_reports(&mut f, &output), Some(((2560, 1440), 2.0)));
@@ -456,7 +456,7 @@ fn output_changes() -> [(&'static str, Change, Geometry); 3] {
         (
             "a host resize of the mode",
             |f, output| {
-                crate::backend::winit::host_resized(f.state(), output, (1000, 700).into(), 1.0)
+                crate::backend::winit::host_resized(f.state(), output, (1000, 700).into(), 1.0, 60_000)
             },
             Geometry {
                 mode: (1000, 700),
@@ -557,7 +557,7 @@ fn an_image_background_survives_a_host_resize_without_its_file() {
         changed.draw();
         std::fs::remove_file(temp.path().join("picture.png")).unwrap();
         let output = changed.output.clone();
-        crate::backend::winit::host_resized(changed.f.state(), &output, (1000, 700).into(), 1.0);
+        crate::backend::winit::host_resized(changed.f.state(), &output, (1000, 700).into(), 1.0, 60_000);
         let got = changed.draw();
 
         assert_same_pixels(&got, &fresh, &background);

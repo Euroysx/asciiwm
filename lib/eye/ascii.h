@@ -9,6 +9,7 @@ static float *grain, *field[8];
 static float coast, flow, mx, my, lx, ly;
 static bool alive;
 static int pace = 22000; // microseconds between samples while a scene moves
+static bool endless;     // the scene runs on its own clock and never settles
 static Point last;
 typedef struct {
     float x, y, z;
@@ -763,8 +764,16 @@ static void knot(bool first) {
 #include "fables.h"
 #include "domains.h"
 static void cells_render(struct slot *s) {
-    bool first = !cells || PW != s->w || PH != s->h;
+    // A clock that only counts up loses its small steps: after three days an endless
+    // scene ran a third too slow, after a week it stood still. Start it afresh long
+    // before that, if possible while nobody could see it.
+    static int64_t born, painted;
+    int64_t t = now();
+    bool stale = endless && (t - born > 8 * 3600000000LL || (t - born > 3600000000LL && t - painted > 3000000));
+    bool first = !cells || PW != s->w || PH != s->h || stale;
+    painted = t;
     if (first) {
+        born = t;
         init_cells(s->w, s->h);
         S = s->h / 1036.f, H = 1036, W = s->w / S;
         if (!started)

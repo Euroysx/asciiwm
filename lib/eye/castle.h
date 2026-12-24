@@ -125,7 +125,7 @@ static void castle(bool first) {
     int64_t t0 = now();
     float dt = ic_step > 0 ? ic_step : first ? 0 : fminf((t0 - before) * 1e-6f, .1f);
     before = t0;
-    alive = true;                          // this one never stands still
+    alive = endless = true;                // this one never stands still
     pace = coast > 0 ? 22000 : 33000;      // 30 frames a second when left alone
     ic_time += dt, ic_rest += dt, ic_wave += dt * 26;
     if (first)

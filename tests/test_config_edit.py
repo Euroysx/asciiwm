@@ -185,6 +185,12 @@ class RenderCarryOver(unittest.TestCase):
         self.assertIn('camera_speed = 0.42', out)
         self.assertIn('animation_speed = 0.60', out)
 
+    def test_a_fresh_install_passes_its_own_check(self):
+        # verify.sh renders the template again and compares it with the installed file.
+        first = load_render().render(self.src, self.root)
+        (self.root / 'config.toml').write_text(first)
+        self.assertEqual(load_render().render(self.src, self.root), first)
+
 
 if __name__ == '__main__':
     sys.exit(unittest.main(verbosity=2))

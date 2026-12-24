@@ -571,6 +571,28 @@ def follow_titles(on: bool) -> bool:
     return tune({('decorations', 'title_bar_glow'): accent if on else 'none'})
 
 
+DETAILS = ('auto', 'full', 'light')
+
+
+def scene_detail() -> str:
+    """How finely moving backgrounds are drawn; "auto" is as fine as this PC manages."""
+    try:
+        word = (root() / 'scene-detail').read_text().strip()
+    except OSError:
+        return 'auto'
+    return word if word in DETAILS else 'auto'
+
+
+def set_scene_detail(word: str) -> bool:
+    """The renderer watches this folder and follows at once."""
+    if word not in DETAILS:
+        return False
+    fresh = root() / '.scene-detail.new'
+    fresh.write_text(word + '\n')
+    fresh.replace(root() / 'scene-detail')
+    return True
+
+
 def shell_colors() -> Path:
     return state_home() / 'quickshell/user/generated/colors.json'
 

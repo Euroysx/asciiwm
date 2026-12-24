@@ -13,7 +13,7 @@ static float lg_clock(bool first) {
     int64_t t = now();
     float dt = lg_step > 0 ? lg_step : first ? 0 : fminf((t - before) * 1e-6f, .1f);
     before = t;
-    alive = true;                     // never settles
+    alive = endless = true;           // never settles
     pace = coast > 0 ? 22000 : 36000; // about 27 frames a second when left alone
     float gx0 = (tail[0].x * PW - PW * .5f) * 2 / PH, gy0 = tail[0].y * 2 - 1, k = 1 - expf(-dt * 6);
     if (first) {
