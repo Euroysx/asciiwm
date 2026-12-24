@@ -114,7 +114,7 @@ class Login(unittest.TestCase):
 
     def test_the_entry_of_somebody_else_stays(self):
         entry = self.sessions/'asciiwm.desktop'
-        entry.write_text('[Desktop Entry]\nExec=/home/other/awm/session\n')
+        entry.write_text('[Desktop Entry]\nExec=/home/guest/other/session\n')
         before = entry.read_text()
         self.assertEqual(self.login('add').returncode, 0)
         self.assertEqual(len(list(self.sessions.iterdir())), 2)
