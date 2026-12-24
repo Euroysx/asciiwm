@@ -303,8 +303,17 @@ esac"""}.items():
                 msg('zoom', '1')
                 msg('camera', '0', '-20000')  # nothing but the bar on screen
                 until(lambda: abs(state()['camera'][1]+20000) < .01, 'empty canvas')
-                time.sleep(.4)
-                empty = grab()
+                # Everything that differs from this picture later counts as the bar, so wait for a still one.
+                frames = [grab()]
+
+                def still():
+                    time.sleep(.4)
+                    frames.append(grab())
+                    return frames[-1] == frames[-2]
+
+                until(still, 'background at rest', 15)
+                empty = frames[-1]
+                print(f'Background at rest after {len(frames)-1} looks')
                 started = time.monotonic()
                 msg('action', 'exec', str(root/'launch'), '--bar')
                 until(lambda: any(n.endswith('-bar') for n in state()['layers']), 'bar maps')
