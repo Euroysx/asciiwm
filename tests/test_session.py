@@ -138,8 +138,8 @@ class Question(unittest.TestCase):
         ask = re.search(r'(?ms)^ask_use\(\)\{.*?^\}\n', text)[0]
         main, side = pty.openpty()
         os.write(main, typed.encode())
-        got = sp.run(['bash', '-c', f'set -euo pipefail\nuse=\n{ask}ask_use {now} >&2; echo "$use"'], stdin=side,
-                     capture_output=True, text=True, timeout=10)
+        got = sp.run(['bash', '-c', f'set -euo pipefail\n. lib/look.sh\nuse=\n{ask}ask_use {now} >&2; echo "$use"'], stdin=side,
+                     capture_output=True, text=True, timeout=10, cwd=REPO)
         os.close(main)
         os.close(side)
         self.assertEqual(got.returncode, 0, got.stderr)
