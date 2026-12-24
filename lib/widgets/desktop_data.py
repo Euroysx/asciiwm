@@ -545,6 +545,12 @@ def awake_file():
     return Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))/'awm'/'awake.pid'
 
 
+def awake_wish():
+    """There while Keep awake is switched on, so it comes back after a restart or a new login."""
+    import awmlib
+    return awmlib.awm_state()/'awake'
+
+
 def awake_pid():
     """The running inhibitor, checked against its command so a reused pid is never trusted."""
     pid = number(awake_file())
@@ -556,7 +562,9 @@ def awake_pid():
 
 
 def keep_awake(on, owner=None):
-    """Hold off the idle lock, screen-off and suspend until switched off or `owner` (AsciiWm's pid) ends."""
+    """Hold off the idle lock, screen-off and suspend until switched off.
+
+    The hold itself ends with `owner` (AsciiWm's pid); the next bar takes it again, see awake_again."""
     import signal
     pid = awake_pid()
     if on and not pid:
@@ -571,7 +579,10 @@ def keep_awake(on, owner=None):
         except sp.TimeoutExpired:
             awake_file().parent.mkdir(parents=True, exist_ok=True)
             awake_file().write_text(str(p.pid))
+            awake_wish().parent.mkdir(parents=True, exist_ok=True)
+            awake_wish().touch()
     elif not on:
+        awake_wish().unlink(missing_ok=True)  # first, or the bar takes the hold again
         if pid:
             try:
                 os.kill(pid, signal.SIGTERM)
@@ -580,6 +591,11 @@ def keep_awake(on, owner=None):
                 pass
         awake_file().unlink(missing_ok=True)
     return True
+
+
+def awake_again(owner=None):
+    """Take the hold again when it was left switched on but nothing holds it any more."""
+    return awake_wish().exists() and not awake_pid() and keep_awake(True, owner)
 
 
 # ------------------------------------------------------------------ weather (open-meteo.com, no account)
