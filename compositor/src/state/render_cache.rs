@@ -158,7 +158,16 @@ impl RenderCache {
         self.border_shader = crate::render::compile_border_shader(renderer);
         self.fill_shader = crate::render::compile_fill_shader(renderer);
         self.corner_clip_shader = crate::render::compile_corner_clip_shader(renderer);
-        self.ascii_clip_shader = crate::render::compile_ascii_clip_shader(renderer);
+        // Without a graphics card the processor would run this for every pixel of
+        // every app: at 1920x1080 on two cores 15 frames a second instead of 50.
+        self.ascii_clip_shader = if renderer.is_software()
+            && std::env::var_os("AWM_SOFTWARE_CHARACTERS").is_none()
+        {
+            tracing::info!("no graphics card in use: apps keep their plain background");
+            None
+        } else {
+            crate::render::compile_ascii_clip_shader(renderer)
+        };
         let (blur_down, blur_up, blur_mask) = crate::render::compile_blur_shaders(renderer);
         self.blur_down_shader = blur_down;
         self.blur_up_shader = blur_up;

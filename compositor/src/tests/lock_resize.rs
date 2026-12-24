@@ -89,7 +89,7 @@ fn a_config_reload_turning_the_output_configures_the_lock_surface_to_its_new_siz
 fn the_nested_host_resizing_the_output_configures_the_lock_surface_to_its_new_size() {
     let (mut f, output, id) = locked();
 
-    crate::backend::winit::host_resized(f.state(), &output, (2560, 1440).into(), 1.0);
+    crate::backend::winit::host_resized(f.state(), &output, (2560, 1440).into(), 1.0, 60_000);
     f.double_roundtrip(id);
 
     assert_eq!(configured_sizes(&mut f, id), [(1920, 1080), (2560, 1440)]);

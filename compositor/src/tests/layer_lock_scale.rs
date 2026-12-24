@@ -131,7 +131,7 @@ fn a_bar_is_told_its_outputs_new_scale_from_the_nested_host() {
     let surface = bar_on(&mut f, id, &fine);
 
     let size = fine.current_mode().unwrap().size;
-    crate::backend::winit::host_resized(f.state(), &fine, size, 2.0);
+    crate::backend::winit::host_resized(f.state(), &fine, size, 2.0, 60_000);
     f.double_roundtrip(id);
 
     assert_eq!(f.client(id).preferred_scales_for(&surface), vec![180, 240]);

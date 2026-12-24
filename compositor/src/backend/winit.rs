@@ -18,10 +18,23 @@ use crate::backend::Backend;
 use crate::render::build_cursor_elements;
 use crate::state::AsciiWm;
 
-// The host controls presentation. Advertise its actual millihertz to clients.
-fn refresh_mhz() -> i32 {
-    std::env::var("DRIFT_HOST_MHZ").ok().and_then(|v| v.parse().ok())
-        .filter(|v| (24_000..=500_000).contains(v)).unwrap_or(60_000)
+/// The host controls presentation, so clients are told its refresh rate, in
+/// millihertz. The window only knows its monitor once it is shown there; until
+/// then the fastest one counts, because a guess too low would hold clients back.
+/// `AWM_HOST_MHZ` overrides it.
+fn refresh_mhz(window: &dyn smithay::reexports::winit::window::Window) -> i32 {
+    let rate = |m: smithay::reexports::winit::monitor::MonitorHandle| {
+        m.current_video_mode()
+            .and_then(|mode| mode.refresh_rate_millihertz())
+            .and_then(|mhz| i32::try_from(mhz.get()).ok())
+    };
+    std::env::var("AWM_HOST_MHZ")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .or_else(|| window.current_monitor().and_then(rate))
+        .or_else(|| window.available_monitors().filter_map(rate).max())
+        .filter(|v| (24_000..=1_000_000).contains(v))
+        .unwrap_or(60_000)
 }
 
 /// Initialize the winit backend: create a window, set up the output, and
@@ -42,6 +55,7 @@ pub fn init_winit(
     // The cursor is drawn into the nested frame; the host's would be a second one.
     backend.window().set_cursor_visible(false);
     let size = backend.window_size();
+    let mut refresh = refresh_mhz(backend.window());
 
     // Store backend on state so protocol handlers can access the renderer
     data.backend = Some(Backend::Winit(Box::new(backend)));
@@ -57,7 +71,7 @@ pub fn init_winit(
     );
     let mode = Mode {
         size,
-        refresh: refresh_mhz(),
+        refresh,
     };
     output.change_current_state(Some(mode), Some(Transform::Flipped180), None, None);
     output.set_preferred(mode);
@@ -135,7 +149,8 @@ pub fn init_winit(
     let mut damage_tracker = OutputDamageTracker::from_output(&output);
 
     // Poll for an actual host frame instead of sleeping 16ms after each draw.
-    let period = Duration::from_secs_f64(1000.0 / f64::from(refresh_mhz()));
+    let mut period = Duration::from_secs_f64(1000.0 / f64::from(refresh));
+    let mut refresh_checked = std::time::Instant::now();
     let mut submitted = std::time::Instant::now();
     let mut focused = false;
     let mut frame_ready = true;
@@ -180,7 +195,7 @@ pub fn init_winit(
                     }
                 },
                 WinitEvent::Resized { size, scale_factor } => {
-                    host_resized(data, &output, size, scale_factor);
+                    host_resized(data, &output, size, scale_factor, refresh);
                 }
                 WinitEvent::Input(event) => {
                     data.process_input_event(event);
@@ -202,6 +217,23 @@ pub fn init_winit(
                 data.session_store_cancel_debounce();
                 data.loop_signal.stop();
                 return TimeoutAction::Drop;
+            }
+
+            // Moved to another monitor, or that one changed its mode.
+            if refresh_checked.elapsed() > Duration::from_secs(1) {
+                refresh_checked = std::time::Instant::now();
+                let now = match &data.backend {
+                    Some(Backend::Winit(backend)) => refresh_mhz(backend.window()),
+                    _ => refresh,
+                };
+                if now != refresh {
+                    refresh = now;
+                    period = Duration::from_secs_f64(1000.0 / f64::from(now));
+                    if let Some(mode) = output.current_mode() {
+                        let scale = output.current_scale().fractional_scale();
+                        host_resized(data, &output, mode.size, scale, now);
+                    }
+                }
             }
 
             notify_output_head(data, &output);
@@ -401,11 +433,9 @@ pub(crate) fn host_resized(
     output: &Output,
     size: Size<i32, Physical>,
     scale_factor: f64,
+    refresh: i32,
 ) {
-    let new_mode = Mode {
-        size,
-        refresh: refresh_mhz(),
-    };
+    let new_mode = Mode { size, refresh };
     if output.current_mode() == Some(new_mode)
         && output.current_scale().fractional_scale() == scale_factor
     {

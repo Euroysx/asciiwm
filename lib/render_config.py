@@ -77,7 +77,9 @@ def render(source, root, keep=True):
         old_speed = CAMERA_SPEED.search(old_text)
         if old_speed and CAMERA_SPEED.search(text):
             text = CAMERA_SPEED.sub(lambda _: old_speed.group(), text, count=1)
-        text = tint_titles(keep_values(text, old_text))
+        text = keep_values(text, old_text)
+    if source.name == 'asciiwm.toml':  # also the first time, or verify.sh finds a different file
+        text = tint_titles(text)
     if source.name == 'asciiwm.toml' and not (root / 'xwayland-satellite').is_file():
         text = text.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')
     return let_wait(text, root) if source.name == 'asciiwm.toml' else text
