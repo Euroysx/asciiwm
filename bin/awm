@@ -23,6 +23,7 @@
   awm zen        dim everything except the focused window (again to undo)
   awm fit [q | --id N]   fit a window (no toggle: safe to repeat)
   awm center     put the focused window in the middle, under the status bar
+                 (twice in a row, or --max: as big as fits there, and back)
   awm tour       fly through your places, signs or windows (again to stop)
   awm record [f.mp4|f.gif]   film the canvas (again to stop) [--tour]
   awm sign TEXT  put a big name on the canvas | list | go N | rm N|all
@@ -563,7 +564,7 @@ def fit_flight(wid, centre, zoom):
     msg('zoom', '%.4f' % zoom)
 
 
-def fit_settle(wid, zoom, wait=0.4, up=0.0):
+def fit_settle(wid, zoom, wait=0.4, up=0.0, stop=None):
     """Check the composed flight landed, and re-aim once if it drifted.
 
     A correction is camera+zoom only: re-sending `focus` would re-apply the
@@ -573,6 +574,8 @@ def fit_settle(wid, zoom, wait=0.4, up=0.0):
     """
     for _ in range(2):
         time.sleep(wait)
+        if stop and stop():     # a newer press has the view now
+            return
         now = canvas_state() or {}
         win = next((x for x in now.get('windows', []) if str(x.get('id')) == wid), None)
         cam = (next((o for o in now.get('outputs', []) if o.get('active')), {}) or {}).get('camera')
@@ -600,25 +603,126 @@ def center_plan(win, view, top):
     return height, zoom, top / 2 / zoom
 
 
+DOUBLE_TAP = 0.4        # s between two taps of Alt+C that count as one double tap
+OPENED = (1200, 800)    # what a window that was always big goes back to, as in `launch`
+
+
+def center_memory(change=None):
+    """What Alt+C remembers between presses; `change(memory)` edits it under a lock."""
+    import fcntl
+    folder = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'awm'
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with open(folder / 'center.json', 'a+') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        try:
+            kept = json.loads(f.read())
+            kept = kept if isinstance(kept, dict) else {}
+        except ValueError:
+            kept = {}
+        out = change(kept) if change else kept
+        if change:
+            f.seek(0)
+            f.truncate()
+            f.write(json.dumps(kept))
+        return out
+
+
+def center_session():
+    """A name for this run of the canvas."""
+    try:
+        return str(Path(socket()).stat().st_mtime_ns)
+    except (OSError, TypeError):
+        return ''
+
+
+def center_tap(kept, session, wid, now):
+    """Note one press on a window. True when it is the second of a double tap."""
+    if kept.get('session') != session:      # window numbers start again with the canvas
+        kept.clear()
+        kept['session'] = session
+    last = kept.get('tap') or [None, 0]
+    double = last[0] == wid and 0 <= now - last[1] <= DOUBLE_TAP
+    kept['tap'] = [None if double else wid, now]
+    return double
+
+
+def is_big(size, view, top, big=None):
+    """Whether a window has the room under the bar. Terminals stop at whole letters, and
+    some apps at a largest size of their own, which `big` remembers."""
+    if big and all(abs(a - b) <= 2 for a, b in zip(size, big)):
+        return True
+    return size[0] >= view[0] - 40 and size[1] >= view[1] - top - 40
+
+
 def cmd_center(argv):
-    """Alt+C: the focused window in the middle of the space under the status bar."""
+    """Alt+C: the focused window in the middle of the space under the status bar.
+    Tapped twice: the window takes all of that space, or goes back to its own size."""
+    now = time.monotonic()
     st = canvas_state()
     if not st:
         print('canvas is not running', file=sys.stderr)
         return 1
     win = next((w for w in st.get('windows', []) if w.get('is_focused') and not w.get('is_widget')), None)
     out = next((o for o in st.get('outputs', []) if o.get('active')), None)
-    if (not win or not out or win.get('suspended') or st.get('fullscreen')
-            or not any(n.endswith('-bar') for n in st.get('layers', []))):
+    if not win or not out or win.get('suspended') or st.get('fullscreen'):
+        return 0 if msg('action', 'center-window') is not None else 1
+    wid, view = str(win['id']), out['size']
+    top = BAR_ROOM if any(n.endswith('-bar') for n in st.get('layers', [])) else 0
+    session = center_session()
+    double = center_memory(lambda kept: center_tap(kept, session, wid, now))
+    if argv[2:3] == ['--max']:
+        double = True
+
+    def newer():
+        return (center_memory().get('tap') or [None, now])[1] != now
+
+    if double:
+        return center_max(win, wid, view, top, newer)
+    if not top:
         return 0 if msg('action', 'center-window') is not None else 1  # nothing in the way
-    wid = str(win['id'])
-    height, zoom, up = center_plan(win, out['size'], BAR_ROOM)
+    if win.get('mode', '').lower() == 'fit':
+        # Trimming it makes the canvas forget the size it had before it was maximized, which
+        # a second tap still needs.
+        time.sleep(max(0, now + DOUBLE_TAP - time.monotonic()))
+        if newer():
+            return 0
+    height, zoom, up = center_plan(win, view, top)
     if height:
         msg('resize', '--id', wid, '%d' % win['size'][0], '%d' % height)
         win = next((w for w in (canvas_state() or st)['windows'] if str(w['id']) == wid), win)
     x, y = win['position']
     fit_flight(wid, (x, y + up), zoom)
-    fit_settle(wid, zoom, up=up)
+    fit_settle(wid, zoom, up=up, stop=newer)
+    return 0
+
+
+def center_max(win, wid, view, top, newer):
+    """The double tap: all the room under the bar, or back."""
+    room = [view[0], view[1] - top]
+    own = center_memory().get('own', {}).get(wid, {})
+    maximized = win.get('mode', '').lower() == 'fit'
+    back = maximized or is_big(win['size'], view, top, own.get('big'))
+    if maximized:                           # by its title bar: the canvas knows its size from before
+        msg('action', 'maximize-window')
+        time.sleep(0.15)
+        win = next((w for w in (canvas_state() or {}).get('windows', []) if str(w['id']) == wid), win)
+        size = win['size']
+    else:
+        size = own.get('size') or OPENED if back else room
+        size = [min(a, b) for a, b in zip(size, room)]
+        if not back:
+            center_memory(lambda kept: kept.setdefault('own', {}).update({wid: {'size': win['size']}}))
+        msg('resize', '--id', wid, '%d' % size[0], '%d' % size[1])
+    _, zoom, up = center_plan({'size': size}, view, top)
+    x, y = win['position']                  # a resize keeps the middle where it is
+    fit_flight(wid, (x, y + up), zoom)
+    fit_settle(wid, zoom, up=up, stop=newer)
+    if back:
+        center_memory(lambda kept: kept.get('own', {}).pop(wid, None))
+    else:
+        got = next((w['size'] for w in (canvas_state() or {}).get('windows', []) if str(w['id']) == wid), room)
+        center_memory(lambda kept: kept.get('own', {}).get(wid, {}).update(big=got))
     return 0
 
 

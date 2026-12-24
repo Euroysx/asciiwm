@@ -203,7 +203,7 @@ def describe(action):
     if a.endswith('/awm sign --ask'):
         return ('canvas', 'Name this place · a sign you can read from far out')
     if a.endswith('/awm center'):
-        return ('window', 'Center it under the status bar')
+        return ('window', 'Center it under the status bar · twice: maximize, and back')
     if a.endswith('/awm fit'):
         return ('window', 'Fly the view onto this window in one animation')
     if a.endswith('/awm bg cycle'):

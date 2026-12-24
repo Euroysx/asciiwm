@@ -81,6 +81,7 @@ Remove it with `./uninstall.sh`. Other distributions work if they have the same 
 | **Alt + wheel**, **Alt + Ctrl + drag** | zoom, move around |
 | **Alt + W** / **Alt + 0** | see everything / back to 100% |
 | **Alt + X** | fly to the window under your pointer |
+| **Alt + C** | centre the window; tap C twice to maximize it, twice again to go back |
 | **Alt + N** | name this place |
 | **Alt + T** | take the tour, press again to stop |
 | **Alt + Shift + J** | Mission Control |
