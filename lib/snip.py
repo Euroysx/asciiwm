@@ -277,7 +277,7 @@ def gallery(paths):
         button.connect('clicked', lambda _, n=i: select(n))
         box.append(button)
     if not valid:
-        box.append(Gtk.Label(label='No saved captures yet. Try Alt + Shift + S.', margin_top=18))
+        box.append(Gtk.Label(label=dl.keys('No saved captures yet. Try Alt + Shift + S.'), margin_top=18))
 
     def press(_, key, *_args):
         if key == Gdk.KEY_Escape:
@@ -443,7 +443,7 @@ def main(argv):
             save(data, path)
         print(path, flush=True)
         if args.copy:
-            failed = [label for label, display in [('AsciiWm', inner), ('host', parent_display(pid))]
+            failed = [label for label, display in [('AsciiWm', inner)] + ([] if dl.is_session(pid) else [('host', parent_display(pid))])
                       if not copy(data, display)]
             message = 'Copied' if history else 'Saved and copied'
             if failed:

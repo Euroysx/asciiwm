@@ -521,7 +521,7 @@ class Bar:
         for w in (self.mic, self.light):
             w.set_visible(False)
         self.power = button(label('glyph' if self.symbols else 'word', 'power_settings_new' if self.symbols else 'OFF'),
-                            'Lock, sleep, restart, shut down', self.card('power'))
+                            'Lock, log out, sleep, restart, shut down' if dl.is_session() else 'Lock, sleep, restart, shut down', self.card('power'))
         self.time, self.date = label('clock'), label('sub')
         clock = Gtk.Box(spacing=7)
         clock.append(self.time)
@@ -757,7 +757,8 @@ class Bar:
         key = (width, frozenset(shown), len(self.apps), self.more.get_child().get_text(), self.date.get_text(),
                self.sky_text.get_text(), self.ascii, self.idle)
         self.touch()
-        if key == self.fitted:
+        fits = lambda: self.row.measure(Gtk.Orientation.HORIZONTAL, -1)[1] <= width - 16  # noqa: E731
+        if key == self.fitted and fits():  # a longer title or speed can outgrow it too
             return
         self.fitted = key
         for drop in (None, 'wide date', *self.idle, *DROP_ORDER):
@@ -768,7 +769,7 @@ class Bar:
             self.links.set_visible(any(w.get_visible() for w in self.link_parts))
             self.tools.set_visible(any(w.get_visible() for w in self.kit.values()))
             self.centre.set_visible(any(w.get_visible() for w in (self.focus_button, self.strip, self.more)))
-            if self.row.measure(Gtk.Orientation.HORIZONTAL, -1)[1] <= width - 16:
+            if fits():
                 break
 
     # ------------------------------------------------------------ connections

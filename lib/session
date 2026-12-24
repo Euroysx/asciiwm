@@ -1,0 +1,68 @@
+#!/bin/bash
+# AsciiWm as the window manager of a login. The login screen starts this; from a
+# text console it works too. In a window on another desktop use `start` instead.
+set -uo pipefail
+self=$(readlink -f "$0")
+# Through a login shell first, so /etc/profile and ~/.profile count like in any login.
+if [[ -z ${_AWM_LOGIN:-} ]]; then
+  export _AWM_LOGIN=1
+  shell=${SHELL:-/bin/bash}
+  case ${shell##*/} in bash|zsh|fish|ksh|mksh|dash|sh|yash) ;; *) shell=/bin/bash ;; esac
+  exec "$shell" -l -c "exec $self"
+fi
+unset _AWM_LOGIN
+die(){ printf 'AsciiWm: %s\n' "$*" >&2; command -v systemd-cat >/dev/null && printf '%s\n' "$*" | systemd-cat -t asciiwm-session; exit 1; }
+root=${self%/*}
+[[ -f $root/.standalone && -x $root/asciiwm ]] || die "not installed in $root, run ./setup.sh"
+[[ -d ${XDG_RUNTIME_DIR:-} ]] || die 'no XDG_RUNTIME_DIR: this login has neither logind nor elogind'
+if [[ -n ${WAYLAND_DISPLAY:-} && -S $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ]]; then
+  die "a desktop is already running here. For a window on it: $root/start"
+fi
+unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET ASCIIWM_SOCKET
+exec 9>"$root/.running"
+flock -n 9 || die 'already running or updating'
+exec 7>"$root/.session"  # tells setup.sh that this is a whole session: it updates the files and waits with the rest
+flock -n 7 || die 'already running'
+# A new version that setup.sh left while the last session was still running.
+/usr/bin/python3 -c 'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import upgrade; upgrade.promote(Path(sys.argv[1]))' "$root" ||
+  echo 'AsciiWm: the update could not be used, starting the version before it' >&2
+
+export XDG_CURRENT_DESKTOP=asciiwm XDG_SESSION_DESKTOP=asciiwm XDG_SESSION_TYPE=wayland
+unit=asciiwm-session.service
+run=("$root/asciiwm" --backend udev --config "$root/config.toml")
+icons=$root/icons:${XCURSOR_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/icons:$HOME/.icons:/usr/share/icons:/usr/share/pixmaps}
+
+if command -v systemd-run >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
+  # A user service, so graphical-session.target comes up with it: portals, autostart
+  # programs and other user services wait for that. The log is in the journal.
+  mapfile -t names < <(compgen -e | grep -xE '[A-Za-z_][A-Za-z0-9_]*' | grep -vxE '_|SHLVL|PWD|OLDPWD|INVOCATION_ID|JOURNAL_STREAM|NOTIFY_SOCKET')
+  systemctl --user import-environment "${names[@]}"
+  command -v dbus-update-activation-environment >/dev/null && dbus-update-activation-environment "${names[@]}"
+  systemctl --user reset-failed "$unit" 2>/dev/null
+  trap 'systemctl --user stop "$unit"' TERM HUP INT
+  systemd-run --user --quiet --wait --collect --unit="$unit" --description='AsciiWm, the window manager of this login' \
+    --slice=session.slice --service-type=notify --working-directory="$HOME" \
+    --property=NotifyAccess=main --property=TimeoutStopSec=5s \
+    --property='UnsetEnvironment=WAYLAND_DISPLAY DISPLAY WAYLAND_SOCKET HYPRLAND_INSTANCE_SIGNATURE SWAYSOCK' \
+    --property=BindsTo=graphical-session.target --property=Before=graphical-session.target \
+    --property=Wants=graphical-session-pre.target --property=After=graphical-session-pre.target \
+    --property=Wants=xdg-desktop-autostart.target --property=Before=xdg-desktop-autostart.target \
+    --setenv=AWM_ROOT="$root" --setenv=PATH="$root:$PATH" --setenv=XCURSOR_PATH="$icons" -- "${run[@]}" 9>&- 7>&- &
+  wait $!; status=$?
+  systemctl --user is-active --quiet "$unit" && systemctl --user stop "$unit"  # a signal ended the wait
+  systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE
+  exit "$status"
+fi
+
+# No systemd for this user (OpenRC, runit, s6, dinit).
+export AWM_ROOT=$root PATH=$root:$PATH XCURSOR_PATH=$icons
+log=${XDG_STATE_HOME:-$HOME/.local/state}/awm/session.log
+mkdir -p "${log%/*}"
+[[ -z ${DBUS_SESSION_BUS_ADDRESS:-} && -S $XDG_RUNTIME_DIR/bus ]] && export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} ]] && command -v dbus-run-session >/dev/null; then run=(dbus-run-session -- "${run[@]}"); fi
+"${run[@]}" >"$log" 2>&1 9>&- 7>&- &
+child=$!
+trap 'kill "$child"' TERM HUP INT
+wait "$child"; status=$?
+wait "$child" 2>/dev/null
+exit "$status"
