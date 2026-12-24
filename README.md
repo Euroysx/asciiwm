@@ -206,8 +206,6 @@ To run it: a Linux with pidfd, system Python 3.11+, GTK 4.12+, PyGObject with Ca
 
 Scenes are the easiest way in: one C function that fills a grid of characters. See [CONTRIBUTING](CONTRIBUTING.md).
 
-## Credits
-
-The compositor in [compositor/](compositor) is a fork of [driftwm](https://github.com/malbiruk/driftwm) 0.24.0 by Klim Kostiuk and contributors, built on [Smithay](https://github.com/Smithay/smithay). The infinite canvas is their idea and mostly their code; star that too. The fork changes how it runs inside another desktop and how the camera flies. The bar, tools, cards and scenes were made for this project.
+## License
 
 GPL-3.0-or-later, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
