@@ -432,6 +432,18 @@ class KeySheet(unittest.TestCase):
             long = [sum(len(rows) + 2 for _t, rows in c) for c in columns]
             self.assertLess(max(long) - min(long), 14, long)
 
+    def test_every_row_is_in_plain_words(self):
+        try:
+            import keysheet
+        except (ImportError, ValueError):
+            self.skipTest('needs GTK 4')
+        rows = keysheet.build({'keys': [('alt+c', '', 'exec /x/awm center'), ('alt+grave', '', 'exec /x/awm widgets toggle bar')],
+                               'mouse': [('alt+middle', 'on-window', 'maximize-window-snapped')]})
+        self.assertEqual(rows['window'], [('Alt + C', 'Center it under the status bar'),
+                                          ('Alt + C C', 'Tap twice: maximize, and back'),
+                                          ('Alt + `', 'Show or hide the status bar')])
+        self.assertEqual(rows['mouse'], [('Alt + middle click', 'Maximize with snapped neighbours — window')])
+
 
 if __name__ == '__main__':
     sys.exit(unittest.main())
