@@ -40,7 +40,7 @@ class Lock:
     def __init__(self, stage, display):
         self.s, self.display = stage, display
         self.env = dict(stage.env, WAYLAND_DISPLAY=display, ASAN_OPTIONS='detect_leaks=0')
-        self.held = stage.rt/f'awm-lock-{display}'
+        self.held, self.wire = stage.rt/f'awm-lock-{display}', stage.tmp/f'wire-{display}'
 
     def on(self):
         """The watching process holds a lock on this file for as long as the screen is shut."""
@@ -55,8 +55,9 @@ class Lock:
 
     def start(self, scene='eye', rgb='ff5068'):
         started = time.monotonic()
-        got = sp.run([self.s.root/'awm-lock', scene, rgb], env=self.env, cwd=self.s.root, timeout=20, stdin=sp.DEVNULL,
-                     stdout=self.s.log, stderr=self.s.log)
+        with self.wire.open('w') as wire:  # what it hears, for when a test fails
+            got = sp.run([self.s.root/'awm-lock', scene, rgb], env=dict(self.env, WAYLAND_DEBUG='client'), cwd=self.s.root, timeout=20,
+                         stdin=sp.DEVNULL, stdout=wire, stderr=wire)
         assert got.returncode == 0, ('the screen did not lock', got.returncode)
         assert self.on()
         return time.monotonic() - started
@@ -79,7 +80,13 @@ class Lock:
         return [pid for pid, parent in found.items() if parent in found and pid in found.values()]
 
     def opens(self):
-        until(lambda: not self.on(), 'the screen opens')
+        try:
+            until(lambda: not self.on(), 'the screen opens')
+        except RuntimeError:
+            told = [line for line in self.wire.read_text(errors='replace').splitlines()
+                    if any(word in line for word in ('wl_keyboard', 'wl_seat', 'session_lock', 'refused', 'rror', 'runtime'))]
+            print('What it heard:', *told[-60:], sep='\n  ')
+            raise
 
 
 def exercise(tmp, binary, log, pictures):

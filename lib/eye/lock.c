@@ -879,6 +879,9 @@ static void heard(void) {
         return;
     }
     wrong_at = now();
+#ifdef LOCK_TEST_PASSWORD
+    fprintf(stderr, "refused\n");
+#endif
     // What PAM had to say, such as a locked account, matters more than a count.
     if (!*status) {
         char text[64];
