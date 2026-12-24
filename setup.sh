@@ -34,6 +34,11 @@ while (($#)); do
 done
 . "$here/lib/look.sh"
 have(){ command -v "$1" >/dev/null 2>&1; }
+fetch(){ # URL FILE; a log gets no progress bar
+  local show=-sS
+  if ((fancy)); then show=--progress-bar; fi
+  curl -fL --retry 3 "$show" "$1" -o "$2"
+}
 
 # One install does both; the choice is only whether the login screen offers it.
 ask_use(){ # ask_use <window|session: what Enter keeps>
@@ -228,7 +233,7 @@ setup_toolchain(){
       [[ $name == *-"$target".tar.xz ]] || continue
       say "fetching ${name%-"$target".tar.xz}"
       part=$cache/$name.part
-      curl -fL --retry 3 --progress-bar "https://static.rust-lang.org/dist/$name" -o "$part" || die 'could not download Rust'
+      fetch "https://static.rust-lang.org/dist/$name" "$part" || die 'could not download Rust'
       printf '%s  %s\n' "$sum" "$part" | sha256sum -c - >/dev/null || { rm -f -- "$part"; die "checksum mismatch: $name"; }
       bsdtar -xf "$part" -C "$tc" --strip-components 2
       rm -f -- "$part"
@@ -263,7 +268,7 @@ prepare_source(){
   local src=$1 v=$cache/vendor-${VENDOR_SHA:0:12}.tar.xz
   if [[ ! -s $v ]]; then
     say "fetching the Rust libraries (28 MiB)"
-    curl -fL --retry 3 --progress-bar "$VENDOR_URL" -o "$v.part" || die "could not download the Rust libraries"
+    fetch "$VENDOR_URL" "$v.part" || die "could not download the Rust libraries"
     mv -f "$v.part" "$v"
   fi
   printf '%s  %s\n' "$VENDOR_SHA" "$v" | sha256sum -c - >/dev/null || die "checksum mismatch: $v"

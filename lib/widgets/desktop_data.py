@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess as sp
 import time
 
@@ -544,7 +545,7 @@ def bt_pair(mac):
 
 
 # ------------------------------------------------------------------ keep awake
-AWAKE = ('systemd-inhibit', '--what=idle:sleep', '--who=AsciiWm', '--why=Keep awake')
+AWAKE = ('systemd-inhibit' if shutil.which('systemd-inhibit') else 'elogind-inhibit', '--what=idle:sleep', '--who=AsciiWm', '--why=Keep awake')
 
 
 def awake_file():
@@ -684,5 +685,6 @@ def recording():
 def leave(how):
     """Lock, log out, sleep, restart or shut down the whole PC."""
     awm = str(Path(__file__).resolve().parent.parent/'awm')
-    return cmd(*{'lock': (awm, 'lock'), 'logout': (awm, 'logout'), 'sleep': ('systemctl', 'suspend'),
-                 'restart': ('systemctl', 'reboot'), 'off': ('systemctl', 'poweroff')}[how], timeout=10) is not None
+    power = 'systemctl' if shutil.which('systemctl') else 'loginctl'  # elogind's, on a system without systemd
+    return cmd(*{'lock': (awm, 'lock'), 'logout': (awm, 'logout'), 'sleep': (power, 'suspend'),
+                 'restart': (power, 'reboot'), 'off': (power, 'poweroff')}[how], timeout=10) is not None

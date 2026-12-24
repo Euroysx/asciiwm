@@ -86,6 +86,8 @@ impl AsciiWm {
         let name = output.name();
         let bar = f64::from(self.config.decorations.title_bar_height);
         let mut changed = false;
+        // Out of sight of the pointer's output, a bar only has to go dark.
+        let mut cooled = false;
         for element in self.stage.windows() {
             let key = match element.suspended() {
                 Some(s) => DecorationKey::Suspended(s.id),
@@ -100,7 +102,11 @@ impl AsciiWm {
             // A pinned window has its place on the screen, every other one on the canvas.
             let (origin, point, zoom) = match self.stage.pin_of(element) {
                 Some(site) if site.output == name => (site.screen_pos.to_f64(), at, 1.0),
-                Some(_) => continue,
+                Some(_) => {
+                    cooled |= deco.cool(dt as f32);
+                    alive |= deco.glows_on();
+                    continue;
+                }
                 None => {
                     let Some(loc) = self.stage.position_of(element) else {
                         continue;
@@ -109,6 +115,8 @@ impl AsciiWm {
                     let size = Size::from((f64::from(deco.width.max(1)), bar));
                     let frame = Rectangle::new(Point::from((loc.x, loc.y - bar)), size);
                     if !seen.overlaps(frame) {
+                        cooled |= deco.cool(dt as f32);
+                        alive |= deco.glows_on();
                         continue;
                     }
                     (Point::from((loc.x, loc.y)), on_canvas, zoom)
@@ -119,7 +127,10 @@ impl AsciiWm {
             alive |= deco.glows_on();
         }
         self.title_glow.alive = alive;
-        if changed {
+        if cooled {
+            let outputs: Vec<_> = self.space.outputs().cloned().collect();
+            self.redraws_needed.extend(outputs);
+        } else if changed {
             self.redraws_needed.insert(output);
         }
     }

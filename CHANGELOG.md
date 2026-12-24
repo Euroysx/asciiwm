@@ -34,6 +34,17 @@
 - Setup no longer stops when only the helper for X11 apps cannot be fetched, and a new installation passes its own check.
 - The word of the `letters` scene is whole on 4K and larger screens.
 - Scenes stay smooth when the PC has been on for days.
+- A canvas that is slow to answer once no longer stops the minimap, signs and other parts of the desktop for good.
+- Notes and to-dos added with `awmw note` and `awmw todo add` while the card is open are kept. A file that cannot be read is set aside instead of written over.
+- `awm layout` keeps names in every alphabet apart, and restoring a layout can no longer run a command hidden in an app's name.
+- **Alt + X** finds the window under the pointer at every zoom and on every monitor.
+- `awm record` works with an ffmpeg that has no x264, and says so when it fails. With several monitors, films and snips show the one you are on.
+- Sleep, restart, shut down and *Keep awake* work without systemd, through elogind.
+- *Market sessions* opens without time zone data, *Processes* with program names in any language, and *Focus* starts a new count after midnight.
+- *System monitor* opens inside the view on small screens, and the clock below the status bar.
+- The glow on a title bar goes out when the pointer moves to another monitor.
+- Changing how strong the characters in apps are always repaints them. They are also drawn exactly on graphics chips with coarse arithmetic.
+- Covered videos and a recorder of a hidden canvas no longer draw faster than the screen.
 - Cards no longer open with their top under the status bar.
 - A long window title no longer pushes the ends of the bar, with its power button, off the screen.
 - *Settings, Look* fits a screen 900 pixels high again: seven smaller scene pictures in a row instead of six.

@@ -5,6 +5,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 LIB = 'libgtk4-layer-shell.so.0'
@@ -45,7 +46,6 @@ from gi.repository import Gtk, Gdk, GLib  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCH = str(ROOT / 'launch')
-signal.signal(signal.SIGCHLD, signal.SIG_IGN)
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 GLib.set_prgname('asciiwm.dock')
 CHILD_ENV = dict(os.environ)
@@ -118,8 +118,9 @@ def run(token):
         command = [str(ROOT / 'awmw'), 'pick']
     if token == 'snip':
         env['ASCIIWM_SOCKET'] = str(Path(env['XDG_RUNTIME_DIR']) / 'asciiwm' / ('ipc-' + env['WAYLAND_DISPLAY'] + '.sock'))
-    subprocess.Popen(command, start_new_session=True, env=env,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc = subprocess.Popen(command, start_new_session=True, env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    threading.Thread(target=proc.wait, daemon=True).start()
 
 
 for label, token, extra in APPS:

@@ -1,9 +1,9 @@
 #!/usr/bin/python3
 """Forex session clock: four cities, open/closed, countdown and overlap."""
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import Card, label, row  # noqa: E402
@@ -75,7 +75,11 @@ class SessionRow:
         bottom.append(self.count)
 
     def update(self):
-        open_, now, edge, frac = session_now(self.tz, self.start_h, self.end_h)
+        try:
+            open_, now, edge, frac = session_now(self.tz, self.start_h, self.end_h)
+        except ZoneInfoNotFoundError:
+            self.time_l.set_text('install tzdata')
+            return False
         self.time_l.set_text(now.strftime('%H:%M') + '  ' + (now.tzname() or ''))
         if open_:
             self.pill.set_text('OPEN')
@@ -120,7 +124,7 @@ def main():
         pill.set_text('FOREX OPEN' if any_open else 'FOREX CLOSED')
         pill.remove_css_class('open' if not any_open else 'closed')
         pill.add_css_class('open' if any_open else 'closed')
-        now_utc = datetime.now(ZoneInfo('UTC'))
+        now_utc = datetime.now(timezone.utc)
         utc.set_text(now_utc.strftime('%H:%M UTC  %a %d %b'))
         bits = []
         if opens[2] and opens[3]:

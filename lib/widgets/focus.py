@@ -139,6 +139,7 @@ def main():
     def complete():
         beep()
         if state['mode'] == 'work':
+            state['day'] = load_day()  # a new one after midnight
             state['day']['count'] += 1
             state['day']['minutes'] += PRESETS[state['preset']][0]
             save_day(state['day'])

@@ -313,7 +313,7 @@ def whole(data):
 def screen(display):
     """The view as you see it, with the bar, cards, dock and blur. None when that is not possible."""
     try:
-        p = sp.run(['grim', '-'], env=display_env(display), capture_output=True, timeout=3)
+        p = sp.run(['grim', *dl.one_screen(), '-'], env=display_env(display), capture_output=True, timeout=3)
     except (OSError, sp.TimeoutExpired):  # no grim, or a hidden canvas that draws no frames
         return None
     return p.stdout if p.returncode == 0 and whole(p.stdout) else None

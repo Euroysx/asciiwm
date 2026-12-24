@@ -168,6 +168,15 @@ impl WindowDecoration {
         true
     }
 
+    /// The pointer is on another screen: let the glow go out, and then leave it alone.
+    pub fn cool(&mut self, dt: f32) -> bool {
+        match self.glow.as_mut() {
+            Some(glow) if !glow.is_dark() => glow.leave(),
+            _ => return false,
+        }
+        self.follow(TitleGlow::AWAY.into(), 1.0, 0.0, dt)
+    }
+
     /// Whether the glow still changes with the pointer at rest.
     pub fn glows_on(&self) -> bool {
         self.glow.as_ref().is_some_and(TitleGlow::is_alive)
