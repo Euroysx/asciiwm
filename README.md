@@ -67,6 +67,16 @@ Most go to sleep when you stop moving. There are many more:
 
 **Alt + Shift + B** goes to the next one, `awm bg set titan` to the one you want. Windows stay where they are and the bar takes on the scene's colour.
 
+### It watches while you are away
+
+![The screen locks over open windows. A titan follows the mouse, looks down while a password is typed, and the box shakes at the wrong one](docs/media/lock.webp)
+
+The lock screen is made of characters too. Whoever lives behind your windows follows the mouse there, and looks at the box while you type. **Super + L** locks, and so does sleep. The password is checked by your system's own login rules (PAM), and `awm lock test` tries yours without locking anything.
+
+If the picture ever crashes or hangs, the screen stays locked and the password box comes back without it. After a minute without anybody there it stops moving and uses next to no power.
+
+You can use it without the rest, on any Wayland desktop with `ext-session-lock`. It is tested on Sway; Hyprland and niri have the same protocol. Bind `~/.local/share/asciiwm/awm lock --screen` to a key there.
+
 ### Not only the wallpaper
 
 ![The mouse passes along the status bar and over two title bars, whose characters swell and glow under it](docs/media/bar.webp)
@@ -219,7 +229,7 @@ Limits worth knowing: 64-bit x86 or ARM only, Wayland hosts only, one canvas at 
 
 ## Other distributions
 
-To build it: Bash, GNU coreutils, `flock`, a C toolchain, pkg-config, patch, curl, bsdtar, and development packages for libdisplay-info, GBM, seat, udev, libinput, xkbcommon and Wayland. Rust 1.88+ is downloaded if you have none.
+To build it: Bash, GNU coreutils, `flock`, a C toolchain, pkg-config, patch, curl, bsdtar, and development packages for libdisplay-info, GBM, seat, udev, libinput, xkbcommon, PAM and Wayland. Rust 1.88+ is downloaded if you have none.
 
 To run it: a Linux with pidfd, system Python 3.11+, GTK 4.12+, PyGObject with Cairo, gtk4-layer-shell with introspection, dbus-daemon, wl-clipboard, foot and fuzzel. For X11 apps also Xwayland and xwayland-satellite, which Debian and Ubuntu do not package.
 

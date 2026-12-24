@@ -80,17 +80,18 @@ static bool all(int fd, void *data, size_t n, bool out) {
     }
     return true;
 }
-static const char *user_name(void) {
-    struct passwd *who = getpwuid(getuid());
-    return who ? who->pw_name : NULL;
-}
 #ifdef LOCK_TEST_PASSWORD // only ever compiled by the tests: failed tries would lock a real account
+static const char *user_name(void) { return "you"; }
 static const char *service(void) { return "test"; }
 static bool verify(const char *password, int tell) {
     usleep(300000);
     return !strcmp(password, LOCK_TEST_PASSWORD);
 }
 #else
+static const char *user_name(void) {
+    struct passwd *who = getpwuid(getuid());
+    return who ? who->pw_name : NULL;
+}
 // The rules for a login differ by distribution; the first one that exists is used.
 static const char *service(void) {
     static const char *known[] = {"awm-lock", "system-auth", "common-auth", "base-auth", "swaylock", "gtklock", "hyprlock", "login"};

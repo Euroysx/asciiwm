@@ -73,7 +73,7 @@ const places = Object.fromEntries(all('.place').map(el => {
   const [x, y, w, h] = el.dataset.at.split(' ').map(Number);
   return [el.id, { el, x, y, w, h, scene: el.dataset.scene }];
 }));
-const TOUR = ['home', 'scenes', 'desktop', 'install'];
+const TOUR = ['home', 'scenes', 'desktop', 'lock', 'install'];
 const cam = { x: 0, y: 0, z: 1 };
 let free = false, flight = 0, touring = 0, back = null, here = 'home';
 
@@ -439,6 +439,7 @@ const COMMANDS = {
   clear: ['forget all this', () => log.replaceChildren()],
   restore: ['', restore],
   sudo: ['', () => say('You are already in charge here.')],
+  lock: ['the screen that watches back', () => go('lock')],
   exit: ['', () => say('An infinite canvas has no exit. Try ', link('tour', () => run('tour')), '.')],
   vim: ['', () => say('And how were you going to leave?')],
 };
