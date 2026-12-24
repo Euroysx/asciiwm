@@ -395,6 +395,7 @@ if ((do_deploy)); then
   AWM_ROOT="$root" quietly 'bar, cards, scenes and tools' "$here/install.sh" "${args[@]}" || die 'The files could not be installed; see above'
   AWM_ROOT="$root" quietly 'checking every file' "$here/verify.sh" "${args[@]}" || die 'verification failed; see above'
   [[ -x $root/eye-render && -f $root/bar-strip.so ]] || warn 'Still backgrounds and a plain bar: cc, wayland-scanner, wayland-protocols, cairo or json-c is missing'
+  [[ -x $root/awm-lock ]] || warn 'No lock screen of its own: the PAM or xkbcommon headers are missing'
 fi
 
 step 'ready'
