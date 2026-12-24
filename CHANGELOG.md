@@ -12,7 +12,7 @@
 - Snips and captures of the view show what you see: the bar, dock, cards and blur too. `awm shot --window` still gives one clean window.
 - Three more scenes that never stop moving, each with one big event on a flick of the mouse: `hollow` (the Six Eyes, and blue and red that fuse into purple), `thunder` (a sleeping swordsman, six strides and a lightning dragon) and `clash` (a beam struggle you lean on). That makes 55.
 
-- A GPU gauge on the bar for NVIDIA and AMD cards. It never wakes a sleeping laptop card.
+- A GPU gauge on the bar for every graphics card in the computer: NVIDIA, AMD, Intel, and boards with VideoCore, Mali, Adreno or Vivante graphics. The ring shows the busiest, the words tell about each. It never wakes a sleeping laptop card. *Thermals* lists all of them too.
 - The date on the bar is drawn with characters, like the clock. On a bar short of room it goes back to small words first.
 - Weather and updates are on the bar from the start: *city?* until you type one, and a tick when everything is up to date.
 

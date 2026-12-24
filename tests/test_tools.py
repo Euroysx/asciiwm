@@ -189,44 +189,185 @@ class Connections(unittest.TestCase):
                 self.assertIsNone(dd.forecast({'at': [0, 0]}))
 
 
-class GraphicsCard(unittest.TestCase):
-    def card(self, tmp, **files):
-        p = pathlib.Path(tmp)/'0000:01:00.0'
-        (p/'power').mkdir(parents=True, exist_ok=True)
+class GraphicsCards(unittest.TestCase):
+    """Made-up computers: each driver's files as the kernel lays them out."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        for name in ('drm', 'pci', 'proc', 'drivers', 'devices'):
+            (self.root/name).mkdir()
+        self.nodes, self.asked, self.answer = 128, [], {}
+
+    def card(self, slot, driver, node=True, **files):
+        dev = self.root/'devices'/slot
+        (dev/'power').mkdir(parents=True)
+        (self.root/'drivers'/driver).mkdir(exist_ok=True)
+        (dev/'driver').symlink_to(self.root/'drivers'/driver)
         for name, text in files.items():
-            (p/name.replace('runtime', 'power/runtime')).write_text(text)
-        return pathlib.Path(tmp)
+            self.put(dev, name.replace('__', '/'), text)
+        if 'vendor' in files:
+            (self.root/'pci'/slot).symlink_to(dev)
+        if node:
+            name = f'renderD{self.nodes}'
+            self.nodes += 1
+            (dev/'drm'/name).mkdir(parents=True)
+            (self.root/'drm'/name).mkdir()
+            (self.root/'drm'/name/'device').symlink_to(dev)
+        return dev
+
+    @staticmethod
+    def put(dev, name, text):
+        (dev/name).parent.mkdir(parents=True, exist_ok=True)
+        (dev/name).write_text(f'{text}\n')
+
+    def program(self, pid, fd, node, text):
+        folder = self.root/'proc'/str(pid)
+        (folder/'fd').mkdir(parents=True, exist_ok=True)
+        (folder/'fdinfo').mkdir(exist_ok=True)
+        if not (folder/'fd'/str(fd)).is_symlink():
+            (folder/'fd'/str(fd)).symlink_to(f'/dev/dri/{node}')
+        (folder/'fdinfo'/str(fd)).write_text('pos:\t0\n' + text)
+
+    def ask(self, slots):
+        self.asked.append(slots)
+        return {s: self.answer[s] for s in slots if s in self.answer}
+
+    def computer(self):
+        return dd.Graphics(self.root/'drm', self.root/'pci', self.root/'proc', self.ask)
+
+    def busy(self, before, after, seconds=2, driver='i915', **files):
+        """What a card shows after a program's counters went from one text to the other."""
+        self.card('gpu', driver, **files)
+        clock = [10**9]
+        with mock.patch.object(dd.time, 'monotonic_ns', lambda: clock[0]):
+            g = self.computer()
+            self.program(10, 3, 'renderD128', before)
+            self.assertIsNone(g.look(0)[0]['busy'])
+            clock[0] += seconds * 10**9
+            self.program(10, 3, 'renderD128', after)
+            return g.look(seconds)[0]
 
     def test_a_sleeping_or_idle_nvidia_card_is_left_alone(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = self.card(tmp, vendor='0x10de\n', **{'class': '0x030000\n'}, runtime_status='suspended\n')
-            load, asked = [80], []
+        slot = '0000:01:00.0'
+        dev = self.card(slot, 'nvidia', vendor='0x10de', device='0x28a1', **{'class': '0x030000'}, power__runtime_status='suspended')
+        g = self.computer()
+        self.assertTrue(g.look(0)[0]['asleep'])
+        self.assertFalse(self.asked)  # asking would wake it
+        self.put(dev, 'power/runtime_status', 'active')
+        self.answer[slot] = dict(busy=.8, vram=(1024, 6141), heat=60, watts=30)
+        self.assertEqual(g.look(3)[0]['busy'], .8)
+        self.answer[slot] = dict(busy=.02, vram=(10, 6141), heat=40, watts=3)
+        for now in (6, 9, 12, 25):
+            self.assertEqual(g.look(now)[0]['busy'], .02)
+        self.assertEqual(len(self.asked), 2)
+        g.look(27)
+        self.assertEqual(len(self.asked), 3)
+        self.put(dev, 'power/runtime_status', 'suspended')
+        self.assertEqual((g.look(60)[0]['asleep'], g.look(63)[0]['busy'], len(self.asked)), (True, None, 3))
 
-            def ask():
-                asked.append(1)
-                return 'RTX 4050', (load[0], 1024, 6141, 60, '30')
-            g = dd.Gauge(root, ask)
-            self.assertIsNone(g.look(0)[1])
-            self.assertFalse(asked)  # asking would wake it
-            self.card(tmp, runtime_status='active\n')
-            self.assertEqual(g.look(3), ('RTX 4050', .8, (1024, 6141), 60))
-            load[0] = 2
-            g.look(6)
-            for now in (9, 12, 25):
-                g.look(now)
-            self.assertEqual(len(asked), 2)
-            g.look(27)
-            self.assertEqual(len(asked), 3)
-            self.card(tmp, runtime_status='suspended\n')
-            self.assertEqual(g.look(60), ('RTX 4050', None, None, None))
-            self.assertEqual(len(asked), 3)
+    def test_only_the_nvidia_card_that_is_awake_is_asked(self):
+        for slot, power in (('0000:01:00.0', 'suspended'), ('0000:02:00.0', 'active')):
+            self.card(slot, 'nvidia', False, vendor='0x10de', **{'class': '0x030200'}, power__runtime_status=power)
+        self.computer().look(0)
+        self.assertEqual(self.asked, [['0000:02:00.0']])
 
-    def test_amd_and_no_gauge(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = self.card(tmp, vendor='0x8086', **{'class': '0x030000'})
-            self.assertIsNone(dd.Gauge(root).look(0))
-            self.card(tmp, vendor='0x1002', gpu_busy_percent='45', mem_info_vram_used=str(2**30), mem_info_vram_total=str(2**33))
-            self.assertEqual(dd.Gauge(root).look(0), ('Radeon', .45, (1024, 8192), None))
+    def test_what_nvidia_says(self):
+        said = ('00000000:01:00.0, 37, 512, 6141, 61, 24.50\n'
+                '00000000:02:00.0, [N/A], 100, 1024, 50, [Not Supported]\n')
+        with mock.patch.object(dd, 'cmd', return_value=said):
+            got = dd.ask_nvidia(['0000:01:00.0', '0000:02:00.0'])
+        self.assertEqual(got['0000:01:00.0'], dict(busy=.37, vram=(512, 6141), heat=61, watts=24.5))
+        self.assertEqual(got['0000:02:00.0'], dict(busy=None, vram=(100, 1024), heat=50, watts=None))
+        with mock.patch.object(dd, 'cmd', return_value=None):  # no tool, or it does not match the driver
+            self.assertEqual(dd.ask_nvidia(['x']), {})
+
+    def test_amd(self):
+        self.card('0000:03:00.0', 'amdgpu', vendor='0x1002', gpu_busy_percent='45', mem_info_vram_used=2**30,
+                  mem_info_vram_total=2**33, hwmon__hwmon3__temp1_input='54000', hwmon__hwmon3__power1_average='31000000')
+        got = self.computer().look(0)[0]
+        self.assertEqual([got[k] for k in ('busy', 'vram', 'heat', 'watts')], [.45, (1024, 8192), 54, 31])
+
+    def test_intel_counts_programs_and_each_client_once(self):
+        text = 'drm-driver:\ti915\ndrm-client-id:\t{}\ndrm-engine-render:\t{} ns\ndrm-engine-video:\t{} ns\ndrm-engine-capacity-video:\t2\n'
+        self.program(12, 6, 'renderD128', text.format(8, 10**9, 0))
+        self.program(11, 5, 'renderD128', '')  # the same client as in program 10
+        (self.root/'proc/11/fdinfo/5').unlink()
+        (self.root/'proc/11/fdinfo/5').symlink_to(self.root/'proc/10/fdinfo/3')
+        got = self.busy(text.format(7, 10**9, 0), text.format(7, 15*10**8, 3*10**9))
+        self.assertAlmostEqual(got['busy'], .75)  # video: 3 of 2 s on 2 engines; render: .5 of 2 s
+
+    def test_a_program_that_just_started_counts_at_once(self):
+        text = 'drm-client-id:\t{}\ndrm-engine-render:\t{} ns\n'
+        self.card('gpu', 'i915')
+        clock = [10**9]
+        with mock.patch.object(dd.time, 'monotonic_ns', lambda: clock[0]):
+            g = self.computer()
+            self.program(10, 3, 'renderD128', text.format(1, 9*10**9))
+            g.look(0)
+            clock[0] += 2 * 10**9
+            self.program(11, 3, 'renderD128', text.format(2, 10**9))
+            self.assertAlmostEqual(g.look(2)[0]['busy'], .5)
+
+    def test_new_intel_driver_counts_cycles(self):
+        text = 'drm-driver:\txe\ndrm-client-id:\t3\ndrm-cycles-rcs:\t{}\ndrm-total-cycles-rcs:\t{}\ndrm-engine-capacity-rcs:\t1\n'
+        self.assertAlmostEqual(self.busy(text.format(100, 1000), text.format(400, 2000), driver='xe')['busy'], .3)
+
+    def test_boards_without_pci(self):
+        for driver, engine, name in (('v3d', 'render', 'VideoCore'), ('panthor', 'panthor', 'Mali'), ('msm_dpu', 'gpu', 'Adreno'),
+                                     ('etnaviv', '3D', 'Vivante')):
+            with self.subTest(driver):
+                self.setUp()
+                text = f'drm-client-id:\t1\ndrm-engine-{engine}:\t%d ns\ndrm-cycles-{engine}:\t5\ndrm-maxfreq-{engine}:\t800000000 Hz\n'
+                got = self.busy(text % 0, text % 10**9, driver=driver)
+                self.assertEqual((got['name'], got['busy']), (name, .5))
+
+    def test_a_counter_that_steps_back_is_no_work(self):
+        text = 'drm-client-id:\t1\ndrm-engine-gfx:\t%d ns\n'
+        self.assertEqual(self.busy(text % 500, text % 400)['busy'], 0)
+
+    def test_old_intel_kernels_tell_how_long_it_rested(self):
+        for path, driver in (('drm__card0__gt__gt0__rc6_residency_ms', 'i915'), ('drm__card0__power__rc6_residency_ms', 'i915'),
+                             ('tile0__gt0__gtidle__idle_residency_ms', 'xe')):
+            with self.subTest(path):
+                self.setUp()
+                dev = self.card('0000:00:02.0', driver, vendor='0x8086', **{path: 1000})
+                g = self.computer()
+                self.assertIsNone(g.look(0)[0]['busy'])
+                self.put(dev, path.replace('__', '/'), 2500)
+                self.assertAlmostEqual(g.look(2)[0]['busy'], .25)
+
+    def test_unknown_load_is_not_called_zero(self):
+        self.card('0000:01:00.0', 'nouveau', vendor='0x10de', **{'class': '0x030000'}, hwmon__hwmon1__temp1_input='48000')
+        self.card('mali', 'panfrost', profiling='0')
+        self.program(10, 3, 'renderD129', 'drm-client-id:\t1\ndrm-engine-fragment:\t0 ns\n')
+        g = self.computer()
+        g.look(0)
+        cards = g.look(3)
+        self.assertEqual([c['busy'] for c in cards], [None, None])
+        self.assertFalse(self.asked)  # nvidia-smi knows nothing about the free driver
+        self.assertIn('load unknown · 48°C', dd.gpu_text(cards[0]))
+
+    def test_what_is_no_card_and_cards_that_come_and_go(self):
+        self.card('vgem', 'vgem')
+        self.card('0000:05:00.0', 'vfio-pci', False, vendor='0x10de', **{'class': '0x030000'})
+        g = self.computer()
+        self.assertEqual(g.look(0), [])
+        self.card('0000:06:00.0', 'amdgpu', vendor='0x1002', gpu_busy_percent='5')
+        self.card('0000:00:02.0', 'i915', vendor='0x8086')
+        self.assertEqual(g.look(30), [])
+        self.assertEqual([c['busy'] for c in g.look(61)], [None, .05])
+
+    def test_names(self):
+        ids = self.root/'pci.ids'
+        ids.write_text('# list\n1002  AMD\n\t15bf  Phoenix1 [Radeon 740M / 760M / 780M Graphics]\n'
+                       '\t744c  Navi 31 [Radeon RX 7900 XT/7900 XTX/7900 GRE/7900M]\n\t1638  Cezanne [Radeon Vega Series / Radeon Vega Mobile Series]\n'
+                       '10de  NVIDIA\n\t28a1  AD107M [GeForce RTX 4050 Max-Q / Mobile]\n\t\t1043 28a1  Other\n8086  Intel\n\t56a0  DG2 [Arc A770]\n\ta7a8  Raptor Lake-P [UHD Graphics]\n\t0046  Core Processor\n')
+        for n, (vendor, device, name) in enumerate((
+                ('0x1002', '0x744c', 'Radeon RX 7900 XT/7900 XTX/…'), ('0x1002', '0x15bf', 'Radeon 740M / 760M / 780M'),
+                ('0x1002', '0x1638', 'Radeon Vega'), ('0x10de', '0x28a1', 'RTX 4050'), ('0x8086', '0x56a0', 'Arc A770'), ('0x8086', '0xa7a8', 'UHD Graphics'),
+                ('0x8086', '0x0046', 'Intel Core Processor'), ('0x8086', '0xffff', 'Intel graphics'), ('0x1af4', '0x0010', 'Virtual graphics'))):
+            self.assertEqual(dd.card_name(self.card(f'c{n}', 'x', vendor=vendor, device=device), [ids]), name)
 
 
 class Risk(unittest.TestCase):
