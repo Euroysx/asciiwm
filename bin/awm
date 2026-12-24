@@ -11,7 +11,9 @@
   awm restart    stop the canvas cleanly and start it again
   awm logs       follow the compositor journal
   awm path       print the live install directory
-  awm lock       lock the screen
+  awm lock       lock the screen [--screen: with AsciiWm's own, from the desktop around it]
+  awm lock set same|other|SCENE   what watches you there
+  awm lock test  would it take your password? Locks nothing
   awm logout     end the login session, when AsciiWm is the window manager
   awm layout     save / load named window layouts
   awm arrange    tidy every window into a grid (or columns / row)
@@ -437,18 +439,77 @@ def _start(*cmd):
 
 
 def _locker():
+    """Another program's lock screen: for those who prefer one, or could not build ours."""
     import shutil
     return next((c for c in LOCKERS if shutil.which(c[0])), None)
 
 
-def cmd_lock():
-    """In a window the desktop around it locks; as the window manager a locker has to."""
-    if not _dl().is_session():
-        session = os.environ.get('XDG_SESSION_ID')
-        return run('loginctl', 'lock-session', *([session] if session else []), check=False).returncode
+def _lock_scene():
+    """What `awm lock set` chose: a scene, `other` for another program, or `same` as the background."""
+    try:
+        word = (ROOT / 'lock-scene').read_text().strip()
+    except OSError:
+        word = ''
+    return word if word in PRESETS or word == 'other' else 'same'
+
+
+def _own_lock(display):
+    """Lock `display` with our own screen. Returns once it is locked; None if there is none to use."""
+    scene = _lock_scene()
+    if scene == 'other' or not os.access(ROOT / 'awm-lock', os.X_OK):
+        return None
+    if scene == 'same':
+        import tomllib
+        try:
+            scene = _tracker(tomllib.loads((ROOT / 'config.toml').read_text()).get('background', {}).get('path'))
+        except (OSError, ValueError):
+            scene = None
+    scene = scene or 'eye'
+    env = dict(os.environ, WAYLAND_DISPLAY=display)
+    return sp.run([ROOT / 'awm-lock', scene, _dl().BACKDROPS[scene][1].lstrip('#')], env=env, cwd=ROOT, stdin=sp.DEVNULL).returncode
+
+
+def cmd_lock(argv=()):
+    """In a window the desktop around it locks; as the window manager AsciiWm does."""
+    args = list(argv[2:])
+    if args[:1] == ['set']:
+        if len(args) == 2 and args[1] in (*PRESETS, 'same', 'other'):
+            part = ROOT / '.lock-scene.part'
+            part.write_text(args[1] + '\n')
+            part.replace(ROOT / 'lock-scene')
+        elif len(args) != 1:
+            print('Usage: awm lock set same|other|SCENE     (scenes: awm bg list)', file=sys.stderr)
+            return 2
+        print('lock screen: ' + {'same': 'the scene of the background', 'other': 'another program'}.get(_lock_scene(), _lock_scene()))
+        return 0
+    if args == ['test']:
+        if not os.access(ROOT / 'awm-lock', os.X_OK):
+            print('AsciiWm\'s own lock screen is not installed', file=sys.stderr)
+            return 1
+        import getpass
+        word = getpass.getpass('Your password (nothing gets locked): ')
+        return sp.run([ROOT / 'awm-lock', '--check'], input=word + '\n', text=True).returncode
+    if args and args != ['--screen']:
+        print('Usage: awm lock [--screen | test | set same|other|SCENE]', file=sys.stderr)
+        return 2
+    session = _dl().is_session()
+    if args:  # our screen on the desktop around the window, for its own shortcut or idle daemon
+        display = os.environ.get('WAYLAND_DISPLAY')
+        if not session and display and display == nested_display():
+            print('This would lock only the canvas. Run it from the desktop around it.', file=sys.stderr)
+            return 1
+        rc = _own_lock(display or 'wayland-0')
+        if rc is None:
+            print('AsciiWm\'s own lock screen is not installed, or `awm lock set other` switched it off', file=sys.stderr)
+        return 1 if rc is None else rc
+    if not session:
+        name = os.environ.get('XDG_SESSION_ID')
+        return run('loginctl', 'lock-session', *([name] if name else []), check=False).returncode
+    if _own_lock(str(nested_display())) == 0:
+        return 0
     locker = _locker()
     if not locker:
-        text = 'Install swaylock to lock the screen'
+        text = 'The screen could not be locked: awm-lock is missing, and so are swaylock, gtklock, waylock and hyprlock'
         print(text, file=sys.stderr)
         run('notify-send', 'AsciiWm', text, check=False)
         return 1
@@ -485,7 +546,7 @@ def cmd_helpers():
         daemon = next((n for n in NOTIFIERS if shutil.which(n)), None)
         if daemon:
             _start(daemon)
-    if _locker() and shutil.which('swayidle'):
+    if (_locker() or os.access(ROOT / 'awm-lock', os.X_OK)) and shutil.which('swayidle'):
         lock = f'{ROOT / "awm"} lock'
         _start('swayidle', '-w', 'before-sleep', lock, 'lock', lock)
     return 0
@@ -1617,7 +1678,7 @@ def main(argv):
     table = {'status': cmd_status, 'pointer': cmd_pointer, 'doctor': cmd_doctor, 'keys': cmd_keys, 'apps': cmd_apps,
              'restart': cmd_restart, 'logs': cmd_logs, '--install-bind': cmd_install_bind,
              'path': lambda: print(ROOT) or 0,
-             'lock': cmd_lock, 'logout': cmd_logout, 'helpers': cmd_helpers,
+             'lock': lambda: cmd_lock(sys.argv), 'logout': cmd_logout, 'helpers': cmd_helpers,
              'sheet': lambda: open_window('alt+slash'),
              'guide': lambda: open_window('--welcome'),
              'fit': lambda: cmd_fit(sys.argv),
