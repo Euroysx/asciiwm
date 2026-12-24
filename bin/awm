@@ -461,6 +461,9 @@ def _bg_write(kind, path=None, mirror=False):
         updated = original[:match.start()] + section + original[match.end():]
     else:
         updated = original.rstrip() + '\n\n' + section
+    socket()  # puts awmlib on sys.path
+    import awmlib as dl
+    updated = dl.tint_titles(updated)
     # AsciiWm watches the config directory for a rename. Never show it a half
     # written or invalid config and never stop a compositor to change wallpaper.
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:

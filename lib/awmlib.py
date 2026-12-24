@@ -509,6 +509,33 @@ BACKDROPS = {
 STILL_ACCENT = '#86e0d1'
 
 
+def scene_accent(text: str) -> str:
+    """The colour of the background a config shows."""
+    try:
+        path = tomllib.loads(text)['background']['path']
+    except (KeyError, TypeError, ValueError):
+        return STILL_ACCENT
+    return BACKDROPS.get(Path(path).stem, (None, STILL_ACCENT))[1]
+
+
+def tint_titles(text: str) -> str:
+    """A config whose title bars glow in the colour of its background, if they glow."""
+    try:
+        glow = tomllib.loads(text)['decorations']['title_bar_glow']
+    except (KeyError, TypeError, ValueError):
+        return text
+    return text if glow == 'none' else set_config_value(text, 'decorations', 'title_bar_glow', scene_accent(text))
+
+
+def follow_titles(on: bool) -> bool:
+    """Title bars that glow where the mouse is, or keep still."""
+    try:
+        accent = scene_accent((root() / 'config.toml').read_text())
+    except OSError:
+        return False
+    return tune({('decorations', 'title_bar_glow'): accent if on else 'none'})
+
+
 def shell_colors() -> Path:
     return state_home() / 'quickshell/user/generated/colors.json'
 

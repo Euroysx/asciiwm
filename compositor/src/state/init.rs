@@ -472,6 +472,7 @@ impl AsciiWm {
             lock_frame_queued: HashSet::new(),
             lock_frame_on_screen: HashSet::new(),
             last_animation_tick: Instant::now(),
+            title_glow: Default::default(),
             last_pointer_delivery: None,
             last_pointer_under: None,
             last_device_motion: None,

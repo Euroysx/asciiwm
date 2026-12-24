@@ -147,6 +147,22 @@ class RenderCarryOver(unittest.TestCase):
             own = [r for r in data['window_rules'] if r['app_id'] == 'awm-*']
             self.assertEqual([r.get('app_background') for r in own], ['plain' if young else None])
 
+    def test_a_setting_waits_only_for_the_compositor_that_lacks_it(self):
+        binary = self.root / 'asciiwm'
+        binary.write_text('#!/bin/sh\n! grep -q title_bar_glow "$2"\n')
+        binary.chmod(0o755)
+        out = load_render().render(self.src, self.root)
+        self.assertEqual(tomllib.loads(out)['decorations']['app_background'], 'ascii')
+        self.assertIn('\n#next title_bar_glow = ', out)
+
+    def test_title_bars_take_the_colour_of_the_scene_unless_they_keep_still(self):
+        text = '[decorations]\ntitle_bar_glow = "#86e0d1"\n\n[background]\npath = "/x/spider.jpg"\n'
+        glow = lambda t: tomllib.loads(dl.tint_titles(t))['decorations'].get('title_bar_glow')  # noqa: E731
+        self.assertEqual(glow(text), dl.BACKDROPS['spider'][1])
+        self.assertEqual(glow(text.replace('spider', 'my own')), dl.STILL_ACCENT)
+        self.assertEqual(glow(text.replace('#86e0d1', 'none')), 'none')
+        self.assertIsNone(glow(text.replace('title_bar_glow', '#next title_bar_glow')))
+
     def test_every_shipped_background_has_a_tile(self):
         shipped = {p.stem for p in (ROOT / 'config' / 'backgrounds').glob('*.jpg')}
         self.assertEqual(shipped, set(dl.BACKDROPS))

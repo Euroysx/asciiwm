@@ -10,6 +10,7 @@ mod render;
 mod signals;
 mod state;
 mod surface_tree;
+mod title_glow;
 #[cfg(test)]
 mod tests;
 mod xwayland;

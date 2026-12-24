@@ -5,6 +5,8 @@ use smithay::utils::{Logical, Point, Rectangle, Size, Transform};
 
 use asciiwm::config::{DecorationConfig, TitleAlign, TitleBarStyle};
 
+use crate::title_glow::TitleGlow;
+
 /// Per-window SSD decoration state.
 pub struct WindowDecoration {
     pub title_bar: MemoryRenderBuffer,
@@ -19,6 +21,8 @@ pub struct WindowDecoration {
     /// because the drawn radius is a render-pass decision (a window covering the
     /// output draws square), not the config value.
     pub corner_radius: i32,
+    /// The characters again, one by one, while they follow the pointer.
+    glow: Option<TitleGlow>,
     /// Font-load state at last render: flips a textless bar to re-render once
     /// the background font scan lands.
     fonts_ready: bool,
@@ -69,18 +73,19 @@ impl WindowDecoration {
         // at the real output scale and window title.
         let scale = 1;
         let corner_radius = config.corner_radius;
-        let title_bar = render_title_bar(
+        let (title_bar, glow) = draw_title_bar(
             width,
             focused,
-            false,
             scale,
             "",
             false,
             corner_radius,
             config,
+            None,
         );
         Self {
             title_bar,
+            glow,
             width,
             focused,
             close_hovered: false,
@@ -130,17 +135,42 @@ impl WindowDecoration {
         self.fonts_ready = fonts_ready;
         self.title.clear();
         self.title.push_str(title);
-        self.title_bar = render_title_bar(
-            width,
-            focused,
-            self.close_hovered,
-            scale,
+        self.redraw(config);
+        true
+    }
+
+    /// Draw the bar again as it is, for a change [`Self::update`] does not compare.
+    pub fn redraw(&mut self, config: &DecorationConfig) {
+        (self.title_bar, self.glow) = draw_title_bar(
+            self.width,
+            self.focused,
+            self.scale,
             &self.title,
             self.pinned,
-            corner_radius,
+            self.corner_radius,
             config,
+            self.glow.as_ref(),
         );
+    }
+
+    /// Let the characters follow the pointer to `at`, in the bar's own logical pixels.
+    /// Returns true if some were painted again.
+    pub fn follow(&mut self, at: Point<f64, Logical>, zoom: f64, stir: f32, dt: f32) -> bool {
+        let Some(glow) = self.glow.as_mut() else {
+            return false;
+        };
+        let Some(columns) = glow.follow(at, zoom, stir, dt) else {
+            return false;
+        };
+        let glow = &*glow;
+        let _ = (self.title_bar.render())
+            .draw(|pixels| Ok::<_, std::convert::Infallible>(vec![glow.paint(pixels, columns)]));
         true
+    }
+
+    /// Whether the glow still changes with the pointer at rest.
+    pub fn glows_on(&self) -> bool {
+        self.glow.as_ref().is_some_and(TitleGlow::is_alive)
     }
 }
 
@@ -340,25 +370,25 @@ fn edge_from_sides(
 /// decided radius, which is not always the configured one. `scale` supersamples
 /// the buffer (buffer scale = `scale`) so the bar stays crisp on HiDPI outputs;
 /// all buffer-space geometry below is in physical pixels.
+///
+/// With it comes what the bar needs to follow the pointer, if it does, as warm as
+/// `before` was.
 #[allow(clippy::too_many_arguments)]
-pub fn render_title_bar(
+fn draw_title_bar(
     width: i32,
     focused: bool,
-    _close_hovered: bool,
     scale: i32,
     title: &str,
     pinned: bool,
     corner_radius: i32,
     config: &DecorationConfig,
-) -> MemoryRenderBuffer {
+    before: Option<&TitleGlow>,
+) -> (MemoryRenderBuffer, Option<TitleGlow>) {
     let s = scale.max(1);
     let h = buffer_extent(config.title_bar_height, s);
     let w = buffer_extent(width, s);
     let bg = config.bg_color;
     let fg = config.fg_color;
-    let cr = (corner_radius as f64 * s as f64)
-        .min(w as f64 / 2.0)
-        .min(h as f64);
 
     let mut pixels = vec![0u8; rgba_len(w, h)];
 
@@ -366,22 +396,36 @@ pub fn render_title_bar(
     for y in 0..h {
         for x in 0..w {
             let idx = ((y * w + x) * 4) as usize;
-
-            // Corner rounding: compute alpha for top-left and top-right arcs
-            let corner_alpha = corner_alpha_at(x, y, w, cr);
-
-            pixels[idx] = (bg[0] as f64 * corner_alpha) as u8;
-            pixels[idx + 1] = (bg[1] as f64 * corner_alpha) as u8;
-            pixels[idx + 2] = (bg[2] as f64 * corner_alpha) as u8;
-            pixels[idx + 3] = (bg[3] as f64 * corner_alpha) as u8;
+            pixels[idx..][..4].copy_from_slice(&bar_fill(x, y, w, corner_radius * s, h, bg));
         }
     }
 
     // Before the font scan lands there are no characters to draw with: the
     // plain cross keeps the button visible until then.
     if config.title_bar_style == TitleBarStyle::Ascii && asciiwm::text::fonts_ready() {
-        draw_ascii_line(&mut pixels, w, h, s, focused, title, pinned, config);
-        return MemoryRenderBuffer::from_slice(
+        let parts = ascii_line(w, h, s, focused, title, pinned, config);
+        let mut glow = TitleGlow::new((w, h), s, corner_radius, &parts, config);
+        if let Some(glow) = &mut glow {
+            if let Some(before) = before {
+                glow.take_over(before);
+            }
+            glow.paint_all(&mut pixels);
+        } else {
+            for part in &parts {
+                asciiwm::text::rasterize_into(
+                    &mut pixels,
+                    w,
+                    h,
+                    &part.text,
+                    &config.font,
+                    title_font_px(config, s),
+                    config.font_weight,
+                    part.color,
+                    part.x,
+                );
+            }
+        }
+        let bar = MemoryRenderBuffer::from_slice(
             &pixels,
             Fourcc::Abgr8888,
             (w, h),
@@ -389,6 +433,7 @@ pub fn render_title_bar(
             Transform::Normal,
             None,
         );
+        return (bar, glow);
     }
 
     // Draw "×" close button: two crossed lines, inset from the right edge
@@ -449,22 +494,53 @@ pub fn render_title_bar(
         );
     }
 
-    MemoryRenderBuffer::from_slice(
+    let bar = MemoryRenderBuffer::from_slice(
         &pixels,
         Fourcc::Abgr8888,
         (w, h),
         s,
         Transform::Normal,
         None,
-    )
+    );
+    (bar, None)
+}
+
+/// The background of a title bar at one buffer pixel: `bg`, with its top corners rounded by
+/// `radius` buffer pixels.
+pub(crate) fn bar_fill(x: i32, y: i32, w: i32, radius: i32, h: i32, bg: [u8; 4]) -> [u8; 4] {
+    let radius = f64::from(radius).min(f64::from(w) / 2.0).min(f64::from(h));
+    let alpha = corner_alpha_at(x, y, w, radius);
+    bg.map(|v| (f64::from(v) * alpha) as u8)
+}
+
+/// Lay `color` over a pixel where a mask is `ink`, as [`asciiwm::text::rasterize_into`] does.
+pub(crate) fn blend(pixel: &mut [u8], color: [u8; 4], ink: u8) {
+    if ink == 0 {
+        return;
+    }
+    let a = f32::from(ink) * f32::from(color[3]) / (255.0 * 255.0);
+    for (v, c) in pixel.iter_mut().zip([color[0], color[1], color[2], 255]) {
+        *v = (f32::from(c) * a + f32::from(*v) * (1.0 - a)) as u8;
+    }
+}
+
+pub(crate) fn title_font_px(config: &DecorationConfig, s: i32) -> f32 {
+    (config.font_size as f32 * PT_TO_PX * s as f32).max(1.0)
+}
+
+/// A run of characters in an ASCII title bar.
+pub(crate) struct TitlePart {
+    pub text: String,
+    pub x: i32,
+    pub color: [u8; 4],
+    /// The rule, whose characters stand one by one, not words.
+    pub rule: bool,
 }
 
 /// The title bar as one line of characters: `+==[ title ]=====[x]`. The rule
 /// tells the focus (`=`) from its absence (`-`), `[*]` marks a pinned window,
 /// and `[x]` sits in the close button's own square.
-#[allow(clippy::too_many_arguments)]
-fn draw_ascii_line(
-    pixels: &mut [u8],
+fn ascii_line(
     w: i32,
     h: i32,
     s: i32,
@@ -472,29 +548,25 @@ fn draw_ascii_line(
     title: &str,
     pinned: bool,
     config: &DecorationConfig,
-) {
-    let font_px = (config.font_size as f32 * PT_TO_PX * s as f32).max(1.0);
+) -> Vec<TitlePart> {
+    let font_px = title_font_px(config, s);
     let measure =
         |text: &str| asciiwm::text::measure(text, &config.font, font_px, config.font_weight);
-    let mut put = |text: &str, x: i32, color: [u8; 4]| {
-        asciiwm::text::rasterize_into(
-            pixels,
-            w,
-            h,
-            text,
-            &config.font,
-            font_px,
-            config.font_weight,
-            color,
+    let mut parts = Vec::new();
+    let mut put = |text: &str, x: i32, color: [u8; 4], rule: bool| {
+        parts.push(TitlePart {
+            text: text.to_owned(),
             x,
-        );
+            color,
+            rule,
+        });
     };
     let fg = config.fg_color;
     let share = if focused { 0.75 } else { 0.4 };
     let faint = [fg[0], fg[1], fg[2], (f64::from(fg[3]) * share) as u8];
 
     let btn_x = w - h - CLOSE_BTN_RIGHT_PAD * s;
-    put("[x]", btn_x + (h - measure("[x]")) / 2, fg);
+    put("[x]", btn_x + (h - measure("[x]")) / 2, fg, false);
 
     let dash = if focused { "=" } else { "-" };
     // One character is too coarse to measure: the width is rounded up.
@@ -503,7 +575,7 @@ fn draw_ascii_line(
     let left = 2 * CLOSE_BTN_RIGHT_PAD * s;
     let right = btn_x;
     if right <= left {
-        return;
+        return parts;
     }
     let lead = format!("+{}{}", dash.repeat(2), if pinned { "[*]" } else { "" });
     let start = left + measure(&lead);
@@ -515,17 +587,18 @@ fn draw_ascii_line(
         right - start - measure("[  ]") - measure(dash),
     );
     if text.is_empty() {
-        put(&(lead + &rule(start, right)), left, faint);
-        return;
+        put(&(lead + &rule(start, right)), left, faint, true);
+        return parts;
     }
     let label_w = text_w + measure("[  ]");
     let at = match config.title_align {
         TitleAlign::Left => start,
         TitleAlign::Center => ((w - label_w) / 2).min(right - label_w).max(start),
     };
-    put(&(lead + &rule(start, at)), left, faint);
-    put(&format!("[ {text} ]"), at, fg);
-    put(&rule(at + label_w, right), at + label_w, faint);
+    put(&(lead + &rule(start, at)), left, faint, true);
+    put(&format!("[ {text} ]"), at, fg, false);
+    put(&rule(at + label_w, right), at + label_w, faint, true);
+    parts
 }
 
 /// Anti-aliased alpha for top-left and top-right corner rounding.
@@ -684,7 +757,7 @@ mod tests {
     fn title_bar_for_a_window_past_the_buffer_cap_stays_within_it() {
         let config = DecorationConfig::default();
         let s = 2;
-        let mut bar = render_title_bar(30_000_000, true, false, s, "title", false, 8, &config);
+        let mut bar = draw_title_bar(30_000_000, true, s, "title", false, 8, &config, None).0;
         let h = (config.title_bar_height * s) as usize;
         assert_eq!(byte_len(&mut bar), MAX_BUFFER_EXTENT as usize * h * 4);
     }
@@ -692,14 +765,14 @@ mod tests {
     #[test]
     fn title_bar_with_zero_corner_radius_has_opaque_top_left_pixel() {
         let config = DecorationConfig::default();
-        let mut bar = render_title_bar(200, true, false, 1, "", false, 0, &config);
+        let mut bar = draw_title_bar(200, true, 1, "", false, 0, &config, None).0;
         assert_eq!(pixel_at(&mut bar, 0, 0, 200)[3], config.bg_color[3]);
     }
 
     #[test]
     fn title_bar_with_rounded_corners_has_transparent_top_left_pixel() {
         let config = DecorationConfig::default();
-        let mut bar = render_title_bar(200, true, false, 1, "", false, 16, &config);
+        let mut bar = draw_title_bar(200, true, 1, "", false, 16, &config, None).0;
         assert_eq!(pixel_at(&mut bar, 0, 0, 200)[3], 0);
     }
 

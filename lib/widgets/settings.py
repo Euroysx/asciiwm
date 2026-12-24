@@ -63,6 +63,7 @@ CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
 TOP, WIDTH, THUMB = 58, 396, (42, 25)  # TOP clears the status bar, so its gear can close this again
 
+TITLES = 'The characters in title bars glow where the mouse is, like the status bar'
 PAGES = {'look': 'Look', 'mouse': 'Mouse', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
 
 # control -> (group, table, key, shipped value, lowest, highest, step, caption, hint)
@@ -424,7 +425,8 @@ class Settings:
         self.switches([
             self.switch('apps-ascii', 'ASCII in apps',
                         lambda on: dl.tune({('decorations', 'app_background'): 'ascii' if on else 'plain'}),
-                        'Characters on the plain background of every app, never on its text or pictures')])
+                        'Characters on the plain background of every app, never on its text or pictures'),
+            self.switch('titles', 'Titles follow mouse', dl.follow_titles, TITLES)])
         self.slider('apps-strength', 'Strength', 10, 100, 1,
                     lambda v: dl.tune({('decorations', 'app_background_strength'): round(v / 100, 2)}),
                     'How clearly the characters in apps show')
@@ -775,6 +777,11 @@ class Settings:
             'Starts working when the canvas is next opened' if waits else
             'Characters on the plain background of every app, never on its text or pictures')
         self.controls['apps-strength'].set_sensitive(drawn)
+        waits = '\n#next title_bar_glow' in text
+        dl.show_switch(self.controls['titles'], frame.get('title_bar_glow', 'none') != 'none')
+        self.controls['titles'].set_sensitive(not waits and frame.get('title_bar_style') == 'ascii')
+        self.controls['titles'].get_parent().set_tooltip_text(
+            'Starts working when the canvas is next opened' if waits else TITLES)
         if 'apps-strength' not in self.waiting:
             self.controls['apps-strength'].set_value(100*float(frame.get('app_background_strength', .35)))
             self.caption('apps-strength')

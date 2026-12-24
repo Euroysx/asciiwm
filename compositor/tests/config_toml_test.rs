@@ -1588,6 +1588,20 @@ fn toml_decoration_opacity_and_blur_round_trip() {
 }
 
 #[test]
+fn toml_title_bar_glow_is_a_color_or_none() {
+    let read = |value: &str| {
+        let toml = format!("[decorations]\ntitle_bar_glow = \"{value}\"\n");
+        let (config, warnings) = Config::from_toml_collect(&toml).unwrap();
+        (config.decorations.title_bar_glow, warnings.len())
+    };
+    assert_eq!(read("#ff9f4a"), (Some([0xff, 0x9f, 0x4a, 0xff]), 0));
+    assert_eq!(read("none"), (None, 0));
+    assert_eq!(read("orange-ish"), (None, 1));
+    let shipped = Config::from_toml("").unwrap().decorations;
+    assert_eq!(shipped.title_bar_glow, None);
+}
+
+#[test]
 fn toml_app_background_is_read_for_all_windows_and_for_one() {
     use asciiwm::config::{AppBackground, AppliedWindowRule, effective_ascii_ink};
     let plain = Config::from_toml("").unwrap().decorations;

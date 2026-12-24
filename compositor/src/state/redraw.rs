@@ -151,6 +151,7 @@ impl AsciiWm {
         camera_active
             || velocity_settling
             || self.output_shows_window_animations(output, camera, zoom, None)
+            || (self.title_glow.alive && self.active_output().as_ref() == Some(output))
     }
 
     /// True when `output_name`'s animated background is due for its next tick

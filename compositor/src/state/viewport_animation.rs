@@ -593,6 +593,7 @@ impl AsciiWm {
         self.refresh_cursor_edge_pan();
 
         self.tick_viewports(dt);
+        self.tick_title_glow(now);
     }
 
     /// Advance every output's viewport by `dt`, marking each output whose view
