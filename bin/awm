@@ -19,6 +19,7 @@
   awm captures   recent snips panel | list | copy NUMBER
   awm widgets    on|off|toggle the clock HUD and dock
   awm bench      idle CPU, driven-IPC cost, RSS
+  awm fetch      this computer on one card of characters [--help]
   awm zen        dim everything except the focused window (again to undo)
   awm fit [q | --id N]   fit a window (no toggle: safe to repeat)
   awm center     put the focused window in the middle, under the status bar
@@ -1387,8 +1388,22 @@ def cmd_install_bind():
     return sp.run([str(ROOT / 'rollback'), '--install']).returncode
 
 
+def cmd_fetch(argv):
+    """awmfetch is a shell script of its own, so it also runs where nothing else of this does."""
+    here = Path(__file__).resolve().parent / 'awmfetch'
+    script = here if here.is_file() else ROOT / 'awmfetch'
+    if not script.is_file():
+        print('awmfetch is missing: run ./setup.sh again', file=sys.stderr)
+        return 1
+    os.environ.setdefault('AWM_ROOT', str(ROOT))
+    sys.stdout.flush()
+    os.execv('/bin/sh', ['sh', str(script), *argv[2:]])
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else 'status'
+    if cmd == 'fetch':
+        return cmd_fetch(argv)
     if (ROOT / '.standalone').is_file():
         if cmd in ('restart', '--install-bind', 'logs', 'pointer'):
             print('This command requires the optional Hyprland integration.')

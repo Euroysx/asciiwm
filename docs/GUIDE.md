@@ -8,6 +8,17 @@ Everything the [README](../README.md) leaves out.
 - **Alt + T** starts a tour. It visits your saved places if you have two or more, else your signs, else every window from left to right. Say which with `awm tour places|signs|windows`. `--hold 3` stays longer, `--speed 1.5` flies faster, `--loop` keeps going, `--dry` only prints the stops. Press it again, or just move the view yourself, and it ends. It never moves or resizes a window, and gives the keyboard back to the window that had it.
 - **Alt + Shift + R** starts and ends a recording. `awm record demo.gif --seconds 10 --width 960` names, limits and sizes it; `awm record --tour` films one tour. Only the canvas is filmed, without sound. A PC too slow for the frame rate gets repeated frames, never a film that runs slow. Files go to a private `AsciiWm` folder in your videos. Needs `grim` and `ffmpeg`.
 
+## awmfetch
+
+`awm fetch`, or `awmfetch` by itself, shows this computer on one card. `awmfetch` is the faster of the two, which matters if you start it with your shell.
+
+- `--word TEXT` writes your own letters, `--no-word` none. `--color '#ff8800'` (or `255,136,0`) replaces the distribution's colour.
+- `--only os,cpu,memory` and `--hide gpu,swap` choose the rows. `--plain` prints `name: value` lines for scripts.
+- In a pipe, or with `NO_COLOR` set, it prints no colour; `--color always` keeps it. In a small window it drops the blank lines first, then the letters.
+- It needs `/bin/sh` and reads `/proc`, `/sys` and the package databases itself. A tool that is missing (`df`, `awk`, `stty`) costs a row, a name or the exact width, never the card. Names of graphics cards come from the system's `pci.ids`.
+- It uses no network and no root. The only file it writes is a package count in `~/.cache` on RPM systems and NixOS, where counting is slow.
+- `tests/fetch-distros.py` runs it inside real images of more than 50 distributions and compares its package count with their own package managers.
+
 ## Long-running apps
 
 `AWM_PROTECT` takes a comma-separated list of app IDs that AsciiWm must never move,

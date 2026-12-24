@@ -38,6 +38,8 @@ if ((check)); then printf 'Safe to archive: %s\n' "$root"; exit 0; fi
 if ((hypr)); then
   "$root/rollback"
   rm -- "$HOME/.local/bin/awm" "$HOME/.local/bin/awmw"
+  link=$HOME/.local/bin/awmfetch
+  if [[ -L $link && $(readlink "$link") == "$root/awmfetch" ]]; then rm -- "$link"; fi
 fi
 backup=$(mktemp -d "$root.removed.XXXXXXXX")
 mv -T -- "$root" "$backup/install"

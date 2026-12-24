@@ -20,6 +20,7 @@ set -euo pipefail
 cd ~/awm
 root=$HOME/.local/share/asciiwm
 shellcheck --severity=error ./*.sh tests/*.sh tools/*.sh lib/start lib/eye/build.sh
+shellcheck --severity=warning --exclude=SC3067 bin/awmfetch
 /usr/bin/python3 -m unittest discover -s tests
 lua tests/snip_route.lua
 ./setup.sh

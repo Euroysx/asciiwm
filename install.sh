@@ -62,6 +62,7 @@ put "$here/lib/eye/eye-start" "$root/eye-start" 755
 bash "$here/lib/eye/build.sh" "$root"
 put "$here/bin/awm"  "$root/awm"  755
 put "$here/bin/awmw" "$root/awmw" 755
+put "$here/bin/awmfetch" "$root/awmfetch" 755
 # Mouse pointers of characters, as ordinary XCursor themes. `start` and `toggle` add the folder to the search path.
 /usr/bin/python3 "$here/lib/pointers.py" "$root/icons"
 # Canvas widgets (clock, sessions, sysmon, focus, notes, todo, map) + the kit.
@@ -125,6 +126,8 @@ mkdir -p "$HOME/.local/bin"
 ln -sfn "$root/toggle" "$HOME/.local/bin/awm-toggle"
 install -m 755 "$here/bin/awm" "$HOME/.local/bin/awm"
 install -m 755 "$here/bin/awmw" "$HOME/.local/bin/awmw"
+link=$HOME/.local/bin/awmfetch  # only ours: someone may keep a copy of their own there
+if [[ ! -e $link && ! -L $link || $(readlink "$link") == "$root/awmfetch" ]]; then ln -sfn "$root/awmfetch" "$link"; else say "skip  ~/.local/bin/awmfetch (not ours)"; fi
 fi
 
 "$root/asciiwm" --config "$root/config.toml" --check-config

@@ -125,7 +125,22 @@ awm layout save monday       # remember which windows go where
 awm tour signs --loop        # a slow show for a second monitor
 awm record demo.gif --tour   # a film for your own README
 awm fit firefox              # fly to a window by name
+awm fetch                    # this computer on one card
 ```
+
+## Its own fetch
+
+![Four cards: Arch, Debian, Fedora and Alpine, each spelled in big letters in its own colour](docs/media/fetch.webp)
+
+`awmfetch` spells any distribution in big letters, in that distribution's colour. It is one shell script with nothing to build, and works without the rest of AsciiWm:
+
+```sh
+mkdir -p ~/.local/bin
+curl -fsSL https://raw.githubusercontent.com/Euroysx/asciiwm/main/bin/awmfetch -o ~/.local/bin/awmfetch
+chmod +x ~/.local/bin/awmfetch
+```
+
+`awmfetch --word HELLO` writes what you like. `awmfetch --help` has the rest.
 
 ## How it holds up
 
