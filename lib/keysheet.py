@@ -102,8 +102,8 @@ ACTIONS = {
     'reload-config': ('canvas', 'Reload the AsciiWm config'),
     'close-window': ('window', 'Close the focused window'),
     'suspend-window': ('window', 'Suspend window, keeps its place'),
-    'fit-window': ('window', 'Zoom the view onto this window'),
-    'fit-window-snapped': ('window', 'Maximize with snapped neighbours'),
+    'maximize-window': ('window', 'Maximize the window'),
+    'maximize-window-snapped': ('window', 'Maximize with snapped neighbours'),
     'fill-window': ('window', 'Fill the free space around it'),
     'toggle-fullscreen': ('window', 'Fullscreen the window'),
     'center-window': ('window', 'Center on screen'),
@@ -121,8 +121,8 @@ POINTER_ACTIONS = {
     'resize-window': 'Resize the window',
     'resize-window-snapped': 'Resize with snapped neighbours',
     'move-snapped-windows': 'Move the whole snapped group',
-    'fit-window': 'Maximize the window',
-    'fit-window-snapped': 'Maximize with snapped neighbours',
+    'maximize-window': 'Maximize the window',
+    'maximize-window-snapped': 'Maximize with snapped neighbours',
     'fill-window': 'Fill the free space around it',
     'zoom': 'Zoom the canvas',
     'pan-viewport': 'Pan the canvas',
@@ -145,6 +145,7 @@ MOUSE = {
     'alt+middle': 'Alt + middle click',
     'alt+shift+left': 'Alt + Shift + drag', 'alt+shift+right': 'Alt + Shift + right drag',
     'alt+shift+middle': 'Alt + Shift + middle click', 'alt+wheel-scroll': 'Alt + wheel',
+    'alt+trackpad-scroll': 'Alt + two-finger scroll',
     'ctrl+alt+left': 'Ctrl + Alt + drag', 'super+left': 'Super + drag',
     'super+ctrl+left': 'Super + Ctrl + drag', 'super+middle': 'Super + middle click',
     'super+wheel-scroll': 'Super + wheel',
@@ -152,7 +153,7 @@ MOUSE = {
 }
 
 KEYS = {'return': 'Enter', 'equal': '=', 'minus': '-', 'slash': '/', 'space': 'Space',
-        'tab': 'Tab', 'comma': ',', 'period': '.', 'backslash': '\\'}
+        'tab': 'Tab', 'comma': ',', 'period': '.', 'backslash': '\\', 'grave': '`'}
 
 FINGER = {'1': 'One-finger', '2': 'Two-finger', '3': 'Three-finger',
           '4': 'Four-finger', '5': 'Five-finger'}
@@ -203,7 +204,7 @@ def describe(action):
     if a.endswith('/awm sign --ask'):
         return ('canvas', 'Name this place · a sign you can read from far out')
     if a.endswith('/awm center'):
-        return ('window', 'Center it under the status bar · twice: maximize, and back')
+        return ('window', 'Center it under the status bar · Tap twice: maximize, and back')
     if a.endswith('/awm fit'):
         return ('window', 'Fly the view onto this window in one animation')
     if a.endswith('/awm bg cycle'):
@@ -261,7 +262,12 @@ def build(data):
     g = {'apps': [], 'canvas': [], 'window': [], 'mouse': [], 'gestures': []}
     for key, scope, action in data.get('keys', []):
         grp, text = describe(action)
-        g[grp if grp in g else 'canvas'].append((key_text(key), text))
+        rows = g[grp if grp in g else 'canvas']
+        if action.endswith('/awm center'):  # one key, two things: a line for each
+            text, twice = text.split(' · ')
+            rows += [(key_text(key), text), (key_text(key) + ' ' + key_text(key.split('+')[-1]), twice)]
+            continue
+        rows.append((key_text(key), text))
     mrows = [(key, scope) for key, scope, _ in data.get('mouse', [])]
     acts = {key: action for key, _, action in data.get('mouse', [])}
     scopes = {}
