@@ -137,5 +137,38 @@ class CenterUnderTheBar(unittest.TestCase):
         self.assertIsNone(plan({'size': (3000, 3000)}, (1920, 1080), 58)[0])
 
 
+class DoubleTap(unittest.TestCase):
+    """Alt+C twice in a row maximizes a window under the bar, and twice again puts it back."""
+
+    def setUp(self):
+        self.awm = load_awm()
+
+    def test_only_two_quick_presses_on_one_window_count(self):
+        kept = {}
+        tap = lambda wid, now, run='a': self.awm.center_tap(kept, run, wid, now)  # noqa: E731
+        self.assertFalse(tap('1', 10.0))
+        self.assertTrue(tap('1', 10.2))
+        self.assertFalse(tap('1', 10.4))    # the third press starts again
+        self.assertTrue(tap('1', 10.6))
+        self.assertFalse(tap('1', 20.0))
+        self.assertFalse(tap('1', 20.0 + self.awm.DOUBLE_TAP + .01))
+        self.assertFalse(tap('2', 20.45))   # another window
+        self.assertFalse(tap('2', 20.5, 'b'))   # the canvas was started again
+        self.assertFalse(tap('2', 1.0, 'b'))    # so was the computer
+
+    def test_a_new_run_of_the_canvas_forgets_the_old_sizes(self):
+        kept = {'session': 'a', 'own': {'1': {'size': [700, 500]}}}
+        self.awm.center_tap(kept, 'b', '1', 5.0)
+        self.assertNotIn('own', kept)
+
+    def test_what_counts_as_big(self):
+        big = lambda size, own=None: self.awm.is_big(size, (1920, 1080), 58, own)  # noqa: E731
+        self.assertTrue(big((1920, 1022)))
+        self.assertTrue(big((1912, 1004)))  # a terminal, in whole letters
+        self.assertFalse(big((1200, 1022)))
+        self.assertFalse(big((800, 600)))
+        self.assertTrue(big((800, 600), [800, 600]))    # as big as this app gets
+
+
 if __name__ == '__main__':
     sys.exit(unittest.main(verbosity=2))
