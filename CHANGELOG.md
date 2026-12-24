@@ -3,6 +3,7 @@
 ## Unreleased
 
 **New**
+- AsciiWm can be your window manager, chosen on the login screen like Hyprland, Sway or niri. `./setup.sh` asks: in a window, or as the window manager. There every shortcut uses **Super** instead of Alt, and the key sheet, guide and menus show it. With a lock screen, log out, and the volume, brightness, media and Print keys.
 - Every app has characters on its background: terminals, browsers, file managers, whatever toolkit they use, dark or light. Text, pictures and buttons stay clean. *Settings, Look, ASCII in apps* switches it and sets how strong it is; a window rule with `app_background = "plain"` leaves one app out.
 - `awmfetch`, or `awm fetch`: this computer on one card, with the distribution spelled in big letters in its own colour. One shell script for any Linux, also without the rest of AsciiWm.
 - 22 more mouse pointers, 28 in all: `sword`, `wand`, `bolt`, `pencil`, `plane`, `candle`, `target`, `rocket`, `fish`, `ghost`, `skull`, `heart`, `comet`, `cat`, `bull`, `ufo`, `invader`, `eye`, `ninja`, `snake`, `gem` and `rose`.
@@ -20,6 +21,8 @@
 - The candle timer and the MT5 light on the bar, with their *Trading* row in *Settings, Bar*.
 
 **Fixed**
+- Cards no longer open with their top under the status bar.
+- A long window title no longer pushes the ends of the bar, with its power button, off the screen.
 - *Settings, Look* fits a screen 900 pixels high again: seven smaller scene pictures in a row instead of six.
 
 ## 1.4.0

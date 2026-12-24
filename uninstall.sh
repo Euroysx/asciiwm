@@ -24,7 +24,7 @@ fi
 [[ -f $root/.asciiwm-install && -f $root/.awm-setup-owner && ! -L $root/.awm-setup-owner && $(<"$root/.awm-setup-owner") == "$root" ]] || die 'Not a managed AsciiWm installation'
 [[ -f $root/.running && ! -L $root/.running ]] || die 'Missing lock file'
 exec 9<"$root/.running"
-flock -n 9 || die 'Canvas or setup still running. Close it first.'
+flock -n 9 || die 'Canvas or setup still running. Close it first; as the window manager, log out and use another desktop or a text console.'
 if ((hypr)); then
   status=$(systemctl --user is-active asciiwm.service 2>/dev/null || :)
   [[ $status == inactive || $status == failed ]] || die 'Check the user bus and close AsciiWm first'
@@ -41,6 +41,8 @@ if ((hypr)); then
   link=$HOME/.local/bin/awmfetch
   if [[ -L $link && $(readlink "$link") == "$root/awmfetch" ]]; then rm -- "$link"; fi
 fi
+# First what needs root: when that is refused, everything stays as it is.
+if ((!hypr)); then "$(dirname "${BASH_SOURCE[0]}")/lib/login.sh" remove "$root" || die 'The entry on the login screen is still there, so nothing was removed.'; fi
 backup=$(mktemp -d "$root.removed.XXXXXXXX")
 mv -T -- "$root" "$backup/install"
 printf 'Uninstalled. Files preserved at %s/install; build cache unchanged.\n' "$backup"

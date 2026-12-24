@@ -1,6 +1,6 @@
 # Guide
 
-Everything the [README](../README.md) leaves out.
+Everything the [README](../README.md) leaves out. As the window manager, read **Super** wherever it says **Alt**.
 
 ## Tour, signs and recorder
 
@@ -31,6 +31,17 @@ app_id = "firefox"
 app_background = "plain"
 ```
 
+## As the window manager
+
+`./setup.sh --session` puts AsciiWm on the login screen, next to the desktops you have. They stay, and `~/.local/share/asciiwm/start` still opens AsciiWm in a window of one of them. `./setup.sh --window` takes the entry away again. Without a login screen, log in on a text console and run `~/.local/share/asciiwm/session`.
+
+- Every shortcut that starts with Alt in this guide starts with **Super** instead, for the mouse and trackpad too, so Alt is free for your apps. **Super + /** shows them all. For one key in both, put `mod_key = "alt"` or `mod_key = "super"` at the top of `config.toml`.
+- **Super + L** locks the screen, and so does going to sleep: that needs `swaylock` (or `gtklock`, `waylock`, `hyprlock`) and `swayidle`. **Super + Shift + E** opens the *Power* card, which has *Log out*. `awm lock` and `awm logout` do the same.
+- The volume, microphone, brightness, media and Print keys work. They use `wpctl`, `brightnessctl` and `playerctl`.
+- Apps use their usual profiles. In a window, the browser and messengers get separate ones.
+- For password questions and notifications it starts what you have: a polkit agent (such as `polkit-gnome`) and `mako`, `dunst`, `swaync` or `fnott`. Screen sharing needs `xdg-desktop-portal-wlr`.
+- An update can be installed while it runs. It is complete after you log out and in again. `awm logs` shows the log.
+
 ## Long-running apps
 
 `AWM_PROTECT` takes a comma-separated list of app IDs that AsciiWm must never move,
@@ -51,7 +62,7 @@ default, so nothing is special-cased for anyone.
 - **Alt + `** shows or hides the status bar: zoom ring and live radar (click to fly, scroll to zoom), the focused window with an icon per open window, then media, CPU, memory, GPU (the busiest one; point at it for each), volume, battery, background, clock and settings. The accent follows the background. It is drawn from characters that follow the mouse and lie still when it does; *ASCII, follows mouse* on the settings panel's Bar page switches to a plain look.
 - The settings panel (the bar's gear, or `awmw toggle settings`) has six pages. *Look*: background pictures, *See-through* apps with an amount and *Blur background*, *ASCII in apps*, which draws characters wherever an app shows only its plain background, window frames, and *ASCII cards*, which changes this panel and the signs at once and every card and sheet you open from then on, and *ASCII menus*, which switches Alt+D and the other lists between characters and fuzzel. The panel's characters follow the mouse like the bar's. *Mouse*: a pointer drawn with characters or any installed one, its size, a row of shapes to try it on, hover focus and edge pan. *Control*: flight speed, effects, zoom step, volume, brightness and power mode. *Widgets*: every widget as an on/off button and the scratchpads. *Bar*: which parts the bar shows. *System*: health check, settings backup and restore, and start-up. Changes are checked before they are saved and survive a re-install; `./install.sh --force` restores the shipped values.
 - Everyday tools, from that panel or **Alt + Shift + I**: *Processes*, *Places and layouts* (never moves or starts `.exe` windows, or apps listed in `AWM_PROTECT`), *Watch* (your own status commands from `~/.config/awm/watch.json`), *Colours* (HEX, RGB, MQL5) and *Updates*.
-- One-click tools on the bar: apps, widgets, screenshot (right-click for the whole view), record, clipboard, read text, colours, notes, calculator and focus mode, plus microphone, brightness and a *Power* card (lock, sleep, restart, shut down; all but the lock need a second click). A lit button means its card is open. The *Power* card warns while MetaTrader 5 runs. Name its Wine prefix as `"mt5_prefix"` in `~/.local/state/awm/panel.json` if you have several.
+- One-click tools on the bar: apps, widgets, screenshot (right-click for the whole view), record, clipboard, read text, colours, notes, calculator and focus mode, plus microphone, brightness and a *Power* card (lock, sleep, restart, shut down, and log out as the window manager; all but the lock need a second click). A lit button means its card is open. The *Power* card warns while MetaTrader 5 runs. Name its Wine prefix as `"mt5_prefix"` in `~/.local/state/awm/panel.json` if you have several.
 - Connections: *Wi-Fi* (join, leave; passwords are piped to NetworkManager, never put on a command line), *Bluetooth* (needs `bluetoothctl`), *Weather* (open-meteo.com, only after you type a city) and a *Risk calculator* for lot sizes. The bar shows Wi-Fi, Bluetooth, network speed, weather (*city?* until you click it and type one), waiting updates (a tick when there are none) and a keep-awake button, and drops the least important parts on a narrow screen.
 - While the bar runs, open widgets and the **Alt + 1** to **4** places are remembered and return when AsciiWm starts again.
 - `quick` controls system audio and brightness (`wpctl`, `brightnessctl`); `media` controls Spotify and other MPRIS players (`playerctl`); `radar` finds windows by app, title or ID. `thermal` shows temperatures, GPU use (`nvidia-smi`) and battery health. These tools are optional: unsupported readings stay unavailable. Only the open cards poll, and audio and display controls affect the whole desktop.
@@ -68,7 +79,7 @@ This repository contains templates, the compositor's source, scripts, widgets, t
 
 ## Updates and removal
 
-Close AsciiWm after saving work. Re-run `./setup.sh` for script/config updates, or `./setup.sh --rebuild` for a changed compositor. Setup retains the background section and saves the previous generated config as `config.toml.previous` when replaced. Back up custom edits first. `--prefix /absolute/empty/path` chooses a standalone install; use the same prefix with uninstall. Paths must be canonical and free of spaces. `--cache` must be a separate dedicated directory. Default cache: `${XDG_CACHE_HOME:-$HOME/.cache}/asciiwm-build`.
+Close AsciiWm after saving work (as the window manager it can stay open). Re-run `./setup.sh` for script/config updates, or `./setup.sh --rebuild` for a changed compositor. Setup retains the background section and saves the previous generated config as `config.toml.previous` when replaced. Back up custom edits first. `--prefix /absolute/empty/path` chooses a standalone install; use the same prefix with uninstall. Paths must be canonical and free of spaces. `--cache` must be a separate dedicated directory. Default cache: `${XDG_CACHE_HOME:-$HOME/.cache}/asciiwm-build`.
 
 ```sh
 ./uninstall.sh --check

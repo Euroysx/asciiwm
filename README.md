@@ -2,12 +2,12 @@
 
 # AsciiWm
 
-**Your Linux desktop on an infinite canvas, drawn in characters, inside a window of the desktop you already use.**
+**Your Linux desktop on an infinite canvas, drawn in characters. In a window of the desktop you already use, or as the window manager itself.**
 
 [![ci](https://github.com/Euroysx/asciiwm/actions/workflows/ci.yml/badge.svg)](https://github.com/Euroysx/asciiwm/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-86e0d1)](LICENSE)
 [![Arch Linux](https://img.shields.io/badge/tested%20on-Arch%20Linux-8fb8ff)](#install)
-[![No root](https://img.shields.io/badge/root-not%20needed-ffc27a)](#install)
+[![Root is optional](https://img.shields.io/badge/root-optional-ffc27a)](#install)
 
 ![A tour flying between four named places on the canvas](docs/media/tour.webp)
 
@@ -19,9 +19,12 @@
 
 Zoom out and see everything you have open. Give each area a name you can read from far away. Press **Alt + T** and the camera flies you through it.
 
-AsciiWm is a Wayland compositor that runs as an ordinary window of your desktop (tested under Hyprland and Sway), with its own bar, tools, cards and moving scenes. Your own desktop, bar and shortcuts stay exactly as they are.
+AsciiWm is a Wayland compositor with its own bar, tools, cards and moving scenes. `./setup.sh` asks how you want it:
 
-- **Nothing to undo.** One folder, no root, no login manager, no edits to your config.
+1. **In a window** of your desktop (tested under Hyprland and Sway). Your own desktop, bar and shortcuts stay exactly as they are. AsciiWm's shortcuts use **Alt**.
+2. **As the window manager**, like Hyprland, Sway or niri: you choose AsciiWm on the login screen. Its shortcuts use **Super**, and the key sheet, guide and menus say so.
+
+- **Nothing to undo.** One folder, no root, no edits to your config. Only the window manager adds one file for the login screen, which asks for your password; `./uninstall.sh` takes it away again.
 - **Real windows.** Browsers, terminals, editors and games run natively, not as screenshots.
 - **Not a virtual machine and not a sandbox.** Apps run as you, at native speed.
 
@@ -68,11 +71,13 @@ cd asciiwm
 ~/.local/share/asciiwm/start
 ```
 
-The first run compiles the compositor, so give it a few minutes and 4 GiB of disk. `./setup.sh --check` tells you what is missing without changing anything. For X11 apps add `xorg-xwayland xwayland-satellite`.
+The first run compiles the compositor, so give it a few minutes and 4 GiB of disk. `./setup.sh --check` tells you what is missing without changing anything. `--window` or `--session` answers the question beforehand, and running it again changes your mind. For X11 apps add `xorg-xwayland xwayland-satellite`.
 
 Remove it with `./uninstall.sh`. Other distributions work if they have the same libraries, but are not tested: see [what you need](#other-distributions).
 
 ## First five minutes
+
+These are the shortcuts in a window. As the window manager, read **Super** for **Alt**.
 
 | Press | |
 | --- | --- |
