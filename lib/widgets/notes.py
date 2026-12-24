@@ -65,6 +65,7 @@ class Notes:
         body.append(holder)
 
         self.notes = dl.load_notes()
+        self.seen = {n.get('id') for n in self.notes}
         self.current = None
         self.loading = False
         self.dirty = False
@@ -80,8 +81,7 @@ class Notes:
 
         if not self.notes:
             self.notes = [self._new_dict()]
-            dl.save_notes(self.notes)
-            self.mtime = self._mtime()
+            self._save()
         self.rebuild(select=self.notes[0]['id'])
         GLib.timeout_add_seconds(2, self.external_check)
 
@@ -90,6 +90,14 @@ class Notes:
             return dl.notes_path().stat().st_mtime
         except OSError:
             return 0.0
+
+    def _save(self):
+        """Keeps what was added from outside since the last look, instead of writing over it."""
+        fresh = [n for n in dl.load_notes() if n.get('id') not in self.seen | {o.get('id') for o in self.notes}]
+        self.notes += fresh
+        self.seen |= {n.get('id') for n in self.notes}
+        dl.save_notes(self.notes)
+        self.mtime = 0 if fresh else self._mtime()  # 0: external_check shows them
 
     def _new_dict(self):
         now = time.time()
@@ -182,21 +190,20 @@ class Notes:
             n['body'] = body
             n['title'] = dl.note_title(body)
             n['updated'] = time.time()
-            dl.save_notes(self.notes)
+            self._save()
             row = self.row_labels.get(self.current)
             if row:
                 row[0].set_text(n['title'])
                 row[1].set_text(time.strftime('%d %b %H:%M', time.localtime(n['updated'])))
             self.status.set_text('saved')
         self.dirty = False
-        self.mtime = self._mtime()
         return False
 
     def new_note(self):
         self.flush()
         n = self._new_dict()
         self.notes.insert(0, n)
-        dl.save_notes(self.notes)
+        self._save()
         self.rebuild(select=n['id'])
         self.current = n['id']
         self.loading = True
@@ -212,7 +219,7 @@ class Notes:
         self.notes = [n for n in self.notes if n.get('id') != self.current]
         if not self.notes:
             self.notes = [self._new_dict()]
-        dl.save_notes(self.notes)
+        self._save()
         self.current = None
         self.rebuild(select=self.notes[0]['id'])
         self.status.set_text('deleted')
@@ -227,6 +234,7 @@ class Notes:
         mt = self._mtime()
         if mt != self.mtime and not self.dirty:
             self.notes = dl.load_notes()
+            self.seen |= {n.get('id') for n in self.notes}
             self.rebuild(select=self.current)
         return True
 

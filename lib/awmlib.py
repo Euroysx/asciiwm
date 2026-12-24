@@ -96,11 +96,13 @@ def pictures_dir() -> Path:
 
 # ------------------------------------------------------------------ process helpers
 def _run(*cmd, timeout=6, env=None):
-    """Never raises for a program that is not installed: that reads as exit 127, like in a shell."""
+    """Never raises: a program that is not installed reads as exit 127, one that takes too long as 124."""
     try:
         return sp.run([str(c) for c in cmd], capture_output=True, text=True,
                       timeout=timeout, env=env, check=False)
-    except FileNotFoundError as exc:
+    except sp.TimeoutExpired as exc:
+        return sp.CompletedProcess(cmd, 124, '', str(exc))
+    except OSError as exc:
         return sp.CompletedProcess(cmd, 127, '', str(exc))
 
 
@@ -671,7 +673,24 @@ def see_through(percent: float) -> bool:
     return True
 
 
+def one_screen(st: dict | None = None) -> list[str]:
+    """What to tell grim: with several monitors only the one in use, or it joins them all."""
+    outputs = (st or state() or {}).get('outputs', [])
+    name = next((o.get('name') for o in outputs if o.get('active')), None)
+    return ['-o', name] if name and len(outputs) > 1 else []
+
+
 # ------------------------------------------------------------------ files
+def set_aside(path: Path) -> None:
+    """Before saving over a file that cannot be read, such as one edited by hand: keep it."""
+    try:
+        json.loads(path.read_text())
+    except ValueError:
+        os.replace(path, path.with_name(path.name + time.strftime('.broken-%Y%m%d-%H%M%S')))
+    except OSError:
+        pass
+
+
 def read_json(path: Path, default):
     try:
         return json.loads(path.read_text())
@@ -1090,6 +1109,7 @@ def load_notes() -> list[dict]:
 
 
 def save_notes(notes: list[dict]) -> None:
+    set_aside(notes_path())
     write_json(notes_path(), {'version': 1, 'notes': notes})
 
 
@@ -1126,6 +1146,7 @@ def load_todo() -> list[dict]:
 
 
 def save_todo(items: list[dict]) -> None:
+    set_aside(todo_path())
     write_json(todo_path(), {'version': 1, 'items': items})
 
 
@@ -1204,11 +1225,16 @@ def widget_target(name: str, st: dict | None = None) -> tuple[float, float]:
     if name in ('clock', 'sessions', 'sysmon'):
         # left rail, top down, in the order the three are listed
         rail = ['clock', 'sessions', 'sysmon']
-        idx = rail.index(name)
-        y = cy + hh - 30 - h / 2
-        for prev in rail[:idx]:
-            y -= WIDGET_SIZES[prev][1] + 16
-        return round(cx - hw + 34 + w / 2), round(y)
+        top = first = max(30, BAR_ROOM / z) if 'asciiwm-bar' in st.get('layers', []) else 30
+        left = 34
+        for card in rail:  # a second column where the screen is not high enough for one
+            cw, ch = WIDGET_SIZES[card]
+            if top > first and top + ch > 2 * hh:
+                left, top = left + max(WIDGET_SIZES[c][0] for c in rail) + 16, first
+            if card == name:
+                break
+            top += ch + 16
+        return round(cx - hw + left + w / 2), round(cy + hh - top - h / 2)
 
     # interactive: scan a grid for the least overlap, prefer above-centre
     ws = windows(st)

@@ -15,8 +15,8 @@ case $("$src/lib/deps.sh" command) in
   xbps*) xbps-install -y sway ;;
   apk*) apk add sway ;;
 esac
-# A container may not hand out the priority some distributions give sway.
-if command -v setcap >/dev/null; then setcap -r "$(command -v sway)" 2>/dev/null || :; fi
+# A container may not hand out the priority some distributions give sway: a copy has none.
+cp "$(command -v sway)" /usr/local/bin/sway
 if [[ ${1:-} == packages ]]; then
   # The preflight alone, as a user, in a minute instead of twenty.
   job='./setup.sh --check'

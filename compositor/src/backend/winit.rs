@@ -21,8 +21,9 @@ use crate::state::AsciiWm;
 /// The host controls presentation, so clients are told its refresh rate, in
 /// millihertz. The window only knows its monitor once it is shown there; until
 /// then the fastest one counts, because a guess too low would hold clients back.
+/// While it is hidden it may have none: then the rate it had, `known`, stays.
 /// `AWM_HOST_MHZ` overrides it.
-fn refresh_mhz(window: &dyn smithay::reexports::winit::window::Window) -> i32 {
+fn refresh_mhz(window: &dyn smithay::reexports::winit::window::Window, known: Option<i32>) -> i32 {
     let rate = |m: smithay::reexports::winit::monitor::MonitorHandle| {
         m.current_video_mode()
             .and_then(|mode| mode.refresh_rate_millihertz())
@@ -32,6 +33,7 @@ fn refresh_mhz(window: &dyn smithay::reexports::winit::window::Window) -> i32 {
         .ok()
         .and_then(|v| v.parse().ok())
         .or_else(|| window.current_monitor().and_then(rate))
+        .or(known)
         .or_else(|| window.available_monitors().filter_map(rate).max())
         .filter(|v| (24_000..=1_000_000).contains(v))
         .unwrap_or(60_000)
@@ -55,7 +57,7 @@ pub fn init_winit(
     // The cursor is drawn into the nested frame; the host's would be a second one.
     backend.window().set_cursor_visible(false);
     let size = backend.window_size();
-    let mut refresh = refresh_mhz(backend.window());
+    let mut refresh = refresh_mhz(backend.window(), None);
 
     // Store backend on state so protocol handlers can access the renderer
     data.backend = Some(Backend::Winit(Box::new(backend)));
@@ -152,6 +154,9 @@ pub fn init_winit(
     let mut period = Duration::from_secs_f64(1000.0 / f64::from(refresh));
     let mut refresh_checked = std::time::Instant::now();
     let mut submitted = std::time::Instant::now();
+    // The last pass that served a recorder on a hidden canvas, and the last frame callbacks.
+    let mut captured = submitted;
+    let mut called_back = submitted;
     let mut focused = false;
     let mut frame_ready = true;
     // A capture drawn while hidden consumed damage the window never showed.
@@ -223,7 +228,7 @@ pub fn init_winit(
             if refresh_checked.elapsed() > Duration::from_secs(1) {
                 refresh_checked = std::time::Instant::now();
                 let now = match &data.backend {
-                    Some(Backend::Winit(backend)) => refresh_mhz(backend.window()),
+                    Some(Backend::Winit(backend)) => refresh_mhz(backend.window(), Some(refresh)),
                     _ => refresh,
                 };
                 if now != refresh {
@@ -254,6 +259,7 @@ pub fn init_winit(
             // recorder waiting on a hidden canvas is served without a swap.
             let capture_only = !frame_ready
                 && submitted.elapsed() > Duration::from_millis(100)
+                && captured.elapsed() >= period
                 && !(data.pending_screencopies.is_empty() && data.pending_captures.is_empty());
             if !frame_ready && !capture_only {
                 data.display_handle.flush_clients().ok();
@@ -263,6 +269,10 @@ pub fn init_winit(
                     Duration::from_millis(16)
                 };
                 return TimeoutAction::ToDuration(delay);
+            }
+
+            if capture_only {
+                captured = std::time::Instant::now();
             }
 
             // A head disabled via wlr-output-management advertised enabled(0):
@@ -402,7 +412,12 @@ pub fn init_winit(
             // --- Post-render ---
             crate::render::refresh_foreign_toplevels(data);
             crate::render::refresh_ext_workspaces(data);
-            post_render(data, &output);
+            // With nothing new to show, passes come faster than the screen, so that input
+            // is seen early. Clients must not draw at that pace: a covered video would.
+            if !frame_ready || called_back.elapsed() >= period.mul_f64(0.9) {
+                called_back = std::time::Instant::now();
+                post_render(data, &output);
+            }
             data.render
                 .evict_idle_capture_state(crate::state::monotonic_now());
             data.display_handle.flush_clients().ok();

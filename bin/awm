@@ -48,6 +48,7 @@
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess as sp
 import sys
@@ -155,8 +156,11 @@ def msg(*args, check=False):
     s = socket()
     if not s:
         return None
-    r = sp.run([str(ROOT / 'asciiwm'), 'msg', *map(str, args)], capture_output=True,
-               text=True, timeout=5, env=dict(env(), ASCIIWM_SOCKET=s), check=False)
+    try:
+        r = sp.run([str(ROOT / 'asciiwm'), 'msg', *map(str, args)], capture_output=True,
+                   text=True, timeout=5, env=dict(env(), ASCIIWM_SOCKET=s), check=False)
+    except (OSError, sp.TimeoutExpired):
+        return None
     return r.stdout if r.returncode == 0 else None
 
 
@@ -571,25 +575,12 @@ def _bg_write(kind, path=None, mirror=False):
 
 
 def _pointer_world(st=None):
-    """Pointer in canvas world coordinates, or None.
-
-    `msg cursor` prints the pointer in the canvas output's own space (y measured
-    from the output top), so it has to be mapped through the camera and the
-    viewport before it can be compared with window centres.
-    """
-    st = st or canvas_state() or {}
-    raw = msg('cursor')
-    if not raw:
-        return None
-    parts = raw.split()
+    """Pointer in canvas world coordinates, at any zoom and on any monitor, or None."""
     try:
-        px, py = float(parts[0]), float(parts[1])
-    except (IndexError, ValueError):
+        x, y = json.loads(msg('--json', 'cursor') or '')['Ok']['Cursor']['canvas']
+        return float(x), float(y)
+    except (KeyError, TypeError, ValueError):
         return None
-    out = next((o for o in st.get('outputs', []) if o.get('active')), {}) or {}
-    vw, vh = out.get('size', [1920, 1080])
-    cam = st.get('camera') or (0.0, 0.0)
-    return (cam[0] + px - vw / 2.0, cam[1] - (py - vh / 2.0))
 
 
 def _covers(win, point):
@@ -978,7 +969,7 @@ def cmd_bg(argv):
 
 
 def change_background(argv):
-    import awmlib as dl
+    dl = _dl()
     args = argv[2:]
     cfgp = ROOT / 'config.toml'
     text = cfgp.read_text()
@@ -1128,7 +1119,7 @@ LAUNCH_CMD = {
 
 
 def _layout_path(name):
-    safe = re.sub(r'[^A-Za-z0-9._-]', '-', name)
+    safe = re.sub(r'[^\w.-]', '-', name)
     return LAYOUT_DIR / (safe + '.json')
 
 
@@ -1198,6 +1189,8 @@ def cmd_layout(argv):
         # tell launch (inside the canvas) not to cascade what we are about to place
         marker = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'awm-no-cascade'
         marker.write_text('layout load\n')
+        import atexit
+        atexit.register(marker.unlink, missing_ok=True)
         for want, w in zip(wanted, pairs):
             app = (want.get('app_id') or '')
             if dl.hands_off(want):
@@ -1207,7 +1200,8 @@ def cmd_layout(argv):
                 before = {x['id'] for x in (canvas_state() or st).get('windows', [])}
                 token = LAUNCH_CMD.get(app.lower(), app)
                 # only the compositor can spawn into the canvas: use its exec action
-                msg('action', 'exec', str(ROOT / 'launch'), token)
+                # through a shell, and every app picks its own app_id: quote it
+                msg('action', 'exec', str(ROOT / 'launch'), shlex.quote(token))
                 deadline = time.time() + 6
                 while time.time() < deadline:
                     time.sleep(.25)

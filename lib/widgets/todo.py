@@ -12,10 +12,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import awmlib as dl  # noqa: E402
 
 
+def key(item):
+    return item.get('id'), item.get('created'), item.get('text')
+
+
 class Todo:
     def __init__(self):
         self.card = Card('todo', 'AWM   /   TODO', 'Today', (350, 420), resizable=True)
         self.items = dl.load_todo()
+        self.seen = {key(i) for i in self.items}
         self.mtime = self._mtime()
 
         entry_row = row(spacing=6)
@@ -55,8 +60,12 @@ class Todo:
             return 0.0
 
     def _save(self):
+        # Keep what was added from outside since the last look, instead of writing over it.
+        fresh = [i for i in dl.load_todo() if key(i) not in self.seen | {key(o) for o in self.items}]
+        self.items += fresh
+        self.seen |= {key(i) for i in self.items}
         dl.save_todo(self.items)
-        self.mtime = self._mtime()
+        self.mtime = 0 if fresh else self._mtime()  # 0: external_check shows them
 
     def rebuild(self):
         while True:
@@ -119,6 +128,7 @@ class Todo:
     def external_check(self):
         if self._mtime() != self.mtime and not self.entry.has_focus():
             self.items = dl.load_todo()
+            self.seen |= {key(i) for i in self.items}
             self.rebuild()
             self.mtime = self._mtime()
         return True

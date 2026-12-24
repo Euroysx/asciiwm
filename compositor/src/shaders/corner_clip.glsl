@@ -95,12 +95,22 @@ vec2 glyph(float level) {
     return vec2(718382.0, 30781.0); // @
 }
 
+// 2 to the power of -n for a whole n below 32, exact on every GPU; exp2 need not be.
+float half_to(float n) {
+    float p = 1.0;
+    if (n >= 16.0) { p *= 0.0000152587890625; n -= 16.0; }
+    if (n >= 8.0) { p *= 0.00390625; n -= 8.0; }
+    if (n >= 4.0) { p *= 0.0625; n -= 4.0; }
+    if (n >= 2.0) { p *= 0.25; n -= 2.0; }
+    return n >= 1.0 ? p * 0.5 : p;
+}
+
 float dot_at(vec2 rows, vec2 at) {
     if (any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, GLYPH)))
         return 0.0;
     float n = at.x + 5.0 * at.y;
-    // Half a bit up, so that an inexact exp2 still lands on the right one.
-    return n < 20.0 ? mod(floor((rows.x + 0.5) * exp2(-n)), 2.0) : mod(floor((rows.y + 0.5) * exp2(20.0 - n)), 2.0);
+    // Half a bit up, so that rounding still lands on the right one.
+    return n < 20.0 ? mod(floor((rows.x + 0.5) * half_to(n)), 2.0) : mod(floor((rows.y + 0.5) * half_to(n - 20.0)), 2.0);
 }
 
 // The part of this output pixel the letter covers.

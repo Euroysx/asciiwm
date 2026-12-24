@@ -53,10 +53,25 @@ def due(started, now, fps):
     return int((now - started) * fps) + 1
 
 
-def video_args(size, fps, width, target):
+CODERS = {'libx264': ['-preset', 'veryfast', '-crf', '20'], 'libopenh264': ['-b:v', '12M'], 'mpeg4': ['-q:v', '3']}
+
+
+def coder_name():
+    """The best encoder that really works here: some distributions ship ffmpeg without x264."""
+    for name in CODERS:
+        try:
+            if sp.run(['ffmpeg', '-v', 'quiet', '-f', 'lavfi', '-i', 'color=s=128x128:r=30', '-frames:v', '2', '-c:v', name,
+                       '-pix_fmt', 'yuv420p', '-f', 'null', '-'], stdin=sp.DEVNULL, timeout=10, check=False).returncode == 0:
+                return name
+        except (OSError, sp.TimeoutExpired):
+            pass
+    return 'mpeg4'
+
+
+def video_args(size, fps, width, target, coder='libx264'):
     even = f'scale={width or "trunc(iw/2)*2"}:-2:flags=lanczos' if width else 'scale=trunc(iw/2)*2:trunc(ih/2)*2'
     return ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{size[0]}x{size[1]}',
-            '-r', str(fps), '-i', '-', '-vf', even, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
+            '-r', str(fps), '-i', '-', '-vf', even, '-c:v', coder, *CODERS[coder],
             '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(target)]
 
 
@@ -93,11 +108,13 @@ def notify(text):
 
 def film(target, env, fps, width, over):
     """Write frames until `over(seconds)`. Returns (frames written, frames grabbed)."""
+    where = dl.one_screen()
+
     def grab():
-        return read_ppm(sp.run(['grim', '-c', '-t', 'ppm', '-'], env=env, stdout=sp.PIPE,
+        return read_ppm(sp.run(['grim', *where, '-c', '-t', 'ppm', '-'], env=env, stdout=sp.PIPE,
                                check=True, timeout=10).stdout)
     w, h, pixels = grab()
-    coder = sp.Popen(video_args((w, h), fps, width, target), stdin=sp.PIPE, start_new_session=True)
+    coder = sp.Popen(video_args((w, h), fps, width, target, coder_name()), stdin=sp.PIPE, start_new_session=True)
     started, written, grabbed = time.monotonic(), 0, 1
     try:
         while True:
@@ -188,6 +205,7 @@ def main(argv):
             os.replace(made, target)
         except (OSError, ValueError, sp.SubprocessError) as exc:
             print('recording failed:', exc, file=sys.stderr)
+            notify('Recording failed. `awm record` in a terminal says why.')
             return 1
         finally:
             if tour and tour.poll() is None:

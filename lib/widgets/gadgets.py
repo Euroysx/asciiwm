@@ -174,7 +174,7 @@ def processes(proc=Path('/proc'), uid=None):
         try:
             if d.stat().st_uid != uid:
                 continue
-            comm, _, rest = (d/'stat').read_text().partition('(')[2].rpartition(')')
+            comm, _, rest = (d/'stat').read_text(errors='replace').partition('(')[2].rpartition(')')
             f = rest.split()
             argv = (d/'cmdline').read_bytes().decode(errors='replace').split('\0')
         except (OSError, IndexError):

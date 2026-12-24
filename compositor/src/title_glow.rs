@@ -162,6 +162,19 @@ impl TitleGlow {
         }
     }
 
+    /// Where a pointer on another screen counts as being.
+    pub const AWAY: (f64, f64) = (-1.0e6, -1.0e6);
+
+    /// The pointer is gone at once, without a trail along the way it took.
+    pub fn leave(&mut self) {
+        self.at = Some(Self::AWAY.into());
+        self.alive = true;
+    }
+
+    pub fn is_dark(&self) -> bool {
+        !self.alive && self.shade.iter().all(|&s| s == 0)
+    }
+
     pub fn is_alive(&self) -> bool {
         self.alive
     }
@@ -360,6 +373,22 @@ mod tests {
             let mut whole = vec![0u8; pixels.len()];
             glow.paint_all(&mut whole);
             assert!(whole == pixels, "step {step}");
+        }
+    }
+
+    #[test]
+    fn a_pointer_on_another_screen_leaves_the_bar_dark() {
+        let Some(mut glow) = bar() else { return };
+        settle(&mut glow, (300.0, 15.0));
+        assert!(!glow.is_alive() && !glow.is_dark());
+        let before = glow.heat.clone();
+        let mut steps = 0;
+        while !glow.is_dark() {
+            glow.leave();
+            glow.follow(TitleGlow::AWAY.into(), 1.0, 0.0, 0.015);
+            assert!(glow.heat.iter().zip(&before).all(|(now, was)| now <= was));
+            steps += 1;
+            assert!(steps < 200);
         }
     }
 

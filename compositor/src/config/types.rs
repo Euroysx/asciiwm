@@ -1412,12 +1412,13 @@ impl AsciiInk {
     /// in `corner_clip.glsl`, plus the pixel its samples blend in.
     pub const REACH: (f64, f64) = (22.0, 28.0);
 
-    /// A small number that tells two inks apart, 1 to 251.
+    /// A small number that tells two inks apart, 1 to 251. Two strengths a percent
+    /// apart or more never share one, so the slider in the settings always repaints.
     pub fn mark(&self) -> u8 {
-        let sum = (self.light.iter().chain(&self.dark))
-            .chain(&self.strength.to_bits().to_le_bytes())
+        let colours = (self.light.iter().chain(&self.dark))
             .fold(7u32, |sum, &v| (sum * 31 + u32::from(v)) % 251);
-        sum as u8 + 1
+        let strength = (self.strength.clamp(0.0, 1.0) * 250.0).round() as u32;
+        ((colours + strength) % 251) as u8 + 1
     }
 }
 

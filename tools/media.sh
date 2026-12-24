@@ -34,7 +34,7 @@ ffmpeg -v error -y -i "$raw/bar.mp4" -vf "fps=15,crop=1280:432:0:0,scale=960:-2:
 read -r begin end < "$raw/install.txt"
 IFS=' ' read -r a b fast < <(awk -v s="$begin" -v e="$end" 'BEGIN { a = s + 1.5; b = e - 2; print a, b, (b - a) / 12 }')
 ffmpeg -v error -y -i "$raw/install.mp4" -filter_complex \
-  "[0:v]split=3[x][y][z];[x]trim=0.8:$a,setpts=PTS-STARTPTS[x1];[y]trim=$a:$b,setpts=(PTS-STARTPTS)/$fast[y1];[z]trim=$b,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=2[z1];[x1][y1][z1]concat=n=3,fps=12,crop=960:680,scale=960:-2:flags=lanczos[o]" \
+  "[0:v]split=3[x][y][z];[x]trim=0.8:${a},setpts=PTS-STARTPTS[x1];[y]trim=${a}:${b},setpts=(PTS-STARTPTS)/${fast}[y1];[z]trim=${b},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=2[z1];[x1][y1][z1]concat=n=3,fps=12,crop=960:680,scale=960:-2:flags=lanczos[o]" \
   -map '[o]' -c:v libwebp_anim -quality 60 -compression_level 6 -loop 0 -an "$out/install.webp"
 # The newest scenes in the order `awm bg cycle` shows them, as many as fill whole rows.
 mapfile -t scenes < <(PYTHONPATH="$here/lib" /usr/bin/python3 -c 'import awmlib; print(*awmlib.BACKDROPS, sep="\n")')
