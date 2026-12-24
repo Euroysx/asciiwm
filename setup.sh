@@ -10,6 +10,7 @@ do_deploy=1
 do_hypr=0
 prefix=0
 preflight_only=0
+yes=0
 use=''  # window or session; asked when nothing says which
 while (($#)); do
   case $1 in
@@ -19,44 +20,38 @@ while (($#)); do
     --build-only) do_deploy=0; shift ;;
     --skip-build) mode=skip; shift ;;
     --check) preflight_only=1; shift ;;
+    -y|--yes) yes=1; shift ;;
     --window) use=window; shift ;;
     --session) use=session; shift ;;
     --hypr) do_hypr=1; shift ;;
     --no-hypr) do_hypr=0; shift ;;
-    -h|--help) printf '%s\n' 'Usage: ./setup.sh [--window | --session] [--check] [--prefix DIR | --hypr]' '                  [--cache DIR] [--rebuild | --skip-build] [--build-only]' \
+    -h|--help) printf '%s\n' 'Usage: ./setup.sh [--window | --session] [--yes] [--check] [--prefix DIR | --hypr]' '                  [--cache DIR] [--rebuild | --skip-build] [--build-only]' \
       '  --window   AsciiWm in a window of the desktop you have. Shortcuts use Alt.' '  --session  AsciiWm as the window manager, chosen on the login screen. Shortcuts use Super.' \
+      '  --yes      install missing packages without asking (still through sudo)' '  --check    only say what is missing' \
       'Without either it asks. When it cannot ask, it keeps what is installed, or takes --window.'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
-say(){ printf '\033[36m==>\033[0m %s\n' "$*"; }
-warn(){ printf '\033[33m[!]\033[0m %s\n' "$*"; }
-die(){ printf '\033[31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
+. "$here/lib/look.sh"
 have(){ command -v "$1" >/dev/null 2>&1; }
 
 # One install does both; the choice is only whether the login screen offers it.
 ask_use(){ # ask_use <window|session: what Enter keeps>
   local answer number=1
   if [[ $1 == session ]]; then number=2; fi
-  cat <<'TEXT'
-
-How do you want to use AsciiWm?
-
-  1) Inside the desktop you have now, in a window
-     Nothing else changes. Shortcuts use Alt, because your desktop keeps Super.
-
-  2) As the window manager itself, like Hyprland, Sway or niri
-     You choose AsciiWm on the login screen. Shortcuts use Super.
-     Adds one file for the login screen, which asks for your password.
-     Your other desktops stay, and it still runs in a window too.
-
-TEXT
+  card 'How do you want to use AsciiWm?' '' \
+    ' 1) Inside the desktop you have now, in a window' \
+    '    Nothing else changes. Shortcuts use Alt.' '' \
+    ' 2) As the window manager itself, like Hyprland, Sway or niri' \
+    '    You choose AsciiWm on the login screen. Shortcuts use Super.' \
+    '    Adds one file for the login screen, which asks for your password.' \
+    '    Your other desktops stay, and it still runs in a window too.' ''
   while :; do
-    read -r -p "1 or 2 [$number]: " answer || { echo; answer=''; }
+    read -r -p "  1 or 2 [$number] > " answer || { echo; answer=''; }
     case ${answer:-$number} in
       1) use=window; return ;;
       2) use=session; return ;;
-      *) echo 'Type 1 or 2.' ;;
+      *) echo '  Type 1 or 2.' ;;
     esac
   done
 }
@@ -111,21 +106,93 @@ fi
 if [[ -d $root && ! -f $root/.awm-setup-owner && -n $(ls -A "$root") ]]; then
   die 'Install directory is not empty and does not belong to AsciiWm. Choose an empty --prefix.'
 fi
-say 'checking dependencies'
-for tool in python3 sha256sum cmp realpath flock; do have "$tool" || die "missing $tool"; done
-if [[ $mode != skip ]] && { [[ $mode == rebuild ]] || ! current; }; then
-  for tool in curl bsdtar patch cc pkg-config find; do have "$tool" || die "missing $tool (see README.md)"; done
-  pkg-config --print-errors --exists libdisplay-info gbm libseat libudev libinput xkbcommon || die 'Install missing development libraries (README.md)'
-  if have cargo; then
-    have rustc && rustc --version | python3 -c 'import sys; assert tuple(map(int, sys.stdin.read().split()[1].split(".")[:2])) >= (1,88)' || die 'Install Rust 1.88 or newer'
+building=0
+if [[ $mode != skip ]] && { [[ $mode == rebuild ]] || ! current; }; then building=1; fi
+step_all=$((2 + building + do_deploy))
+
+# Is there a Rust that can build this? Debian's, for one, is too old; then setup brings its own.
+system_rust(){
+  have cargo && have rustc && rustc --version 2>/dev/null |
+    python3 -c 'import sys; sys.exit(tuple(map(int, sys.stdin.read().split()[1].split(".")[:2])) < (1, 88))' 2>/dev/null
+}
+
+# need: it does not work without. extra: something small is missing without.
+look_around(){
+  local tool lib said
+  need=() extra=()
+  for tool in python3 sha256sum cmp realpath flock; do have "$tool" || need+=("$tool"); done
+  if ((building)); then
+    for tool in curl bsdtar patch cc pkg-config find; do have "$tool" || need+=("$tool"); done
+    if have pkg-config; then
+      for lib in libdisplay-info gbm libseat libudev libinput xkbcommon; do pkg-config --exists "$lib" || need+=("$lib (development files)"); done
+    fi
   fi
-  have cargo || have pacman || die 'Install a current stable Rust toolchain (cargo and rustc) first'
-fi
-if ((do_deploy)); then
-  for tool in dbus-daemon wl-copy wl-paste fuzzel foot; do have "$tool" || die "missing $tool (see README.md)"; done
-  /usr/bin/python3 -c 'import sys,os,gi,cairo,tomllib; assert sys.version_info >= (3,11); os.close(os.pidfd_open(os.getpid())); gi.require_foreign("cairo"); gi.require_version("Gtk4LayerShell","1.0"); gi.require_version("Gtk","4.0"); from gi.repository import Gtk4LayerShell, Gtk; assert Gtk.get_major_version()==4 and Gtk.get_minor_version()>=12' || die 'Need Linux with pidfd, system Python 3.11+, PyGObject, Cairo, GTK 4.12+ and gtk4-layer-shell with GI bindings'
-fi
+  if ((do_deploy)); then
+    for tool in dbus-daemon wl-copy wl-paste fuzzel foot; do have "$tool" || need+=("$tool"); done
+    if ! said=$(/usr/bin/python3 - 2>&1 <<'PY'
+import os
+import sys
+
+
+def check(what, test):
+    try:
+        if test() is not False:
+            return
+    except Exception:
+        pass
+    print(what)
+    sys.exit(1)
+
+
+def gtk():
+    import gi
+    gi.require_version('Gtk4LayerShell', '1.0')
+    gi.require_version('Gtk', '4.0')
+    from gi.repository import Gtk, Gtk4LayerShell  # noqa: F401
+    return Gtk.get_minor_version() >= 12
+
+
+check('Python 3.11 or newer as /usr/bin/python3', lambda: sys.version_info >= (3, 11))
+check('a Linux kernel with pidfd', lambda: os.close(os.pidfd_open(os.getpid())))
+check('Cairo for Python', lambda: __import__('cairo') and None)
+check('PyGObject with Cairo', lambda: __import__('gi').require_foreign('cairo'))
+check('GTK 4.12 or newer and gtk4-layer-shell, both with introspection', gtk)
+PY
+    ); then need+=("${said:-python3}"); fi
+    have wayland-scanner && have cc && have pkg-config && pkg-config --exists wayland-client cairo json-c wayland-protocols ||
+      extra+=('moving backgrounds and the bar of characters (wayland-scanner, wayland-protocols, cairo, json-c)')
+    have grim || extra+=('screenshots (grim)')
+    have Xwayland || extra+=('X11 apps (Xwayland)')
+    if have fc-list && [[ -z $(fc-list 'DejaVu Sans Mono') ]]; then extra+=('the font of the scenes (DejaVu Sans Mono)'); fi
+  fi
+}
+
+banner "$VERSION"
+step 'what this PC has'
+look_around
+if ((${#need[@]} + ${#extra[@]})); then
+  for item in "${need[@]}"; do warn "missing: $item"; done
+  for item in "${extra[@]}"; do warn "without it no $item"; done
+  if order=$("$here/lib/deps.sh" command 2>/dev/null); then
+    if ((!preflight_only)) && { ((yes)) || [[ -t 0 && -t 1 ]]; }; then
+      printf '\n  %s\n\n' "sudo $order"
+      answer=y
+      if ((!yes)); then read -r -p '  Install these packages now? [Y/n] > ' answer || answer=n; fi
+      case ${answer:-y} in
+        [Yy]*) "$here/lib/deps.sh" install || warn 'the package manager reported a problem'; hash -r; look_around ;;
+      esac
+    else
+      printf '\n  To install them:\n  %s\n\n' "sudo $order"
+    fi
+  fi
+  ((${#need[@]} == 0)) || die "Still missing: $(printf '%s; ' "${need[@]}" | sed 's/; $//'). See 'Other distributions' in README.md."
+else say 'everything is here'; fi
 if [[ $mode == skip ]] && ! "$root/asciiwm" --version >/dev/null 2>&1; then die 'No working compositor for --skip-build'; fi
+if ((building)); then # before the first download, not after ten minutes
+  where=$cache; while [[ ! -d $where ]]; do where=$(dirname "$where"); done
+  room=$(($(df -Pk "$where" | awk 'NR == 2 {print $4}') / 1024))
+  if [[ ! -d $cache/src/target ]] && ((room < 3500)); then die "Building needs about 4 GiB of disk, and $where has $((room / 1024)) GiB left. --cache DIR builds elsewhere."; fi
+fi
 if ((preflight_only)); then say 'dependency checks passed (no changes made)'; exit 0; fi
 if ((do_deploy && !do_hypr)); then
   now=window
@@ -145,47 +212,50 @@ printf '%s\n' "$cache" > "$cache/.awm-cache"
 exec 8>>"$cache/.building"
 flock -n 8 || die 'Another build is using this cache'
 printf '%s\n' "$root" > "$root/.awm-setup-owner"
+log=$cache/setup.log
+: > "$log"
 # ---------------------------------------------------------------- toolchain
-toolchain_ready(){
-  local c=$cache/toolchain
-  [[ -x $c/usr/bin/cargo ]] || [[ -x $c/cargo/bin/cargo ]]
-}
-
 setup_toolchain(){
-  local tc=$cache/toolchain
-  if toolchain_ready; then
-    say "toolchain already unpacked"
-  elif have cargo; then
-    say "using the system cargo ($(cargo -V))"
-    return 0
-  else
-    mkdir -p "$tc"
-    if have pacman; then
-      say "fetching the Arch rust package (checksum verified)"
-      local url sha
-      url=$(pacman -Spdd --print-format '%l' rust)
-      sha=$(pacman -Spdd --print-format '%h' rust)
-      local pkg=$cache/rust.pkg.tar.zst
-      [[ -f $pkg ]] || curl -fL --retry 3 --progress-bar "$url" -o "$pkg"
-      printf '%s  %s\n' "$sha" "$pkg" | sha256sum -c - >/dev/null || die "rust package checksum mismatch"
-      bsdtar -xf "$pkg" -C "$tc" usr/bin usr/lib
-    else
-      die 'Install stable Rust with cargo first'
-    fi
+  local tc=$cache/rust target sum name part libc=gnu
+  if system_rust; then say "Rust: $(rustc --version)"; return; fi
+  # The official one, unpacked into the build cache. Nothing is installed.
+  compgen -G '/lib/ld-musl-*' >/dev/null && ! compgen -G '/lib*/ld-linux*' >/dev/null && libc=musl
+  target=$(uname -m)-unknown-linux-$libc
+  if [[ ! -f $tc/$target.ready ]]; then
+    grep -q -- "$target" "$here/build/rust.sums" || die "Install Rust 1.88 or newer first (there is none to download for $target here)"
+    rm -rf -- "$tc"; mkdir -p "$tc"
+    while read -r sum name; do
+      [[ $name == *-"$target".tar.xz ]] || continue
+      say "fetching ${name%-"$target".tar.xz}"
+      part=$cache/$name.part
+      curl -fL --retry 3 --progress-bar "https://static.rust-lang.org/dist/$name" -o "$part" || die 'could not download Rust'
+      printf '%s  %s\n' "$sum" "$part" | sha256sum -c - >/dev/null || { rm -f -- "$part"; die "checksum mismatch: $name"; }
+      bsdtar -xf "$part" -C "$tc" --strip-components 2
+      rm -f -- "$part"
+    done < "$here/build/rust.sums"
+    : > "$tc/$target.ready"
   fi
+  export PATH="$tc/bin:$PATH" LD_LIBRARY_PATH="$tc/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  if [[ $libc == musl ]]; then RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=-crt-static"; export RUSTFLAGS; fi
+  say "Rust: $(rustc --version)"
 }
 
 toolchain_env(){
-  local tc=$cache/toolchain
   export CARGO_HOME=${CARGO_HOME:-$cache/cargo}
-  if [[ -d $tc/usr/bin ]]; then
-    export PATH="$tc/usr/bin:$PATH" LD_LIBRARY_PATH="$tc/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-  elif [[ -d $tc/cargo/bin ]]; then
-    export PATH="$tc/cargo/bin:$PATH" RUSTUP_HOME="$tc/rustup" CARGO_HOME="$tc/cargo"
-  fi
   export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_DEBUG=0 \
          CARGO_PROFILE_RELEASE_OPT_LEVEL=2 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-  if have ld.lld; then export RUSTFLAGS='-C link-arg=-fuse-ld=lld'; fi
+  if have ld.lld; then export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-fuse-ld=lld"; fi
+}
+
+# As many at once as there are processors, unless memory runs out first.
+build_jobs(){
+  local cores memory
+  if [[ -n ${AWM_BUILD_JOBS:-} ]]; then echo "$AWM_BUILD_JOBS"; return; fi
+  cores=$(nproc 2>/dev/null || echo 2)
+  memory=$(($(awk '/^MemAvailable/ {print $2}' /proc/meminfo) / 1024 / 900))
+  ((memory < cores)) && cores=$memory
+  ((cores > 0)) || cores=1
+  echo "$cores"
 }
 
 # ---------------------------------------------------------------- source
@@ -208,6 +278,19 @@ prepare_source(){
   fi
 }
 
+build_progress(){
+  local line n=0
+  while IFS= read -r line; do
+    if [[ $line == *Compiling* ]]; then
+      n=$((n + 1)); ((n < $1)) || n=$(($1 - 1))
+      line=${line#*Compiling }; line=${line%% *}
+      [[ $line == asciiwm ]] && line='AsciiWm, the big one'
+      bar "$n" "$1" "$line"
+    fi
+  done
+  bar_end
+}
+
 build_asciiwm(){
   local src=$cache/src out=$cache/out/asciiwm
   prepare_source "$src"
@@ -221,9 +304,18 @@ build_asciiwm(){
   ( cd "$shim" && patch --batch --forward -p1 < "$here/build/pointer-enter.patch" ) || die "pointer patch failed"
   cp -a "$src/vendor/winit-wayland/." "$link/"
   ( cd "$link" && patch --batch --forward -p1 < "$here/build/host-link.patch" ) || die "host link patch failed"
-  say "building the compositor (release, offline)"
-  ( cd "$src" && cargo --config "paths=['${shim##*/}','${link##*/}']" build --release --offline --locked \
-       -j "${AWM_BUILD_JOBS:-4}" 2>&1 | tee "$cache/build.log" | tail -12 ) || die "see $cache/build.log"
+  local jobs total
+  jobs=$(build_jobs)
+  say "building from source, offline, $jobs at a time"
+  # The number of parts is a good guess, not a promise: only the bar depends on it.
+  total=$( (cd "$src" && cargo tree --offline --locked -e normal,build --prefix none 2>/dev/null) | sed 's/ (.*//' | sort -u | grep -c . ) || total=350
+  # Below the desktop in priority, so the PC stays usable meanwhile.
+  if ! ( cd "$src" && nice -n 10 cargo --config "paths=['${shim##*/}','${link##*/}']" build --release --offline --locked \
+       -j "$jobs" 2>&1 | tee "$cache/build.log" | build_progress "$total" ); then
+    bar_end; tail -n 25 "$cache/build.log" >&2
+    if ((jobs > 1)) && grep -qE 'signal: 9|SIGKILL|Cannot allocate' "$cache/build.log"; then die "Out of memory. Try: AWM_BUILD_JOBS=1 ./setup.sh"; fi
+    die "The build failed. All of it: $cache/build.log"
+  fi
   rm -rf -- "$shim" "$link"
   mkdir -p "$(dirname "$out")"
   install -m755 "$src/target/release/asciiwm" "$out"
@@ -233,36 +325,43 @@ build_asciiwm(){
 }
 
 # ---------------------------------------------------------------- satellite
+# X11 apps are a bonus: nothing in here may stop the installation.
+fetch_satellite(){ # from the distribution's own package, without installing it
+  local url sha pkg
+  url=$(pacman -Spdd --print-format '%l' xwayland-satellite 2>/dev/null) || return 1
+  sha=$(pacman -Spdd --print-format '%h' xwayland-satellite 2>/dev/null) || return 1
+  [[ $url == http* && $sha =~ ^[0-9a-f]{64}$ ]] || return 1
+  pkg=$cache/xwayland-satellite-${sha:0:12}.pkg.tar.zst
+  if [[ ! -s $pkg ]]; then
+    curl -fsSL --retry 3 "$url" -o "$pkg.part" || return 1
+    mv -f "$pkg.part" "$pkg"
+  fi
+  printf '%s  %s\n' "$sha" "$pkg" | sha256sum -c - >/dev/null 2>&1 || { rm -f -- "$pkg"; return 1; }
+  mkdir -p "$cache/satellite" &&
+    bsdtar -xf "$pkg" -C "$cache/satellite" usr/bin/xwayland-satellite &&
+    install -m755 "$cache/satellite/usr/bin/xwayland-satellite" "$1"
+}
 install_satellite(){
-  local dst=$root/xwayland-satellite
-  [[ -x $dst ]] && { say "xwayland-satellite already installed"; return 0; }
+  local dst=$root/xwayland-satellite status=0
+  if [[ -x $dst ]]; then # it knows no --version, but 126 and up means it no longer starts here
+    "$dst" --version >/dev/null 2>&1 || status=$?
+    if ((status < 126)); then say 'X11 apps: ready'; return 0; fi
+  fi
   if ! have Xwayland; then warn 'No Xwayland; native Wayland apps only'; return 0; fi
   if have xwayland-satellite; then
-    say "copying the system xwayland-satellite"
-    install -m755 "$(command -v xwayland-satellite)" "$dst"; return 0
+    install -m755 "$(command -v xwayland-satellite)" "$dst"; say 'X11 apps: ready'; return 0
   fi
-  if have pacman; then
-    say "extracting xwayland-satellite from the distro package"
-    local url sha pkg=$cache/xwayland-satellite.pkg.tar.zst
-    url=$(pacman -Spdd --print-format '%l' xwayland-satellite)
-    sha=$(pacman -Spdd --print-format '%h' xwayland-satellite)
-    [[ -f $pkg ]] || curl -fL --retry 3 --progress-bar "$url" -o "$pkg"
-    printf '%s  %s\n' "$sha" "$pkg" | sha256sum -c - >/dev/null || die "satellite checksum mismatch"
-    mkdir -p "$cache/satellite"
-    bsdtar -xf "$pkg" -C "$cache/satellite" usr/bin/xwayland-satellite
-    install -m755 "$cache/satellite/usr/bin/xwayland-satellite" "$dst"
-    return 0
-  fi
-  warn "No xwayland-satellite; native Wayland apps only"
-
+  if [[ $(command -v pacman) == /usr/bin/pacman ]] && fetch_satellite "$dst"; then say 'X11 apps: ready'; return 0; fi
+  warn 'No xwayland-satellite; native Wayland apps only'
 }
 
 # ---------------------------------------------------------------- go
+if ((building)); then step 'the compositor, from source'; fi
 case $mode in
   skip)
     [[ -x $root/asciiwm ]] || die "no compositor at $root/asciiwm and --skip-build was given" ;;
   *)
-    if [[ $mode == auto ]] && current; then
+    if ((!building)); then
       say "compositor already installed (use --rebuild to rebuild)"
     else
       setup_toolchain
@@ -285,14 +384,15 @@ esac
 install_satellite
 
 if ((do_deploy)); then
-  say "deploying the dotfile"
+  step 'the desktop'
   args=()
   ((do_hypr)) || args+=(--no-hypr)
-  AWM_ROOT="$root" "$here/install.sh" "${args[@]}"
-  say "verifying"
-  AWM_ROOT="$root" "$here/verify.sh" "${args[@]}" || die "verification failed; see above"
+  AWM_ROOT="$root" quietly 'bar, cards, scenes and tools' "$here/install.sh" "${args[@]}" || die 'The files could not be installed; see above'
+  AWM_ROOT="$root" quietly 'checking every file' "$here/verify.sh" "${args[@]}" || die 'verification failed; see above'
+  [[ -x $root/eye-render && -f $root/bar-strip.so ]] || warn 'Still backgrounds and a plain bar: cc, wayland-scanner, wayland-protocols, cairo or json-c is missing'
 fi
 
+step 'ready'
 if ((!do_deploy)); then
   say "Build only: $root/asciiwm"
 elif ((do_hypr)); then
@@ -303,13 +403,19 @@ elif [[ $use == session ]]; then
   have swaylock || have gtklock || have waylock || have hyprlock || more+=(swaylock)
   have wpctl || more+=(wireplumber)
   for tool in swayidle brightnessctl playerctl; do have "$tool" || more+=("$tool"); done
-  if ((${#more[@]})); then say "Worth adding for the lock screen, sound, brightness and media keys: ${more[*]}"; fi
-  if ((live)); then say 'Updated. Log out and in again to finish.'
+  if ((${#more[@]})); then
+    say 'Worth adding for the lock screen, sound, brightness and media keys:'
+    say "  ${more[*]}"
+  fi
+  if ((live)); then first='Log out and in again to finish the update.'
   elif [[ -e /etc/systemd/system/display-manager.service || ! -d /run/systemd/system ]]; then
-    say 'Installed. Log out and choose AsciiWm on the login screen. Super + / shows every shortcut.'
-  else say "Installed. No login screen here: log in on a text console and run $root/session"; fi
-  say "In a window of another desktop: $root/start"
+    first='Log out and choose AsciiWm on the login screen.'
+  else first="No login screen here: log in on a text console and run $root/session"; fi
+  card 'AsciiWm is installed' '' " $first" '' \
+    '   Super + D       open anything' '   Super + Enter   terminal' '   Super + /       every shortcut' '' \
+    ' In a window of another desktop:' "   $root/start" ''
 else
   "$here/lib/login.sh" remove "$root" || die 'Installed, but the entry on the login screen is still there. Run ./setup.sh --window again.'
-  say "Installed. In a Wayland desktop run: $root/start"
+  card 'AsciiWm is installed' '' ' Start it from your Wayland desktop:' "   $root/start" '' \
+    '   Alt + D         open anything' '   Alt + Enter     terminal' '   Alt + /         every shortcut' ''
 fi
