@@ -103,14 +103,14 @@ Distributions based on these use the same packages. Ubuntu 24.04 is too old: it 
 
 Measured with four terminals open, while flying around the canvas over a moving scene:
 
-| | Frames per second | Processor, of one core |
-| --- | --- | --- |
-| No graphics card, 2 cores, 1366x768 | 62 | 90% |
-| No graphics card, 2 cores, 1920x1080 | 50 | 123% |
-| Built-in Intel graphics, 1920x1080 | 57 | 11% |
-| Built-in Intel graphics, 3840x2160 | 59 | 12% |
+| | Screen | Frames per second | Processor, of one core |
+| --- | --- | --- | --- |
+| No graphics card, 2 cores | 1366x768, 60 Hz | 62 | 90% |
+| No graphics card, 2 cores | 1920x1080, 60 Hz | 50 | 123% |
+| Built-in Intel graphics | 1920x1080, 240 Hz | 233 | 17% |
+| Built-in Intel graphics | 3840x2160, 144 Hz | 153 | 13% |
 
-These are from one PC (i7-13620H), limited to two cores for the first two rows. `tests/headless/pace.py` measures yours.
+These are from one PC (i7-13620H), limited to two cores for the first two rows. The screens are virtual, so a few frames over the rate are normal. `tests/headless/pace.py` measures yours.
 
 ## First five minutes
 
