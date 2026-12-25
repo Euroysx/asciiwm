@@ -23,6 +23,7 @@ Your screen is a window onto a desktop without edges. Put work where you can fin
 - **Real windows.** Browsers, terminals, editors and games run natively, at full speed. It is a Wayland compositor, not a virtual machine.
 - **Your way in.** Open it [in a window](#install) of the desktop you have, or choose it on the login screen like Hyprland, Sway or niri.
 - **Nothing to undo.** One folder, no edits to your config, and `./uninstall.sh` takes it away again.
+- **Your language.** English, French, Russian, Arabic, Chinese or Japanese, switched at once in every open window.
 - **Old PCs welcome.** It runs [without a graphics card](#old-pc-new-pc), and draws nothing while nothing moves.
 
 ## Scenes made of letters that watch your mouse
