@@ -11,6 +11,8 @@ FAKE = '#!/bin/sh\necho "compositor $*"\n'
 
 
 @unittest.skipIf(os.getuid() == 0, 'the commands refuse root')
+@unittest.skipIf(sp.run(['/usr/bin/python3', '-c', 'import cairo'], capture_output=True).returncode,
+                 'the pointers need Cairo for the Python of the system')
 class Packaged(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
