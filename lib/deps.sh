@@ -1,6 +1,7 @@
 #!/bin/bash
 # The packages AsciiWm needs, by distribution. setup.sh asks before it installs any.
-# Usage: deps.sh list | command | install     (install needs root, or sudo, doas or run0)
+# Usage: deps.sh list | command | install [login]     (install needs root, or sudo, doas or run0)
+# With `login` it is about the login screen only: greetd, and agreety for the text login.
 set -euo pipefail
 
 manager(){ # by name first: Debian has a game called pacman
@@ -55,6 +56,13 @@ packages(){
   esac
 }
 
+login_packages(){
+  case $1 in
+    pacman) echo greetd greetd-agreety ;;
+    *) echo greetd ;; # brings agreety along
+  esac
+}
+
 install_with(){
   case $1 in
     pacman) echo pacman -S --needed ;;
@@ -76,7 +84,8 @@ as_root(){
 }
 
 m=$(manager) || { echo 'No package list for this distribution. The README names what is needed.' >&2; exit 3; }
-read -ra names <<< "$(packages "$m" | tr '\n' ' ')"
+if [[ ${2:-} == login ]]; then read -ra names <<< "$(login_packages "$m")"
+else read -ra names <<< "$(packages "$m" | tr '\n' ' ')"; fi
 read -ra how <<< "$(install_with "$m")"
 case ${1:-} in
   list) printf '%s\n' "${names[@]}" ;;
@@ -85,5 +94,5 @@ case ${1:-} in
     if [[ $m == apt-get ]]; then as_root apt-get update; fi
     if [[ $m == pacman && ! -t 0 ]]; then how+=(--noconfirm); fi
     as_root "${how[@]}" "${names[@]}" ;;
-  *) echo 'Usage: deps.sh list | command | install' >&2; exit 2 ;;
+  *) echo 'Usage: deps.sh list | command | install [login]' >&2; exit 2 ;;
 esac
