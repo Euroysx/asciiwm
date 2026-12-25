@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Unit tests for the process, layout, colour, update and watch tools."""
 from decimal import Decimal
+import contextlib
 import io
 import json
 import os
@@ -218,6 +219,24 @@ class Connections(unittest.TestCase):
                 path.write_text(text)
                 self.assertEqual(dd.has_lid(path), lid, text)
             self.assertIn(dd.has_lid(), (True, False))  # this computer's own list
+
+    def test_logging_out_of_the_desktop_around_the_canvas(self):
+        import importlib.machinery, importlib.util
+        path = str(pathlib.Path(__file__).resolve().parents[1]/'bin/awm')
+        loader = importlib.machinery.SourceFileLoader('awm_logout', path)
+        awm = importlib.util.module_from_spec(importlib.util.spec_from_loader('awm_logout', loader))
+        with mock.patch.dict(os.environ):  # it looks for a live compositor when loaded
+            loader.exec_module(awm)
+        done = lambda rc, out='': mock.Mock(returncode=rc, stdout=out)  # noqa: E731
+        for env, answers, want, rc in (
+                (dict(HYPRLAND_INSTANCE_SIGNATURE='x', XDG_SESSION_ID='3'), [done(0, 'ok')], ['hl.dsp.exit()'], 0),
+                (dict(HYPRLAND_INSTANCE_SIGNATURE='x'), [done(0, 'Invalid dispatcher'), done(0, 'ok')], ['hl.dsp.exit()', 'exit'], 0),
+                (dict(HYPRLAND_INSTANCE_SIGNATURE='gone', XDG_SESSION_ID='3'), [done(4), done(4), done(0)], ['hl.dsp.exit()', 'exit', '3'], 0),
+                (dict(SWAYSOCK='s'), [done(0)], ['exit'], 0), (dict(XDG_SESSION_ID='3'), [done(1)], ['3'], 1), ({}, [], [], 1)):
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(awm, 'run', side_effect=answers) as run, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(awm.host_logout(), rc, env)
+                self.assertEqual([c.args[-1] for c in run.call_args_list], want)
 
     def test_weather(self):
         self.assertEqual([dd.sky(c)[0] for c in (0, 3, 61, 95, 1234)],

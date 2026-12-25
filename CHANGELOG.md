@@ -20,6 +20,7 @@
 - The [live page](https://euroysx.github.io/asciiwm/) is a small canvas of its own: drag it, zoom, move its windows, take the tour, or type in its terminal.
 - A GPU gauge on the bar for every graphics card in the computer: NVIDIA, AMD, Intel, and boards with VideoCore, Mali, Adreno or Vivante graphics. The ring shows the busiest, the words tell about each. It never wakes a sleeping laptop card. *Thermals* lists all of them too.
 - The date on the bar is drawn with characters, like the clock. On a bar short of room it goes back to small words first.
+- *Log out* is on the *Power* card too when AsciiWm is a window: it ends the desktop around it. `awm logout` does the same.
 - *Keep awake* stays on after a restart or a new login, until you switch it off. *Settings, Control, Awake with lid closed* makes it cover a closed laptop too; that is off at first.
 - Weather and updates are on the bar from the start: *city?* until you type one, and a tick when everything is up to date.
 

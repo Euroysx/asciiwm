@@ -12,7 +12,7 @@
   awm logs       follow the compositor journal
   awm path       print the live install directory
   awm lock       lock the screen
-  awm logout     end the login session, when AsciiWm is the window manager
+  awm logout     end the login session, at once: also the desktop around the canvas
   awm layout     save / load named window layouts
   awm arrange    tidy every window into a grid (or columns / row)
   awm find [q]   focus a window by app or title, no mouse
@@ -460,10 +460,28 @@ def cmd_lock():
     return sp.run(locker, stdin=sp.DEVNULL).returncode
 
 
+def host_logout():
+    """End the desktop around the canvas. Its own way out first, so nothing is left behind."""
+    ways = []
+    if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
+        ways += [('hyprctl', 'dispatch', 'hl.dsp.exit()'), ('hyprctl', 'dispatch', 'exit')]  # Lua config, then the older one
+    if os.environ.get('SWAYSOCK'):
+        ways.append(('swaymsg', 'exit'))
+    if os.environ.get('NIRI_SOCKET'):
+        ways.append(('niri', 'msg', 'action', 'quit', '--skip-confirmation'))
+    if os.environ.get('XDG_SESSION_ID'):
+        ways.append(('loginctl', 'terminate-session', os.environ['XDG_SESSION_ID']))
+    for way in ways:
+        got = run(*way, check=False)
+        if got.returncode == 0 and (way[0] != 'hyprctl' or got.stdout.strip() == 'ok'):
+            return 0
+    print('No way found to log out here. Use the menu of your desktop.', file=sys.stderr)
+    return 1
+
+
 def cmd_logout():
     if not _dl().is_session():
-        print('AsciiWm is a window here: close it, or log out of the desktop around it.', file=sys.stderr)
-        return 1
+        return host_logout()
     return 0 if msg('action', 'quit') is not None else 1
 
 
