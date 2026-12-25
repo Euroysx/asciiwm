@@ -79,7 +79,7 @@ The same picture is the sleep screen: after 5 idle minutes, or with **Super + Sh
 
 ![The login screen: a dragon of characters follows the mouse above a clock, a password box, a choice of desktops and the power keys](docs/media/login.webp)
 
-And it can be there before you log in. `awm login on` makes it the login screen of your PC, with `greetd` behind it: pick the desktop with the arrow keys, type your password. `awm login off` brings the old one back, and if the graphics ever fail you get a text login.
+And it can be there before you log in. `awm login on` makes it the login screen of your PC, with `greetd` behind it: pick the desktop with the arrow keys, type your password. `awm login off` brings the old one back, and if the graphics ever fail you get a text login. It needs systemd; on NixOS, set the login screen in your system configuration instead.
 
 You can use it without the rest, on any Wayland desktop with `ext-session-lock`. It is tested on Sway; Hyprland and niri have the same protocol. Bind `~/.local/share/asciiwm/awm lock --screen` to a key there.
 
