@@ -71,7 +71,7 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
     env = dict(PATH='/usr/bin:/bin', HOME=str(home), TMPDIR=str(tmp),
                XDG_RUNTIME_DIR=str(rt), AWM_ROOT=str(root), WLR_BACKENDS='headless',
                WLR_LIBINPUT_NO_DEVICES='1', WLR_RENDERER='pixman', WLR_HEADLESS_OUTPUTS='1',
-               XDG_SESSION_TYPE='wayland', LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='2',
+               XDG_SESSION_ID='77', XDG_SESSION_TYPE='wayland', LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='2',
                GTK_A11Y='none', LANG='C.UTF-8')
 
     if jump:
@@ -469,6 +469,8 @@ s.run()
                     def where():
                         return json.loads(spots.read_text())
 
+                    aside = 12  # px between the panel and the right edge
+
                     def press(name, across=.5):
                         time.sleep(.45)  # let the layout and the last change settle
                         at = where()
@@ -477,7 +479,7 @@ s.run()
                         assert shown, name + ' is not visible'
                         assert wide < 460 and high <= 900-58-14, ('panel does not fit', wide, high)
                         assert 0 <= y and y+h <= high, (name + ' is cut off', y, h, high)
-                        drag(f'click:{round(1440-12-wide + x + w*across)},{round(top+58+y+h/2)}')
+                        drag(f'click:{round(1440-aside-wide + x + w*across)},{round(top+58+y+h/2)}')
 
                     def page(name, sample):
                         press('tab-' + name)
@@ -531,6 +533,13 @@ s.run()
                     for name in ('power-saver', 'balanced'):
                         press('power-' + name)
                         until(lambda: (tmp/'power').read_text().strip() == name, 'power ' + name)
+
+                    if '\nB: SW=1\n' in Path('/proc/bus/input/devices').read_text():
+                        for want in (True, False):
+                            press('awake-lid')
+                            until(lambda: kept('panel').get('awake_lid') is want, 'lid switch')
+                            time.sleep(1.8)
+                            assert kept('panel').get('awake_lid') is want, 'lid switch did not stay put'
 
                     # Mouse: the choice is written, survives the check, and the compositor draws it.
                     page('mouse', 'ptr-asciiwm-arrow')
@@ -598,6 +607,26 @@ s.run()
                     until(lambda: abs(width()-before) < 4, 'date returns')
                     press('bar-all')
                     until(lambda: not hidden(), 'everything')
+
+                    # Every edge of the screen. The panel, at the right, stays clear of the bar.
+                    def edges():
+                        found = {}
+                        for side, area in (('top', f'400,{top+12} 500x24'), ('bottom', f'400,{top+864} 500x24'),
+                                           ('left', f'12,{top+300} 24x300'), ('right', f'1429,{top+300} 3x300')):
+                            sp.run(['grim', '-g', area, str(tmp/'edge.png')], env=env, check=True, timeout=6)
+                            found[side] = bytes(cairo.ImageSurface.create_from_png(str(tmp/'edge.png')).get_data())
+                        return found
+                    clear_view()
+                    was, bare = 'top', edges()
+                    for side in ('bottom', 'left', 'right', 'top'):
+                        press('side-' + side)
+                        until(lambda: kept('panel').get('bar_side') == side, 'bar side ' + side)
+                        time.sleep(3)
+                        now = edges()
+                        assert now[was] != bare[was] if was == 'top' else now[was] == bare[was], f'the bar is still at the {was}'
+                        assert now[side] != bare[side] or side == 'top', f'no bar at the {side}'
+                        aside, was = 70 if side == 'right' else 12, side
+                    assert len(islands()) == 5, 'the bar did not come back whole'
 
                     # The bar's characters follow the mouse, lie still with it, and can be switched off.
                     a, z = islands()[1]  # the tools: nothing there changes by itself
@@ -1053,6 +1082,11 @@ runpy.run_path(script, run_name='__main__')
                 with card('power') as (push, _):
                     push('Lock the screen')
                     until(lambda: heard('session lock-session'), 'lock')
+                    push('Log out')
+                    time.sleep(.8)
+                    assert not heard('session terminate-session'), 'one click logged out'
+                    push('Click again: Log out')
+                    until(lambda: heard('session terminate-session 77'), 'log out on the second click')
                     push('Sleep')
                     time.sleep(.8)
                     assert not heard('session suspend'), 'one click put the PC to sleep'

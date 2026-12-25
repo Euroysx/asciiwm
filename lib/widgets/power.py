@@ -5,9 +5,9 @@ import time
 from kit import Card, GLib, Gtk, Poll, dl, label
 from desktop_data import leave, terminal_running
 
-SESSION = dl.is_session()  # only then is there a login to end
+SESSION = dl.is_session()
 card = Card('power', 'AWM   /   SESSION', 'Power', dl.WIDGET_SIZES['power'], close_escape=True)
-CHOICES = (('lock', 'Lock the screen'), *([('logout', 'Log out')] if SESSION else []), ('sleep', 'Sleep'), ('restart', 'Restart the PC'), ('off', 'Shut down'))
+CHOICES = (('lock', 'Lock the screen'), ('logout', 'Log out'), ('sleep', 'Sleep'), ('restart', 'Restart the PC'), ('off', 'Shut down'))
 armed, shown = None, {}
 note = label('', 'small', wrap=True)
 
@@ -41,8 +41,8 @@ def draw(running, done):
     if done is False:
         note.set_text('The system refused.' if SESSION else 'The system refused. Try it from your desktop menu.')
     else:
-        note.set_text('MT5 is running. Sleep, restart and shut down all stop your EA.' if running else
-                      'Save your work first.' if SESSION else 'Applies to the whole PC, not only AsciiWm. Save your work first.')
+        note.set_text('MT5 is running. Log out, sleep, restart and shut down all stop your EA.' if running else
+                      'Save your work first.' if SESSION else 'Applies to the whole PC, not only AsciiWm. Log out closes every app.')
     (note.add_css_class if running or done is False else note.remove_css_class)('warn')
     show()
 

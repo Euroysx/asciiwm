@@ -117,28 +117,46 @@ class FitTarget(unittest.TestCase):
         self.assertIsNone(self.awm.fit_target([], {'camera': [0, 0]}))
 
 
-class CenterUnderTheBar(unittest.TestCase):
+SIDES = (0, 58, 0, 0), (0, 0, 0, 58), (70, 0, 0, 0), (0, 0, 70, 0)     # left, top, right, bottom
+
+
+class CenterBesideTheBar(unittest.TestCase):
     """Alt+C leaves nothing of the window behind the status bar."""
 
-    def test_the_whole_window_ends_up_under_the_bar(self):
+    def test_the_whole_window_ends_up_beside_the_bar(self):
         awm = load_awm()
         for size in ((700, 530), (1920, 1080), (1920, 1040), (2600, 900), (3000, 3000)):
-            height, zoom, up = awm.center_plan({'size': size}, (1920, 1080), 58)
-            h = height or size[1]
-            top = 540 + (up - h / 2) * zoom
-            self.assertGreaterEqual(round(top, 3), 58, size)
-            self.assertLessEqual(round(top + h * zoom, 3), 1080, size)
-            self.assertAlmostEqual(top - 58, 1080 - top - h * zoom)  # the same room above and below
+            for bar in SIDES:
+                new, zoom, (across, up) = awm.center_plan({'size': size}, (1920, 1080), bar)
+                w, h = new or size
+                left, top = 960 - (across + w / 2) * zoom, 540 + (up - h / 2) * zoom
+                gaps = left - bar[0], top - bar[1], 1920 - bar[2] - left - w * zoom, 1080 - bar[3] - top - h * zoom
+                self.assertGreaterEqual(round(min(gaps), 3), 0, (size, bar))
+                self.assertAlmostEqual(gaps[0], gaps[2])    # the same room on both sides
+                self.assertAlmostEqual(gaps[1], gaps[3])
 
     def test_only_a_window_that_filled_the_screen_is_trimmed(self):
         plan = load_awm().center_plan
-        self.assertEqual(plan({'size': (1920, 1080)}, (1920, 1080), 58)[:2], (1022, 1.0))
-        self.assertIsNone(plan({'size': (700, 530)}, (1920, 1080), 58)[0])
-        self.assertIsNone(plan({'size': (3000, 3000)}, (1920, 1080), 58)[0])
+        for bar in SIDES:
+            room = 1920 - bar[0] - bar[2], 1080 - bar[1] - bar[3]
+            self.assertEqual(plan({'size': (1920, 1080)}, (1920, 1080), bar)[:2], (room, 1.0))
+            self.assertIsNone(plan({'size': (700, 530)}, (1920, 1080), bar)[0])
+            self.assertIsNone(plan({'size': (3000, 3000)}, (1920, 1080), bar)[0])
+
+    def test_a_full_window_fills_the_room_again_after_the_bar_moved(self):
+        plan, view = load_awm().center_plan, (1920, 1080)
+        for was in SIDES + ((0, 0, 0, 0),):
+            for bar in SIDES + ((0, 0, 0, 0),):
+                full = [(view[0] - b[0] - b[2], view[1] - b[1] - b[3]) for b in (was, bar)]
+                self.assertEqual(plan({'size': full[0]}, view, bar)[0] or full[0], full[1], (was, bar))
+        # What the trim alone used to leave: too narrow for the top and too low for the side.
+        for bar in SIDES:
+            self.assertEqual(plan({'size': (1850, 1022)}, view, bar)[0],
+                             (1920 - bar[0] - bar[2], 1080 - bar[1] - bar[3]))
 
 
 class DoubleTap(unittest.TestCase):
-    """Alt+C twice in a row maximizes a window under the bar, and twice again puts it back."""
+    """Alt+C twice in a row maximizes a window beside the bar, and twice again puts it back."""
 
     def setUp(self):
         self.awm = load_awm()
@@ -162,7 +180,7 @@ class DoubleTap(unittest.TestCase):
         self.assertNotIn('own', kept)
 
     def test_what_counts_as_big(self):
-        big = lambda size, own=None: self.awm.is_big(size, (1920, 1080), 58, own)  # noqa: E731
+        big = lambda size, own=None: self.awm.is_big(size, (1920, 1022), own)  # noqa: E731
         self.assertTrue(big((1920, 1022)))
         self.assertTrue(big((1912, 1004)))  # a terminal, in whole letters
         self.assertFalse(big((1200, 1022)))

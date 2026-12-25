@@ -78,8 +78,8 @@ class Map:
         LS.set_layer(self.win, LS.Layer.OVERLAY)
         for edge in (LS.Edge.BOTTOM, LS.Edge.RIGHT):
             LS.set_anchor(self.win, edge, True)
-        LS.set_margin(self.win, LS.Edge.BOTTOM, MARGIN)
-        LS.set_margin(self.win, LS.Edge.RIGHT, MARGIN)
+        self.room = None
+        self.place()
         LS.set_exclusive_zone(self.win, -1)
         try:
             LS.set_keyboard_mode(self.win, LS.KeyboardMode.NONE)
@@ -129,6 +129,14 @@ class Map:
             pass
         signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(self.win.close))
         signal.signal(signal.SIGINT, lambda *_: GLib.idle_add(self.win.close))
+
+    def place(self):
+        """In the corner, clear of a status bar at the bottom or right."""
+        room = dl.bar_room(self.st)
+        if room != self.room:
+            self.room = room
+            LS.set_margin(self.win, LS.Edge.BOTTOM, max(MARGIN, room[3]))
+            LS.set_margin(self.win, LS.Edge.RIGHT, max(MARGIN, room[2]))
 
     def on_close(self, *_):
         dl.clear_pid('map')

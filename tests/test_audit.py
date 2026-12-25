@@ -91,16 +91,19 @@ class Files(unittest.TestCase):
 class Rail(unittest.TestCase):
     def test_every_card_is_in_view_and_clear_of_the_bar(self):
         for size in ((1920, 1080), (1366, 768), (1280, 800), (3840, 2160)):
-            for layers, room in ((['asciiwm-bar'], dl.BAR_ROOM), ([], 0)):
+            for side, layers in (*((side, ['asciiwm-bar']) for side in dl.BAR_SIDES), ('top', [])):
                 state = {'camera': [0, 0], 'zoom': 1.0, 'outputs': [{'size': size, 'active': True}], 'windows': [], 'layers': layers}
                 seen = []
                 for name in ('clock', 'sessions', 'sysmon'):
-                    x, y = dl.widget_target(name, state)
+                    with mock.patch.object(dl, 'bar_side', lambda: side):
+                        x, y = dl.widget_target(name, state)
+                        left, top, _, bottom = dl.bar_room(state)
                     w, h = dl.WIDGET_SIZES[name]
-                    self.assertLessEqual(y + h / 2, size[1] / 2 - room, (size, name))
-                    self.assertGreaterEqual(y - h / 2, -size[1] / 2, (size, name))
+                    self.assertLessEqual(y + h / 2, size[1] / 2 - top, (size, name, side))
+                    self.assertGreaterEqual(y - h / 2, bottom - size[1] / 2, (size, name, side))
+                    self.assertGreaterEqual(x - w / 2, left - size[0] / 2, (size, name, side))
                     for ox, oy, ow, oh in seen:
-                        self.assertTrue(abs(x - ox) >= (w + ow) / 2 or abs(y - oy) >= (h + oh) / 2, (size, name))
+                        self.assertTrue(abs(x - ox) >= (w + ow) / 2 or abs(y - oy) >= (h + oh) / 2, (size, name, side))
                     seen.append((x, y, w, h))
 
 

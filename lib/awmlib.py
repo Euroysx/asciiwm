@@ -797,6 +797,26 @@ def bar_ascii() -> bool:
     return prefs().get('bar_ascii', True) is not False
 
 
+BAR_SIDES = {'top': 'Top', 'bottom': 'Bottom', 'left': 'Left', 'right': 'Right'}
+BAR_ROOM = 58  # px a bar at the top or bottom takes from the view, its margin included
+BAR_SIDE_ROOM = 70  # the same for one at the left or right
+
+
+def bar_side() -> str:
+    """The edge of the screen the status bar is on."""
+    side = prefs().get('bar_side')
+    return side if side in tuple(BAR_SIDES) else 'top'
+
+
+def bar_room(st: dict | None = None) -> tuple[int, int, int, int]:
+    """What the bar takes from the view, in px: left, top, right, bottom. Without a state it counts as shown."""
+    if st is not None and not any(n.endswith('-bar') for n in st.get('layers', [])):
+        return 0, 0, 0, 0
+    side = bar_side()
+    return tuple((BAR_SIDE_ROOM if side in ('left', 'right') else BAR_ROOM) if side == edge else 0
+                 for edge in ('left', 'top', 'right', 'bottom'))
+
+
 def cards_ascii() -> bool:
     """Frame cards and build signs with characters. On unless switched off."""
     return prefs().get('cards_ascii', True) is not False
@@ -1210,9 +1230,6 @@ def find_widget_window(name: str, st: dict | None = None) -> dict | None:
 
 
 # ------------------------------------------------------------------ placement
-BAR_ROOM = 58  # px the status bar takes at the top of the view, its margin included
-
-
 def widget_target(name: str, st: dict | None = None) -> tuple[float, float]:
     """Where a new widget should sit: display widgets on a left rail,
     interactive ones in the emptiest spot near the view centre."""
@@ -1222,15 +1239,16 @@ def widget_target(name: str, st: dict | None = None) -> tuple[float, float]:
     z = zoom(st)
     hw, hh = vw / (2 * z), vh / (2 * z)
     w, h = WIDGET_SIZES.get(name, (320, 320))
+    bar_l, bar_t, bar_r, bar_b = (n / z for n in bar_room(st))
 
     if name in ('clock', 'sessions', 'sysmon'):
         # left rail, top down, in the order the three are listed
         rail = ['clock', 'sessions', 'sysmon']
-        top = first = max(30, BAR_ROOM / z) if 'asciiwm-bar' in st.get('layers', []) else 30
-        left = 34
+        top = first = max(30, bar_t)
+        left = max(34, bar_l)
         for card in rail:  # a second column where the screen is not high enough for one
             cw, ch = WIDGET_SIZES[card]
-            if top > first and top + ch > 2 * hh:
+            if top > first and top + ch > 2 * hh - bar_b:
                 left, top = left + max(WIDGET_SIZES[c][0] for c in rail) + 16, first
             if card == name:
                 break
@@ -1255,10 +1273,10 @@ def widget_target(name: str, st: dict | None = None) -> tuple[float, float]:
             return area
         dx = max(0, hw - w/2 - 12)
         dy = max(0, hh - h/2 - 12)
-        top = max(0, dy - BAR_ROOM / z) if 'asciiwm-bar' in st.get('layers', []) else dy
-        sx = min(198, dx)
-        points = [(cx+x, cy+y) for y in (min(212, top), -min(212, dy)) for x in (-sx, sx)]
-        points.extend((cx+x, cy+y) for y in (top, -dy, 0) for x in (-dx, dx, 0))
+        left, right = max(0, dx - bar_l), max(0, dx - bar_r)
+        top, low = max(0, dy - bar_t), max(0, dy - bar_b)
+        points = [(cx+x, cy+y) for y in (min(212, top), -min(212, low)) for x in (-min(198, left), min(198, right))]
+        points.extend((cx+x, cy+y) for y in (top, -low, 0) for x in (-left, right, 0))
         return tuple(map(round, min(points, key=rank)))
     best = None
     for gy in range(5):

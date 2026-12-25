@@ -14,7 +14,8 @@
   awm lock       lock the screen [--screen: with AsciiWm's own, from the desktop around it]
   awm lock set same|other|SCENE   what watches you there
   awm lock test  would it take your password? Locks nothing
-  awm logout     end the login session, when AsciiWm is the window manager
+  awm notices    on|off|status|test: notifications drawn with characters, as the window manager
+  awm logout     end the login session, at once: also the desktop around the canvas
   awm layout     save / load named window layouts
   awm arrange    tidy every window into a grid (or columns / row)
   awm find [q]   focus a window by app or title, no mouse
@@ -26,7 +27,7 @@
   awm fetch      this computer on one card of characters [--help]
   awm zen        dim everything except the focused window (again to undo)
   awm fit [q | --id N]   fit a window (no toggle: safe to repeat)
-  awm center     put the focused window in the middle, under the status bar
+  awm center     put the focused window in the middle, clear of the status bar
                  (twice in a row, or --max: as big as fits there, and back)
   awm tour       fly through your places, signs or windows (again to stop)
   awm record [f.mp4|f.gif]   film the canvas (again to stop) [--tour]
@@ -521,10 +522,28 @@ def cmd_lock(argv=()):
     return sp.run(locker, stdin=sp.DEVNULL).returncode
 
 
+def host_logout():
+    """End the desktop around the canvas. Its own way out first, so nothing is left behind."""
+    ways = []
+    if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
+        ways += [('hyprctl', 'dispatch', 'hl.dsp.exit()'), ('hyprctl', 'dispatch', 'exit')]  # Lua config, then the older one
+    if os.environ.get('SWAYSOCK'):
+        ways.append(('swaymsg', 'exit'))
+    if os.environ.get('NIRI_SOCKET'):
+        ways.append(('niri', 'msg', 'action', 'quit', '--skip-confirmation'))
+    if os.environ.get('XDG_SESSION_ID'):
+        ways.append(('loginctl', 'terminate-session', os.environ['XDG_SESSION_ID']))
+    for way in ways:
+        got = run(*way, check=False)
+        if got.returncode == 0 and (way[0] != 'hyprctl' or got.stdout.strip() == 'ok'):
+            return 0
+    print('No way found to log out here. Use the menu of your desktop.', file=sys.stderr)
+    return 1
+
+
 def cmd_logout():
     if not _dl().is_session():
-        print('AsciiWm is a window here: close it, or log out of the desktop around it.', file=sys.stderr)
-        return 1
+        return host_logout()
     return 0 if msg('action', 'quit') is not None else 1
 
 
@@ -542,13 +561,41 @@ def cmd_helpers():
         return run('dbus-send', '--session', '--dest=org.freedesktop.DBus', '--print-reply', '/org/freedesktop/DBus',
                    'org.freedesktop.DBus.' + method, *args, check=False).stdout
     name = 'org.freedesktop.Notifications'
-    if 'true' not in bus('NameHasOwner', 'string:' + name) and f'"{name}"' not in bus('ListActivatableNames'):
+    if _dl().prefs().get('notices', True) is not False:
+        _start('/usr/bin/python3', ROOT / 'widgets/notices.py')
+    elif 'true' not in bus('NameHasOwner', 'string:' + name) and f'"{name}"' not in bus('ListActivatableNames'):
         daemon = next((n for n in NOTIFIERS if shutil.which(n)), None)
         if daemon:
             _start(daemon)
     if (_locker() or os.access(ROOT / 'awm-lock', os.X_OK)) and shutil.which('swayidle'):
         lock = f'{ROOT / "awm"} lock'
         _start('swayidle', '-w', 'before-sleep', lock, 'lock', lock)
+    return 0
+
+
+def cmd_notices(argv):
+    """AsciiWm's own notifications, or the ones of another program."""
+    what, dl = (argv[2:3] or ['status'])[0], _dl()
+    pid = dl.read_pid('notices')
+    try:
+        running = pid and b'notices.py' in Path(f'/proc/{pid}/cmdline').read_bytes()
+    except OSError:
+        running = False
+    if what == 'test':
+        return run('notify-send', '-a', 'AsciiWm', 'Hello', 'Notifications look like this.', check=False).returncode
+    if what in ('on', 'off'):
+        dl.set_pref('notices', what == 'on')
+        if not dl.is_session():
+            print('Saved. It counts when AsciiWm is the window manager; in a window the desktop around it notifies.')
+        elif what == 'off' and running:
+            os.kill(pid, signal.SIGTERM)
+        elif what == 'on' and not running and msg('action', 'exec', '/usr/bin/python3', ROOT / 'widgets/notices.py') is None:
+            return 1
+        return 0
+    if what != 'status':
+        print('usage: awm notices on|off|status|test', file=sys.stderr)
+        return 2
+    print('notices:', 'drawn by AsciiWm' if running else 'left to another program')
     return 0
 
 
@@ -698,7 +745,7 @@ def fit_flight(wid, centre, zoom):
     msg('zoom', '%.4f' % zoom)
 
 
-def fit_settle(wid, zoom, wait=0.4, up=0.0, stop=None):
+def fit_settle(wid, zoom, wait=0.4, aside=(0.0, 0.0), stop=None):
     """Check the composed flight landed, and re-aim once if it drifted.
 
     A correction is camera+zoom only: re-sending `focus` would re-apply the
@@ -715,25 +762,38 @@ def fit_settle(wid, zoom, wait=0.4, up=0.0, stop=None):
         cam = (next((o for o in now.get('outputs', []) if o.get('active')), {}) or {}).get('camera')
         if not win or not cam:
             return
-        dx, dy = cam[0] - win['position'][0], cam[1] - win['position'][1] - up
+        at = win['position'][0] + aside[0], win['position'][1] + aside[1]
+        dx, dy = cam[0] - at[0], cam[1] - at[1]
         if abs(dx) <= 1 and abs(dy) <= 1 and abs(float(now.get('zoom', zoom)) - zoom) <= 0.005:
             return
-        msg('camera', '%.2f' % win['position'][0], '%.2f' % (win['position'][1] + up))
+        msg('camera', '%.2f' % at[0], '%.2f' % at[1])
         msg('zoom', '%.4f' % zoom)
 
 
 
 
-def center_plan(win, view, top):
-    """(new height or None, zoom, how far the view sits above the window's middle)
-    that puts a window in the middle of the space under the bar."""
-    (w, h), (vw, vh) = win['size'], view
-    room = vh - top
+def outgrown(size, view, bar):
+    """Whether a window took all the room the bar once left, but not the room it leaves now:
+    the bar moved to another edge, or went away, and there are gaps beside the window."""
+    dl = _dl()
+    (w, h), (vw, vh), (left, top, right, bottom) = size, view, bar
+    return (vw - dl.BAR_SIDE_ROOM - 40 <= w <= vw and vh - dl.BAR_ROOM - 40 <= h <= vh
+            and not is_big(size, (vw - left - right, vh - top - bottom)))
+
+
+def center_plan(win, view, bar):
+    """(new size or None, zoom, how far the view sits right of and above the window's middle)
+    that puts a window in the middle of the space the bar leaves. `bar` is what it takes
+    from the view: left, top, right, bottom."""
+    (w, h), (vw, vh), (left, top, right, bottom) = win['size'], view, bar
+    wide, high = vw - left - right, vh - top - bottom
     # A window that filled the screen gives up the strip behind the bar and stays sharp at
     # 100%. One that is bigger than the screen on purpose keeps its size: the view backs off.
-    height = room if room < h <= vh else None
-    zoom = min(1.0, vw / max(w, 1), room / max(height or h, 1))
-    return height, zoom, top / 2 / zoom
+    size = wide if wide < w <= vw else w, high if high < h <= vh else h
+    if outgrown((w, h), view, bar):
+        size = wide, high
+    zoom = min(1.0, wide / max(size[0], 1), high / max(size[1], 1))
+    return size if size != (w, h) else None, zoom, ((right - left) / 2 / zoom, (top - bottom) / 2 / zoom)
 
 
 DOUBLE_TAP = 0.4        # s between two taps of Alt+C that count as one double tap
@@ -780,16 +840,16 @@ def center_tap(kept, session, wid, now):
     return double
 
 
-def is_big(size, view, top, big=None):
-    """Whether a window has the room under the bar. Terminals stop at whole letters, and
+def is_big(size, room, big=None):
+    """Whether a window has all the room the bar leaves. Terminals stop at whole letters, and
     some apps at a largest size of their own, which `big` remembers."""
     if big and all(abs(a - b) <= 2 for a, b in zip(size, big)):
         return True
-    return size[0] >= view[0] - 40 and size[1] >= view[1] - top - 40
+    return size[0] >= room[0] - 40 and size[1] >= room[1] - 40
 
 
 def cmd_center(argv):
-    """Alt+C: the focused window in the middle of the space under the status bar.
+    """Alt+C: the focused window in the middle of the space the status bar leaves.
     Tapped twice: the window takes all of that space, or goes back to its own size."""
     now = time.monotonic()
     st = canvas_state()
@@ -801,9 +861,18 @@ def cmd_center(argv):
     if not win or not out or win.get('suspended') or st.get('fullscreen'):
         return 0 if msg('action', 'center-window') is not None else 1
     wid, view = str(win['id']), out['size']
-    top = _dl().BAR_ROOM if any(n.endswith('-bar') for n in st.get('layers', [])) else 0
+    bar = _dl().bar_room(st)
     session = center_session()
-    double = center_memory(lambda kept: center_tap(kept, session, wid, now))
+    gaps = outgrown(win['size'], view, bar)
+
+    def tapped(kept):
+        double = center_tap(kept, session, wid, now)
+        # The first of two taps closes the gaps, so the second must not take the window for a
+        # maximized one and make it small.
+        grow = gaps or double and kept.get('gaps') == wid
+        kept['gaps'] = wid if gaps and not double else None
+        return double, grow
+    double, grow = center_memory(tapped)
     if argv[2:3] == ['--max']:
         double = True
 
@@ -811,8 +880,8 @@ def cmd_center(argv):
         return (center_memory().get('tap') or [None, now])[1] != now
 
     if double:
-        return center_max(win, wid, view, top, newer)
-    if not top:
+        return center_max(win, wid, view, bar, newer, grow)
+    if not any(bar) and not gaps:
         return 0 if msg('action', 'center-window') is not None else 1  # nothing in the way
     if win.get('mode', '').lower() == 'fit':
         # Trimming it makes the canvas forget the size it had before it was maximized, which
@@ -820,22 +889,22 @@ def cmd_center(argv):
         time.sleep(max(0, now + DOUBLE_TAP - time.monotonic()))
         if newer():
             return 0
-    height, zoom, up = center_plan(win, view, top)
-    if height:
-        msg('resize', '--id', wid, '%d' % win['size'][0], '%d' % height)
+    size, zoom, aside = center_plan(win, view, bar)
+    if size:
+        msg('resize', '--id', wid, '%d' % size[0], '%d' % size[1])
         win = next((w for w in (canvas_state() or st)['windows'] if str(w['id']) == wid), win)
     x, y = win['position']
-    fit_flight(wid, (x, y + up), zoom)
-    fit_settle(wid, zoom, up=up, stop=newer)
+    fit_flight(wid, (x + aside[0], y + aside[1]), zoom)
+    fit_settle(wid, zoom, aside=aside, stop=newer)
     return 0
 
 
-def center_max(win, wid, view, top, newer):
-    """The double tap: all the room under the bar, or back."""
-    room = [view[0], view[1] - top]
+def center_max(win, wid, view, bar, newer, grow=False):
+    """The double tap: all the room the bar leaves, or back. `grow` never goes back."""
+    room = [view[0] - bar[0] - bar[2], view[1] - bar[1] - bar[3]]
     own = center_memory().get('own', {}).get(wid, {})
     maximized = win.get('mode', '').lower() == 'fit'
-    back = maximized or is_big(win['size'], view, top, own.get('big'))
+    back = maximized or not grow and is_big(win['size'], room, own.get('big'))
     if maximized:                           # by its title bar: the canvas knows its size from before
         msg('action', 'maximize-window')
         time.sleep(0.15)
@@ -845,12 +914,13 @@ def center_max(win, wid, view, top, newer):
         size = own.get('size') or OPENED if back else room
         size = [min(a, b) for a, b in zip(size, room)]
         if not back:
-            center_memory(lambda kept: kept.setdefault('own', {}).update({wid: {'size': win['size']}}))
+            # A window that was big already keeps the size it had before that.
+            center_memory(lambda kept: kept.setdefault('own', {}).update({wid: own if grow else {'size': win['size']}}))
         msg('resize', '--id', wid, '%d' % size[0], '%d' % size[1])
-    _, zoom, up = center_plan({'size': size}, view, top)
+    _, zoom, aside = center_plan({'size': size}, view, bar)
     x, y = win['position']                  # a resize keeps the middle where it is
-    fit_flight(wid, (x, y + up), zoom)
-    fit_settle(wid, zoom, up=up, stop=newer)
+    fit_flight(wid, (x + aside[0], y + aside[1]), zoom)
+    fit_settle(wid, zoom, aside=aside, stop=newer)
     if back:
         center_memory(lambda kept: kept.get('own', {}).pop(wid, None))
     else:
@@ -900,7 +970,9 @@ def cmd_fit(argv):
     zmax = float(zc.get('max', 1.0))
     zmin = float(zc.get('min', 0.03))
     w, h = max(target.get('size', [1, 1])[0], 1), max(target.get('size', [1, 1])[1], 1)
-    zoom = max(min((vw - 2 * pad) / w, (vh - 2 * pad) / h, zmax), zmin)
+    left, top, right, bottom = _dl().bar_room(st)
+    across, down = max(pad, left, right), max(pad, top, bottom)
+    zoom = max(min((vw - 2 * across) / w, (vh - 2 * down) / h, zmax), zmin)
     wid = str(target['id'])
     fit_flight(wid, target.get('position', [0, 0]), zoom)
     fit_settle(wid, zoom)
@@ -1679,6 +1751,7 @@ def main(argv):
              'restart': cmd_restart, 'logs': cmd_logs, '--install-bind': cmd_install_bind,
              'path': lambda: print(ROOT) or 0,
              'lock': lambda: cmd_lock(sys.argv), 'logout': cmd_logout, 'helpers': cmd_helpers,
+             'notices': lambda: cmd_notices(sys.argv),
              'sheet': lambda: open_window('alt+slash'),
              'guide': lambda: open_window('--welcome'),
              'fit': lambda: cmd_fit(sys.argv),
