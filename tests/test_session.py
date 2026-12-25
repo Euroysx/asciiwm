@@ -257,6 +257,12 @@ class LockScreen(unittest.TestCase):
             self.assertEqual(look.read_text(), 'titan ' + dl.BACKDROPS['titan'][1].lstrip('#') + '\n')
             self.assertIn("own", login('status')[1])
             self.calls.write_text('')
+            with patch('os.geteuid', return_value=0), patch.dict(os.environ, AWM_LOGIN_BEFORE='ly@tty2.service\nlightdm.service', SUDO_USER='you'):
+                login('on')
+                login('update')
+            self.assertEqual([' '.join(c.split()[2:]) for c in self.calls.read_text().splitlines()],
+                             [f'on {self.root} you ly@tty2.service lightdm.service', f'update {self.root} you'])
+            self.calls.write_text('')
             for wrong in (('scene',), ('scene', 'nobody'), ('on', 'now'), ('maybe',)):
                 self.assertEqual(login(*wrong)[0], 2, wrong)
             self.assertEqual(self.calls.read_text(), '', 'a typo switches nothing')
@@ -291,6 +297,25 @@ class Question(unittest.TestCase):
                                  ('session', '\n', 'session'), ('session', '1\n', 'window'),
                                  ('window', 'yes\n3\n2\n', 'session'), ('session', '\x04', 'session')):
             self.assertEqual(self.ask(now, typed)[0], want, (now, typed))
+
+    def test_the_login_screen_changes_only_with_a_clear_yes(self):
+        ask = re.search(r'(?ms)^ask_login\(\)\{.*?^\}\n', (REPO/'setup.sh').read_text())[0]
+        for typed, want in (('\n', 'no'), ('n\n', 'no'), ('\x04', 'no'), ('1\n', 'no'), ('y\n', 'yes'), ('Yes\n', 'yes')):
+            for old in ('ly and lightdm', ''):
+                main, side = pty.openpty()
+                os.write(main, typed.encode())
+                got = sp.run(['bash', '-c', f'set -euo pipefail\n. lib/look.sh\nroot=/home/you/awm login=\n{ask}ask_login "$1" >&2; echo "$login"', '-', old],
+                             stdin=side, capture_output=True, text=True, timeout=10, cwd=REPO)
+                os.close(main)
+                os.close(side)
+                self.assertEqual((got.returncode, got.stdout.strip()), (0, want), (typed, got.stderr))
+                self.assertIn('login off', got.stderr)
+                self.assertIn('replaces ly and lightdm' if old else 'no login screen here now', got.stderr)
+
+    def test_the_login_screen_does_not_go_with_a_window(self):
+        for args in (('--window', '--login'), ('--login', '--window'), ('--login', '--hypr')):
+            got = sp.run([REPO/'setup.sh', '--check', *args], capture_output=True, text=True, timeout=30, stdin=sp.DEVNULL)
+            self.assertNotEqual(got.returncode, 0, args)
 
     def test_it_says_which_key_and_that_it_needs_a_password(self):
         said = self.ask('window', '1\n')[1]

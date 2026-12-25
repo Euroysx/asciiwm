@@ -20,7 +20,13 @@ case $manager in
     needs=(bash coreutils util-linux python3 python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 gir1.2-gtk4layershell-1.0
       libgtk4-layer-shell0 libegl1 libgles2 libgl1-mesa-dri libwayland-egl1 libwayland-cursor0 libxkbcommon0 dbus-daemon dbus-bin wl-clipboard fuzzel foot
       libnotify-bin fonts-dejavu-core grim tzdata)
-    extra=(swayidle ffmpeg wireplumber brightnessctl playerctl) ;;
+    extra=(swayidle ffmpeg wireplumber brightnessctl playerctl)
+    # Ubuntu 24.04 has no gtk4-layer-shell: the package brings it along, under the names of the real ones.
+    ours=''
+    if [[ $(. /etc/os-release; echo "${UBUNTU_CODENAME:-}") == noble ]]; then
+      ours='libgtk4-layer-shell0, gir1.2-gtk4layershell-1.0'
+      for k in "${!needs[@]}"; do case ${needs[k]} in gir1.2-gtk4layershell-1.0) needs[k]=libgtk-4-1 ;; libgtk4-layer-shell0) needs[k]=libwayland-client0 ;; esac; done
+    fi ;;
   dnf)
     tools=(rpm-build)
     needs=(bash coreutils util-linux python3 python3-gobject python3-cairo gobject-introspection gtk4 gtk4-layer-shell mesa-libEGL mesa-libGLES mesa-dri-drivers
@@ -95,6 +101,7 @@ case $manager in
     libs=$(dpkg-shlibdeps -O "${programs[@]}" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
     [[ -n $libs ]] || { echo 'dpkg-shlibdeps found nothing' >&2; exit 1; }
     arch=$(dpkg --print-architecture)
+    if [[ -n $ours ]]; then "$src/lib/layer-shell.sh" build $dest; fi
     mkdir $dest/DEBIAN
     cat > $dest/DEBIAN/control <<CONTROL
 Package: asciiwm
@@ -104,7 +111,10 @@ Maintainer: Euroysx <86921629+Euroysx@users.noreply.github.com>
 Installed-Size: $(du -sk --exclude=DEBIAN $dest | cut -f1)
 Depends: $libs, $(list "${needs[@]}")
 Recommends: $(list "${extra[@]}")
-Suggests: greetd
+Suggests: greetd${ours:+
+Provides: $ours
+Conflicts: $ours, asciiwm-layer-shell
+Replaces: $ours, asciiwm-layer-shell}
 Section: x11
 Priority: optional
 Homepage: $url
