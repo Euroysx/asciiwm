@@ -48,13 +48,36 @@ jobs:
             sh -c "${{ matrix.first || 'true' }} && bash /src/tests/ci-package.sh /out"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
+          name: package-${{ matrix.name }}
           path: out/*
           if-no-files-found: error
 
+  nixos:
+    name: nixos-${{ matrix.system }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {system: x86_64-linux, on: ubuntu-latest, vm: true}
+          - {system: aarch64-linux, on: ubuntu-24.04-arm}  # no virtual machines there
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cachix/install-nix-action@v31
+      - run: nix build .#default -L
+      - name: a whole NixOS, from the login to the lock screen
+        if: matrix.vm
+        run: nix build .#checks.x86_64-linux.vm -L -o vm
+      - if: matrix.vm && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nixos-pictures
+          path: vm/*.png
+
   attach:
     name: add them to the release
-    needs: package
+    needs: [package, nixos]
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
@@ -63,6 +86,7 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           path: all
+          pattern: package-*
           merge-multiple: true
       - run: |
           cd all && sha256sum * > SHA256SUMS && cat SHA256SUMS
