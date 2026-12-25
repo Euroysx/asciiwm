@@ -73,7 +73,13 @@ Most go to sleep when you stop moving. There are many more:
 
 The lock screen is made of characters too. Whoever lives behind your windows follows the mouse there, and looks at the box while you type. **Super + L** locks, and so does sleep. The password is checked by your system's own login rules (PAM), and `awm lock test` tries yours without locking anything.
 
-If the picture ever crashes or hangs, the screen stays locked and the password box comes back without it. After a minute without anybody there it stops moving and uses next to no power.
+If the picture ever crashes or hangs, the screen stays locked and the password box comes back without it. Left alone for a minute it falls asleep: the scene looks around by itself under a big clock, and after ten minutes the picture stops and uses next to no power.
+
+The same picture is the sleep screen: after 5 idle minutes, or with **Super + Shift + L**, it covers the desktop while everything runs on. A key or a click ends it.
+
+![The login screen: a dragon of characters follows the mouse above a clock, a password box, a choice of desktops and the power keys](docs/media/login.webp)
+
+And it can be there before you log in. `awm login on` makes it the login screen of your PC, with `greetd` behind it: pick the desktop with the arrow keys, type your password. `awm login off` brings the old one back, and if the graphics ever fail you get a text login.
 
 You can use it without the rest, on any Wayland desktop with `ext-session-lock`. It is tested on Sway; Hyprland and niri have the same protocol. Bind `~/.local/share/asciiwm/awm lock --screen` to a key there.
 

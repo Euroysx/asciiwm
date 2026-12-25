@@ -1,8 +1,10 @@
 # Changelog
 
-## 1.5.1
+## 1.6.0
 
 **New**
+- A sleep screen, drawn in characters: leave the PC alone for 5 minutes and the scene fills the screen, looks around and follows the mouse, with the clock breathing under it. A key or a click ends it, or your password if you choose so. **Super + Shift + L** shows it now; *Settings, Control* or `awm sleep after` sets the time.
+- A login screen in the same look, with `greetd`: the scene follows the mouse before you are logged in. Choose the desktop and the person with the arrow keys or the mouse. `awm login on` switches it on, `awm login off` brings the old one back, and a text login steps in if the graphics fail.
 - Packages for Debian 13, Ubuntu 26.04, Fedora, openSUSE Tumbleweed, Alpine and Void, on the release page. Each is installed, started, updated and removed on an empty system before it is published.
 - NixOS: a flake with a module, `programs.asciiwm.enable = true`. A whole NixOS in a virtual machine tests it, from the login to the lock screen.
 
