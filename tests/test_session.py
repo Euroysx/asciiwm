@@ -253,6 +253,9 @@ class LockScreen(unittest.TestCase):
             look.touch()
             login('scene', 'owl')
             self.assertEqual(look.read_text(), 'owl ' + dl.BACKDROPS['owl'][1].lstrip('#') + '\n')
+            with patch.object(dl, 'clock_12', return_value=True):
+                login('look')
+            self.assertTrue(look.read_text().endswith(' 12\n'))
             login('scene', 'same')
             self.assertEqual(look.read_text(), 'titan ' + dl.BACKDROPS['titan'][1].lstrip('#') + '\n')
             self.assertIn("own", login('status')[1])

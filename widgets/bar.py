@@ -79,13 +79,22 @@ SHELL_COLORS = dl.shell_colors()
 SIDE = dl.bar_side()
 TALL = SIDE in ('left', 'right')
 MARGIN = 8  # between the bar and the edge of the screen
-MAX_ICONS = 6 if TALL else 9
+ICONS = 6 if TALL else 9  # windows that get an icon before other parts make room
+MOST_ICONS = 40  # where the screen has the room
 ZEN_MARK = 'awm-zen.json'
 CAN_UPDATE = bool(shutil.which('checkupdates'))
-# On a narrow screen the first of these go first; apps, snip, icons, volume, battery, Wi-Fi, clock and power always stay.
+# On a narrow screen the first of these go first. 'wide date' is the date in characters: after it comes the plain one.
 DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'brightness', 'media', 'notes', 'zen', 'weather', 'stats',
-              'gpu', 'mic', 'background', 'updates', 'clipboard', 'date', 'radar', 'record', 'awake', 'bluetooth',
+              'gpu', 'mic', 'background', 'updates', 'clipboard', 'wide date', 'date', 'radar', 'record', 'awake', 'bluetooth',
               'picker')
+# Only on tiny screens. The zoom ring, apps, clock, settings and power always stay.
+LAST_RESORT = ('battery', 'volume', 'wifi', 'snip')
+
+
+def making_room(idle=()):
+    """What gives way, step by step: the name of a part, or how many icons are left."""
+    early = DROP_ORDER.index('updates')
+    return (*idle, *DROP_ORDER[:early], ICONS*2//3, *DROP_ORDER[early:], ICONS//3, *LAST_RESORT, 1, 0)
 
 
 def css(p, accent):
@@ -368,7 +377,7 @@ class Bar:
         self.colors, self.palette_mtime = dl.shell_palette(), self.mtime()
         self.wake, self.link_wake = threading.Event(), threading.Event()
         self.stream = None
-        self.hidden = dl.bar_hidden()
+        self.hidden, self.half_days = dl.bar_hidden(), dl.clock_12()
         self.rings, self.cards, self.menus = [], {}, {}
 
         win = self.win = Gtk.Window(title='AsciiWm Bar', decorated=False, resizable=False)
@@ -388,6 +397,9 @@ class Bar:
         Gtk.StyleContext.add_provider_for_display(win.get_display(), self.style,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.wanted, self.fitted, self.drawn_date = {}, None, ''
+        self.icons_shown, self.wide_date = ICONS, True
+        self.monitor = self.monitor_watch = None
+        win.connect('realize', self.shown_on)
         self.idle = ()  # shown, but with nothing to tell: these step aside first
         row = self.row = line(8)
         lib = skin.load(ROOT / 'bar-strip.so')
@@ -422,7 +434,7 @@ class Bar:
     # ------------------------------------------------------------ layout
     def corner(self):
         """Where the bar starts on the screen."""
-        (wide, high), w, h = dl.viewport(self.st), self.skin.get_width(), self.skin.get_height()
+        (wide, high), w, h = self.screen(), self.skin.get_width(), self.skin.get_height()
         return ({'left': MARGIN, 'right': wide - w - MARGIN}.get(SIDE, (wide - w) / 2),
                 {'top': MARGIN, 'bottom': high - h - MARGIN}.get(SIDE, (high - h) / 2))
 
@@ -696,7 +708,8 @@ class Bar:
             lines = self.time.get_text().split('\n')  # hours over minutes where the bar stands
             for n, text in enumerate(lines):
                 high = b[3] / len(lines)
-                found.append(Item(skin.CLOCK, 0, b[0], b[1] + n*high, b[2], high, 0, skin.rgb(c['text']), text.encode()))
+                left = b[0] + (max(0, (b[2] - self.skin.lib.strip_clock_width(text.encode())) / 2 - 1) if TALL else 0)
+                found.append(Item(skin.CLOCK, 0, left, b[1] + n*high, b[2], high, 0, skin.rgb(c['text']), text.encode()))
         b = self.drawn_date and bounds(self.date)
         if b:
             x = b[0]
@@ -782,7 +795,7 @@ class Bar:
         self.app_name.set_text(name.removesuffix('.exe').rsplit('.', 1)[-1])
         self.app_title.set_text(' '.join((focused.get('title') or name).split()) if focused else 'Canvas')
 
-        shown = self.windows[:MAX_ICONS]
+        shown = self.windows[:MOST_ICONS]
         if focused and focused not in shown:
             shown[-1] = focused
         ids = [w['id'] for w in shown]
@@ -794,39 +807,91 @@ class Bar:
                 self.strip.append(b)
         for w in shown:
             self.apps[w['id']].update(w)
+        self.show_icons(self.icons_shown)
         self.touch()
-        extra = len(self.windows) - len(shown)
-        self.more.set_visible(extra > 0 and 'apps' not in self.hidden)
-        self.more.get_child().set_text(f'+{extra}')
         self.fit()
 
     # ------------------------------------------------------------ what fits
     def want(self, **parts):
         self.wanted.update((name, bool(on)) for name, on in parts.items())
 
+    def show_icons(self, count):
+        """The first windows, always with the focused one among them; the rest is a number."""
+        self.icons_shown = count
+        ids = list(self.apps)[:count]
+        focused = next((w['id'] for w in self.windows if w.get('is_focused')), None)
+        if ids and focused in self.apps and focused not in ids:
+            ids[-1] = focused
+        for wid, b in self.apps.items():
+            b.set_visible(wid in ids)
+        extra = len(self.windows) - len(ids)
+        self.more.get_child().set_text(f'+{extra}')
+        self.more.set_visible(extra > 0 and 'apps' not in self.hidden)
+
+    def screen(self):
+        """Size of the screen the bar hangs on. That need not be the one in use, and the canvas does not
+        tell when it changes, so the monitor is asked."""
+        if self.monitor and self.monitor.is_valid():
+            at = self.monitor.get_geometry()
+            if at.width > 0 and at.height > 0:
+                return at.width, at.height
+        return dl.viewport(self.st)
+
+    def on_monitor(self, _surface, monitor):
+        if self.monitor:
+            self.monitor.disconnect(self.monitor_watch)
+        self.monitor = monitor
+        self.monitor_watch = monitor.connect('notify::geometry', lambda *_: self.fit())
+        self.fit()
+
+    def shown_on(self, *_):
+        self.win.get_surface().connect('enter-monitor', self.on_monitor)
+
     def fit(self):
-        """Show what is wanted, then drop the least important parts until the bar fits the screen."""
-        room = dl.viewport(self.st)[1 if TALL else 0] - 2*MARGIN
-        shown = {name for name, on in self.wanted.items() if on and name not in self.hidden}
-        key = (room, frozenset(shown), len(self.apps), self.more.get_child().get_text(), self.date.get_text(),
-               self.sky_text.get_text(), self.ascii, self.idle)
+        """Show what is wanted, let the least important parts give way until the bar fits its screen,
+        then fill what is left over with the best of those."""
+        room = self.screen()[1 if TALL else 0] - 2*MARGIN
+        wanted = {name for name, on in self.wanted.items() if on and name not in self.hidden}
+        key = (room, frozenset(wanted), len(self.windows), self.date.get_text(), self.sky_text.get_text(), self.ascii,
+               self.idle)
         self.touch()
         fits = lambda: self.row.measure(self.row.get_orientation(), -1)[1] <= room  # noqa: E731
         if key == self.fitted and fits():  # a longer title or speed can outgrow it too
             return
         self.fitted = key
-        for drop in (None, 'wide date', *self.idle, *DROP_ORDER):
-            shown.discard(drop)
-            self.draw_date(room=drop is None)
-            for name, w in self.parts.items():
-                w.set_visible(name in shown)
-            if self.pairs:
-                self.pairs.arrange()
-            self.links.set_visible(any(w.get_visible() for w in self.link_parts))
-            self.tools.set_visible(any(w.get_visible() for w in self.kit.values()))
-            self.centre.set_visible(any(w.get_visible() for w in (self.focus_button, self.strip, self.more)))
+        gone, most = [], min(len(self.apps), MOST_ICONS)
+        self.arrange(wanted, gone)
+        for step in making_room(self.idle):
             if fits():
                 break
+            if step not in gone and (step == 'wide date' or step in wanted or isinstance(step, int) and step < most):
+                gone.append(step)
+                self.arrange(wanted, gone)
+        if gone and fits():
+            for step in gone[-2::-1]:  # without the last one it did not fit
+                trial = [g for g in gone if g != step]
+                self.arrange(wanted, trial)
+                if fits():
+                    gone = trial
+            self.arrange(wanted, gone)
+        if 'apps' in wanted and self.icons_shown < most and not any(isinstance(g, int) for g in gone):
+            while self.icons_shown < most and fits():
+                self.show_icons(self.icons_shown + 1)
+            if not fits():
+                self.show_icons(self.icons_shown - 1)
+
+    def arrange(self, wanted, gone):
+        shown = wanted.difference(gone)
+        self.draw_date(room='wide date' not in gone)
+        self.show_icons(min([ICONS, *(g for g in gone if isinstance(g, int))]))
+        for name, w in self.parts.items():
+            w.set_visible(name in shown)
+        self.strip.set_visible('apps' in shown and self.icons_shown > 0 and bool(self.apps))
+        if self.pairs:
+            self.pairs.arrange()
+        self.links.set_visible(any(w.get_visible() for w in self.link_parts))
+        self.tools.set_visible(any(w.get_visible() for w in self.kit.values()))
+        self.centre.set_visible(any(w.get_visible() for w in (self.focus_button, self.strip, self.more)))
 
     # ------------------------------------------------------------ connections
     def refresh_stores(self):
@@ -1008,6 +1073,10 @@ class Bar:
             self.ascii, self.fitted = chosen, None
             self.dress()
             self.fit()
+        if dl.clock_12() != self.half_days:
+            self.half_days = dl.clock_12()
+            self.tell_time()
+            self.fit()
         if hidden != self.hidden:
             self.hidden = hidden
             self.show(self.st)
@@ -1057,17 +1126,21 @@ class Bar:
                 dl.canvas_msg('move', '--id', str(win['id']), str(at[0]), str(at[1]))
 
     def tell_time(self):
-        now = time.strftime('%H\n%M' if TALL else '%H:%M')
+        now = dl.clock_text()
+        if TALL:
+            now = now.replace(':', '\n').replace(' ', '\n')
         self.time.set_text(now)
         # Drawn from characters, the clock is bigger than the words it stands in for.
-        self.time.set_size_request(round(self.skin.lib.strip_clock_width(now.split('\n')[0].encode())) if self.ascii else -1,
-                                   68 if self.ascii and TALL else -1)
+        lines = now.split('\n')  # hours over minutes, and AM or PM, where the bar stands
+        wide = max(self.skin.lib.strip_clock_width(part.encode()) for part in lines) if self.ascii else 0
+        self.time.set_size_request(round(wide) + 3 if wide else -1, 29*len(lines) if self.ascii and TALL else -1)
         self.date.set_text(time.strftime('%a\n%d\n%b' if TALL else '%a %d %b'))
         self.draw_date()
         self.touch()
 
-    def draw_date(self, room=True):
+    def draw_date(self, room=None):
         """Characters for the date too, unless the bar is short of room or its letters are not among them."""
+        room = self.wide_date = self.wide_date if room is None else room
         text = self.date.get_text().upper().replace('.', '')
         wide = self.skin.lib.strip_date_width(text.encode()) if self.ascii and room and not TALL else 0
         self.drawn_date = text if wide else ''
@@ -1076,6 +1149,7 @@ class Bar:
 
     def tick(self):
         self.tell_time()
+        self.fit()  # another day or minute can be wider
         GLib.timeout_add(int((60 - time.time() % 60) * 1000) + 40, self.tick)
         return False
 

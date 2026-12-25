@@ -380,10 +380,10 @@ static void radar_frame(uint32_t *out, const struct item *q) {
 }
 
 // Digits as 4 by 7 dots, one bit per character.
-static const unsigned char digits[11][7] = {
+static const unsigned char digits[10][7] = {
     {6, 9, 9, 9, 9, 9, 6}, {2, 6, 2, 2, 2, 2, 7}, {6, 9, 1, 2, 4, 8, 15}, {6, 9, 1, 6, 1, 9, 6},
     {9, 9, 9, 15, 1, 1, 1}, {15, 8, 8, 14, 1, 9, 6}, {6, 9, 8, 14, 9, 9, 6}, {15, 1, 1, 2, 2, 4, 4},
-    {6, 9, 9, 6, 9, 9, 6}, {6, 9, 9, 7, 1, 9, 6}, {0, 0, 1, 0, 0, 1, 0}};
+    {6, 9, 9, 6, 9, 9, 6}, {6, 9, 9, 7, 1, 9, 6}};
 #define DX 3.6f
 #define DY 4.1f
 static void dot(uint32_t *out, const struct item *q, float x, float y, uint32_t seed) {
@@ -395,29 +395,6 @@ static void dot(uint32_t *out, const struct item *q, float x, float y, uint32_t 
     put(out, 1, MIN(k, GL - 1), x + dx / len * shove, y + dy / len * shove,
         mix(q->colour, bright(colour[ACCENT], .5f), lit), 1);
 }
-static void clock_face(uint32_t *out, const struct item *q) {
-    float x = q->x + 2, top = q->y + q->h / 2 - 3 * DY;
-    for (const char *s = q->text; *s && s < q->text + 8; s++) {
-        bool colon = *s == ':';
-        int d = colon ? 10 : *s - '0';
-        if (d < 0 || d > 10)
-            continue;
-        for (int r = 0; r < 7; r++)
-            for (int c = colon ? 3 : 0; c < 4; c++) {
-                if (!(digits[d][r] >> (3 - c) & 1))
-                    continue;
-                dot(out, q, x + (colon ? 0 : c) * DX, top + r * DY, r * 31 + c * 7 + d);
-            }
-        x += colon ? DX + 3 : 4 * DX + 3;
-    }
-}
-EXPORT float strip_clock_width(const char *s) {
-    float w = 1;
-    for (; *s; s++)
-        w += *s == ':' ? DX + 3 : 4 * DX + 3;
-    return w;
-}
-
 // A panel's name, 5 by 7 dots a letter. Only the letters they need.
 static const char letters[] = "SETINGAPCRDWOVMKYJUHFBL";
 static const unsigned char shapes[][7] = {{15, 16, 16, 14, 1, 1, 30}, {31, 16, 16, 30, 16, 16, 31},
@@ -443,13 +420,18 @@ static void word(uint32_t *out, const struct item *q) {
     }
 }
 
-// The date beside the clock: letters and numbers from finer dots, on the same middle line.
+// The clock and the date beside it: letters and numbers from finer dots, on the same middle line.
 #define SX 3.f
 #define SY 3.5f
-static float date_step(char c) { return c >= '0' && c <= '9' ? 4 * SX + 2.6f : c == ' ' ? 9 : 5 * SX + 2.6f; }
+static float date_step(char c) {
+    return c >= '0' && c <= '9' ? 4 * SX + 2.6f : c == ' ' ? 9 : c == ':' ? SX + 2.6f : 5 * SX + 2.6f;
+}
 static void date(uint32_t *out, const struct item *q) {
     float x = q->x + 2, top = q->y + q->h / 2 - 3 * SY;
     for (const char *s = q->text; s < q->text + sizeof q->text && *s; x += date_step(*s++)) {
+        if (*s == ':')
+            for (int r = 2; r < 6; r += 3)
+                dot(out, q, x, top + r * SY, r * 31 + *s);
         bool digit = *s >= '0' && *s <= '9';
         const char *at = digit ? NULL : strchr(letters, *s);
         if (!digit && !at)
@@ -465,10 +447,11 @@ static void date(uint32_t *out, const struct item *q) {
 EXPORT float strip_date_width(const char *s) {
     float w = 1;
     for (; *s; w += date_step(*s++))
-        if (*s != ' ' && (*s < '0' || *s > '9') && !strchr(letters, *s))
+        if (*s != ' ' && *s != ':' && (*s < '0' || *s > '9') && !strchr(letters, *s))
             return 0;
     return w;
 }
+EXPORT float strip_clock_width(const char *s) { return strip_date_width(s); }
 
 EXPORT float strip_word_width(int n) { return n * (5 * DX + 3.4f) + 1; }
 
@@ -696,11 +679,9 @@ EXPORT void strip_paint(uint32_t *out) {
             radar_box(out, q);
         else if (q->kind == FRAME)
             radar_frame(out, q);
-        else if (q->kind == CLOCK)
-            clock_face(out, q);
         else if (q->kind == WORD)
             word(out, q);
-        else if (q->kind == DATE)
+        else if (q->kind == DATE || q->kind == CLOCK)
             date(out, q);
         else if (q->kind == BUTTON && tall)
             button(out, q);
