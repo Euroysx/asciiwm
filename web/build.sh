@@ -29,6 +29,7 @@ cp "$here"/films/*.mp4 "$out/media/"
 cp "$repo"/docs/media/scenes/*.webp "$out/media/clips/"
 # Light first pictures of the films, shown until a film is needed. The installer's shows its end.
 for film in hero bar; do magick "$repo/docs/media/$film.webp[0]" -strip -quality 60 "$out/media/poster-$film.webp"; done
+magick "$repo/docs/media/lock.webp" -coalesce -delete 0-59 -delete 1--1 -strip -quality 60 "$out/media/poster-lock.webp"
 magick "$repo/docs/media/install.webp" -coalesce -delete 0--2 -strip -quality 60 "$out/media/poster-install.webp"
 PYTHONPATH="$repo/lib" python3 -B - > "$out/scenes.js" <<'PY'
 import json

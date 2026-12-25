@@ -13,12 +13,12 @@ for try in 1 2 3 4; do
 done
 # The private desktop of the tests.
 case $("$src/lib/deps.sh" command) in
-  pacman*) pacman -S --needed --noconfirm sway ;;
-  apt-get*) apt-get install -y --no-install-recommends sway ;;
-  dnf*) dnf install -y --setopt=install_weak_deps=False sway ;;
-  zypper*) zypper --non-interactive install --no-recommends sway ;;
-  xbps*) xbps-install -y sway ;;
-  apk*) apk add sway ;;
+  pacman*) pacman -S --needed --noconfirm sway wtype ;;
+  apt-get*) apt-get install -y --no-install-recommends sway wtype ;;
+  dnf*) dnf install -y --setopt=install_weak_deps=False sway wtype ;;
+  zypper*) zypper --non-interactive install --no-recommends sway wtype ;;
+  xbps*) xbps-install -y sway wtype ;;
+  apk*) apk add sway wtype ;;
 esac
 # A container may not hand out the priority some distributions give sway: a copy has none.
 sway=$(command -v sway)
@@ -30,9 +30,11 @@ else
   job='./setup.sh && root=$HOME/.local/share/asciiwm && "$root/awm" doctor &&
     /usr/bin/python3 tests/headless/check.py --startup "$root/asciiwm" &&
     /usr/bin/python3 tests/headless/smooth.py "$root/asciiwm" &&
+    AWM_THROWAWAY=1 AWM_LOCK_REAL=1 /usr/bin/python3 tests/headless/lock.py "$root/asciiwm" &&
     ./setup.sh </dev/null && ./uninstall.sh && [[ ! -e $root ]]'
 fi
 if command -v useradd >/dev/null; then useradd -m you; else adduser -D you; fi
+echo 'you:let me in' | chpasswd  # for the lock screen
 mkdir -p /run/you && chown you /run/you && chmod 700 /run/you
 cp -R "$src" /home/you/awm && chown -R you /home/you/awm
 printf '%s\n' 'set -euo pipefail' 'cd ~/awm' "$job" > /home/you/job.sh

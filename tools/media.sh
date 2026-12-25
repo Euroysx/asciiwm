@@ -19,8 +19,11 @@ ffmpeg -v error -y -i "$raw/hero.mp4" -vf "fps=12,scale=960:-2:flags=area,$(gain
   -c:v libwebp_anim -quality 28 -compression_level 6 -loop 0 -an "$out/hero.webp"
 # The live page plays video: smoother than an animated picture, and half the size.
 film() { ffmpeg -v error -y -i "$1" -vf "$2" -c:v libx264 -preset veryslow -tune animation -crf 29 -pix_fmt yuv420p -movflags +faststart -an "$here/web/films/$3.mp4"; }
+ffmpeg -v error -y -i "$raw/lock.mp4" -vf "fps=12,scale=960:-2:flags=area,$(gain 1.25)" \
+  -c:v libwebp_anim -quality 28 -compression_level 6 -loop 0 -an "$out/lock.webp"
 mkdir -p "$out/scenes" "$here/web/films"
 film "$raw/hero.mp4" "fps=30,scale=1120:-2:flags=area,$(gain 1.25)" hero
+film "$raw/lock.mp4" "fps=30,scale=1100:-2:flags=area,$(gain 1.25)" lock
 film "$raw/bar.mp4" "fps=30,crop=1280:432:0:0,scale=1100:-2:flags=lanczos,$(gain 1.1)" bar
 for clip in whale dragon spider ufo koi matrix eye kraken titan angler; do
   ffmpeg -v error -y -i "$raw/$clip.mp4" -vf "fps=12,scale=480:-2:flags=area,$(gain 1.5)" \
