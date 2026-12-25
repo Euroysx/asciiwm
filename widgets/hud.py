@@ -11,7 +11,7 @@ from pathlib import Path
 import gi
 
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, Gdk, GLib
+from gi.repository import Gtk, Gdk, Gio, GLib
 
 ROOT = Path(__file__).resolve().parent.parent
 signal.signal(signal.SIGCHLD, signal.SIG_IGN)
@@ -47,7 +47,15 @@ win = Gtk.Window(title='AsciiWm HUD', decorated=False, resizable=False)
 win.connect('close-request', lambda *_: sys.exit(0))
 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=['card'])
 card.set_size_request(236, -1)  # full width from the start: it is only kept on the screen as it opens
-win.set_child(chars.dressed(card) if ASCII else card)
+shown = chars.dressed(card) if ASCII else card
+# In its corner, but clear of a status bar at the right or bottom. The window has to have its size
+# as it opens, so another place for the bar starts this again.
+SIDE, (_, _, right, bottom) = awmlib.bar_side(), awmlib.bar_room()
+shown.set_margin_end(right)
+shown.set_margin_bottom(bottom)
+win.set_child(shown)
+prefs = Gio.File.new_for_path(str(awmlib.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+prefs.connect('changed', lambda *_: awmlib.bar_side() != SIDE and os.execv(sys.executable, [sys.executable] + sys.argv))
 
 clock = (chars.Big('00:00', 44, '#e9eeff') if ASCII and chars.painter() else
          Gtk.Label(label='--:--', xalign=0, css_classes=['time']))

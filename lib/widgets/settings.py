@@ -61,7 +61,7 @@ import widget_tools as wt  # noqa: E402
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
 CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
-TOP, WIDTH, THUMB = 58, 396, (42, 25)  # TOP clears the status bar, so its gear can close this again
+WIDTH, THUMB = 396, (42, 25)
 
 TITLES = 'The characters in title bars glow where the mouse is, like the status bar'
 PAGES = {'look': 'Look', 'mouse': 'Mouse', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
@@ -205,9 +205,6 @@ class Settings:
         LS.set_namespace(win, 'awm-settings')
         LS.set_layer(win, LS.Layer.OVERLAY)
         LS.set_exclusive_zone(win, -1)
-        for edge, margin in ((LS.Edge.TOP, TOP), (LS.Edge.RIGHT, 12)):
-            LS.set_anchor(win, edge, True)
-            LS.set_margin(win, edge, margin)
         LS.set_keyboard_mode(win, LS.KeyboardMode.ON_DEMAND)
         win.connect('close-request', lambda *_: self.quit())
         self.style = Gtk.CssProvider()
@@ -220,18 +217,19 @@ class Settings:
         self.body = self.outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, css_classes=['body'])
         self.polls = 0
         self.power = None
-        height = dl.viewport(dl.state() or {})[1]
         scroll = Gtk.ScrolledWindow(child=self.body, hscrollbar_policy=Gtk.PolicyType.NEVER,
-                                    propagate_natural_height=True, min_content_width=WIDTH,
-                                    max_content_height=max(240, int(height - TOP - 14)), css_classes=['panel'])
+                                    propagate_natural_height=True, min_content_width=WIDTH, css_classes=['panel'])
         scroll.set_overflow(Gtk.Overflow.HIDDEN)
         self.scroll = scroll
+        self.view, self.side, self.top = dl.viewport(dl.state() or {}), None, 0
+        self.left = dl.bar_side() == 'left'  # beside the bar, where its gear is
+        self.place()
         self.fancy = dl.cards_ascii()
         lib = skin.load(ROOT / 'bar-strip.so')
         self.skin = skin.Skin(lib, SOCK, self.layout_items, 1/40) if lib else None
         if self.skin:
-            wide = dl.viewport(dl.state() or {})[0]
-            self.skin.origin = lambda: (wide - 12 - self.skin.get_width(), TOP)
+            self.skin.origin = lambda: (self.aside if self.left else self.view[0] - self.aside - self.skin.get_width(),
+                                        self.top)
             stack = Gtk.Overlay(child=self.skin)
             stack.add_overlay(scroll)
             stack.set_measure_overlay(scroll, True)
@@ -247,6 +245,19 @@ class Settings:
         self.read_config()
         self.syncing = False
         self.dress()
+
+    def place(self):
+        """Clear of the bar, so its gear can close this again. It hangs from the top, so the tabs keep
+        their place on every page, and stays where it is as far as it can when the bar moves."""
+        self.side = dl.bar_side()
+        left, top, right, bottom = dl.bar_room()
+        self.top, self.aside = max(self.top, top, 12), max(12, left if self.left else right)
+        LS.set_anchor(self.win, LS.Edge.TOP, True)
+        LS.set_margin(self.win, LS.Edge.TOP, self.top)
+        side = LS.Edge.LEFT if self.left else LS.Edge.RIGHT
+        LS.set_anchor(self.win, side, True)
+        LS.set_margin(self.win, side, self.aside)
+        self.scroll.set_max_content_height(max(240, int(self.view[1] - self.top - max(14, bottom))))
 
     # ------------------------------------------------------------ characters
     def dress(self):
@@ -544,6 +555,9 @@ class Settings:
                         dl.keys('Show the status bar · Alt+`')),
             self.switch('bar-ascii', 'ASCII, follows mouse', lambda on: dl.set_pref('bar_ascii', on),
                         'Draw the bar from characters that follow the pointer')])
+        self.section('Position')
+        self.even([self.button('side-' + key, text, lambda k=key: self.do(lambda: dl.set_pref('bar_side', k)),
+                               tip=f'Put the bar at the {key} of the screen') for key, text in dl.BAR_SIDES.items()], 4)
         for group, parts in dl.BAR_GROUPS.items():
             self.section(group, *([label('lit = shown', 'dim')] if group == 'Tools' else []))
             self.even([self.button('part-' + key, text, lambda k=key: self.part(k)) for key, text in parts.items()], 4)
@@ -553,7 +567,8 @@ class Settings:
                        'bar_hide', sorted(set(dl.BAR_PARTS) - dl.BAR_FEW))),
                        tip='Only the parts you need every day')], 2)
         self.body.append(label('Parts with nothing to show hide themselves, like media when nothing plays. '
-                               'If the bar gets too wide, the least important go first.', 'dim',
+                               'If the bar gets too long, the least important go first. '
+                               'At the left or right it has no title.', 'dim',
                                wrap=True, max_width_chars=48))
 
     @staticmethod
@@ -829,6 +844,11 @@ class Settings:
             b = self.controls['awake']
             (b.add_css_class if dd.awake_pid() else b.remove_css_class)('lit')
             dl.show_switch(self.controls['awake-lid'], dd.awake_lid())
+            if dl.bar_side() != self.side:
+                self.place()
+            for key in dl.BAR_SIDES:
+                b = self.controls['side-' + key]
+                (b.add_css_class if key == self.side else b.remove_css_class)('lit')
             hidden = dl.bar_hidden()
             for key in dl.BAR_PARTS:
                 b = self.controls['part-' + key]

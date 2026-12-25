@@ -63,6 +63,13 @@ class Stored(unittest.TestCase):
             self.assertEqual(dl.bar_hidden(), set())
         dl.set_pref('bar_hide', ['date', 'unknown'])
         self.assertEqual(dl.bar_hidden(), {'date'})
+        self.assertEqual(dl.bar_side(), 'top')
+        for side, room in (('left', (70, 0, 0, 0)), ('right', (0, 0, 70, 0)), ('bottom', (0, 0, 0, 58)),
+                           ('middle', (0, 58, 0, 0)), ([], (0, 58, 0, 0))):  # what it does not know is the top
+            dl.set_pref('bar_side', side)
+            self.assertEqual(dl.bar_room(), room)
+            self.assertEqual(dl.bar_room({'layers': ['asciiwm-bar']}), room)
+            self.assertEqual(dl.bar_room({'layers': ['awm-eye']}), (0, 0, 0, 0))
         (dl.awm_state()/'places.json').write_text('{"a": {"camera": [1]}, "b": {"camera": [1, 2], "zoom": 0.5}}')
         self.assertEqual(list(dl.places()), ['b'])
 
@@ -497,7 +504,7 @@ class KeySheet(unittest.TestCase):
             self.skipTest('needs GTK 4')
         rows = keysheet.build({'keys': [('alt+c', '', 'exec /x/awm center'), ('alt+grave', '', 'exec /x/awm widgets toggle bar')],
                                'mouse': [('alt+middle', 'on-window', 'maximize-window-snapped')]})
-        self.assertEqual(rows['window'], [('Alt + C', 'Center it under the status bar'),
+        self.assertEqual(rows['window'], [('Alt + C', 'Center it clear of the status bar'),
                                           ('Alt + C C', 'Tap twice: maximize, and back'),
                                           ('Alt + `', 'Show or hide the status bar')])
         self.assertEqual(rows['mouse'], [('Alt + middle click', 'Maximize with snapped neighbours — window')])
