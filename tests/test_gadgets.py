@@ -19,6 +19,39 @@ class Gadgets(unittest.TestCase):
             decode.return_value = b'\x89PNG\r\n\x1a\n'
             self.assertEqual(g.decode('7')[0], 'image/png')
 
+    def test_clipboard_pictures(self):
+        self.assertEqual(g.picture_info('[[ binary data 14 KiB png 1799x36 ]]'), ('14 KiB', 'png', 1799, 36))
+        for text in ('Some text', 'see [[ binary data 14 KiB png 1799x36 ]]', '[[ binary data 1 B png 0x0 ]]', ''):
+            self.assertIsNone(g.picture_info(text))
+        for w, h in ((1799, 36), (1907, 29), (238, 47), (399, 773), (1589, 1027), (30, 4000), (1, 1), (16, 16)):
+            wide, high, k = g.picture_box(w, h)
+            self.assertTrue(1 <= wide <= 268 and 1 <= high <= 126 and k <= 1, (w, h))
+            self.assertTrue(high >= min(h, 29) and wide >= min(w, 40), (w, h))
+
+    def test_clipboard_thumbnail(self):
+        try:
+            import cairo
+            import gi
+            gi.require_version('Gdk', '4.0')
+            from gi.repository import Gdk  # noqa: F401
+        except (ImportError, ValueError):
+            self.skipTest('no cairo or GTK 4 here')
+        import io
+        src = cairo.ImageSurface(cairo.FORMAT_RGB24, 400, 200)
+        cr = cairo.Context(src)
+        cr.set_source_rgb(1, 0, 0)
+        cr.paint()
+        png = io.BytesIO()
+        src.write_to_png(png)
+        small = g.thumbnail(('image/png', png.getvalue()), g.picture_box(400, 200), 2)
+        self.assertEqual((small.get_width(), small.get_height()), (380, 190))
+        small.flush()
+        middle = 95*small.get_stride() + 190*4
+        self.assertEqual(bytes(small.get_data()[middle:middle+3]), b'\0\0\xff')
+        self.assertIsNone(g.thumbnail(('image/png', b'\x89PNG\r\n\x1a\nbroken'), (10, 10, 1)))
+        self.assertIsNone(g.thumbnail(('text/plain;charset=utf-8', b'hi'), (10, 10, 1)))
+        self.assertIsNone(g.thumbnail(None, (10, 10, 1)))
+
     def test_services_prioritize_failures(self):
         raw = '[{"unit":"demo.service","load":"loaded","active":"active","sub":"running"},' \
               '{"unit":"abc.service","load":"loaded","active":"failed","sub":"failed"}]'

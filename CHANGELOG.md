@@ -3,6 +3,7 @@
 ## Unreleased
 
 **New**
+- The clipboard card shows copied pictures instead of *binary data*, with their size beside them. Type `image` to see only pictures.
 - A sleep screen, drawn in characters: leave the PC alone for 5 minutes and the scene fills the screen, looks around and follows the mouse, with the clock breathing under it. A key or a click ends it, or your password if you choose so. **Super + Shift + L** shows it now; *Settings, Control* or `awm sleep after` sets the time.
 - A login screen in the same look, with `greetd`: the scene follows the mouse before you are logged in. Choose the desktop and the person with the arrow keys or the mouse. `awm login on` switches it on, `awm login off` brings the old one back, and a text login steps in if the graphics fail.
 
