@@ -511,7 +511,11 @@ class Settings:
                    self.button('net-bluetooth', 'Bluetooth', lambda: self.start(AWMW, 'toggle', 'bluetooth'), 'bluetooth',
                                tip='Headphones and other devices'),
                    self.button('awake', 'Keep awake', self.awake, 'coffee',
-                               tip='Hold off lock, screen-off and sleep until you switch it off or AsciiWm stops')], 3)
+                               tip='Hold off lock, screen-off and sleep until you switch it off')], 3)
+        self.switches([self.switch('awake-lid', 'Awake with lid closed', self.awake_lid,
+                                   'Keep awake also holds when you close the laptop. '
+                                   'It stays unlocked and warm: not for in a bag')])
+        self.body.get_last_child().set_visible(dd.has_lid())
 
     def page_widgets(self):
         part = lambda n: lambda on: run(AWM, 'widgets', 'on' if on else 'off', n)  # noqa: E731
@@ -635,14 +639,18 @@ class Settings:
                 GLib.source_remove(self.waiting.pop(name)[0])
         self.do(lambda: dl.tune({spec[1:3]: spec[3] for spec in mine.values()}))
 
+    @staticmethod
+    def canvas_pid():
+        try:
+            return dl._peer_pid(Path(SOCK))
+        except OSError:
+            return None
+
     def awake(self):
-        def change():
-            try:
-                owner = dl._peer_pid(Path(SOCK))
-            except OSError:
-                owner = None
-            dd.keep_awake(not dd.awake_pid(), owner)
-        self.do(change)
+        self.do(lambda: dd.keep_awake(not dd.awake_pid(), self.canvas_pid()))
+
+    def awake_lid(self, on):
+        dd.set_awake_lid(on, self.canvas_pid())
 
     def set_power(self, name):
         def change():
@@ -820,6 +828,7 @@ class Settings:
                 (b.add_css_class if wt.is_open(name, st) else b.remove_css_class)('lit')
             b = self.controls['awake']
             (b.add_css_class if dd.awake_pid() else b.remove_css_class)('lit')
+            dl.show_switch(self.controls['awake-lid'], dd.awake_lid())
             hidden = dl.bar_hidden()
             for key in dl.BAR_PARTS:
                 b = self.controls['part-' + key]

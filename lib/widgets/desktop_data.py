@@ -546,6 +546,7 @@ def bt_pair(mac):
 
 # ------------------------------------------------------------------ keep awake
 AWAKE = ('systemd-inhibit' if shutil.which('systemd-inhibit') else 'elogind-inhibit', '--what=idle:sleep', '--who=AsciiWm', '--why=Keep awake')
+AWAKE_LID = (AWAKE[0], '--no-ask-password', '--what=idle:sleep:handle-lid-switch', '--who=AsciiWm', '--why=Keep awake')
 
 
 def awake_file():
@@ -568,36 +569,74 @@ def awake_pid():
     return pid if pid and '--who=AsciiWm' in argv else None
 
 
+def has_lid(devices=Path('/proc/bus/input/devices')):
+    """Bit 0 of a device's switches is the lid (SW_LID)."""
+    return any(int(word, 16) & 1 for word in re.findall(r'^B: SW=.*?([0-9a-f]+)$', read(devices) or '', re.M))
+
+
+def awake_lid():
+    """Should Keep awake cover a closed lid too? Off unless switched on."""
+    import awmlib
+    return awmlib.prefs().get('awake_lid') is True
+
+
+def awake_hold(owner=None):
+    """Start a hold and remember it. Returns its pid, or None when it was refused."""
+    wait = ('tail', f'--pid={owner}', '-f', '/dev/null') if owner else ('sleep', 'infinity')
+    for hold in ((AWAKE_LID, AWAKE) if awake_lid() else (AWAKE,)):  # no lid rather than no hold at all
+        try:
+            p = sp.Popen([*hold, *wait], stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL, start_new_session=True)
+        except OSError:
+            return None
+        try:
+            p.wait(.4)  # refused at once
+        except sp.TimeoutExpired:
+            awake_file().parent.mkdir(parents=True, exist_ok=True)
+            awake_file().write_text(str(p.pid))
+            return p.pid
+    return None
+
+
+def awake_drop(pid):
+    import signal
+    try:
+        os.kill(pid, signal.SIGTERM)
+        os.waitpid(pid, 0)
+    except (OSError, ChildProcessError):
+        pass
+
+
 def keep_awake(on, owner=None):
     """Hold off the idle lock, screen-off and suspend until switched off.
 
     The hold itself ends with `owner` (AsciiWm's pid); the next bar takes it again, see awake_again."""
-    import signal
     pid = awake_pid()
     if on and not pid:
-        try:
-            wait = ('tail', f'--pid={owner}', '-f', '/dev/null') if owner else ('sleep', 'infinity')
-            p = sp.Popen([*AWAKE, *wait], stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL, start_new_session=True)
-        except OSError:
+        if not awake_hold(owner):
             return False
-        try:
-            p.wait(.4)
-            return False  # refused at once
-        except sp.TimeoutExpired:
-            awake_file().parent.mkdir(parents=True, exist_ok=True)
-            awake_file().write_text(str(p.pid))
-            awake_wish().parent.mkdir(parents=True, exist_ok=True)
-            awake_wish().touch()
+        awake_wish().touch()
     elif not on:
         awake_wish().unlink(missing_ok=True)  # first, or the bar takes the hold again
         if pid:
-            try:
-                os.kill(pid, signal.SIGTERM)
-                os.waitpid(pid, 0)
-            except (OSError, ChildProcessError):
-                pass
+            awake_drop(pid)
         awake_file().unlink(missing_ok=True)
     return True
+
+
+def set_awake_lid(on, owner=None):
+    """Cover a closed lid or not. A running hold is swapped, the new one first, so there is no gap."""
+    import awmlib
+    awmlib.set_pref('awake_lid', bool(on))
+    old = awake_pid()
+    if not old:
+        return True
+    new = awake_hold(owner)
+    if new:
+        awake_drop(old)
+    if on and not (new and b'handle-lid-switch' in (Path('/proc')/str(new)/'cmdline').read_bytes()):
+        awmlib.set_pref('awake_lid', False)  # not allowed here: do not show a promise
+        return False
+    return bool(new)
 
 
 def awake_again(owner=None):

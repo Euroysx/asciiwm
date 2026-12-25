@@ -197,6 +197,28 @@ class Connections(unittest.TestCase):
                 dd.keep_awake(False)
                 self.assertFalse(dd.awake_again())
 
+    def test_keep_awake_and_the_lid(self):
+        fake = lambda *extra: ('sh', '-c', 'exec sleep 60', *extra, '--who=AsciiWm')  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, XDG_RUNTIME_DIR=tmp, XDG_STATE_HOME=tmp+'/state'), \
+                mock.patch.object(dd, 'awake_pid', side_effect=lambda: dd.number(dd.awake_file())), \
+                mock.patch.object(dd, 'AWAKE', fake()), mock.patch.object(dd, 'AWAKE_LID', ('false',)):
+            self.assertFalse(dd.awake_lid())  # off until asked for
+            self.assertTrue(dd.set_awake_lid(True))
+            self.assertIsNone(dd.awake_pid())  # the choice alone holds nothing
+            self.assertTrue(dd.keep_awake(True))  # lid refused: the plain hold still works
+            first = dd.awake_pid()
+            self.assertFalse(dd.set_awake_lid(True))
+            self.assertFalse(dd.awake_lid())  # and the switch goes back
+            self.assertNotEqual(dd.awake_pid(), first)
+            self.assertFalse(pathlib.Path(f'/proc/{first}').exists())
+            dd.keep_awake(False)
+            path = pathlib.Path(tmp)/'devices'
+            for text, lid in (('B: SW=1\n', True), ('B: SW=0\n', False), ('B: SW=4\n', False), ('B: SW=1 0\n', False), ('', False)):
+                path.write_text(text)
+                self.assertEqual(dd.has_lid(path), lid, text)
+            self.assertIn(dd.has_lid(), (True, False))  # this computer's own list
+
     def test_weather(self):
         self.assertEqual([dd.sky(c)[0] for c in (0, 3, 61, 95, 1234)],
                          ['Clear', 'Cloudy', 'Rain', 'Thunderstorm', 'Unknown'])
