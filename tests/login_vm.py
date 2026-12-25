@@ -119,6 +119,9 @@ def exercise(box, package, old):
         before = box.ssh('basename $(readlink /etc/systemd/system/display-manager.service)')
         box.ssh('sudo dnf install -y greetd')
     box.ssh('sudo systemctl set-default graphical.target')
+    # It has to work before, or its return proves nothing.
+    box.ssh('sudo systemctl start display-manager; sleep 8; systemctl is-active display-manager')
+    box.picture('0-before')
     print('the login screen before:', before, flush=True)
     print(box.ssh('awm login on 2>&1'), flush=True)
     assert "AsciiWm's own" in box.ssh('awm login status')

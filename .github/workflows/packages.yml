@@ -92,7 +92,7 @@ jobs:
         include:
           - {name: ubuntu2404, old: gdm3, image: 'https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img'}
           - {name: ubuntu2604, old: gdm3, image: 'https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-amd64.img'}
-          - {name: debian13, old: lightdm, image: 'https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2'}
+          - {name: debian13, old: lightdm lightdm-gtk-greeter xserver-xorg, image: 'https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2'}
           - {name: fedora, old: sddm, image: ''}
     steps:
       - uses: actions/checkout@v5
@@ -113,7 +113,7 @@ jobs:
           fi
           curl -fsSL --retry 4 -o /tmp/image.qcow2 "$image"
           sudo chmod 666 /dev/kvm
-          /usr/bin/python3 tests/login_vm.py /tmp/image.qcow2 package/* ${{ matrix.old }} pictures
+          /usr/bin/python3 tests/login_vm.py /tmp/image.qcow2 package/* '${{ matrix.old }}' pictures
       - uses: actions/upload-artifact@v4
         if: always()
         with:
