@@ -12,6 +12,7 @@ prefix=0
 preflight_only=0
 yes=0
 use=''  # window or session; asked when nothing says which
+login=''  # yes, no or update: the login screen of the whole PC
 while (($#)); do
   case $1 in
     --prefix) root=${2:?missing prefix}; prefix=1; shift 2 ;;
@@ -23,12 +24,15 @@ while (($#)); do
     -y|--yes) yes=1; shift ;;
     --window) use=window; shift ;;
     --session) use=session; shift ;;
+    --login) login=yes; shift ;;
     --hypr) do_hypr=1; shift ;;
     --no-hypr) do_hypr=0; shift ;;
-    -h|--help) printf '%s\n' 'Usage: ./setup.sh [--window | --session] [--yes] [--check] [--prefix DIR | --hypr]' '                  [--cache DIR] [--rebuild | --skip-build] [--build-only]' \
+    -h|--help) printf '%s\n' 'Usage: ./setup.sh [--window | --session [--login]] [--yes] [--check] [--prefix DIR | --hypr]' '                  [--cache DIR] [--rebuild | --skip-build] [--build-only]' \
       '  --window   AsciiWm in a window of the desktop you have. Shortcuts use Alt.' '  --session  AsciiWm as the window manager, chosen on the login screen. Shortcuts use Super.' \
+      '  --login    with --session: also use the login screen of AsciiWm, from the next start of the PC' \
       '  --yes      install missing packages without asking (still through sudo)' '  --check    only say what is missing' \
-      'Without either it asks. When it cannot ask, it keeps what is installed, or takes --window.'; exit 0 ;;
+      'Without either it asks. When it cannot ask, it keeps what is installed, or takes --window.' \
+      'The login screen of the PC only changes with --login, or when you say yes to it.'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -59,6 +63,27 @@ ask_use(){ # ask_use <window|session: what Enter keeps>
       *) echo '  Type 1 or 2.' ;;
     esac
   done
+}
+
+# Before this one comes the login screen of the whole PC, so nothing but a clear yes changes it.
+ask_login(){ # ask_login 'ly and lightdm'   (empty: there is none)
+  local answer now=" It replaces $1 from the next start of the PC." back=" To go back to $1 at any time:"
+  if [[ -z $1 ]]; then now=' There is no login screen here now; this adds one.' back=' To take it away again:'; fi
+  card "Use AsciiWm's login screen too?" '' \
+    ' The scene follows the mouse before you log in, with a clock,' \
+    ' your password, and a choice of all your desktops.' '' \
+    "$now" ' If the graphics fail, a text login takes its place.' '' "$back" "   $root/awm login off" ''
+  read -r -p '  Use it? [y/N] > ' answer || { echo; answer=''; }
+  case $answer in [Yy]*) login=yes ;; *) login=no ;; esac
+}
+greeter=$here/lib/greeter/greeter.sh
+PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin  # Debian keeps greetd there, and not in the PATH of a user
+# Is the copy that root keeps older than what was just installed? Then it wants the password once.
+login_is_old(){
+  local f lib=/usr/local/lib/awm-login
+  for f in asciiwm awm-login; do cmp -s "$root/$f" "$lib/$f" || return 0; done
+  for f in greeter run begin greeter.sh; do cmp -s "$here/lib/greeter/$f" "$lib/$f" || return 0; done
+  return 1
 }
 
 # The compositor's own source is in compositor/. Only the Rust libraries it uses are
@@ -96,7 +121,9 @@ if ((do_hypr)); then
   fi
 fi
 [[ $EUID != 0 ]] || die 'Run as a normal desktop user, not root'
-[[ -z $use ]] || ((do_deploy && !do_hypr)) || die '--window and --session do not go with --hypr or --build-only'
+if [[ $login == yes && $use == window ]]; then die '--login goes with --session'; fi
+if [[ $login == yes ]]; then use=session; fi
+[[ -z $use ]] || ((do_deploy && !do_hypr)) || die '--window, --session and --login do not go with --hypr or --build-only'
 [[ $root =~ ^/[a-zA-Z0-9_./+-]+$ && $cache =~ ^/[a-zA-Z0-9_./+-]+$ ]] || die 'Use absolute install/cache paths without spaces or shell punctuation'
 [[ $root == "$(realpath -m "$root")" && $root != / && $root != "$HOME" ]] || die 'Use a dedicated, canonical install directory'
 [[ $cache == "$(realpath -m "$cache")" && $cache != / && $cache != "$HOME" && $cache != "$root" ]] || die 'Choose a separate dedicated build cache'
@@ -204,6 +231,25 @@ if ((do_deploy && !do_hypr)); then
   if "$here/lib/login.sh" status "$root" >/dev/null; then now=session; fi
   if [[ -z $use && -t 0 && -t 1 ]]; then ask_use "$now"; fi
   use=${use:-$now}
+  before=$("$greeter" before 2>/dev/null) || before=''
+  asked=0; if [[ $login == yes ]]; then asked=1; fi  # by --login
+  if "$greeter" status >/dev/null 2>&1; then login=update
+  elif [[ $use == session && -d /run/systemd/system ]]; then
+    if [[ -z $login && -t 0 && -t 1 ]]; then ask_login "$("$greeter" names 2>/dev/null || :)"; fi
+  elif [[ $login == yes ]]; then die 'The login screen needs systemd for now. Without --login the rest works.'; fi
+  if [[ $login == yes ]] && ! { have greetd && have agreety; }; then
+    if order=$("$here/lib/deps.sh" command login 2>/dev/null); then
+      printf '\n  %s\n\n' "sudo $order"
+      answer=y
+      if ((!yes)) && [[ -t 0 && -t 1 ]]; then read -r -p '  The login screen needs this. Install it now? [Y/n] > ' answer || answer=n; fi
+      case ${answer:-y} in [Yy]*) "$here/lib/deps.sh" install login || warn 'the package manager reported a problem'; hash -r ;; esac
+    fi
+    if ! { have greetd && have agreety; }; then
+      ((!asked)) || die 'The login screen needs greetd and agreety. Install them, or leave out --login.'
+      warn "The login screen stays as it is: it needs greetd and agreety. Once you have them: $root/awm login on"
+      login=no
+    fi
+  fi
 fi
 mkdir -p -m 700 "$cache" "$root"
 exec 9>>"$root/.running"
@@ -398,6 +444,23 @@ if ((do_deploy)); then
   [[ -x $root/awm-lock ]] || warn 'No lock screen of its own: the PAM or xkbcommon headers are missing'
 fi
 
+# After everything else, so a problem here leaves a whole AsciiWm and the login screen you had.
+greeted=''
+case $login in
+  yes)
+    step_all=$((step_all + 1))
+    step 'the login screen'
+    if [[ ! -x $root/awm-login ]]; then warn 'It could not be built: the PAM or xkbcommon headers are missing. Nothing changed.'
+    elif AWM_LOGIN_BEFORE=$before "$root/awm" login on; then greeted=yes
+    else warn "The login screen stays as it was. To try again: $root/awm login on"; fi ;;
+  update)
+    if login_is_old; then
+      step_all=$((step_all + 1))
+      step 'the login screen'
+      "$root/awm" login update || warn "It still runs the version from before. Later: $root/awm login update"
+    fi ;;
+esac
+
 step 'ready'
 if ((!do_deploy)); then
   say "Build only: $root/asciiwm"
@@ -413,13 +476,16 @@ elif [[ $use == session ]]; then
     say 'Worth adding for the lock screen, sound, brightness and media keys:'
     say "  ${more[*]}"
   fi
-  if ((live)); then first='Log out and in again to finish the update.'
+  if [[ $greeted ]]; then first='Restart the PC. The new login screen greets you: choose AsciiWm there.'
+  elif ((live)); then first='Log out and in again to finish the update.'
   elif [[ -e /etc/systemd/system/display-manager.service || ! -d /run/systemd/system ]]; then
     first='Log out and choose AsciiWm on the login screen.'
   else first="No login screen here: log in on a text console and run $root/session"; fi
+  undo=()
+  if [[ $greeted ]]; then undo=(' Back to the login screen you had:' "   $root/awm login off" ''); fi
   card 'AsciiWm is installed' '' " $first" '' \
     '   Super + D       open anything' '   Super + Enter   terminal' '   Super + /       every shortcut' '' \
-    ' In a window of another desktop:' "   $root/start" ''
+    ' In a window of another desktop:' "   $root/start" '' "${undo[@]}"
 else
   "$here/lib/login.sh" remove "$root" || die 'Installed, but the entry on the login screen is still there. Run ./setup.sh --window again.'
   card 'AsciiWm is installed' '' ' Start it from your Wayland desktop:' "   $root/start" '' \

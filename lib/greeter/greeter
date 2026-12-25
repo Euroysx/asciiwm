@@ -2,6 +2,7 @@
 # What greetd shows before anybody is logged in: AsciiWm with nothing in it but awm-login.
 # Runs as a user without rights. If the graphics fail twice, a text login takes over until the next boot.
 set -uo pipefail
+PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 state=${AWM_LOGIN_STATE:-/var/lib/awm-login/state} run=${XDG_RUNTIME_DIR:-}
 boot=$(cat /proc/sys/kernel/random/boot_id)
@@ -10,7 +11,7 @@ if read -r last n 2>/dev/null < "$state/failed" && [[ $last == "$boot" && $n =~ 
 text(){
   printf '\n%s\n%s\n\n' 'The AsciiWm login screen could not start, so this is a text login.' \
     "Its log: journalctl -b -t awm-login      Back to the old login screen: sudo $PWD/greeter.sh off"
-  exec agreety --cmd "${SHELL:-/bin/bash} -l"
+  exec agreety --cmd "$PWD/run text"  # $SHELL here is that of the user of greetd, often nologin
 }
 if ((tries >= 2)) || [[ ! -d $run ]]; then text; fi
 printf '%s %s\n' "$boot" $((tries + 1)) > "$state/failed"

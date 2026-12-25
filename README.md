@@ -114,6 +114,7 @@ The installer asks how you want it:
 | --- | --- |
 | `./setup.sh --check` | only say what is missing |
 | `./setup.sh --window` or `--session` | answer the question beforehand; run it again to change your mind |
+| `./setup.sh --login` | as the window manager, with AsciiWm's login screen for the whole PC; it asks about this otherwise |
 | `./setup.sh --yes` | install missing packages without asking |
 | `./uninstall.sh` | remove it |
 

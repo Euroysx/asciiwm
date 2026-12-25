@@ -29,6 +29,8 @@ jobs:
           - {name: debian13-arm64, image: 'debian:trixie', on: ubuntu-24.04-arm}
           - {name: ubuntu2604-x86_64, image: 'ubuntu:26.04'}
           - {name: ubuntu2604-arm64, image: 'ubuntu:26.04', on: ubuntu-24.04-arm}
+          - {name: ubuntu2404-x86_64, image: 'ubuntu:24.04'}
+          - {name: ubuntu2404-arm64, image: 'ubuntu:24.04', on: ubuntu-24.04-arm}
           - {name: fedora-x86_64, image: 'fedora:latest'}
           - {name: fedora-arm64, image: 'fedora:latest', on: ubuntu-24.04-arm}
           - {name: opensuse-tumbleweed-x86_64, image: 'opensuse/tumbleweed'}
@@ -75,9 +77,49 @@ jobs:
           name: nixos-pictures
           path: vm/*.png
 
+  login:
+    name: login screen, ${{ matrix.name }}
+    needs: package
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: ubuntu2404, old: gdm3, image: 'https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img'}
+          - {name: ubuntu2604, old: gdm3, image: 'https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-amd64.img'}
+          - {name: debian13, old: lightdm, image: 'https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2'}
+          - {name: fedora, old: sddm, image: ''}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: package-${{ matrix.name }}-x86_64
+          path: package
+      - name: a whole computer
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          image='${{ matrix.image }}'
+          if [ -z "$image" ]; then  # Fedora: of the version the package is for
+            v=$(ls package | sed -n 's/.*fedora\([0-9]*\).*/\1/p')
+            dir=https://dl.fedoraproject.org/pub/fedora/linux/releases/$v/Cloud/x86_64/images/
+            image=$dir$(curl -fsSL "$dir" | grep -o 'Fedora-Cloud-Base-Generic[^"<>]*\.qcow2' | head -n1)
+          fi
+          curl -fsSL --retry 4 -o /tmp/image.qcow2 "$image"
+          sudo chmod 666 /dev/kvm
+          /usr/bin/python3 tests/login_vm.py /tmp/image.qcow2 package/* ${{ matrix.old }} pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: login-pictures-${{ matrix.name }}
+          path: pictures/
+
   attach:
     name: add them to the release
-    needs: [package, nixos]
+    needs: [package, nixos, login]
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:

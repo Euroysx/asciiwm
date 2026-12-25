@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.0
+
+**New**
+- Ubuntu 24.04 works, and what is based on it, such as Linux Mint 22. It has no `gtk4-layer-shell`, so the package brings it along and `./setup.sh` builds it.
+- `./setup.sh` asks whether you want the login screen too, and keeps it up to date. `--login` answers beforehand.
+- The login screen is tested on whole virtual machines that boot, with the real `greetd` and a real password: log in, log out, broken graphics, and back to the login screen from before.
+
+**Fixed**
+- `awm login off` brings GDM back on Debian and Ubuntu. It has nothing for systemd to switch on, so the PC would have started without a login screen.
+- The text login that steps in when the graphics fail gives you your own shell. Where the user of greetd has none, it ended at once.
+
 ## 1.6.0
 
 **New**

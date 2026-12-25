@@ -1,9 +1,12 @@
 #!/bin/bash
-# The login screen of this computer. Usage: greeter.sh status|on|off|update INSTALL_DIR [USER]
-# INSTALL_DIR is needed for on and update. All but status need root. `on` keeps the login screen you have installed and notes which one it
+# The login screen of this computer. Usage: greeter.sh status|before|names|on|off|update [INSTALL_DIR [USER [UNIT...]]]
+# INSTALL_DIR is needed for on and update; on, off and update need root. `before` lists what greets
+# people now and `names` says it in words. After `on`, UNITs are what `off` brings back, for when
+# installing greetd has changed something already. `on` keeps the login screen you have installed and notes which one it
 # was; `off` brings it back. Nothing that runs now is stopped: both count from the next start.
 set -euo pipefail
-what=${1:?status, on, off or update} root=${2:-} owner=${3:-}
+what=${1:?status, before, names, on, off or update} root=${2:-} owner=${3:-}
+PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin  # Debian keeps greetd there
 lib=/usr/local/lib/awm-login keep=/var/lib/awm-login unit=awm-login.service
 units=/etc/systemd/system pam=/etc/pam.d/awm-login
 here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
@@ -11,7 +14,8 @@ die(){ printf '%s\n' "$*" >&2; exit 1; }
 
 current(){ # the login screens that start with the computer
   local link
-  link=$(readlink "$units/display-manager.service" 2>/dev/null) && basename "$link"
+  command -v systemctl >/dev/null || return 0
+  if link=$(readlink "$units/display-manager.service" 2>/dev/null); then basename "$link"; fi
   systemctl list-unit-files --no-legend --state=enabled 'ly@*.service' 'ly.service' 'greetd.service' 'sddm.service' 'gdm.service' 'lightdm.service' \
     'lxdm.service' 'lemurs.service' 'emptty.service' 2>/dev/null | awk '{print $1}'
   find "$units"/*.wants -name 'ly@*.service' -printf '%f\n' 2>/dev/null || true
@@ -20,10 +24,23 @@ if [[ $what == status ]]; then
   if [[ $(readlink "$units/display-manager.service" 2>/dev/null) == */$unit ]]; then echo on; else echo off; exit 1; fi
   exit 0
 fi
+others(){ current | sort -u | grep -vx "$unit" || true; }
+case $what in
+  before) others; exit ;;
+  names) others | sed 's/\.service$//; s/@.*//' | sort -u | paste -sd, | sed 's/,/, /g; s/\(.*\), /\1 and /'; exit ;;
+esac
 ((EUID == 0)) || die 'This needs root.'
 [[ ! -e /etc/NIXOS ]] || die 'NixOS sets its login screen in the configuration of the system: services.greetd or services.displayManager.'
 command -v systemctl >/dev/null || die 'The login screen needs systemd for now.'
 
+bring_back(){ # the login screen from before
+  local u link
+  if [[ -s $keep/link ]]; then # first: another one that is switched on must not take its place
+    link=$(<"$keep/link")
+    if [[ -f $link ]]; then ln -sfn "$link" "$units/display-manager.service"; fi
+  fi
+  if [[ -s $keep/before ]]; then while read -r u; do systemctl enable "$u" || true; done < "$keep/before"; fi
+}
 copy(){ # a new file beside the old one, then swapped: the old one may be running
   install -D -o root -g root -m "$3" "$1" "$2.new"; mv -f "$2.new" "$2"
 }
@@ -105,16 +122,27 @@ RestartSec=1
 [Install]
 Alias=display-manager.service
 END
-    old=$(current | sort -u | grep -vx "$unit" || true)
+    now=$(others) old=$now
+    if (($# > 3)); then old=$(printf '%s\n' "${@:4}"); fi
     if [[ -n $old ]]; then printf '%s\n' "$old" > "$keep/before"; fi
+    # Debian and Ubuntu start GDM through this link alone, which `systemctl enable` cannot make again.
+    link=$(readlink "$units/display-manager.service" 2>/dev/null || true)
+    if [[ $link != */$unit ]]; then
+      rm -f "$keep/link"
+      if [[ -n $link ]] && grep -qxF "${link##*/}" <<< "$old"; then printf '%s\n' "$link" > "$keep/link"; fi
+    fi
     systemctl daemon-reload
-    for u in $old; do systemctl disable "$u"; done
-    systemctl enable "$unit"
+    for u in $now; do systemctl disable "$u"; done
+    if [[ -L $units/display-manager.service ]]; then rm -f "$units/display-manager.service"; fi
+    if ! systemctl enable "$unit"; then # never leave the computer without one
+      bring_back
+      die 'It could not be switched on. The login screen from before is back.'
+    fi
     echo "on, from the next start. Before it: ${old//$'\n'/, }" ;;
   off)
     systemctl disable "$unit" 2>/dev/null || true
-    if [[ -s $keep/before ]]; then while read -r u; do systemctl enable "$u"; done < "$keep/before"; fi
+    bring_back
     systemctl daemon-reload
     echo "off, from the next start: $(paste -sd, "$keep/before" 2>/dev/null || echo 'no login screen')" ;;
-  *) die 'Usage: greeter.sh status|on|off|update INSTALL_DIR [USER]' ;;
+  *) die 'Usage: greeter.sh status|before|names|on|off|update [INSTALL_DIR [USER [UNIT...]]]' ;;
 esac
