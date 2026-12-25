@@ -668,7 +668,9 @@ def cmd_login(argv=()):
     import shutil
     root = [] if os.geteuid() == 0 else [t for t in ('sudo', 'doas', 'run0') if shutil.which(t)][:1]
     import getpass
-    rc = sp.run([*root, tool, args[0], ROOT, os.environ.get('SUDO_USER') or getpass.getuser()]).returncode
+    # setup.sh notes what greeted people before it installed greetd, which may switch itself on.
+    before = os.environ.get('AWM_LOGIN_BEFORE', '').split() if args == ['on'] else []
+    rc = sp.run([*root, tool, args[0], ROOT, os.environ.get('SUDO_USER') or getpass.getuser(), *before]).returncode
     if rc == 0 and args[0] == 'on':
         _login_look()
     return rc
