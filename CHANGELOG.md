@@ -4,6 +4,7 @@
 
 **New**
 - On Arch, AsciiWm is a package in the AUR: `asciiwm`. The programs are in `/usr`, and each user gets a folder of their own on the first start. For packages on other distributions there is `lib/stage.sh`.
+- As the window manager, AsciiWm draws the notifications of every app with characters: icon, progress and buttons too. A click flies to the window of the app. `awm notices off` leaves them to another program.
 - `./setup.sh` finds what your PC is missing, shows the command and asks before it installs it: on Arch, Debian, Ubuntu, Fedora, openSUSE, Void and Alpine, and distributions based on them. `--yes` does not ask. It draws itself with characters, with a progress bar; in a log or with `NO_COLOR` it prints plain lines.
 - No Rust, or one that is too old? Setup uses the official one for the build, checksum-verified, without installing it. ARM 64 and musl work too.
 - A lock screen of its own, drawn in characters: the scene follows the mouse and looks at the password box while you type. **Super + L**, sleep, or `awm lock`; `awm lock set` picks the scene, `awm lock test` tries your password without locking, and `awm lock --screen` locks another Wayland desktop with it, tested on Sway. `awm lock set other` keeps swaylock and its like.
@@ -21,14 +22,17 @@
 - A new scene, `angler`: you are the light on the end of the line, and all there is to see is what you shine on.
 - The [live page](https://euroysx.github.io/asciiwm/) is a small canvas of its own: drag it, zoom, move its windows, take the tour, or type in its terminal.
 - A GPU gauge on the bar for every graphics card in the computer: NVIDIA, AMD, Intel, and boards with VideoCore, Mali, Adreno or Vivante graphics. The ring shows the busiest, the words tell about each. It never wakes a sleeping laptop card. *Thermals* lists all of them too.
+- The status bar can be at the top, bottom, left or right: *Settings, Bar, Position*. At the left or right it stands upright. New windows, cards, the dock, the settings panel and Alt + C keep clear of it on every side.
 - The date on the bar is drawn with characters, like the clock. On a bar short of room it goes back to small words first.
-- *Keep awake* stays on after a restart or a new login, until you switch it off.
+- *Log out* is on the *Power* card too when AsciiWm is a window: it ends the desktop around it. `awm logout` does the same.
+- *Keep awake* stays on after a restart or a new login, until you switch it off. *Settings, Control, Awake with lid closed* makes it cover a closed laptop too; that is off at first.
 - Weather and updates are on the bar from the start: *city?* until you type one, and a tick when everything is up to date.
 
 **Removed**
 - The candle timer and the MT5 light on the bar, with their *Trading* row in *Settings, Bar*.
 
 **Fixed**
+- **Alt + C** on a full window closes the gaps after the bar moved to another edge or was hidden, and a double tap no longer makes it small.
 - The canvas draws at the refresh rate of the monitor it is on, and follows when you move it to another. It used to assume 60 Hz.
 - Without a graphics card, apps no longer get characters on their background: that alone could cost two thirds of the frames.
 - Settings, the app menu and Mission Control open as layers of the screen on every distribution, not only where libraries are in `/usr/lib`.

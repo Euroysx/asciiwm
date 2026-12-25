@@ -42,7 +42,7 @@ gi.require_version('Gtk4LayerShell', '1.0')
 from gi.repository import Gtk4LayerShell as LS  # noqa: E402
 
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, Gdk, GLib  # noqa: E402
+from gi.repository import Gtk, Gdk, Gio, GLib  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCH = str(ROOT / 'launch')
@@ -89,7 +89,16 @@ LS.set_layer(win, LS.Layer.TOP)
 LS.set_exclusive_zone(win, -1)          # float over the canvas, reserve no space
 LS.set_anchor(win, LS.Edge.BOTTOM, True)
 # A single vertical anchor centres the surface horizontally, even on resize.
-LS.set_margin(win, LS.Edge.BOTTOM, 16)
+
+
+def place(*_):
+    """Over a status bar that is at the bottom too."""
+    LS.set_margin(win, LS.Edge.BOTTOM, max(16, awmlib.bar_room()[3] + 8 if awmlib.bar_side() == 'bottom' else 0))
+
+
+place()
+prefs = Gio.File.new_for_path(str(awmlib.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+prefs.connect('changed', place)
 LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
 
 bar = Gtk.Box(spacing=8, css_classes=['bar'])

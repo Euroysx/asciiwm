@@ -170,7 +170,6 @@ def _cascade(sock,before):
                 except Exception: return
                 break
         return
-BAR_ROOM=58  # px the status bar takes at the top of the view, its margin included
 def _spot(at,size,view,others):
     """Centre for a window at the pointer: whole in the view, not exactly on top of another."""
     (left,bottom,right,top),(w,h)=view,size
@@ -210,8 +209,10 @@ def _at_pointer(sock,before,sheet=False):
         msg(sock,'resize','--id',str(wid),str(int(min(ww,1200))),str(int(min(wh,800))))
         time.sleep(.1)
         w=next(q for q in state()['windows'] if q['id']==wid); ww,wh=w['size']
-    bar=BAR_ROOM/z if any(n.endswith('-bar') for n in st.get('layers',[])) else 0
-    view=(cx-hw,cy-hh,cx+hw,cy+hh-bar)
+    sys.path.insert(0,str(root))
+    import awmlib
+    left,top,right,bottom=(n/z for n in awmlib.bar_room(st))
+    view=(cx-hw+left,cy-hh+bottom,cx+hw-right,cy+hh-top)
     x,y=w['position']
     if [ww,wh]==list(first) and x-ww/2>=view[0]-1 and x+ww/2<=view[2]+1 and y-wh/2>=view[1]-1 and y+wh/2<=view[3]+1:
         return

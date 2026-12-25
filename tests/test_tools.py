@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Unit tests for the process, layout, colour, update and watch tools."""
 from decimal import Decimal
+import contextlib
 import io
 import json
 import os
@@ -62,6 +63,13 @@ class Stored(unittest.TestCase):
             self.assertEqual(dl.bar_hidden(), set())
         dl.set_pref('bar_hide', ['date', 'unknown'])
         self.assertEqual(dl.bar_hidden(), {'date'})
+        self.assertEqual(dl.bar_side(), 'top')
+        for side, room in (('left', (70, 0, 0, 0)), ('right', (0, 0, 70, 0)), ('bottom', (0, 0, 0, 58)),
+                           ('middle', (0, 58, 0, 0)), ([], (0, 58, 0, 0))):  # what it does not know is the top
+            dl.set_pref('bar_side', side)
+            self.assertEqual(dl.bar_room(), room)
+            self.assertEqual(dl.bar_room({'layers': ['asciiwm-bar']}), room)
+            self.assertEqual(dl.bar_room({'layers': ['awm-eye']}), (0, 0, 0, 0))
         (dl.awm_state()/'places.json').write_text('{"a": {"camera": [1]}, "b": {"camera": [1, 2], "zoom": 0.5}}')
         self.assertEqual(list(dl.places()), ['b'])
 
@@ -196,6 +204,46 @@ class Connections(unittest.TestCase):
                 self.assertNotEqual(dd.awake_pid(), first)
                 dd.keep_awake(False)
                 self.assertFalse(dd.awake_again())
+
+    def test_keep_awake_and_the_lid(self):
+        fake = lambda *extra: ('sh', '-c', 'exec sleep 60', *extra, '--who=AsciiWm')  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, XDG_RUNTIME_DIR=tmp, XDG_STATE_HOME=tmp+'/state'), \
+                mock.patch.object(dd, 'awake_pid', side_effect=lambda: dd.number(dd.awake_file())), \
+                mock.patch.object(dd, 'AWAKE', fake()), mock.patch.object(dd, 'AWAKE_LID', ('false',)):
+            self.assertFalse(dd.awake_lid())  # off until asked for
+            self.assertTrue(dd.set_awake_lid(True))
+            self.assertIsNone(dd.awake_pid())  # the choice alone holds nothing
+            self.assertTrue(dd.keep_awake(True))  # lid refused: the plain hold still works
+            first = dd.awake_pid()
+            self.assertFalse(dd.set_awake_lid(True))
+            self.assertFalse(dd.awake_lid())  # and the switch goes back
+            self.assertNotEqual(dd.awake_pid(), first)
+            self.assertFalse(pathlib.Path(f'/proc/{first}').exists())
+            dd.keep_awake(False)
+            path = pathlib.Path(tmp)/'devices'
+            for text, lid in (('B: SW=1\n', True), ('B: SW=0\n', False), ('B: SW=4\n', False), ('B: SW=1 0\n', False), ('', False)):
+                path.write_text(text)
+                self.assertEqual(dd.has_lid(path), lid, text)
+            self.assertIn(dd.has_lid(), (True, False))  # this computer's own list
+
+    def test_logging_out_of_the_desktop_around_the_canvas(self):
+        import importlib.machinery, importlib.util
+        path = str(pathlib.Path(__file__).resolve().parents[1]/'bin/awm')
+        loader = importlib.machinery.SourceFileLoader('awm_logout', path)
+        awm = importlib.util.module_from_spec(importlib.util.spec_from_loader('awm_logout', loader))
+        with mock.patch.dict(os.environ):  # it looks for a live compositor when loaded
+            loader.exec_module(awm)
+        done = lambda rc, out='': mock.Mock(returncode=rc, stdout=out)  # noqa: E731
+        for env, answers, want, rc in (
+                (dict(HYPRLAND_INSTANCE_SIGNATURE='x', XDG_SESSION_ID='3'), [done(0, 'ok')], ['hl.dsp.exit()'], 0),
+                (dict(HYPRLAND_INSTANCE_SIGNATURE='x'), [done(0, 'Invalid dispatcher'), done(0, 'ok')], ['hl.dsp.exit()', 'exit'], 0),
+                (dict(HYPRLAND_INSTANCE_SIGNATURE='gone', XDG_SESSION_ID='3'), [done(4), done(4), done(0)], ['hl.dsp.exit()', 'exit', '3'], 0),
+                (dict(SWAYSOCK='s'), [done(0)], ['exit'], 0), (dict(XDG_SESSION_ID='3'), [done(1)], ['3'], 1), ({}, [], [], 1)):
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(awm, 'run', side_effect=answers) as run, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(awm.host_logout(), rc, env)
+                self.assertEqual([c.args[-1] for c in run.call_args_list], want)
 
     def test_weather(self):
         self.assertEqual([dd.sky(c)[0] for c in (0, 3, 61, 95, 1234)],
@@ -456,7 +504,7 @@ class KeySheet(unittest.TestCase):
             self.skipTest('needs GTK 4')
         rows = keysheet.build({'keys': [('alt+c', '', 'exec /x/awm center'), ('alt+grave', '', 'exec /x/awm widgets toggle bar')],
                                'mouse': [('alt+middle', 'on-window', 'maximize-window-snapped')]})
-        self.assertEqual(rows['window'], [('Alt + C', 'Center it under the status bar'),
+        self.assertEqual(rows['window'], [('Alt + C', 'Center it clear of the status bar'),
                                           ('Alt + C C', 'Tap twice: maximize, and back'),
                                           ('Alt + `', 'Show or hide the status bar')])
         self.assertEqual(rows['mouse'], [('Alt + middle click', 'Maximize with snapped neighbours — window')])

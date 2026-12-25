@@ -9,6 +9,9 @@ Everything is drawn from characters that follow the pointer (bar_skin.py); Setti
   links   weather, network speed, Wi-Fi, Bluetooth, keep awake, updates
   right   media, CPU, memory, GPU, volume, mic, brightness, battery, background, clock, settings, power
 
+It hangs from any edge of the screen. At the left or right the same islands stand on top of each other,
+without the words that need room. Settings writes the choice; the bar then starts itself again.
+
 State is pushed by `asciiwm msg subscribe`, so the radar moves with the camera
 and an idle canvas costs nothing. The accent follows the running background and
 the surfaces follow the illogical-impulse palette when that shell is installed.
@@ -73,7 +76,10 @@ SCENES = {layer: (name, accent) for name, (layer, accent) in dl.BACKDROPS.items(
 STILL = ('still', dl.STILL_ACCENT)
 WARN = '#ff838b'
 SHELL_COLORS = dl.shell_colors()
-MAX_ICONS = 9
+SIDE = dl.bar_side()
+TALL = SIDE in ('left', 'right')
+MARGIN = 8  # between the bar and the edge of the screen
+MAX_ICONS = 6 if TALL else 9
 ZEN_MARK = 'awm-zen.json'
 CAN_UPDATE = bool(shutil.which('checkupdates'))
 # On a narrow screen the first of these go first; apps, snip, icons, volume, battery, Wi-Fi, clock and power always stay.
@@ -111,6 +117,16 @@ window {{ background: transparent; }}
 .asleep image {{ opacity: .38; }}
 .asleep .dash {{ background: alpha({p['dim']}, .35); }}
 .swatch {{ background: {accent}; border-radius: 99px; min-width: 12px; min-height: 12px; }}
+"""
+
+
+def tall_css():
+    """On top of the others: a bar at the left or right."""
+    return """
+.island { padding: 6px 3px; min-width: 44px; min-height: 0; }
+.island button { padding: 0; min-height: 29px; }
+.island button.tool { padding: 0; min-height: 26px; }
+.island .main { font-size: 11px; }
 """
 
 
@@ -159,8 +175,15 @@ def lit(widget, on, cls='lit'):
     (widget.add_css_class if on else widget.remove_css_class)(cls)
 
 
+def line(spacing=0, **kw):
+    """Things along the bar: beside each other, or below each other where it stands."""
+    return Gtk.Box(orientation=Gtk.Orientation.VERTICAL if TALL else Gtk.Orientation.HORIZONTAL, spacing=spacing, **kw)
+
+
 def label(cls, text='', chars=0):
-    lab = Gtk.Label(label=text, xalign=0, css_classes=cls.split())
+    lab = Gtk.Label(label=text, xalign=.5 if TALL else 0, css_classes=cls.split())
+    if TALL:
+        lab.set_justify(Gtk.Justification.CENTER)
     if chars:
         lab.set_ellipsize(Pango.EllipsizeMode.END)
         lab.set_width_chars(chars)
@@ -187,10 +210,26 @@ def on_scroll(widget, action):
     widget.add_controller(c)
 
 
+class Pairs(Gtk.Grid):
+    """Buttons two by two, without gaps where one is hidden."""
+    def __init__(self, buttons):
+        super().__init__(column_homogeneous=True)
+        self.buttons, self.shown = buttons, []
+
+    def arrange(self):
+        shown = [b for b in self.buttons if b.get_visible()]
+        if shown != self.shown:
+            for b in self.shown:
+                self.remove(b)
+            for n, b in enumerate(shown):
+                self.attach(b, n % 2, n // 2, 1, 1)
+            self.shown = shown
+
+
 class Ring(Gtk.Overlay):
     """A gauge with a symbol, or a short word when the symbol font is missing."""
     def __init__(self, bar, glyph='', word='', size=28):
-        super().__init__(valign=Gtk.Align.CENTER)
+        super().__init__(valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
         self.bar, self.value, self.warn = bar, 0.0, False
         bar.rings.append(self)
         self.area = Gtk.DrawingArea(content_width=size, content_height=size)
@@ -233,7 +272,7 @@ class Ring(Gtk.Overlay):
 
 class Radar(Gtk.DrawingArea):
     """Every window to scale, plus the frame you are looking through."""
-    W, H = 150, 32
+    W, H = (44, 52) if TALL else (150, 32)
 
     def __init__(self, bar):
         super().__init__(content_width=self.W, content_height=self.H, valign=Gtk.Align.CENTER,
@@ -340,8 +379,9 @@ class Bar:
         LS.set_namespace(win, NAME.replace('.', '-'))
         LS.set_layer(win, LS.Layer.TOP)
         LS.set_exclusive_zone(win, -1)  # float over the canvas, reserve no space
-        LS.set_anchor(win, LS.Edge.TOP, True)  # one edge only: the rest stays clickable
-        LS.set_margin(win, LS.Edge.TOP, 8)
+        edge = getattr(LS.Edge, SIDE.upper())
+        LS.set_anchor(win, edge, True)  # one edge only: the rest stays clickable
+        LS.set_margin(win, edge, MARGIN)
         LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
         win.connect('close-request', lambda *_: self.loop.quit())
         self.style = Gtk.CssProvider()
@@ -349,12 +389,12 @@ class Bar:
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.wanted, self.fitted, self.drawn_date = {}, None, ''
         self.idle = ()  # shown, but with nothing to tell: these step aside first
-        row = self.row = Gtk.Box(spacing=8)
+        row = self.row = line(8)
         lib = skin.load(ROOT / 'bar-strip.so')
         self.ascii = bool(lib) and dl.bar_ascii()
         self.skin = skin.Skin(lib, SOCK, self.layout_items) if lib else None
         if self.skin:
-            self.skin.origin = lambda: ((dl.viewport(self.st)[0] - self.skin.get_width()) / 2, 8)
+            self.skin.origin = self.corner
             stack = Gtk.Overlay(child=self.skin)
             stack.add_overlay(row)
             stack.set_measure_overlay(row, True)
@@ -380,9 +420,15 @@ class Bar:
         self.dress()
 
     # ------------------------------------------------------------ layout
+    def corner(self):
+        """Where the bar starts on the screen."""
+        (wide, high), w, h = dl.viewport(self.st), self.skin.get_width(), self.skin.get_height()
+        return ({'left': MARGIN, 'right': wide - w - MARGIN}.get(SIDE, (wide - w) / 2),
+                {'top': MARGIN, 'bottom': high - h - MARGIN}.get(SIDE, (high - h) / 2))
+
     @staticmethod
     def island(*children, spacing=4):
-        box = Gtk.Box(spacing=spacing, css_classes=['island'], valign=Gtk.Align.CENTER)
+        box = line(spacing, css_classes=['island'], valign=Gtk.Align.CENTER)
         for child in children:
             box.append(child)
         return box
@@ -416,7 +462,8 @@ class Bar:
             if action is None:
                 self.cards[name] = self.kit[name]
         on_press(self.kit['snip'], 3, lambda *_: run(AWM, 'shot', '--copy'))
-        return self.island(*self.kit.values(), spacing=0)
+        self.pairs = Pairs(list(self.kit.values())) if TALL else None
+        return self.island(*([self.pairs] if TALL else self.kit.values()), spacing=0)
 
     @staticmethod
     def card(name):
@@ -443,7 +490,7 @@ class Bar:
         text.append(self.app_name)
         text.append(self.app_title)
         self.focus_button = button(text, 'Fit the focused window', lambda: run(AWM, 'fit'))
-        self.strip = Gtk.Box(spacing=2)
+        self.strip = line(2)
         self.more = button(label('main'), 'Every window · Mission Control',
                            lambda: run(AWMW, 'toggle', 'mission'))
         return self.island(self.focus_button, self.strip, self.more)
@@ -452,7 +499,7 @@ class Bar:
         toggle = self.card
         self.sky_glyph = label('glyph' if self.symbols else 'word')
         self.sky_text = label('main')
-        sky = Gtk.Box(spacing=4)
+        sky = line(0 if TALL else 4)
         sky.append(self.sky_glyph)
         sky.append(self.sky_text)
         self.weather = button(sky, '', toggle('weather'))
@@ -490,16 +537,17 @@ class Bar:
     def right(self):
         self.media_ring = Ring(self, 'music_note', 'PLAY')
         self.media_text = label('main', chars=16)
-        media = Gtk.Box(spacing=6)
+        media = line(6)
         media.append(self.media_ring)
-        media.append(self.media_text)
+        if not TALL:
+            media.append(self.media_text)
         self.media = button(media, '', lambda: self.play('play-pause'))
         on_press(self.media, 3, lambda *_: self.play('next'))
         self.media.set_visible(False)
 
         self.cpu_ring = Ring(self, 'memory', 'CPU')
         self.ram_ring = Ring(self, 'memory_alt', 'RAM')
-        stats = Gtk.Box(spacing=5)
+        stats = line(2 if TALL else 5)
         stats.append(self.cpu_ring)
         stats.append(self.ram_ring)
         self.stats = button(stats, '', lambda: run(AWMW, 'toggle', 'sysmon'))
@@ -523,9 +571,9 @@ class Bar:
         for w in (self.mic, self.light):
             w.set_visible(False)
         self.power = button(label('glyph' if self.symbols else 'word', 'power_settings_new' if self.symbols else 'OFF'),
-                            'Lock, log out, sleep, restart, shut down' if dl.is_session() else 'Lock, sleep, restart, shut down', self.card('power'))
+                            'Lock, log out, sleep, restart, shut down', self.card('power'))
         self.time, self.date = label('clock'), label('sub')
-        clock = Gtk.Box(spacing=7)
+        clock = line(2 if TALL else 7)
         clock.append(self.time)
         clock.append(self.date)
         gear = label('glyph' if self.symbols else 'main', 'tune' if self.symbols else '⚙')
@@ -581,7 +629,8 @@ class Bar:
 
     def restyle(self):
         self.style.load_from_string(css(self.colors, self.accent) +
-                                    (ascii_css(self.colors, self.accent) if self.ascii else ''))
+                                    (ascii_css(self.colors, self.accent) if self.ascii else '') +
+                                    (tall_css() if TALL else ''))
         if self.skin:
             c = self.colors
             self.skin.colours(self.accent, c['text'], c['dim'], c['line'], c['bg'], c['raised'])
@@ -616,7 +665,7 @@ class Bar:
                 if child.get_visible():
                     b = bounds(child)
                     if b and isinstance(child, Gtk.Button):
-                        found.append(Item(skin.BUTTON, 0, *b))
+                        found.append(Item(skin.BUTTON, skin.FLAT, *b))
                     if b and isinstance(child, (Gtk.Label, Gtk.Image)) and b[2] > 0:
                         found.append(Item(skin.QUIET, 0, *b, .12 if child is self.time or child is self.date and self.drawn_date else .20))
                     walk(child)
@@ -644,7 +693,10 @@ class Bar:
                 found.append(Item(skin.FRAME, 0, b[0]+frame[0], b[1]+frame[1], *frame[2:]))
         b = bounds(self.time)
         if b:
-            found.append(Item(skin.CLOCK, 0, *b, 0, skin.rgb(c['text']), self.time.get_text().encode()))
+            lines = self.time.get_text().split('\n')  # hours over minutes where the bar stands
+            for n, text in enumerate(lines):
+                high = b[3] / len(lines)
+                found.append(Item(skin.CLOCK, 0, b[0], b[1] + n*high, b[2], high, 0, skin.rgb(c['text']), text.encode()))
         b = self.drawn_date and bounds(self.date)
         if b:
             x = b[0]
@@ -724,7 +776,7 @@ class Bar:
         for card, b in self.cards.items():
             lit(b, 'awm-' + card in open_now)
         lit(self.gpu, 'awm-thermal' in open_now)  # the battery opens the same card
-        self.want(radar=True, title=True, stats=True, apps=True, background=True, date=True)
+        self.want(radar=True, title=not TALL, stats=True, apps=True, background=True, date=True)
         focused = next((w for w in self.windows if w.get('is_focused')), None)
         name = (focused.get('app_id') or 'Window') if focused else 'AsciiWm'
         self.app_name.set_text(name.removesuffix('.exe').rsplit('.', 1)[-1])
@@ -754,12 +806,12 @@ class Bar:
 
     def fit(self):
         """Show what is wanted, then drop the least important parts until the bar fits the screen."""
-        width = dl.viewport(self.st)[0]
+        room = dl.viewport(self.st)[1 if TALL else 0] - 2*MARGIN
         shown = {name for name, on in self.wanted.items() if on and name not in self.hidden}
-        key = (width, frozenset(shown), len(self.apps), self.more.get_child().get_text(), self.date.get_text(),
+        key = (room, frozenset(shown), len(self.apps), self.more.get_child().get_text(), self.date.get_text(),
                self.sky_text.get_text(), self.ascii, self.idle)
         self.touch()
-        fits = lambda: self.row.measure(Gtk.Orientation.HORIZONTAL, -1)[1] <= width - 16  # noqa: E731
+        fits = lambda: self.row.measure(self.row.get_orientation(), -1)[1] <= room  # noqa: E731
         if key == self.fitted and fits():  # a longer title or speed can outgrow it too
             return
         self.fitted = key
@@ -768,6 +820,8 @@ class Bar:
             self.draw_date(room=drop is None)
             for name, w in self.parts.items():
                 w.set_visible(name in shown)
+            if self.pairs:
+                self.pairs.arrange()
             self.links.set_visible(any(w.get_visible() for w in self.link_parts))
             self.tools.set_visible(any(w.get_visible() for w in self.kit.values()))
             self.centre.set_visible(any(w.get_visible() for w in (self.focus_button, self.strip, self.more)))
@@ -940,7 +994,15 @@ class Bar:
         return False
 
     # ------------------------------------------------------------ remembered session
+    def move(self):
+        """Another edge needs another shape. Same process, so whoever started the bar still knows it."""
+        if self.stream and self.stream.poll() is None:
+            self.stream.terminate()
+        os.execve(sys.executable, [sys.executable] + sys.argv, CHILD_ENV)
+
     def prefs_changed(self, *_):
+        if dl.bar_side() != SIDE:
+            self.move()
         hidden, chosen = dl.bar_hidden(), bool(self.skin) and dl.bar_ascii()
         if chosen != self.ascii:
             self.ascii, self.fitted = chosen, None
@@ -995,18 +1057,19 @@ class Bar:
                 dl.canvas_msg('move', '--id', str(win['id']), str(at[0]), str(at[1]))
 
     def tell_time(self):
-        now = time.strftime('%H:%M')
+        now = time.strftime('%H\n%M' if TALL else '%H:%M')
         self.time.set_text(now)
-        # Drawn from characters, the clock is wider than the words it stands in for.
-        self.time.set_size_request(round(self.skin.lib.strip_clock_width(now.encode())) if self.ascii else -1, -1)
-        self.date.set_text(time.strftime('%a %d %b'))
+        # Drawn from characters, the clock is bigger than the words it stands in for.
+        self.time.set_size_request(round(self.skin.lib.strip_clock_width(now.split('\n')[0].encode())) if self.ascii else -1,
+                                   68 if self.ascii and TALL else -1)
+        self.date.set_text(time.strftime('%a\n%d\n%b' if TALL else '%a %d %b'))
         self.draw_date()
         self.touch()
 
     def draw_date(self, room=True):
         """Characters for the date too, unless the bar is short of room or its letters are not among them."""
         text = self.date.get_text().upper().replace('.', '')
-        wide = self.skin.lib.strip_date_width(text.encode()) if self.ascii and room else 0
+        wide = self.skin.lib.strip_date_width(text.encode()) if self.ascii and room and not TALL else 0
         self.drawn_date = text if wide else ''
         self.date.set_opacity(0 if wide else 1)
         self.date.set_size_request(round(wide) + 3 if wide else -1, -1)
