@@ -111,7 +111,7 @@ Maintainer: Euroysx <86921629+Euroysx@users.noreply.github.com>
 Installed-Size: $(du -sk --exclude=DEBIAN $dest | cut -f1)
 Depends: $libs, $(list "${needs[@]}")
 Recommends: $(list "${extra[@]}")
-Suggests: greetd${ours:+
+Suggests: greetd, fonts-noto-cjk${ours:+
 Provides: $ours
 Conflicts: $ours, asciiwm-layer-shell
 Replaces: $ours, asciiwm-layer-shell}
