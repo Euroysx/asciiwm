@@ -83,9 +83,9 @@ ICONS = 6 if TALL else 9  # windows that get an icon before other parts make roo
 MOST_ICONS = 40  # where the screen has the room
 ZEN_MARK = 'awm-zen.json'
 CAN_UPDATE = bool(shutil.which('checkupdates'))
-# On a narrow screen the first of these go first.
+# On a narrow screen the first of these go first. 'wide date' is the date in characters: after it comes the plain one.
 DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'brightness', 'media', 'notes', 'zen', 'weather', 'stats',
-              'gpu', 'mic', 'background', 'updates', 'clipboard', 'date', 'radar', 'record', 'awake', 'bluetooth',
+              'gpu', 'mic', 'background', 'updates', 'clipboard', 'wide date', 'date', 'radar', 'record', 'awake', 'bluetooth',
               'picker')
 # Only on tiny screens. The zoom ring, apps, clock, settings and power always stay.
 LAST_RESORT = ('battery', 'volume', 'wifi', 'snip')
@@ -94,7 +94,7 @@ LAST_RESORT = ('battery', 'volume', 'wifi', 'snip')
 def making_room(idle=()):
     """What gives way, step by step: the name of a part, or how many icons are left."""
     early = DROP_ORDER.index('updates')
-    return ('wide date', *idle, *DROP_ORDER[:early], ICONS*2//3, *DROP_ORDER[early:], ICONS//3, *LAST_RESORT, 1, 0)
+    return (*idle, *DROP_ORDER[:early], ICONS*2//3, *DROP_ORDER[early:], ICONS//3, *LAST_RESORT, 1, 0)
 
 
 def css(p, accent):
@@ -377,7 +377,7 @@ class Bar:
         self.colors, self.palette_mtime = dl.shell_palette(), self.mtime()
         self.wake, self.link_wake = threading.Event(), threading.Event()
         self.stream = None
-        self.hidden = dl.bar_hidden()
+        self.hidden, self.half_days = dl.bar_hidden(), dl.clock_12()
         self.rings, self.cards, self.menus = [], {}, {}
 
         win = self.win = Gtk.Window(title='AsciiWm Bar', decorated=False, resizable=False)
@@ -708,7 +708,8 @@ class Bar:
             lines = self.time.get_text().split('\n')  # hours over minutes where the bar stands
             for n, text in enumerate(lines):
                 high = b[3] / len(lines)
-                found.append(Item(skin.CLOCK, 0, b[0], b[1] + n*high, b[2], high, 0, skin.rgb(c['text']), text.encode()))
+                left = b[0] + (max(0, (b[2] - self.skin.lib.strip_clock_width(text.encode())) / 2 - 1) if TALL else 0)
+                found.append(Item(skin.CLOCK, 0, left, b[1] + n*high, b[2], high, 0, skin.rgb(c['text']), text.encode()))
         b = self.drawn_date and bounds(self.date)
         if b:
             x = b[0]
@@ -1072,6 +1073,10 @@ class Bar:
             self.ascii, self.fitted = chosen, None
             self.dress()
             self.fit()
+        if dl.clock_12() != self.half_days:
+            self.half_days = dl.clock_12()
+            self.tell_time()
+            self.fit()
         if hidden != self.hidden:
             self.hidden = hidden
             self.show(self.st)
@@ -1121,11 +1126,14 @@ class Bar:
                 dl.canvas_msg('move', '--id', str(win['id']), str(at[0]), str(at[1]))
 
     def tell_time(self):
-        now = time.strftime('%H\n%M' if TALL else '%H:%M')
+        now = dl.clock_text()
+        if TALL:
+            now = now.replace(':', '\n').replace(' ', '\n')
         self.time.set_text(now)
         # Drawn from characters, the clock is bigger than the words it stands in for.
-        self.time.set_size_request(round(self.skin.lib.strip_clock_width(now.split('\n')[0].encode())) if self.ascii else -1,
-                                   68 if self.ascii and TALL else -1)
+        lines = now.split('\n')  # hours over minutes, and AM or PM, where the bar stands
+        wide = max(self.skin.lib.strip_clock_width(part.encode()) for part in lines) if self.ascii else 0
+        self.time.set_size_request(round(wide) + 3 if wide else -1, 29*len(lines) if self.ascii and TALL else -1)
         self.date.set_text(time.strftime('%a\n%d\n%b' if TALL else '%a %d %b'))
         self.draw_date()
         self.touch()

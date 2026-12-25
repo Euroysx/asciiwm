@@ -473,6 +473,18 @@ class TradingTerminal(unittest.TestCase):
             (pathlib.Path(tmp)/'awm/record.lock').write_text(str(os.getpid()))
             self.assertFalse(dd.recording())
 
+    def test_the_clock_reads_as_chosen(self):
+        import datetime
+        for hour, wide, short in ((0, '00:05', '12:05 AM'), (9, '09:05', '9:05 AM'), (12, '12:05', '12:05 PM'), (23, '23:05', '11:05 PM')):
+            at = datetime.datetime(2026, 1, 2, hour, 5)
+            for t in (at, at.timetuple()):
+                for twelve, want in ((False, wide), (True, short)):
+                    with mock.patch.object(dl, 'prefs', return_value={'clock_12': twelve}):
+                        self.assertEqual(dl.clock_text(t), want)
+                        self.assertEqual(dl.clock_text(t, half=False), want.split()[0])
+        with mock.patch.object(dl, 'prefs', return_value={'clock_12': 'yes'}):
+            self.assertEqual(dl.clock_half(at), '')
+
     def test_bar_parts_are_consistent(self):
         source = (ROOT/'widgets/bar.py').read_text()
         order = set(re.findall(r"'(\w+)'", re.search(r'DROP_ORDER = \((.*?)\)', source, re.S)[1]))

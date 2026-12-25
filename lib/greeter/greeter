@@ -15,12 +15,13 @@ text(){
 if ((tries >= 2)) || [[ ! -d $run ]]; then text; fi
 printf '%s %s\n' "$boot" $((tries + 1)) > "$state/failed"
 
-scene=eye rgb=ff8a7a
-# One word and one colour, written by the owner of the PC. Anything else is not used.
-if [[ -f /var/lib/awm-login/look ]] && read -r a b _ < /var/lib/awm-login/look && [[ $a =~ ^[a-z]{1,20}$ && $b =~ ^[0-9a-f]{6}$ ]]; then
+scene=eye rgb=ff8a7a hours=24
+# One word, one colour and perhaps 12 for AM and PM, written by the owner of the PC. Anything else is not used.
+if [[ -f /var/lib/awm-login/look ]] && read -r a b c _ < /var/lib/awm-login/look && [[ $a =~ ^[a-z]{1,20}$ && $b =~ ^[0-9a-f]{6}$ ]]; then
   scene=$a rgb=$b
+  if [[ $c == 12 ]]; then hours=12; fi
 fi
-export AWM_SCENE=$scene AWM_RGB=$rgb XCURSOR_PATH=$PWD/icons:/usr/share/icons
+export AWM_SCENE=$scene AWM_RGB=$rgb AWM_CLOCK=$hours XCURSOR_PATH=$PWD/icons:/usr/share/icons
 export XDG_CURRENT_DESKTOP=asciiwm XDG_SESSION_TYPE=wayland
 unset WAYLAND_DISPLAY DISPLAY WAYLAND_SOCKET
 rm -f "$run/awm-login.up" "$run/awm-login.ok"

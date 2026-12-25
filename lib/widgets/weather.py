@@ -57,7 +57,7 @@ def render():
         for x, w in enumerate((label(name), what, label(rain, 'small', 1), label(degrees(d['low'], u), 'dim', 1),
                                label(degrees(d['high'], u), None, 1))):
             days.attach(w, x, i, 1, 1)
-    status.set_text(f'{place["name"]} · {time.strftime("%H:%M", time.localtime(known.get("time", 0)))} · open-meteo.com')
+    status.set_text(f'{place["name"]} · {dl.clock_text(time.localtime(known.get("time", 0)))} · open-meteo.com')
 
 
 def refresh():
