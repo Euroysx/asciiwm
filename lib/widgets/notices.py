@@ -1,0 +1,356 @@
+#!/usr/bin/python3
+"""Notifications drawn with characters, when AsciiWm is the window manager.
+
+This is the notification service of the login (org.freedesktop.Notifications), so every
+app that notifies ends up here. All notices share one window, because the painter of the
+characters keeps one picture per program.
+"""
+import atexit
+import html
+import io
+import os
+from pathlib import Path
+import re
+import signal
+import sys
+import time
+from urllib.parse import unquote, urlparse
+
+LIB = 'libgtk4-layer-shell.so.0'
+if __name__ == '__main__' and 'libgtk4-layer-shell' not in os.environ.get('LD_PRELOAD', ''):
+    env = dict(os.environ, LD_PRELOAD=LIB + (':' + os.environ['LD_PRELOAD'] if os.environ.get('LD_PRELOAD') else ''))
+    os.execve(sys.executable, [sys.executable] + sys.argv, env)
+
+WIDE, SHOWN = 380, 4            # px, and how many at once; the rest wait
+STAY = {0: 4.0, 1: 7.0, 2: 0.0}  # seconds by urgency; 0 stays until it is dismissed
+EXPIRED, DISMISSED, CLOSED = 1, 2, 3
+NAME, PATH = 'org.freedesktop.Notifications', '/org/freedesktop/Notifications'
+XML = """<node><interface name="org.freedesktop.Notifications">
+<method name="GetCapabilities"><arg type="as" direction="out"/></method>
+<method name="GetServerInformation"><arg type="s" direction="out"/><arg type="s" direction="out"/>
+ <arg type="s" direction="out"/><arg type="s" direction="out"/></method>
+<method name="Notify"><arg type="s" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="in"/>
+ <arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="as" direction="in"/>
+ <arg type="a{sv}" direction="in"/><arg type="i" direction="in"/><arg type="u" direction="out"/></method>
+<method name="CloseNotification"><arg type="u" direction="in"/></method>
+<signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
+<signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
+</interface></node>"""
+TAGS = re.compile(r'</?(?:b|i|u|a|p|tt|big|small|span|img)\b[^<>]*>', re.I)
+SAME = 'x-canonical-private-synchronous', 'x-dunst-stack-tag'  # volume keys and the like replace their last one
+
+
+def plain(text, most=600):
+    """The words of a body: apps may send simple markup, and characters need none."""
+    text = html.unescape(TAGS.sub('', re.sub(r'<br\s*/?>', '\n', text, flags=re.I)))
+    text = ''.join(c for c in text if c == '\n' or c.isprintable())
+    text = re.sub(r'\n{2,}', '\n', text).strip()
+    return text if len(text) <= most else text[:most - 1] + '…'
+
+
+class Notice:
+    def __init__(self, number, app, icon, title, body, actions, hints, wait, sender=''):
+        self.id, self.app, self.icon, self.hints, self.sender = number, plain(app, 40), icon, hints, sender
+        self.title, self.body = plain(title, 160).replace('\n', ' '), plain(body)
+        self.actions = [(k, plain(v, 40)) for k, v in zip(actions[::2], actions[1::2])]
+        level = hints.get('urgency', 1)
+        self.level = level if level in STAY else 1
+        self.left = wait / 1000 if wait > 0 else 0.0 if wait == 0 else STAY[self.level]  # seconds it still stays
+        self.forever = not self.left
+        value = hints.get('value')
+        self.value = max(0, min(100, value)) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+        self.at = time.strftime('%H:%M')
+
+    @property
+    def tag(self):
+        return next(((self.app, self.hints[k]) for k in SAME if self.hints.get(k)), None)
+
+
+class Stack:
+    """Which notices there are, newest first. Knows nothing of windows, so it can be tested."""
+    def __init__(self):
+        self.items, self.last = [], 0
+
+    def add(self, replaces, *what):
+        old = next((n for n in self.items if n.id == replaces), None) if replaces else None
+        if not old:
+            fresh = Notice(0, *what)
+            old = next((n for n in self.items if fresh.tag and n.tag == fresh.tag), None)
+        if old:
+            notice = Notice(old.id, *what)
+            self.items[self.items.index(old)] = notice
+        else:
+            self.last = self.last % 0xffffffff + 1
+            notice = Notice(self.last, *what)
+            self.items.insert(0, notice)
+        return notice
+
+    def shown(self):
+        """The newest ones; what needs an answer is not pushed out by what does not."""
+        urgent = [n for n in self.items if n.level == 2][:SHOWN]
+        others = [n for n in self.items if n.level != 2][:SHOWN - len(urgent)]
+        return [n for n in self.items if n in urgent or n in others]
+
+    def pass_time(self, seconds):
+        """Only what can be read gets older. Returns the ones that are done."""
+        done = []
+        for n in self.shown():
+            if not n.forever:
+                n.left -= seconds
+                if n.left <= 0:
+                    done.append(n)
+        return done
+
+    def take(self, number):
+        found = next((n for n in self.items if n.id == number), None)
+        if found:
+            self.items.remove(found)
+        return found
+
+
+def owner(windows, notice, pid):
+    """The window of the app that sent it, to fly there."""
+    entry = str(notice.hints.get('desktop-entry') or '').lower().removesuffix('.desktop')
+    windows = [w for w in windows if not w.get('is_widget')]
+    return (next((w for w in windows if pid and w.get('pid') == pid), None) or
+            next((w for w in windows if entry and (w.get('app_id') or '').lower() == entry), None))
+
+
+def main():
+    os.environ.setdefault('GSK_RENDERER', 'cairo')
+    sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent)]
+    import cairo
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Gtk4LayerShell', '1.0')
+    gi.require_version('GdkPixbuf', '2.0')
+    from gi.repository import GdkPixbuf, Gio, GLib, Gtk, Gtk4LayerShell as LS, Pango
+    import awmlib as dl
+    import kit
+    import chars
+
+    if os.environ.get('XDG_CURRENT_DESKTOP') != 'asciiwm':
+        sys.exit('awm-notices: start this inside AsciiWm')
+    GLib.set_prgname('awm-notices')
+    Gtk.init()
+    kit._init_css()
+    lib = chars.painter() if kit.ASCII else None
+    stack, loop = Stack(), GLib.MainLoop()
+    signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(loop.quit))
+
+    win = Gtk.Window(title='AsciiWm · Notices', decorated=False, resizable=False)
+    LS.init_for_window(win)
+    LS.set_namespace(win, 'awm-notices')
+    LS.set_layer(win, LS.Layer.OVERLAY)
+    for edge in (LS.Edge.TOP, LS.Edge.RIGHT):
+        LS.set_anchor(win, edge, True)
+    LS.set_exclusive_zone(win, -1)
+    LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
+    card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=['card'])
+    card.set_size_request(WIDE, -1)
+    win.set_child(chars.dressed(card, lib=lib) if kit.ASCII else card)
+    body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=17, margin_bottom=15,
+                   margin_start=17, margin_end=17)
+    card.append(body)
+    over = Gtk.EventControllerMotion()  # reading takes the time it takes
+    win.add_controller(over)
+    bus = None
+    clock = {'timer': 0, 'last': 0}
+
+    def words(text, style=None, lines=1, **more):
+        lab = Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=30, hexpand=True,
+                        css_classes=[style] if style else [], **more)
+        if lines > 1:
+            lab.set_wrap(True)
+            lab.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            lab.set_lines(lines)
+        return lab
+
+    def picture(notice):
+        """What the app wants to show, as characters. Anything unreadable is simply left out."""
+        if not lib:
+            return None
+        import bar_skin
+        hints, px = notice.hints, 56
+        try:
+            pix, data = None, hints.get('image-data') or hints.get('image_data')
+            name = hints.get('image-path') or hints.get('image_path') or notice.icon
+            if data:
+                w, h, stride, alpha, bits, _n, raw = data
+                raw = bytes(raw)
+                if bits == 8 and 0 < w <= 2048 and 0 < h <= 2048 and stride >= w*(3 + alpha) and \
+                        len(raw) >= stride*(h - 1) + w*(3 + alpha):
+                    pix = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(raw), GdkPixbuf.Colorspace.RGB, alpha, 8, w, h, stride)
+            elif name:
+                path = unquote(urlparse(name).path) if name.startswith('file://') else name
+                if not path.startswith('/'):
+                    if path.endswith('-symbolic'):
+                        return None  # one dark colour: nothing to see on a dark ground
+                    theme = Gtk.IconTheme.get_for_display(win.get_display())
+                    if not theme.has_icon(path):
+                        return None
+                    file = theme.lookup_icon(path, None, 64, 1, Gtk.TextDirection.NONE, 0).get_file()
+                    path = file.get_path() if file else None
+                if path and Path(path).is_file() and Path(path).stat().st_size < 8 << 20:
+                    pix = GdkPixbuf.Pixbuf.new_from_file_at_size(path, 128, 128)
+            if not pix:
+                return None
+            ok, png = pix.save_to_bufferv('png', [], [])
+            shown = bar_skin.Picture(lib, chars.COLOURS[4])
+            shown.put(cairo.ImageSurface.create_from_png(io.BytesIO(png)))
+            shown.set_size_request(px, px)
+            shown.set_hexpand(False)
+            shown.set_vexpand(False)
+            shown.set_valign(Gtk.Align.START)
+            return shown
+        except (GLib.Error, OSError, ValueError, TypeError, cairo.Error):
+            return None
+
+    def button(text, style, call):
+        b = Gtk.Button(label=text, css_classes=[style] if style else [], focusable=False)
+        b.connect('clicked', lambda *_: call())
+        return b
+
+    def one(notice):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        head = Gtk.Box(spacing=8)
+        name = words(('!! ' if notice.level == 2 else '') + (notice.app or 'notice').upper(), 'brand')
+        head.append(name)
+        head.append(Gtk.Label(label=notice.at, css_classes=['tiny']))
+        head.append(button('[x]' if kit.ASCII else '×', 'close', lambda: end(notice.id, DISMISSED)))
+        box.append(head)
+        row = Gtk.Box(spacing=12)
+        icon = picture(notice)
+        if icon:
+            row.append(icon)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True, valign=Gtk.Align.CENTER)
+        if notice.title:
+            text.append(words(notice.title, 'warn' if notice.level == 2 else None, 2))
+        if notice.body:
+            text.append(words(notice.body, 'small', 5))
+        row.append(text)
+        box.append(row)
+        if notice.value is not None:
+            box.append(Gtk.ProgressBar(fraction=notice.value / 100))
+        named = [(k, v) for k, v in notice.actions if k != 'default' and v][:3]
+        if named:
+            line = Gtk.Box(spacing=8, homogeneous=True, margin_top=2)
+            for key, label in named:
+                b = button(label, None, lambda k=key: act(notice.id, k))
+                b.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+                line.append(b)
+            box.append(line)
+        # A click answers it, a right click only puts it away.
+        for number, call in ((1, lambda: act(notice.id, 'default')), (3, lambda: end(notice.id, DISMISSED))):
+            click = Gtk.GestureClick(button=number)
+            click.connect('released', lambda _g, _n, _x, _y, c=call: c())
+            (row if number == 1 else box).add_controller(click)
+        return box
+
+    def show():
+        kit.empty(body)
+        notices = stack.shown()
+        for i, notice in enumerate(notices):
+            if i:
+                body.append(Gtk.Separator())
+            body.append(one(notice))
+        waiting = len(stack.items) - len(notices)
+        if waiting:
+            body.append(Gtk.Separator())
+            foot = Gtk.Box(spacing=8)
+            foot.append(words(f'+{waiting} more', 'small'))
+            foot.append(button('Clear all', 'ghost', clear))
+            body.append(foot)
+        if notices:
+            room = dl.bar_room(dl.state() or {'layers': []})
+            LS.set_margin(win, LS.Edge.TOP, room[1] + 10)
+            LS.set_margin(win, LS.Edge.RIGHT, room[2] + 12)
+            win.present()
+            if not clock['timer']:
+                clock['last'] = time.monotonic()
+                clock['timer'] = GLib.timeout_add(250, tick)
+        else:
+            win.set_visible(False)
+        win.queue_resize()
+
+    def tick():
+        now = time.monotonic()
+        gone, clock['last'] = min(1, now - clock['last']), now
+        if not over.contains_pointer():
+            done = stack.pass_time(gone)
+            for notice in done:
+                end(notice.id, EXPIRED, draw=False)
+            if done:
+                show()
+        if stack.items:
+            return True
+        clock['timer'] = 0
+        return False
+
+    def tell(signal_name, *values):
+        if bus:
+            bus.emit_signal(None, PATH, NAME, signal_name, GLib.Variant('(us)' if signal_name == 'ActionInvoked' else '(uu)', values))
+
+    def end(number, why, draw=True):
+        if stack.take(number):
+            tell('NotificationClosed', number, why)
+            if draw:
+                show()
+
+    def clear():
+        for notice in list(stack.items):
+            end(notice.id, DISMISSED, draw=False)
+        show()
+
+    def act(number, key):
+        notice = next((n for n in stack.items if n.id == number), None)
+        if not notice:
+            return
+        if key in dict(notice.actions):
+            tell('ActionInvoked', number, key)
+        if key == 'default':
+            try:
+                pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                                    'GetConnectionUnixProcessID', GLib.Variant('(s)', (notice.sender,)), None, 0, 500, None).unpack()[0]
+            except GLib.Error:  # it sent this and ended, as notify-send does
+                pid = 0
+            window = owner((dl.state() or {}).get('windows', []), notice, pid)
+            if window:
+                dl.focus_window(window)
+        if not notice.hints.get('resident'):
+            end(number, DISMISSED)
+
+    def called(_bus, sender, _path, _iface, method, args, call):
+        reply = None
+        if method == 'GetCapabilities':
+            reply = GLib.Variant('(as)', (['body', 'actions', 'icon-static', 'x-canonical-private-synchronous'],))
+        elif method == 'GetServerInformation':
+            reply = GLib.Variant('(ssss)', ('AsciiWm', 'AsciiWm', '1.0', '1.2'))
+        elif method == 'Notify':
+            app, replaces, icon, title, text, actions, hints, wait = args.unpack()
+            notice = stack.add(replaces, app, icon, title, text, actions, hints, wait, sender)
+            show()
+            reply = GLib.Variant('(u)', (notice.id,))
+        elif method == 'CloseNotification':
+            end(args.unpack()[0], CLOSED)
+        call.return_value(reply)
+
+    def got_bus(connection, _name):
+        nonlocal bus
+        bus = connection
+        bus.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], called, None, None)
+
+    def got_name(*_):
+        dl.write_pid('notices', os.getpid())
+        atexit.register(dl.clear_pid, 'notices')
+
+    def lost(*_):  # somebody else does it, or took over
+        loop.quit()
+    Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.REPLACE | Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
+                     got_bus, got_name, lost)
+    loop.run()
+
+
+if __name__ == '__main__':
+    main()
