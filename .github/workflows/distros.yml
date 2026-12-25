@@ -32,6 +32,7 @@ jobs:
           - {name: Debian 13, image: 'debian:trixie'}
           - {name: Ubuntu 26.04, image: 'ubuntu:26.04'}
           - {name: Ubuntu 24.04, image: 'ubuntu:24.04'}
+          - {name: Linux Mint 22.3, image: 'linuxmintd/mint22.3-amd64'}
           - {name: Fedora, image: 'fedora:latest'}
           - {name: openSUSE Tumbleweed, image: 'opensuse/tumbleweed'}
           - {name: Void Linux, image: 'ghcr.io/void-linux/void-glibc-full', first: 'xbps-install -Syu xbps && xbps-install -yu && xbps-install -y bash'}

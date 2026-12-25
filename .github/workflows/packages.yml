@@ -48,6 +48,9 @@ jobs:
         run: |
           docker run --rm -e CI=1 -v "$PWD:/src:ro" -v "$PWD/out:/out:ro" ${{ matrix.image }} \
             sh -c "${{ matrix.first || 'true' }} && bash /src/tests/ci-package.sh /out"
+      - name: the same package on Linux Mint
+        if: matrix.name == 'ubuntu2404-x86_64'
+        run: docker run --rm -e CI=1 -v "$PWD:/src:ro" -v "$PWD/out:/out:ro" linuxmintd/mint22.3-amd64 bash /src/tests/ci-package.sh /out
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.name }}

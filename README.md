@@ -79,7 +79,7 @@ The same picture is the sleep screen: after 5 idle minutes, or with **Super + Sh
 
 ![The login screen: a dragon of characters follows the mouse above a clock, a password box, a choice of desktops and the power keys](docs/media/login.webp)
 
-And it can be there before you log in. `awm login on` makes it the login screen of your PC, with `greetd` behind it: pick the desktop with the arrow keys, type your password. `awm login off` brings the old one back, and if the graphics ever fail you get a text login. It needs systemd; on NixOS, set the login screen in your system configuration instead.
+And it can be there before you log in. `awm login on` makes it the login screen of your PC, with `greetd` behind it: pick the desktop with the arrow keys, type your password. `awm login off` brings the old one back, and if the graphics ever fail you get a text login. It needs systemd and the package `greetd` (on Arch `greetd-agreety` too). [Tests](https://github.com/Euroysx/asciiwm/actions/workflows/packages.yml) boot whole virtual machines with Debian, Ubuntu and Fedora, log in and out, break the graphics, and go back to GDM, LightDM and SDDM. On NixOS, set the login screen in your system configuration instead.
 
 You can use it without the rest, on any Wayland desktop with `ext-session-lock`. It is tested on Sway; Hyprland and niri have the same protocol. Bind `~/.local/share/asciiwm/awm lock --screen` to a key there.
 
@@ -123,7 +123,8 @@ The installer asks how you want it:
 | | |
 | --- | --- |
 | Arch | `yay -S asciiwm` |
-| Debian 13, Ubuntu 26.04 | `sudo apt install ./asciiwm_*.deb` |
+| Debian 13, Ubuntu 24.04 and 26.04 | `sudo apt install ./asciiwm_*.deb` |
+| Linux Mint 22 | the same, with the file for Ubuntu 24.04 |
 | Fedora | `sudo dnf install ./asciiwm-*.rpm` |
 | openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./asciiwm-*.rpm` |
 | Alpine edge | `doas apk add --allow-untrusted ./asciiwm-*.apk` |
@@ -153,14 +154,15 @@ To only try it on NixOS, in a window of your Wayland desktop: `nix run github:Eu
 | --- | --- |
 | Arch Linux | x86-64 |
 | Debian 13 | x86-64, ARM 64 |
-| Ubuntu 26.04 | x86-64, ARM 64 |
+| Ubuntu 24.04, 26.04 | x86-64, ARM 64 |
+| Linux Mint 22 | x86-64 |
 | Fedora | x86-64, ARM 64 |
 | openSUSE Tumbleweed | x86-64 |
 | Void Linux | x86-64 |
 | Alpine edge (musl) | x86-64, ARM 64 |
 | NixOS unstable | x86-64 |
 
-Distributions based on these use the same packages. Ubuntu 24.04 is too old: it has no gtk4-layer-shell. Something else? See [what you need](#other-distributions).
+Distributions based on these use the same packages. Something else? See [what you need](#other-distributions).
 
 ### Old PC, new PC
 
