@@ -81,9 +81,16 @@ class Cards(unittest.TestCase):
         window = {'app_id': 'foot', 'position': [0, 0], 'size': [1000, 520]}
         state = {'camera': [0, 0], 'zoom': 1.0, 'outputs': [{'size': [1440, 900], 'active': True}], 'windows': [window]}
         for name in ('power', 'quick', 'calendar'):
-            for layers, room in ((['asciiwm-bar'], dl.BAR_ROOM), ([], 0)):
-                _, y = dl.widget_target(name, dict(state, layers=layers))
-                self.assertLessEqual(y + dl.WIDGET_SIZES[name][1] / 2, 450 - room)
+            for side in dl.BAR_SIDES:
+                for layers in (['asciiwm-bar'], []):
+                    with patch.object(dl, 'bar_side', return_value=side):
+                        x, y = dl.widget_target(name, dict(state, layers=layers))
+                        left, top, right, bottom = dl.bar_room({'layers': layers})
+                    w, h = dl.WIDGET_SIZES[name]
+                    self.assertGreaterEqual(x - w / 2, left - 720, (name, side))
+                    self.assertLessEqual(x + w / 2, 720 - right, (name, side))
+                    self.assertLessEqual(y + h / 2, 450 - top, (name, side))
+                    self.assertGreaterEqual(y - h / 2, bottom - 450, (name, side))
 
 
 class Login(unittest.TestCase):

@@ -44,7 +44,7 @@ static float px = -1, py, sx, sy, speed;  // the pointer, the point that glides 
 static float hx0, hx1, hv0, hv1, hover;   // the brackets around the hovered button
 static float hy0, hy1, hu0, hu1;          // and their top and bottom, on a panel
 static bool panel;                        // there is a PANEL among the items
-static bool tall;                         // a panel: the pointer also moves up and down in it
+static bool tall;                         // a panel or a standing bar: the pointer also moves up and down in it
 static struct { float x, y, age; } ping[4];
 static bool seen;
 
@@ -153,7 +153,7 @@ static void ground(void) {
         if (q->kind == ISLAND)
             for (int j = MAX(0, q->y * scale); j < MIN(height, ceilf((q->y + q->h) * scale)); j++)
                 for (int i = MAX(0, q->x * scale); i < MIN(width, ceilf((q->x + q->w) * scale)); i++) {
-                    float d = inside(q, (i + .5f) / scale, (j + .5f) / scale, fminf(q->value, q->h / 2));
+                    float d = inside(q, (i + .5f) / scale, (j + .5f) / scale, fminf(q->value, fminf(q->w, q->h) / 2));
                     int a = sat(d * scale + .5f) * .93f * 255;
                     uint32_t c = colour[GROUND];
                     base[j * width + i] = (uint32_t)a << 24 | (c >> 16 & 255) * a / 255 << 16 |
@@ -646,26 +646,25 @@ EXPORT void strip_picture(const uint32_t *in, uint32_t *out, int w, int h, float
     free(mean);
 }
 
+// Around an island, lying or standing: two straight sides, joined by round corners.
 static void rim(uint32_t *out, const struct item *q) {
-    float r = fminf(q->value, q->h / 2) - 2.5f, x0 = q->x + 2.5f, y0 = q->y + 2.5f, w = q->w - 5, h = q->h - 5;
-    float straight = w - 2 * r, side = h - 2 * r, arc = (float)M_PI * r, total = 2 * straight + 2 * side + 2 * arc;
+    float r = fminf(q->value, fminf(q->w, q->h) / 2) - 2.5f, x0 = q->x + 2.5f, y0 = q->y + 2.5f, w = q->w - 5, h = q->h - 5;
+    const float run[4] = {w - 2 * r, h - 2 * r, w - 2 * r, h - 2 * r}, arc = (float)M_PI * r / 2;
+    float total = 2 * (run[0] + run[1]) + 4 * arc;
     int n = total / 5.2f;
     for (int i = 0; i < n; i++) {
-        float t = i * total / n, x, y, a = 0;
-        bool flat = false;
-        if (t < straight) {
-            x = x0 + r + t, y = y0, flat = true;
-        } else if ((t -= straight) < arc + side) {
-            a = t / (arc + side) * (float)M_PI - (float)M_PI / 2;
-            x = x0 + w - r + cosf(a) * r, y = y0 + h / 2 + sinf(a) * (r + side / 2);
-        } else if ((t -= arc + side) < straight) {
-            x = x0 + w - r - t, y = y0 + h, flat = true;
-        } else {
-            a = (t - straight) / (arc + side) * (float)M_PI + (float)M_PI / 2;
-            x = x0 + r + cosf(a) * r, y = y0 + h / 2 + sinf(a) * (r + side / 2);
-        }
+        // From the top left clockwise: each side, then the corner at its end.
+        float t = i * total / n, x, y;
+        int side = 0;
+        while (side < 3 && t >= run[side] + arc)
+            t -= run[side++] + arc;
+        bool flat = t < run[side];
+        float past = fminf(t, run[side]), a = (side - 1) * (float)M_PI / 2 + (flat ? 0 : (t - run[side]) / r);
+        float cx = side == 0 ? x0 + r + past : side == 1 ? x0 + w - r : side == 2 ? x0 + w - r - past : x0 + r;
+        float cy = side == 0 ? y0 + r : side == 1 ? y0 + r + past : side == 2 ? y0 + h - r : y0 + h - r - past;
+        x = cx + cosf(a) * r, y = cy + sinf(a) * r;
         float lit = warm(x, y);
-        int k = flat ? lit > .5f ? 10 : lit > .22f ? 4 : 3 : lit > .4f ? 10 : 2;
+        int k = !flat ? lit > .4f ? 10 : 2 : side & 1 ? lit > .5f ? 10 : BAR : lit > .5f ? 10 : lit > .22f ? 4 : 3;
         put(out, 1, k, x, y, mix(colour[LINE], colour[ACCENT], .18f + lit * 1.7f), .8f + .4f * lit);
     }
 }
@@ -684,7 +683,7 @@ EXPORT void strip_paint(uint32_t *out) {
             float grain = noise(r * 7919u + c), low = sat(.25f + .085f * swell) * (.62f + .6f * grain);
             float level = low + sat(lit) * (.75f + .35f * grain);
             int k = MIN(GL - 1, (int)(level * 14.5f));
-            float alpha = ((.42f + .7f * low) * (tall ? .6f : 1) + .75f * sat(lit)) * hush;
+            float alpha = ((.42f + .7f * low) * (panel ? .6f : 1) + .75f * sat(lit)) * hush;
             put(out, 0, k, x, y, mix(colour[LINE], bright(colour[ACCENT], .3f * sat(lit - .5f)), .26f + 1.25f * lit), alpha);
         }
     for (int n = 0; n < count; n++) {
