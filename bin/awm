@@ -376,10 +376,12 @@ def open_window(token):
 
 def cmd_apps():
     import shutil
+    places = ':'.join(['/usr/bin', '/bin'] + [p for p in os.environ.get('PATH', '').split(':')
+                                              if p and not Path(p).is_relative_to(ROOT)])
     for key, choices in [('Alt+Enter', 'foot'), ('Alt+D', 'fuzzel'), ('Alt+E', 'dolphin nautilus thunar'),
                          ('Alt+B', 'firefox firefox-esr chromium'), ('Alt+M', 'gnome-text-editor kate mousepad'),
                          ('Alt+V', 'visual-studio-code-electron code code-oss codium')]:
-        app = next((c for c in choices.split() if shutil.which(c, path='/usr/bin:/bin')), None)
+        app = next((c for c in choices.split() if shutil.which(c, path=places)), None)
         print(f'{_dl().keys(key):12} {app or "picker (optional: " + choices + ")"}')
     return 0
 

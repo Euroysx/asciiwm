@@ -5,6 +5,8 @@
 set -euo pipefail
 share=$(cd -- "$(dirname -- "$(readlink -f "$0")")/.." && pwd)
 name=${0##*/}
+# Where a distribution keeps things elsewhere (NixOS), its package says so here.
+if [[ -f $share/env.sh ]]; then . "$share/env.sh"; fi
 die(){ printf 'AsciiWm: %s\n' "$*" >&2; exit 1; }
 [[ $EUID != 0 ]] || die 'run this as a normal desktop user, not root'
 root=${XDG_DATA_HOME:-$HOME/.local/share}/asciiwm
@@ -13,7 +15,7 @@ new=$share/prebuilt/asciiwm
 
 refresh(){
   local stamp log
-  stamp=$(stat -c '%s %Y' "$new")
+  stamp="$share $(stat -c '%s %Y' "$new")"  # on NixOS every file is from 1970, but each version has its own folder
   if [[ -f $root/.package && $(<"$root/.package") == "$stamp" ]]; then return; fi
   [[ $root =~ ^/[a-zA-Z0-9_./+-]+$ && $root == "$(realpath -m "$root")" ]] || die "cannot use this folder: $root"
   if [[ -f $root/.awm-setup-owner ]]; then
