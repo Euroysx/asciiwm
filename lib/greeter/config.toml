@@ -1,0 +1,16 @@
+# AsciiWm under the login screen: no shortcuts, no apps, nothing but awm-login.
+autostart = ["__LIB__/begin"]
+focus_follows_mouse = false
+
+[xwayland]
+enabled = false
+
+[background]
+type = "none"
+
+[bindings]
+disable_defaults = ["keys", "mouse", "gestures", "touch"]
+
+[keybindings]
+"XF86MonBrightnessUp" = "spawn-locked brightnessctl set 5%+"
+"XF86MonBrightnessDown" = "spawn-locked brightnessctl set 5%-"

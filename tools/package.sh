@@ -70,14 +70,14 @@ set -euo pipefail
 cd ~/src
 ./setup.sh --build-only --prefix ~/root --cache ~/cache
 lib/stage.sh ~/dest ~/cache/out/asciiwm
-strip ~/dest/usr/lib/asciiwm/prebuilt/{asciiwm,eye-render,awm-lock,bar-strip.so}
+strip ~/dest/usr/lib/asciiwm/prebuilt/{asciiwm,eye-render,awm-lock,awm-login,bar-strip.so}
 JOB
 chmod 644 $work/job.sh
 su -s /bin/bash you -c "env -i HOME=$work USER=you PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 ${AWM_BUILD_JOBS:+AWM_BUILD_JOBS=$AWM_BUILD_JOBS} bash $work/job.sh"
 dest=$work/dest
 chown -R root:root $dest
 chmod -R u=rwX,go=rX $dest
-programs=("$dest"/usr/lib/asciiwm/prebuilt/{asciiwm,eye-render,awm-lock,bar-strip.so})
+programs=("$dest"/usr/lib/asciiwm/prebuilt/{asciiwm,eye-render,awm-lock,awm-login,bar-strip.so})
 docs(){ # docs FOLDER
   install -Dm644 -t "$dest$1" "$src/README.md" "$src/CHANGELOG.md" "$src/docs/GUIDE.md" "$src/NOTICE" "$src/LICENSE"
 }
@@ -104,6 +104,7 @@ Maintainer: Euroysx <86921629+Euroysx@users.noreply.github.com>
 Installed-Size: $(du -sk --exclude=DEBIAN $dest | cut -f1)
 Depends: $libs, $(list "${needs[@]}")
 Recommends: $(list "${extra[@]}")
+Suggests: greetd
 Section: x11
 Priority: optional
 Homepage: $url
@@ -122,6 +123,7 @@ License: GPL-3.0-or-later
 URL: $url
 Requires: $(list "${needs[@]}")
 Recommends: $(list "${extra[@]}")
+Suggests: greetd
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 %global _build_id_links none

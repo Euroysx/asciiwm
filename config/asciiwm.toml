@@ -156,6 +156,7 @@ disable_defaults = ["keys", "mouse", "gestures"]
 # ---- as the window manager --------------------------------------------------
 # In a window the desktop around it takes these keys first.
 "super+l" = "spawn __AWM_ROOT__/awm lock"
+"super+shift+l" = "spawn __AWM_ROOT__/awm sleep"
 "super+shift+e" = "exec __AWM_ROOT__/awmw toggle power"
 "XF86AudioRaiseVolume" = "spawn-locked wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"
 "XF86AudioLowerVolume" = "spawn-locked wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"

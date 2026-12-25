@@ -11,7 +11,7 @@ find "$share" -name __pycache__ -prune -exec rm -rf {} +
 install -m644 "$here/compositor/resources/asciiwm-portals.conf" "$share/compositor/resources/"
 install -m755 "$binary" "$share/prebuilt/asciiwm"
 bash "$here/lib/eye/build.sh" "$share/prebuilt"
-for f in eye-render bar-strip.so awm-lock; do
+for f in eye-render bar-strip.so awm-lock awm-login; do
   [[ -f $share/prebuilt/$f ]] || { echo "not built: $f" >&2; exit 1; }
 done
 chmod 755 "$share/lib/packaged.sh"

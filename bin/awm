@@ -14,7 +14,10 @@
   awm lock       lock the screen [--screen: with AsciiWm's own, from the desktop around it]
   awm lock set same|other|SCENE   what watches you there
   awm lock test  would it take your password? Locks nothing
+  awm sleep      the sleep screen, now: a scene that follows the mouse, a key or a click ends it
+  awm sleep after MINUTES|off     when it comes by itself; awm sleep lock on|off: ask for the password
   awm notices    on|off|status|test: notifications drawn with characters, as the window manager
+  awm login      on|off|update|status: AsciiWm's own login screen, with greetd; awm login scene same|SCENE
   awm logout     end the login session, at once: also the desktop around the canvas
   awm layout     save / load named window layouts
   awm arrange    tidy every window into a grid (or columns / row)
@@ -456,12 +459,27 @@ def _lock_scene():
     return word if word in PRESETS or word == 'other' else 'same'
 
 
-def _own_lock(display):
-    """Lock `display` with our own screen. Returns once it is locked; None if there is none to use."""
+def _covered(display):
+    """Is our screen up? Then only it can lock: the compositor takes no second program meanwhile."""
+    import fcntl
+    try:
+        with open(Path(os.environ['XDG_RUNTIME_DIR']) / f'awm-lock-{os.path.basename(display)}') as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except (KeyError, OSError):
+        pass
+    return False
+
+
+def _own_lock(display, *how):
+    """Lock `display` with our own screen. Returns once it is locked; None if there is none to use.
+
+    `how` can be --sleep, for the sleep screen, and --ask, for one that wants the password."""
     scene = _lock_scene()
-    if scene == 'other' or not os.access(ROOT / 'awm-lock', os.X_OK):
+    if (scene == 'other' and not how and not _covered(display)) or not os.access(ROOT / 'awm-lock', os.X_OK):
         return None
-    if scene == 'same':
+    if scene in ('same', 'other'):
         import tomllib
         try:
             scene = _tracker(tomllib.loads((ROOT / 'config.toml').read_text()).get('background', {}).get('path'))
@@ -469,7 +487,7 @@ def _own_lock(display):
             scene = None
     scene = scene or 'eye'
     env = dict(os.environ, WAYLAND_DISPLAY=display)
-    return sp.run([ROOT / 'awm-lock', scene, _dl().BACKDROPS[scene][1].lstrip('#')], env=env, cwd=ROOT, stdin=sp.DEVNULL).returncode
+    return sp.run([ROOT / 'awm-lock', *how, scene, _dl().BACKDROPS[scene][1].lstrip('#')], env=env, cwd=ROOT, stdin=sp.DEVNULL).returncode
 
 
 def cmd_lock(argv=()):
@@ -543,6 +561,121 @@ def host_logout():
     return 1
 
 
+def _held_off():
+    """Keep awake is on, or a film is being made: then the picture on the screen stays."""
+    for name, word in (('awake.pid', b'inhibit'), ('record.lock', b'record.py')):
+        try:
+            pid = int((Path(os.environ['XDG_RUNTIME_DIR']) / 'awm' / name).read_text())
+            if word in (Path('/proc') / str(pid) / 'cmdline').read_bytes():
+                return True
+        except (KeyError, OSError, ValueError):
+            pass
+    return False
+
+
+def cmd_sleep(argv=()):
+    """The sleep screen. It only covers the screen: the PC and every app run on."""
+    args = list(argv[2:])
+    dl = _dl()
+    if args[:1] in (['after'], ['lock']):
+        what, value = args[0], args[1] if len(args) == 2 else ''
+        if what == 'after' and (value == 'off' or value.isascii() and value.isdigit() and 0 < int(value) <= 1440):
+            dl.set_pref('sleep_after', 0 if value == 'off' else int(value))
+        elif what == 'lock' and value in ('on', 'off'):
+            dl.set_pref('sleep_lock', value == 'on')
+        else:
+            print('Usage: awm sleep [after MINUTES|off | lock on|off | status]', file=sys.stderr)
+            return 2
+        if what == 'after' and dl.is_session():
+            _watch_idle()
+        args = ['status']
+    if args == ['status']:
+        after = dl.sleep_after()
+        print('sleep screen: ' + (f'after {after} min without mouse and keys' if after else 'only when you ask for it') +
+              (', asks for your password' if dl.prefs().get('sleep_lock') is True else ', a key or a click ends it'))
+        return 0
+    if args not in ([], ['--idle']):
+        print('Usage: awm sleep [after MINUTES|off | lock on|off | status]', file=sys.stderr)
+        return 2
+    if args and _held_off():
+        return 0
+    rc = _own_lock(str(nested_display()), '--sleep', *(['--ask'] if dl.prefs().get('sleep_lock') is True else []))
+    if rc is None:
+        print('The sleep screen is not installed: awm-lock is missing', file=sys.stderr)
+    return 1 if rc is None else rc
+
+
+def _watch_idle():
+    """swayidle: locks before the PC sleeps, and brings the sleep screen. Replaces the one from before."""
+    import shutil
+    lock, old = f'{ROOT / "awm"} lock', []
+    for p in Path('/proc').glob('[0-9]*'):
+        try:
+            words = (p / 'cmdline').read_bytes().split(b'\0')
+            if p.stat().st_uid == os.getuid() and os.path.basename(words[0]) == b'swayidle' and os.fsencode(lock) in words:
+                old.append(int(p.name))
+        except OSError:
+            pass
+    after = _dl().sleep_after() if os.access(ROOT / 'awm-lock', os.X_OK) else 0
+    if (after or _locker() or os.access(ROOT / 'awm-lock', os.X_OK)) and shutil.which('swayidle'):
+        sleep = ('timeout', after * 60, f'{ROOT / "awm"} sleep --idle') if after else ()
+        env = dict(os.environ, WAYLAND_DISPLAY=str(nested_display()))
+        new = sp.Popen([str(c) for c in ('swayidle', '-w', *sleep, 'before-sleep', lock, 'lock', lock)], env=env,
+                       start_new_session=True, stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        if old:
+            time.sleep(.5)  # the new one holds sleep off before the old one lets go
+            if new.poll() is not None:
+                return False
+    for pid in old:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    return True
+
+
+LOGIN_LOOK = Path('/var/lib/awm-login/look')
+
+
+def _login_look():
+    """Tell the login screen which scene to show. It cannot look into your home folder."""
+    if not os.access(LOGIN_LOOK, os.W_OK):
+        return False
+    scene = _dl().prefs().get('login_scene')
+    if scene not in PRESETS:
+        import tomllib
+        try:
+            scene = _tracker(tomllib.loads((ROOT / 'config.toml').read_text()).get('background', {}).get('path')) or 'eye'
+        except (OSError, ValueError):
+            scene = 'eye'
+    LOGIN_LOOK.write_text(f'{scene} {_dl().BACKDROPS[scene][1].lstrip("#")}\n')
+    return True
+
+
+def cmd_login(argv=()):
+    """The login screen of the whole computer. Switching it asks for root and counts from the next start."""
+    args, tool = list(argv[2:]) or ['status'], ROOT / 'greeter/greeter.sh'
+    if args[0] == 'scene' and len(args) == 2 and args[1] in (*PRESETS, 'same'):
+        _dl().set_pref('login_scene', args[1])
+        if not _login_look():
+            print('Kept for when the login screen is on: awm login on')
+        return 0
+    if len(args) != 1 or args[0] not in ('status', 'on', 'off', 'update'):
+        print('Usage: awm login [status | on | off | update | scene same|SCENE]', file=sys.stderr)
+        return 2
+    if args == ['status']:
+        on = sp.run([tool, 'status'], capture_output=True).returncode == 0
+        print('login screen: ' + ("AsciiWm's own" if on else 'not ours; awm login on changes that'))
+        return 0
+    import shutil
+    root = [] if os.geteuid() == 0 else [t for t in ('sudo', 'doas', 'run0') if shutil.which(t)][:1]
+    import getpass
+    rc = sp.run([*root, tool, args[0], ROOT, os.environ.get('SUDO_USER') or getpass.getuser()]).returncode
+    if rc == 0 and args[0] == 'on':
+        _login_look()
+    return rc
+
+
 def cmd_logout():
     if not _dl().is_session():
         return host_logout()
@@ -569,9 +702,7 @@ def cmd_helpers():
         daemon = next((n for n in NOTIFIERS if shutil.which(n)), None)
         if daemon:
             _start(daemon)
-    if (_locker() or os.access(ROOT / 'awm-lock', os.X_OK)) and shutil.which('swayidle'):
-        lock = f'{ROOT / "awm"} lock'
-        _start('swayidle', '-w', 'before-sleep', lock, 'lock', lock)
+    _watch_idle()
     return 0
 
 
@@ -669,6 +800,7 @@ def _bg_write(kind, path=None, mirror=False):
             if cfgp.read_text() != original:
                 raise ValueError('config changed during validation, try again')
             candidate.replace(cfgp)
+            _login_look()
     scene = _tracker(path)
     if result.returncode == 0 and kind == 'wallpaper' and scene:
         if not os.access(ROOT / 'eye-render', os.X_OK):
@@ -1752,7 +1884,7 @@ def main(argv):
     table = {'status': cmd_status, 'pointer': cmd_pointer, 'doctor': cmd_doctor, 'keys': cmd_keys, 'apps': cmd_apps,
              'restart': cmd_restart, 'logs': cmd_logs, '--install-bind': cmd_install_bind,
              'path': lambda: print(ROOT) or 0,
-             'lock': lambda: cmd_lock(sys.argv), 'logout': cmd_logout, 'helpers': cmd_helpers,
+             'lock': lambda: cmd_lock(sys.argv), 'sleep': lambda: cmd_sleep(sys.argv), 'login': lambda: cmd_login(sys.argv), 'logout': cmd_logout, 'helpers': cmd_helpers,
              'notices': lambda: cmd_notices(sys.argv),
              'sheet': lambda: open_window('alt+slash'),
              'guide': lambda: open_window('--welcome'),

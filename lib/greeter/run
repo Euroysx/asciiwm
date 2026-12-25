@@ -1,0 +1,21 @@
+#!/bin/sh
+# Starts the chosen desktop as the person who logged in: run wayland|x11 'COMMAND'
+# 1. Through their login shell first, so its PATH and variables count, as in any login.
+# 2. X11 desktops need their X server. startx splits its words anew, so it gets only this script.
+# 3. The desktop itself.
+case "${AWM_LOGIN_STEP:-1}" in
+  1)
+    export AWM_LOGIN_STEP=2 AWM_LOGIN_KIND="$1" AWM_LOGIN_CMD="$2" AWM_LOGIN_SELF="$0"
+    case "${SHELL##*/}" in bash|zsh|fish|ksh|mksh|dash|sh|yash) ;; *) SHELL=/bin/sh; export SHELL ;; esac
+    exec "$SHELL" -l -c 'exec "$AWM_LOGIN_SELF"' ;;
+  2)
+    cd "$HOME" 2>/dev/null || cd /
+    export AWM_LOGIN_STEP=3
+    set -- "$AWM_LOGIN_SELF"
+    if [ "$AWM_LOGIN_KIND" = x11 ]; then set -- startx "$AWM_LOGIN_SELF"; fi
+    if command -v systemd-cat >/dev/null; then exec systemd-cat -t desktop "$@"; fi
+    exec "$@" ;;
+esac
+cmd=$AWM_LOGIN_CMD
+unset AWM_LOGIN_STEP AWM_LOGIN_KIND AWM_LOGIN_CMD AWM_LOGIN_SELF
+exec sh -c "exec $cmd"

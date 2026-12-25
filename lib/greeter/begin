@@ -1,0 +1,4 @@
+#!/bin/sh
+# Started by AsciiWm once it runs. If the screen cannot come up, AsciiWm ends and the text login follows.
+cd "$(dirname "$0")" || exit 1
+./awm-login "$AWM_SCENE" "$AWM_RGB" || ./awm-login none "$AWM_RGB" || exec ./asciiwm msg action quit

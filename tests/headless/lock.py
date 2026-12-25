@@ -9,19 +9,20 @@ import fcntl
 import os
 from pathlib import Path
 import signal
+import socket
 import subprocess as sp
 import sys
 import tempfile
 import time
 
-from check import REPO, child, until
+from check import HERE, REPO, child, until, verify_peer
 from rig import Stage, quiet_config
 
 SECRET = 'let me in'
 REAL = bool(os.environ.get('AWM_LOCK_REAL') and (os.environ.get('CI') or os.environ.get('AWM_THROWAWAY')))
 
 
-def build(tmp, out):
+def build(tmp, out, *more, libs=()):
     def var(*args):
         return sp.check_output(['pkg-config', *args], text=True).split()
     protocols = var('--variable=pkgdatadir', 'wayland-protocols')[0]
@@ -30,8 +31,8 @@ def build(tmp, out):
         for kind, end in (('client-header', 'h'), ('private-code', 'c')):
             sp.run(['wayland-scanner', kind, f'{protocols}/{xml}.xml', tmp/f'{name}.{end}'], check=True)
         parts.append(tmp/f'{name}.c')
-    sp.run(['cc', '-O1', '-g', '-fno-math-errno', f'-DLOCK_TEST_PASSWORD="{SECRET}"', f'-I{tmp}', REPO/'lib/eye/lock.c', *parts,
-            *var('--cflags', '--libs', 'wayland-client', 'wayland-cursor', 'cairo', 'xkbcommon'), *os.environ.get('LOCK_CFLAGS', '').split(),
+    sp.run(['cc', '-O1', '-g', '-fno-math-errno', f'-DLOCK_TEST_PASSWORD="{SECRET}"', *more, f'-I{tmp}', REPO/'lib/eye/lock.c', *parts,
+            *var('--cflags', '--libs', 'wayland-client', 'wayland-cursor', 'cairo', 'xkbcommon', *libs), *os.environ.get('LOCK_CFLAGS', '').split(),
             '-lm', '-o', out], check=True)
 
 
@@ -53,10 +54,10 @@ class Lock:
                 return True
         return False
 
-    def start(self, scene='eye', rgb='ff5068'):
+    def start(self, scene='eye', rgb='ff5068', *how):
         started = time.monotonic()
         with self.wire.open('w') as wire:  # what it hears, for when a test fails
-            got = sp.run([self.s.root/'awm-lock', scene, rgb], env=dict(self.env, WAYLAND_DEBUG='client'), cwd=self.s.root, timeout=20,
+            got = sp.run([self.s.root/'awm-lock', *how, scene, rgb], env=dict(self.env, WAYLAND_DEBUG='client'), cwd=self.s.root, timeout=20,
                          stdin=sp.DEVNULL, stdout=wire, stderr=wire)
         assert got.returncode == 0, ('the screen did not lock', got.returncode)
         assert self.on()
@@ -84,7 +85,7 @@ class Lock:
             until(lambda: not self.on(), 'the screen opens')
         except RuntimeError:
             told = [line for line in self.wire.read_text(errors='replace').splitlines()
-                    if any(word in line for word in ('wl_keyboard', 'wl_seat', 'session_lock', 'refused', 'rror', 'runtime'))]
+                    if any(word in line for word in ('wl_keyboard', 'wl_pointer', 'wl_seat', 'session_lock', 'refused', 'rror', 'runtime'))]
             print('What it heard:', *told[-60:], sep='\n  ')
             raise
 
@@ -152,6 +153,9 @@ def exercise(tmp, binary, log, pictures):
         assert awm.poll() is None
         print('Lock: stays shut through a crash and a hang, opens on SIGUSR1 OK')
 
+        if not REAL:
+            dozing(stage, tmp, lock, picture)
+
         # The same program on another compositor, with screens that come and go.
         host = Lock(stage, 'wayland-1')
         sway = ['swaymsg', '-s', str(next(stage.rt.glob('sway-ipc.*'))), '--']
@@ -163,6 +167,85 @@ def exercise(tmp, binary, log, pictures):
         with child(['wtype', '-s', '600000'], host.env, log):
             swaying(stage, lock, host, say, log, pixels, picture)
         print('Lock: on Sway, with screens plugged in, taken out and resized OK')
+
+
+def dozing(stage, tmp, lock, picture):
+    """The sleep screen: opens freely, plays with the mouse, and becomes a lock when one is asked for."""
+    for args in (('client-header', 'seat.h'), ('private-code', 'seat.c')):
+        stage.run('wayland-scanner', args[0], HERE/'seat.xml', args[1])
+    stage.run('cc', '-I.', HERE/'drag.c', 'seat.c', '-I/usr/include/wayland', '-lwayland-client', '-o', 'drag')
+
+    def mouse(what):  # a movement comes first: only that tells the canvas where the mouse is
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.connect(str(stage.rt/'wayland-1'))
+            verify_peer(sock, stage.sway.pid)
+            sp.run([tmp/'drag', str(sock.fileno()), what], env=stage.env, pass_fds=(sock.fileno(),), check=True, timeout=10)
+
+    def sleep(*how):
+        lock.start('titan', '7fd4ff', '--sleep', *how)
+        time.sleep(.5)
+    sleep()
+    mouse('move:1100,300')
+    time.sleep(.5)
+    picture('sleep-mouse')
+    assert lock.on(), 'moving the mouse only plays with it'
+    lock.type('-k', 'a')
+    lock.opens()
+    sleep()
+    mouse('click:700,400')
+    lock.opens()
+
+    # The PC goes to sleep while the sleep screen is up: from then on only the password opens it.
+    for _ in range(3):
+        sleep()
+        lock.start()
+        lock.type('-k', 'a', '-k', 'Escape')
+        mouse('click:700,400')
+        time.sleep(.3)
+        assert lock.on(), 'a sleep screen that was told to lock opened without a password'
+        os.kill(lock.workers()[0], signal.SIGSEGV)  # and it stays that way through a crash
+        time.sleep(1.2)
+        until(lock.workers, 'a new picture after a crash')
+        time.sleep(.5)
+        lock.type('b', '-k', 'Escape')
+        time.sleep(.3)
+        assert lock.on(), 'a crash took the password away'
+        lock.start('titan', '7fd4ff', '--sleep')  # asking for sleep does not weaken a lock
+        lock.type('b', '-k', 'Escape')
+        time.sleep(.3)
+        assert lock.on()
+        lock.type(SECRET, '-k', 'Return')
+        lock.opens()
+
+    # A key and the lock at the same moment: whoever comes first, the command ends with a locked screen.
+    for k in range(12):
+        sleep()
+        with child(['sh', '-c', f'sleep {k * .02:.2f}; exec wtype -k a'], lock.env, stage.log):
+            lock.start()
+            time.sleep(.5)
+            assert lock.on(), ('locked, but open', k)
+        lock.type('-k', 'Escape', SECRET, '-k', 'Return')
+        lock.opens()
+
+    sleep('--ask')
+    lock.type('-k', 'Escape')
+    time.sleep(.6)
+    assert lock.on()
+    picture('sleep-asked')
+    lock.type(SECRET, '-k', 'Return')
+    lock.opens()
+
+    build(tmp, stage.root/'awm-lock', '-DDOZE=2')  # the lock screen falls asleep too
+    lock.start('titan', '7fd4ff')
+    lock.type('half a pass')
+    mouse('move:1000,300')
+    time.sleep(11)
+    picture('sleep-alone')
+    assert lock.on()
+    lock.type(SECRET, '-k', 'Return')  # the half was thrown away, and the first letter counts
+    lock.opens()
+    build(tmp, stage.root/'awm-lock')
+    print('Sleep: follows the mouse, a key or a click opens it, locks for good when told, crash and race OK')
 
 
 def swaying(stage, lock, host, say, log, pixels, picture):

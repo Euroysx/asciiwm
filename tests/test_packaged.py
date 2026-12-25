@@ -24,7 +24,7 @@ class Packaged(unittest.TestCase):
             shutil.copytree(REPO/name, self.share/name)
         shutil.copy2(REPO/'install.sh', self.share)
         (self.share/'prebuilt').mkdir()
-        for name in ('asciiwm', 'eye-render', 'bar-strip.so', 'awm-lock'):
+        for name in ('asciiwm', 'eye-render', 'bar-strip.so', 'awm-lock', 'awm-login'):
             (self.share/'prebuilt'/name).write_text(FAKE)
             (self.share/'prebuilt'/name).chmod(0o755)
         (self.tmp/'bin').mkdir()

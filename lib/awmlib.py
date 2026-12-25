@@ -774,6 +774,12 @@ def set_pref(key: str, value) -> None:
     write_json(prefs_path(), {**prefs(), key: value})
 
 
+def sleep_after() -> int:
+    """Minutes without mouse and keys until the sleep screen comes; 0 for never."""
+    got = prefs().get('sleep_after', 5)
+    return got if type(got) is int and 0 <= got <= 1440 else 5
+
+
 BAR_GROUPS = {
     'Tools': {'launcher': 'Apps', 'picker': 'Widgets', 'snip': 'Screenshot', 'record': 'Record', 'clipboard': 'Clipboard',
               'ocr': 'Read text', 'colors': 'Colours', 'notes': 'Notes', 'calc': 'Calculator', 'zen': 'Focus mode'},

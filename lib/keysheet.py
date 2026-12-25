@@ -215,6 +215,8 @@ def describe(action):
             return ('system', text)
     if a.endswith('/awm lock'):
         return ('system', 'Lock the screen')
+    if a.endswith('/awm sleep'):
+        return ('system', 'Sleep screen · a key or a click ends it')
     if a.endswith('/awmw toggle power'):
         return ('system', 'Log out, sleep, restart or shut down')
     if a.endswith('/awmw pick'):
