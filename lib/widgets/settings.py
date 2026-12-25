@@ -92,6 +92,7 @@ window {{ background: transparent; }}
 .panel .title {{ font-size: 17px; font-weight: 700; }}
 .panel .section {{ font-size: 12px; font-weight: 700; color: {accent}; }}
 .panel .dim {{ color: {p['dim']}; }}
+.panel .shape {{ font-size: 11px; }}
 .panel .value {{ color: {p['dim']}; font-feature-settings: 'tnum'; }}
 .panel .glyph {{ font-family: 'Material Symbols Rounded'; font-size: 18px; }}
 .panel button {{ background: alpha({p['raised']}, .75); border: 0; box-shadow: none; outline: none;
@@ -133,6 +134,7 @@ def ascii_css(accent):
 .panel {{ background: transparent; }}
 .panel label {{ font-family: {chars.MONO}; font-size: 11px; }}
 .panel .section {{ font-size: 11px; }}
+.panel .shape {{ font-size: 10px; }}
 .panel .glyph {{ font-family: 'Material Symbols Rounded'; font-size: 17px; }}
 .panel button, .panel button:hover, .panel button:active, .panel button.quiet:hover,
 .panel button.lit, .panel button.tab.lit {{ background: transparent; padding: 0 4px; }}
@@ -473,7 +475,7 @@ class Settings:
                 box.append(pic)
                 text = found.get(name, 'System')
                 text = text if name in mine or name == 'none' else lang.own(text)
-                box.append(label(text, xalign=.5, ellipsize=Pango.EllipsizeMode.END, max_width_chars=12))
+                box.append(label(text, 'shape', xalign=.5, ellipsize=Pango.EllipsizeMode.END, max_width_chars=12))
                 about = pointers.STYLES.get(name.removeprefix(pointers.PREFIX), ('', text))[1]
                 b = Gtk.Button(child=box, css_classes=['thumb'], tooltip_text=about)
                 b.connect('clicked', lambda *_, n=name: self.set_pointer(theme=n))

@@ -763,18 +763,33 @@ def set_config_value(text: str, table: str, key: str, value) -> str:
 # ------------------------------------------------------------------ preferences and session
 def say(text: str) -> str:
     """One of AsciiWm's own sentences in the language chosen in Settings, for messages from outside a window."""
-    if prefs().get('language', 'en') == 'en':
+    try:
+        lang = _lang()
+        return lang.t(text) if lang else text
+    except (ImportError, OSError, ValueError):
         return text
+
+
+def _lang():
+    """The words of the chosen language, or None for English."""
+    if prefs().get('language', 'en') == 'en':
+        return None
     import sys
     folder = str(root()/'widgets')
     if folder not in sys.path:
         sys.path.append(folder)
+    import lang
+    lang.load(lang.chosen())
+    return lang if lang.now != 'en' else None
+
+
+def lock_words() -> dict:
+    """What the lock screen says, for its environment. Whatever goes wrong here, it locks, in English."""
     try:
-        import lang
-        lang.load(lang.chosen())
-        return lang.t(text)
-    except (ImportError, OSError, ValueError):
-        return text
+        lang = _lang()
+        return {'AWM_LANG': lang.SCRIPTS.get(lang.now, lang.now), 'AWM_WORDS': lang.lock_words()} if lang else {}
+    except Exception:
+        return {}
 
 
 def prefs_path() -> Path:

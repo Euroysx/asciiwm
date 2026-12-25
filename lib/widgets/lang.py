@@ -141,12 +141,23 @@ def strftime(fmt, when=None):
         if theirs in fmt:
             fmt = fmt.replace(theirs, ours)
             break
-    with_day = '%d' in fmt and 'months_of' in dates
+    with_day = ('%d' in fmt or '%e' in fmt) and 'months_of' in dates
     names = {'%a': dates['days'][day], '%A': dates['weekdays'][day], '%b': dates['short'][month - 1],
              '%B': dates['months_of' if with_day else 'months'][month - 1]}
     for code, name in names.items():
         fmt = fmt.replace(code, name)
     return Own(when.strftime(fmt) if hasattr(when, 'strftime') else time.strftime(fmt, when))
+
+
+LOCK = ('type your password', 'a key or a click wakes it', 'checking', 'Caps Lock is on', 'That is not it',
+        'That is not it ({#0} tries)')
+
+
+def lock_words():
+    """For lib/eye/lock.c, one to a line: its sentences, the order of a date, the days from Monday, the months."""
+    order = dates.get('order', {}).get('%A, %e %B', '%A, %e %B')
+    return '\n'.join([*(exact.get(k) or next(into for p, _, into, _ in shapes if p.fullmatch(k.replace('{#0}', '2'))) for k in LOCK),
+                      order, *dates['weekdays'], *dates.get('months_of', dates['months'])])
 
 
 def bare(text):

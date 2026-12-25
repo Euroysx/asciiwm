@@ -468,8 +468,14 @@ def main():
             k.set_size_request(118, -1)
             d = Gtk.Label(label=text, xalign=0, css_classes=['desc'])
             if ascii_look:  # these letters are wider
+                wide = len(text) + sum(ord(c) > 0x2e7f for c in text)
+                d.set_width_chars(min(wide, room))
+                if wide > room:  # a second line before anything is cut off
+                    d.set_wrap(True)
+                    d.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                    d.set_lines(2)
+                    k.set_valign(Gtk.Align.START)
                 d.set_ellipsize(Pango.EllipsizeMode.END)
-                d.set_width_chars(min(len(text), room))
                 d.set_tooltip_text(text if len(text) * (1 if text.isascii() else 2) > room else None)
             grid.attach(k, 0, i, 1, 1)
             grid.attach(d, 1, i, 1, 1)
