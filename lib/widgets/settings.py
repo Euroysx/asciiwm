@@ -58,6 +58,7 @@ import desktop_data as dd  # noqa: E402
 import pointers  # noqa: E402
 import widget_tools as wt  # noqa: E402
 
+SLEEPS = (0, 2, 5, 10, 30)  # minutes
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
 CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
@@ -528,6 +529,16 @@ class Settings:
                                    'It stays unlocked and warm: not for in a bag')])
         self.body.get_last_child().set_visible(dd.has_lid())
 
+        self.section('Sleep screen', self.button('sleep-now', 'Show it', lambda: self.start(AWM, 'sleep'), cls='quiet',
+                                                 tip='A scene that follows the mouse. A key or a click ends it'))
+        self.even([self.button(f'sleep-{n}', f'{n} min' if n else 'Off', lambda n=n: self.do(lambda: run(AWM, 'sleep', 'after', n or 'off')),
+                               tip=f'Comes after {n} minutes without mouse and keys. Your apps run on' if n else 'Never by itself')
+                   for n in SLEEPS], len(SLEEPS))
+        self.sleep_row = self.body.get_last_child()
+        self.sleep_row.set_visible(dl.is_session())
+        self.switches([self.switch('sleep-lock', 'Ask for password', lambda on: dl.set_pref('sleep_lock', on),
+                                   'Only your password ends the sleep screen')])
+
     def page_widgets(self):
         part = lambda n: lambda on: run(AWM, 'widgets', 'on' if on else 'off', n)  # noqa: E731
         self.section('On screen')
@@ -844,6 +855,11 @@ class Settings:
             b = self.controls['awake']
             (b.add_css_class if dd.awake_pid() else b.remove_css_class)('lit')
             dl.show_switch(self.controls['awake-lid'], dd.awake_lid())
+            after = dl.sleep_after()
+            for n in SLEEPS:
+                b = self.controls[f'sleep-{n}']
+                (b.add_css_class if n == after else b.remove_css_class)('lit')
+            dl.show_switch(self.controls['sleep-lock'], dl.prefs().get('sleep_lock') is True)
             if dl.bar_side() != self.side:
                 self.place()
             for key in dl.BAR_SIDES:

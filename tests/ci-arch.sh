@@ -12,6 +12,7 @@ pacman -Q libdisplay-info rust gtk4 sway
 # all, and the tests need no realtime priority.
 setcap -r /usr/bin/sway
 useradd -m guest
+echo 'guest:let me in' | chpasswd  # for the lock screen
 install -d -o guest -m700 /run/guest
 cp -r "$src" /home/guest/awm; chown -R guest: /home/guest/awm
 cat > /home/guest/job.sh <<'JOB'
@@ -32,6 +33,8 @@ export PYTHONDONTWRITEBYTECODE=1
 /usr/bin/python3 tests/headless/fly.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/host.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/smooth.py "$root/asciiwm"
+/usr/bin/python3 tests/headless/lock.py "$root/asciiwm"
+AWM_THROWAWAY=1 AWM_LOCK_REAL=1 /usr/bin/python3 tests/headless/lock.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/soak.py "$root/asciiwm" 40
 # As the window manager: the login entry comes, stays when nobody is there to ask, and goes.
 export AWM_SESSIONS_DIR=$HOME/sessions

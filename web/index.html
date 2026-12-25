@@ -24,6 +24,7 @@
   <nav aria-label="Places">
     <a href="#scenes">creatures</a>
     <a href="#desktop">desktop</a>
+    <a href="#lock">lock</a>
     <a href="#install">install</a>
   </nav>
   <span class="gap"></span>
@@ -85,6 +86,22 @@
         <div><dt><kbd>Super</kbd> <kbd>/</kbd></dt><dd>every other key</dd></div>
       </dl>
       <p class="note">In a window of another desktop, read Alt for Super.</p>
+    </article>
+  </section>
+
+  <section class="place" id="lock" data-at="-1780 1290 1420 830" data-scene="eye">
+    <h2 class="sign" data-text="LOCKED" data-box="0 20 560"><span>Locked</span></h2>
+    <p class="lead" data-box="620 24 800">Lock the screen and it keeps an eye on the mouse, until you type. Then it looks at your password box. The system checks the password, and if the picture ever crashes, the screen stays shut.</p>
+    <article class="win" data-title="filmed on the desktop" data-box="0 190 960">
+      <video data-src="media/lock.mp4" poster="media/poster-lock.webp" width="960" height="540" muted loop playsinline preload="none" role="img" aria-label="The screen locks over open windows. A titan follows the mouse, looks down while a password is typed, refuses the wrong one and opens for the right one"></video>
+    </article>
+    <article class="win" data-title="awm lock" data-box="990 190 430">
+      <dl class="keys narrow">
+        <div><dt><kbd>Super</kbd> <kbd>L</kbd></dt><dd>lock now</dd></div>
+        <div><dt>awm lock set eye</dt><dd>choose who watches</dd></div>
+        <div><dt>awm lock test</dt><dd>try your password, lock nothing</dd></div>
+        <div><dt>awm lock --screen</dt><dd>lock Sway and others with it</dd></div>
+      </dl>
     </article>
   </section>
 

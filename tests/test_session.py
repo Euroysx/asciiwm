@@ -1,4 +1,8 @@
 """AsciiWm as the window manager: the shortcuts, the login entry and the question setup.sh asks."""
+from contextlib import redirect_stderr, redirect_stdout
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from io import StringIO
 import os
 import pty
 import re
@@ -71,6 +75,7 @@ class Shortcuts(unittest.TestCase):
             self.assertEqual(bool(rows['system']), session)
             if session:
                 self.assertIn(('Super + L', 'Lock the screen'), rows['system'])
+                self.assertIn(('Super + Shift + L', 'Sleep screen · a key or a click ends it'), rows['system'])
                 self.assertIn(('Volume up', 'Louder'), rows['system'])
                 self.assertIn(('Volume down', 'Quieter'), rows['system'])
                 self.assertFalse([text for _, text in rows['system'] if '/' in text or '@' in text])
@@ -136,6 +141,111 @@ class Login(unittest.TestCase):
         self.login('add')
         self.login('remove')
         self.assertIn('kde', mine.read_text())
+
+
+class LockScreen(unittest.TestCase):
+    """`awm lock` with programs that only write down how they were called."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        loader = SourceFileLoader('awm_lock_cli', str(REPO/'bin/awm'))
+        self.awm = module_from_spec(spec_from_loader(loader.name, loader))
+        loader.exec_module(self.awm)
+        self.awm.ROOT = self.root
+        self.calls = self.root/'calls'
+        self.program('awm-lock')
+        (self.root/'bin').mkdir()
+        (self.root/'config.toml').write_text(f'[background]\ntype = "wallpaper"\npath = "{self.root}/backgrounds/titan.jpg"\n')
+        self.session = True
+        for name, value in (('nested_display', lambda: 'wayland-7'), ('_dl', lambda: dl)):
+            p = patch.object(self.awm, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        for p in (patch.object(dl, 'is_session', lambda: self.session),
+                  patch.dict(os.environ, PATH=f'{self.root}/bin:/usr/bin:/bin', WAYLAND_DISPLAY='wayland-1')):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def program(self, path, code=0):
+        p = self.root/path
+        p.write_text(f'#!/bin/sh\necho "${{0##*/}} $WAYLAND_DISPLAY $*" >> {self.calls}\nexit {code}\n')
+        p.chmod(0o755)
+
+    def lock(self, *args):
+        self.calls.write_text('')
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            rc = self.awm.cmd_lock(['awm', 'lock', *args])
+        return rc, self.calls.read_text().splitlines()
+
+    def test_scene(self):
+        titan, owl = (dl.BACKDROPS[n][1].lstrip('#') for n in ('titan', 'owl'))
+        self.assertEqual(self.lock(), (0, [f'awm-lock wayland-7 titan {titan}']))
+        self.assertEqual(self.lock('set', 'owl'), (0, []))
+        self.assertEqual(self.lock(), (0, [f'awm-lock wayland-7 owl {owl}']))
+        self.assertEqual(self.lock('set', 'nobody')[0], 2)
+        self.lock('set', 'same')
+        (self.root/'config.toml').write_text('[background]\ntype = "none"\n')
+        self.assertTrue(self.lock()[1][0].startswith('awm-lock wayland-7 eye '))
+
+    def test_another_program(self):
+        self.program('bin/swaylock')
+        self.program('awm-lock', 14)
+        rc, calls = self.lock()
+        self.assertEqual((rc, [c.split()[0] for c in calls]), (0, ['awm-lock', 'swaylock']), 'ours failed: the next one locks')
+        self.lock('set', 'other')
+        self.assertEqual([c.split()[0] for c in self.lock()[1]], ['swaylock'])
+
+    def test_window(self):
+        self.session = False
+        self.program('bin/loginctl')
+        self.assertEqual([c.split()[0] for c in self.lock()[1]], ['loginctl'], 'the desktop around it locks')
+        self.assertTrue(self.lock('--screen')[1][0].startswith('awm-lock wayland-1 titan '))
+        with patch.dict(os.environ, WAYLAND_DISPLAY='wayland-7'):
+            self.assertEqual(self.lock('--screen'), (1, []), 'locking only the canvas is no lock')
+        self.assertEqual(self.lock('--sreen'), (2, []), 'a typo locks nothing and says so')
+
+    def sleep(self, *args):
+        self.calls.write_text('')
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()):
+            rc = self.awm.cmd_sleep(['awm', 'sleep', *args])
+        return rc, self.calls.read_text().splitlines(), out.getvalue()
+
+    def test_the_sleep_screen(self):
+        titan = dl.BACKDROPS['titan'][1].lstrip('#')
+        state = self.root/'state'
+        state.mkdir()
+        watched = []
+        with patch.object(dl, 'awm_state', return_value=state), patch.object(self.awm, '_watch_idle', lambda: watched.append(dl.sleep_after())), \
+                patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.root)):
+            self.assertEqual(self.sleep()[:2], (0, [f'awm-lock wayland-7 --sleep titan {titan}']))
+            self.assertIn('after 5 min', self.sleep('status')[2])
+            self.sleep('lock', 'on')
+            self.assertEqual(self.sleep('--idle')[1], [f'awm-lock wayland-7 --sleep --ask titan {titan}'])
+            self.sleep('lock', 'off')
+            for word, minutes in (('12', 12), ('off', 0)):
+                self.assertEqual(self.sleep('after', word)[:2], (0, []))
+                self.assertEqual(dl.sleep_after(), minutes)
+            self.assertEqual(watched, [12, 0], 'a new time counts at once')
+            for wrong in (('after',), ('after', '0'), ('after', '-3'), ('after', '²'), ('lock', 'maybe'), ('nwo',)):
+                self.assertEqual(self.sleep(*wrong)[:2], (2, []), wrong)
+            (self.root/'awm').mkdir()
+            with sp.Popen(['sh', '-c', 'read x', 'systemd-inhibit'], stdin=sp.PIPE) as hold:
+                (self.root/'awm/awake.pid').write_text(str(hold.pid))
+                self.assertEqual(self.sleep('--idle')[:2], (0, []), 'Keep awake holds it off')
+                self.assertEqual(len(self.sleep()[1]), 1, 'but not when you ask for it')
+                hold.communicate(b'\n')
+            self.assertEqual(len(self.sleep('--idle')[1]), 1)
+
+    def test_a_sleep_screen_is_locked_by_ours_even_if_another_program_is_chosen(self):
+        import fcntl
+        self.program('bin/swaylock')
+        self.lock('set', 'other')
+        with patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.root)), (self.root/'awm-lock-wayland-7').open('w') as up:
+            fcntl.flock(up, fcntl.LOCK_EX)
+            self.assertEqual([c.split()[0] for c in self.lock()[1]], ['awm-lock'])
+            fcntl.flock(up, fcntl.LOCK_UN)
+            self.assertEqual([c.split()[0] for c in self.lock()[1]], ['swaylock'])
 
 
 class Question(unittest.TestCase):
