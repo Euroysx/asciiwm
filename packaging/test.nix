@@ -37,7 +37,7 @@ pkgs.testers.runNixOSTest {
         assert "awm-notices" in layers(), layers()
         machine.succeed(alice("asciiwm msg action exec foot"))
         machine.wait_until_succeeds(alice("asciiwm msg --json state") + " | grep -q foot", timeout=30)
-        machine.wait_until_succeeds("pgrep -f Xwayland", timeout=30)
+        machine.wait_until_succeeds("pgrep -x Xwayland", timeout=30)
         machine.screenshot("desktop")
         # Super + D opens the menu: this goes through the launcher, which looks for programs.
         machine.send_key("meta_l-d")
@@ -46,14 +46,14 @@ pkgs.testers.runNixOSTest {
         machine.send_key("esc")
         # The lock screen takes a real password.
         machine.execute(alice("awm lock >/dev/null 2>&1 &"))
-        machine.wait_until_succeeds("pgrep -f awm-lock", timeout=30)
+        machine.wait_until_succeeds("pgrep -x awm-lock", timeout=30)
         machine.sleep(3)
         machine.screenshot("locked")
         machine.send_chars("wrong\n")
         machine.sleep(5)
-        machine.succeed("pgrep -f awm-lock")
+        machine.succeed("pgrep -x awm-lock")
         machine.send_chars("open-sesame\n")
-        machine.wait_until_fails("pgrep -f awm-lock", timeout=30)
+        machine.wait_until_fails("pgrep -x awm-lock", timeout=30)
         machine.screenshot("open")
     finally:
         print(machine.execute("journalctl -b --no-pager -o cat | grep -iE 'asciiwm|awm|traceback|error|python' | tail -60")[1])

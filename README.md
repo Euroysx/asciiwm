@@ -111,14 +111,32 @@ The installer asks how you want it:
 | `./setup.sh --yes` | install missing packages without asking |
 | `./uninstall.sh` | remove it |
 
-### Arch: from the AUR
+### Packages
 
-```sh
-yay -S asciiwm    # or paru, or makepkg by hand
-asciiwm           # opens it in a window
+| | |
+| --- | --- |
+| Arch | `yay -S asciiwm` |
+| Debian 13, Ubuntu 26.04 | `sudo apt install ./asciiwm_*.deb` |
+| Fedora | `sudo dnf install ./asciiwm-*.rpm` |
+| openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./asciiwm-*.rpm` |
+| Alpine edge | `doas apk add --allow-untrusted ./asciiwm-*.apk` |
+| Void | `xbps-rindex -a asciiwm-*.xbps`, then `sudo xbps-install -R . asciiwm` |
+| NixOS | see below |
+
+Download the file for your distribution and processor from the [latest release](https://github.com/Euroysx/asciiwm/releases/latest), then run the command in that folder. `SHA256SUMS` there has the checksums. These files do not update themselves: for a new version, install the new file.
+
+Then `asciiwm` opens it in a window, and the login screen offers it as the window manager. The programs are in `/usr`; your config, profiles and notes are in `~/.local/share/asciiwm`, made on the first start and kept when you update. If you installed with `./setup.sh --session` before, run `./setup.sh --window` first: both want the same file for the login screen.
+
+On NixOS, in your flake:
+
+```nix
+inputs.asciiwm.url = "github:Euroysx/asciiwm";
+# and in the modules of your system:
+inputs.asciiwm.nixosModules.default
+{ programs.asciiwm.enable = true; }
 ```
 
-AsciiWm is on the login screen too, for using it as the window manager. The programs are in `/usr`; your config, profiles and notes are in `~/.local/share/asciiwm`, made on the first start and kept when you update. If you installed with `./setup.sh --session` before, run `./setup.sh --window` first: both want the same file for the login screen.
+To only try it, in a window of your Wayland desktop: `nix run github:Euroysx/asciiwm`.
 
 ### What it runs on
 
@@ -128,11 +146,12 @@ AsciiWm is on the login screen too, for using it as the window manager. The prog
 | --- | --- |
 | Arch Linux | x86-64 |
 | Debian 13 | x86-64, ARM 64 |
-| Ubuntu 26.04 | x86-64 |
-| Fedora | x86-64 |
+| Ubuntu 26.04 | x86-64, ARM 64 |
+| Fedora | x86-64, ARM 64 |
 | openSUSE Tumbleweed | x86-64 |
 | Void Linux | x86-64 |
-| Alpine edge (musl) | x86-64 |
+| Alpine edge (musl) | x86-64, ARM 64 |
+| NixOS unstable | x86-64 |
 
 Distributions based on these use the same packages. Ubuntu 24.04 is too old: it has no gtk4-layer-shell. Something else? See [what you need](#other-distributions).
 
