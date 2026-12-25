@@ -6,7 +6,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 dest=${1:?package folder} binary=${2:?built compositor}
 share=$dest/usr/lib/asciiwm
 install -d "$share/prebuilt" "$share/compositor/resources" "$dest/usr/bin"
-cp -r --no-preserve=ownership "$here"/{bin,config,hypr,lib,widgets,install.sh,verify.sh} "$share/"
+cp -R --no-preserve=ownership "$here"/{bin,config,hypr,lib,widgets,install.sh,verify.sh} "$share/"
 find "$share" -name __pycache__ -prune -exec rm -rf {} +
 install -m644 "$here/compositor/resources/asciiwm-portals.conf" "$share/compositor/resources/"
 install -m755 "$binary" "$share/prebuilt/asciiwm"

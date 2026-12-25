@@ -111,6 +111,15 @@ The installer asks how you want it:
 | `./setup.sh --yes` | install missing packages without asking |
 | `./uninstall.sh` | remove it |
 
+### Arch: from the AUR
+
+```sh
+yay -S asciiwm    # or paru, or makepkg by hand
+asciiwm           # opens it in a window
+```
+
+AsciiWm is on the login screen too, for using it as the window manager. The programs are in `/usr`; your config, profiles and notes are in `~/.local/share/asciiwm`, made on the first start and kept when you update. If you installed with `./setup.sh --session` before, run `./setup.sh --window` first: both want the same file for the login screen.
+
 ### What it runs on
 
 [Automatic](https://github.com/Euroysx/asciiwm/actions/workflows/distros.yml) [tests](https://github.com/Euroysx/asciiwm/actions/workflows/ci.yml) install AsciiWm from nothing in a container of each of these, start it, use it and remove it again:
