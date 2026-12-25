@@ -3,6 +3,7 @@
 ## 1.5.0
 
 **New**
+- As the window manager, AsciiWm draws the notifications of every app with characters: icon, progress and buttons too. A click flies to the window of the app. `awm notices off` leaves them to another program.
 - `./setup.sh` finds what your PC is missing, shows the command and asks before it installs it: on Arch, Debian, Ubuntu, Fedora, openSUSE, Void and Alpine, and distributions based on them. `--yes` does not ask. It draws itself with characters, with a progress bar; in a log or with `NO_COLOR` it prints plain lines.
 - No Rust, or one that is too old? Setup uses the official one for the build, checksum-verified, without installing it. ARM 64 and musl work too.
 - Scenes draw with less detail when they cannot keep up, instead of stuttering. `awm bg detail auto|full|light` decides.

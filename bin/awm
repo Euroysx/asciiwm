@@ -12,6 +12,7 @@
   awm logs       follow the compositor journal
   awm path       print the live install directory
   awm lock       lock the screen
+  awm notices    on|off|status|test: notifications drawn with characters, as the window manager
   awm logout     end the login session, at once: also the desktop around the canvas
   awm layout     save / load named window layouts
   awm arrange    tidy every window into a grid (or columns / row)
@@ -499,13 +500,41 @@ def cmd_helpers():
         return run('dbus-send', '--session', '--dest=org.freedesktop.DBus', '--print-reply', '/org/freedesktop/DBus',
                    'org.freedesktop.DBus.' + method, *args, check=False).stdout
     name = 'org.freedesktop.Notifications'
-    if 'true' not in bus('NameHasOwner', 'string:' + name) and f'"{name}"' not in bus('ListActivatableNames'):
+    if _dl().prefs().get('notices', True) is not False:
+        _start('/usr/bin/python3', ROOT / 'widgets/notices.py')
+    elif 'true' not in bus('NameHasOwner', 'string:' + name) and f'"{name}"' not in bus('ListActivatableNames'):
         daemon = next((n for n in NOTIFIERS if shutil.which(n)), None)
         if daemon:
             _start(daemon)
     if _locker() and shutil.which('swayidle'):
         lock = f'{ROOT / "awm"} lock'
         _start('swayidle', '-w', 'before-sleep', lock, 'lock', lock)
+    return 0
+
+
+def cmd_notices(argv):
+    """AsciiWm's own notifications, or the ones of another program."""
+    what, dl = (argv[2:3] or ['status'])[0], _dl()
+    pid = dl.read_pid('notices')
+    try:
+        running = pid and b'notices.py' in Path(f'/proc/{pid}/cmdline').read_bytes()
+    except OSError:
+        running = False
+    if what == 'test':
+        return run('notify-send', '-a', 'AsciiWm', 'Hello', 'Notifications look like this.', check=False).returncode
+    if what in ('on', 'off'):
+        dl.set_pref('notices', what == 'on')
+        if not dl.is_session():
+            print('Saved. It counts when AsciiWm is the window manager; in a window the desktop around it notifies.')
+        elif what == 'off' and running:
+            os.kill(pid, signal.SIGTERM)
+        elif what == 'on' and not running and msg('action', 'exec', '/usr/bin/python3', ROOT / 'widgets/notices.py') is None:
+            return 1
+        return 0
+    if what != 'status':
+        print('usage: awm notices on|off|status|test', file=sys.stderr)
+        return 2
+    print('notices:', 'drawn by AsciiWm' if running else 'left to another program')
     return 0
 
 
@@ -1661,6 +1690,7 @@ def main(argv):
              'restart': cmd_restart, 'logs': cmd_logs, '--install-bind': cmd_install_bind,
              'path': lambda: print(ROOT) or 0,
              'lock': cmd_lock, 'logout': cmd_logout, 'helpers': cmd_helpers,
+             'notices': lambda: cmd_notices(sys.argv),
              'sheet': lambda: open_window('alt+slash'),
              'guide': lambda: open_window('--welcome'),
              'fit': lambda: cmd_fit(sys.argv),
