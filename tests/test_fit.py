@@ -143,6 +143,17 @@ class CenterBesideTheBar(unittest.TestCase):
             self.assertIsNone(plan({'size': (700, 530)}, (1920, 1080), bar)[0])
             self.assertIsNone(plan({'size': (3000, 3000)}, (1920, 1080), bar)[0])
 
+    def test_a_full_window_fills_the_room_again_after_the_bar_moved(self):
+        plan, view = load_awm().center_plan, (1920, 1080)
+        for was in SIDES + ((0, 0, 0, 0),):
+            for bar in SIDES + ((0, 0, 0, 0),):
+                full = [(view[0] - b[0] - b[2], view[1] - b[1] - b[3]) for b in (was, bar)]
+                self.assertEqual(plan({'size': full[0]}, view, bar)[0] or full[0], full[1], (was, bar))
+        # What the trim alone used to leave: too narrow for the top and too low for the side.
+        for bar in SIDES:
+            self.assertEqual(plan({'size': (1850, 1022)}, view, bar)[0],
+                             (1920 - bar[0] - bar[2], 1080 - bar[1] - bar[3]))
+
 
 class DoubleTap(unittest.TestCase):
     """Alt+C twice in a row maximizes a window beside the bar, and twice again puts it back."""
