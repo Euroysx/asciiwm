@@ -39,6 +39,16 @@ def state():
         return {}
 
 
+def running():
+    names = set()
+    for comm in Path('/proc').glob('[0-9]*/comm'):
+        try:
+            names.add(comm.read_text().strip())
+        except OSError:
+            continue
+    return names
+
+
 updating = sys.argv[1] == 'update'
 if updating:
     config.write_text(config.read_text().replace('\nfocus_follows_mouse = true\n', '\nfocus_follows_mouse = false\n'))
@@ -61,8 +71,7 @@ try:
     msg('action', 'exec', 'foot')
     until(lambda: any(w['app_id'] == 'foot' for w in state().get('windows', [])), 'a terminal')
     if shutil.which('xwayland-satellite'):
-        until(lambda: sp.run(['pgrep', '-x', 'Xwayland'], stdout=sp.DEVNULL).returncode == 0
-              or 'Xwayland' in ''.join(p.read_text() for p in Path('/proc').glob('[0-9]*/comm') if p.exists()), 'Xwayland')
+        until(lambda: 'Xwayland' in running(), 'Xwayland')
         print('terminal and Xwayland are up')
     print(sp.run(['awm', 'status'], env=dict(env, ASCIIWM_SOCKET=str(ipc)), capture_output=True, text=True, check=True).stdout.strip())
     sp.run(['awm', 'doctor'], env=env, check=True, stdout=log)
