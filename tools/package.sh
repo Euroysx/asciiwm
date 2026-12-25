@@ -35,7 +35,7 @@ case $manager in
     extra=(swayidle ffmpeg wireplumber brightnessctl playerctl) ;;
   apk)
     tools=(abuild)
-    needs=(bash coreutils findutils flock util-linux-misc setpriv python3 py3-gobject3 py3-cairo gtk4.0 gtk4-layer-shell mesa-egl mesa-gles mesa-dri-gallium
+    needs=(bash coreutils flock util-linux-misc setpriv python3 py3-gobject3 py3-cairo gtk4.0 gtk4-layer-shell mesa-egl mesa-gles mesa-dri-gallium
       wayland-libs-egl wayland-libs-cursor dbus wl-clipboard fuzzel foot libnotify font-dejavu grim tzdata xwayland xwayland-satellite)
     extra=() ;;
   xbps-install)
