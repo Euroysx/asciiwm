@@ -29,3 +29,16 @@
              WindowEvent::PointerMoved { position, source, .. } => {
                  let size = window.surface_size();
                  let x = position.x / size.width as f64;
+--- a/src/wayland/dmabuf/mod.rs
++++ b/src/wayland/dmabuf/mod.rs
+@@ -713,7 +713,9 @@
+             );
+ 
+         let formats = Arc::new(formats);
+-        let version = if default_feedback.is_some() { 6 } else { 3 };
++        // Not 6: GTK up to 4.18 takes any version, but waits for main_device, which 6 no longer sends,
++        // and crashes. Debian 13 has that GTK.
++        let version = if default_feedback.is_some() { 5 } else { 3 };
+ 
+         let known_default_feedbacks = Arc::new(Mutex::new(Vec::new()));
+         let default_feedback = default_feedback.map(|f| Arc::new(Mutex::new(f.clone())));

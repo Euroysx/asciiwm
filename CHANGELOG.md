@@ -8,6 +8,7 @@
 - The login screen is tested on whole virtual machines that boot, with the real `greetd` and a real password: log in, log out, broken graphics, and back to the login screen from before.
 
 **Fixed**
+- On Debian 13 with a graphics card the bar, dock and cards crashed, and so could any other app with GTK 4.18. AsciiWm offered it a newer version of the dmabuf protocol than it can read.
 - `awm login off` brings GDM back on Debian and Ubuntu. It has nothing for systemd to switch on, so the PC would have started without a login screen.
 - The text login that steps in when the graphics fail gives you your own shell. Where the user of greetd has none, it ended at once.
 

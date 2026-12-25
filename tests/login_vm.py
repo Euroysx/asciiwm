@@ -144,6 +144,15 @@ def exercise(box, package, old):
     print(session, flush=True)
     assert any('Name=you' in s and 'Type=wayland' in s and 'State=active' in s for s in session.splitlines()), 'logind does not know the session'
 
+    # In a window of a desktop: here of the first AsciiWm, with a folder of its own.
+    display = box.ssh(INSIDE + 'basename $(ls $XDG_RUNTIME_DIR/asciiwm/ipc-*.sock) .sock').removeprefix('ipc-')
+    box.ssh(f'export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY={display} XDG_DATA_HOME=$HOME/second; setsid asciiwm >~/second.log 2>&1 </dev/null &')
+    second = f'export XDG_RUNTIME_DIR=/run/user/$(id -u); export ASCIIWM_SOCKET=$(ls $XDG_RUNTIME_DIR/asciiwm/ipc-*.sock | grep -v {display}.sock); asciiwm msg --json state'
+    box.until(second + ' | grep -q asciiwm-bar', 'the bar of AsciiWm in a window', 120)
+    time.sleep(5)
+    box.picture('3-window')
+    no_crash(box)
+
     # Logging out leads back to it, and in again.
     box.ssh(INSIDE + 'awm logout', check=False)
     box.until(f'! {SESSION}', 'logged out', 60)
@@ -151,6 +160,8 @@ def exercise(box, package, old):
     time.sleep(5)
     box.type(PASSWORD + '\n')
     box.until(SESSION, 'logged in a second time', 90)
+
+    no_crash(box)
 
     # The picture is broken: a text login takes its place.
     box.ssh('sudo mv /usr/local/lib/awm-login/awm-login /usr/local/lib/awm-login/awm-login.away')
@@ -174,6 +185,11 @@ def exercise(box, package, old):
     time.sleep(12)
     box.picture('6-before')
     assert box.ssh('systemctl is-active awm-login', check=False).returncode, 'ours still runs'
+
+
+def no_crash(box):
+    bad = box.ssh("sudo journalctl -k -b --no-pager -o cat | grep -E 'segfault|general protection|trap ' || true")
+    assert not bad, 'something crashed:\n' + bad
 
 
 def main():
