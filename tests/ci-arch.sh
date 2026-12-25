@@ -19,7 +19,7 @@ cat > /home/guest/job.sh <<'JOB'
 set -euo pipefail
 cd ~/awm
 root=$HOME/.local/share/asciiwm
-shellcheck --severity=error ./*.sh tests/*.sh tools/*.sh lib/start lib/session lib/*.sh lib/eye/build.sh
+shellcheck --severity=error ./*.sh tests/*.sh tools/*.sh lib/start lib/session lib/*.sh lib/eye/build.sh lib/greeter/{greeter,greeter.sh,run,begin}
 shellcheck --severity=warning --exclude=SC3067 bin/awmfetch
 /usr/bin/python3 -m unittest discover -s tests
 lua tests/snip_route.lua
@@ -34,6 +34,7 @@ export PYTHONDONTWRITEBYTECODE=1
 /usr/bin/python3 tests/headless/host.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/smooth.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/lock.py "$root/asciiwm"
+/usr/bin/python3 tests/headless/login.py "$root/asciiwm"
 AWM_THROWAWAY=1 AWM_LOCK_REAL=1 /usr/bin/python3 tests/headless/lock.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/soak.py "$root/asciiwm" 40
 # As the window manager: the login entry comes, stays when nobody is there to ask, and goes.

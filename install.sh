@@ -59,7 +59,9 @@ mkdir -p "$root/widgets"
 for f in hud.py dock.py bar.py; do put "$here/widgets/$f" "$root/widgets/$f" 755; done
 # The CLI is also reachable inside the canvas (widgets re-exec it over IPC).
 put "$here/lib/eye/eye-start" "$root/eye-start" 755
-bash "$here/lib/eye/build.sh" "$root"
+if [[ -d $here/prebuilt ]]; then  # from a distribution package (lib/stage.sh)
+  for f in eye-render bar-strip.so awm-lock awm-login; do put "$here/prebuilt/$f" "$root/$f" 755; done
+else bash "$here/lib/eye/build.sh" "$root"; fi
 put "$here/bin/awm"  "$root/awm"  755
 mkdir -p "$root/greeter"
 for f in greeter greeter.sh run begin; do put "$here/lib/greeter/$f" "$root/greeter/$f" 755; done
