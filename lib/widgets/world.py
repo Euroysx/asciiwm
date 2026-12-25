@@ -2,6 +2,7 @@
 """World clocks with a ±24 hour meeting planner."""
 from datetime import datetime, timezone, timedelta
 from kit import Card, GLib, Gtk, dl, label, row
+import lang
 from extra_models import CITIES, city_times
 
 card = Card('world', 'AWM   /   TIME ZONES', 'World clocks', dl.WIDGET_SIZES['world'], close_escape=True)
@@ -29,12 +30,12 @@ card.action(badge)
 def refresh():
     now = datetime.now(timezone.utc)
     here = (now + timedelta(hours=offset)).astimezone()
-    local.set_text(f'Local   {here:%a %d %b   %H:%M   %Z}')
+    local.set_text(f'Local   {lang.strftime("%a %d %b", here)}   {dl.clock_text(here)}   {here:%Z}')
     badge.set_text(f'{offset:+d} h' if offset else 'LIVE')
     badge.set_css_classes(['pill', 'warn' if offset else 'open'])
     for (day, clock), (_, dt) in zip(rows, city_times(now, offset)):
-        day.set_text(dt.strftime('%a %d %b') if dt else 'Install tzdata')
-        clock.set_text(dt.strftime('%H:%M') if dt else '—')
+        day.set_text(lang.strftime('%a %d %b', dt) if dt else 'Install tzdata')
+        clock.set_text(dl.clock_text(dt) if dt else '—')
     return True
 
 

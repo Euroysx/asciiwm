@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 import shutil
 from kit import Card, GLib, Gtk, Poll, buttons, dl, label, clipped, row
+import lang
 from desktop_data import duration, playback, track
 
 card = Card('media', 'AWM   /   AUDIO', 'Now playing', dl.WIDGET_SIZES['media'], close_escape=True)
@@ -49,10 +50,10 @@ def draw(data, ok):
     options, choice, fields = data
     box.set_sensitive(choice is not None)
     player.set_sensitive(len(options) > 1)
-    player.set_label((choice[0][:24] + ('  ·  Switch player' if len(options) > 1 else '')) if choice else 'No player detected')
+    player.set_label((choice[0][:24] + '  ·  Switch player' if len(options) > 1 else lang.own(choice[0][:24])) if choice else 'No player detected')
     state, pos, length, who, song = fields or ('Idle', '', '', '', '')
-    title.set_text(' '.join(song.split()) or ('No track information' if choice else 'Start music in Spotify or a browser'))
-    artist.set_text(' '.join(who.split()) or ('Install playerctl for playback controls' if not shutil.which('playerctl') else ''))
+    title.set_text(lang.own(' '.join(song.split())) or ('No track information' if choice else 'Start music in Spotify or a browser'))
+    artist.set_text(lang.own(' '.join(who.split())) or ('Install playerctl for playback controls' if not shutil.which('playerctl') else ''))
     keys[1].set_label('Pause' if state == 'Playing' else 'Play')
     status.set_text('CONTROL UNAVAILABLE' if ok is False else state.upper())
     s, total = duration(pos), duration(length)

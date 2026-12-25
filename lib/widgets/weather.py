@@ -3,6 +3,7 @@
 import time
 
 from kit import Card, GLib, Gtk, clipped, dl, empty, label, row, task
+import lang
 from desktop_data import degrees, find_city, forecast, sky
 
 card = Card('weather', 'AWM   /   OUTSIDE', 'Weather', dl.WIDGET_SIZES['weather'], close_escape=True)
@@ -51,13 +52,13 @@ def render():
     wind = f'{now["wind"]*.621371:.0f} mph' if u == 'F' else f'{now["wind"]:.0f} km/h'
     air.set_text(f'Wind {wind} · humidity {now["humid"]:.0f}%')
     for i, d in enumerate(data['days']):
-        name = 'Today' if i == 0 else time.strftime('%a', time.strptime(d['date'], '%Y-%m-%d'))
+        name = 'Today' if i == 0 else lang.strftime('%a', time.strptime(d['date'], '%Y-%m-%d'))
         what = clipped(sky(d['code'])[0], 'dim')
         rain = f'{d["rain"]:.0f}% wet' if d.get('rain') else ''
         for x, w in enumerate((label(name), what, label(rain, 'small', 1), label(degrees(d['low'], u), 'dim', 1),
                                label(degrees(d['high'], u), None, 1))):
             days.attach(w, x, i, 1, 1)
-    status.set_text(f'{place["name"]} · {time.strftime("%H:%M", time.localtime(known.get("time", 0)))} · open-meteo.com')
+    status.set_text(lang.own(f'{place["name"]} · {dl.clock_text(time.localtime(known.get("time", 0)))} · open-meteo.com'))
 
 
 def refresh():

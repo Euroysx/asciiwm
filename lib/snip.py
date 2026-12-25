@@ -13,6 +13,8 @@ import sys
 import tempfile
 
 import awmlib as dl
+sys.path.append(str(Path(dl.__file__).resolve().parent/'widgets'))
+import lang  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 
@@ -93,7 +95,7 @@ def picker(data):
             cr.stroke()
         cr.select_font_face(chars.FACE if fancy else 'sans-serif', 0, 1)
         cr.set_font_size(14)
-        tw = cr.text_extents(label).x_advance
+        tw = lang.advance(cr, label)
         left = (width-tw)/2
         top = height-54 if start and min(start[1], end[1]) < 60 else 18
         cr.set_source_rgba(.05, .09, .15, .97)
@@ -101,7 +103,7 @@ def picker(data):
         cr.fill()
         cr.move_to(left, top+23)
         cr.set_source_rgb(.7, 1, .94)
-        cr.show_text(label)
+        lang.show_text(cr, label)
 
     def begin(_, x, y):
         nonlocal start, end
@@ -190,6 +192,7 @@ def gallery(paths):
     if not LS.is_supported():
         raise RuntimeError('layer shell unavailable on this display')
     loop = GLib.MainLoop()
+    lang.follow()
     win = Gtk.Window(decorated=False, title='AsciiWm captures', resizable=False)
     LS.init_for_window(win)
     LS.set_namespace(win, 'awm-captures')
@@ -269,7 +272,7 @@ def gallery(paths):
         pic.set_size_request(130 if lib else 110, 56)
         row.append(pic)
         info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, spacing=4)
-        info.append(Gtk.Label(label=stamp.strftime('%b %d   %H:%M:%S'), xalign=0))
+        info.append(Gtk.Label(label=lang.strftime('%b %d   %H:%M:%S', stamp), xalign=0))
         info.append(Gtk.Label(label=dimensions[0], xalign=0, css_classes=['note']))
         row.append(info)
         row.append(Gtk.Label(label='Copy', hexpand=True, xalign=1, css_classes=['mint']))
@@ -378,7 +381,7 @@ def copy(data, display):
 
 def notify(text):
     try:
-        sp.run(['notify-send', '-t', '3000', 'AsciiWm capture', text], timeout=2,
+        sp.run(['notify-send', '-t', '3000', lang.t('AsciiWm capture'), lang.t(text)], timeout=2,
                stdout=sp.DEVNULL, stderr=sp.DEVNULL)
     except (OSError, sp.TimeoutExpired):
         pass

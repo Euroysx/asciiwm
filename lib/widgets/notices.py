@@ -16,6 +16,9 @@ import sys
 import time
 from urllib.parse import unquote, urlparse
 
+sys.path.insert(1, str(Path(__file__).resolve().parent.parent))
+from awmlib import clock_text  # noqa: E402
+
 LIB = 'libgtk4-layer-shell.so.0'
 if __name__ == '__main__' and 'libgtk4-layer-shell' not in os.environ.get('LD_PRELOAD', ''):
     env = dict(os.environ, LD_PRELOAD=LIB + (':' + os.environ['LD_PRELOAD'] if os.environ.get('LD_PRELOAD') else ''))
@@ -59,7 +62,7 @@ class Notice:
         self.forever = not self.left
         value = hints.get('value')
         self.value = max(0, min(100, value)) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
-        self.at = time.strftime('%H:%M')
+        self.at = clock_text()
 
     @property
     def tag(self):
@@ -133,6 +136,8 @@ def main():
         sys.exit('awm-notices: start this inside AsciiWm')
     GLib.set_prgname('awm-notices')
     Gtk.init()
+    import lang
+    lang.follow()
     kit._init_css()
     lib = chars.painter() if kit.ASCII else None
     stack, loop = Stack(), GLib.MainLoop()
@@ -215,7 +220,7 @@ def main():
     def one(notice):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
         head = Gtk.Box(spacing=8)
-        name = words(('!! ' if notice.level == 2 else '') + (notice.app or 'notice').upper(), 'brand')
+        name = words(('!! ' if notice.level == 2 else '') + (lang.own(notice.app.upper()) if notice.app else 'NOTICE'), 'brand')
         head.append(name)
         head.append(Gtk.Label(label=notice.at, css_classes=['tiny']))
         head.append(button('[x]' if kit.ASCII else '×', 'close', lambda: end(notice.id, DISMISSED)))
@@ -226,9 +231,9 @@ def main():
             row.append(icon)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True, valign=Gtk.Align.CENTER)
         if notice.title:
-            text.append(words(notice.title, 'warn' if notice.level == 2 else None, 2))
+            text.append(words(lang.own(notice.title), 'warn' if notice.level == 2 else None, 2))
         if notice.body:
-            text.append(words(notice.body, 'small', 5))
+            text.append(words(lang.own(notice.body), 'small', 5))
         row.append(text)
         box.append(row)
         if notice.value is not None:
@@ -237,7 +242,7 @@ def main():
         if named:
             line = Gtk.Box(spacing=8, homogeneous=True, margin_top=2)
             for key, label in named:
-                b = button(label, None, lambda k=key: act(notice.id, k))
+                b = button(lang.own(label), None, lambda k=key: act(notice.id, k))
                 b.get_child().set_ellipsize(Pango.EllipsizeMode.END)
                 line.append(b)
             box.append(line)

@@ -94,6 +94,14 @@ class Painter(unittest.TestCase):
         out = ct.create_string_buffer(W * H * 16)
         self.lib.strip_paint(ct.addressof(out))
 
+    def test_the_clock_can_be_drawn_both_ways(self):
+        for text in (b'13:07', b'1:07 PM', b'12:59 AM', b'PM'):
+            self.assertGreater(self.lib.strip_clock_width(text), 20, text)
+            self.items(skin.Item(skin.ISLAND, 0, 10, 0, 380, 42, 21))
+            empty = self.paint()
+            self.items(skin.Item(skin.ISLAND, 0, 10, 0, 380, 42, 21), skin.Item(skin.CLOCK, 0, 200, 3, 120, 36, 0, 0xffffff, text))
+            self.assertGreater(self.light(self.paint(), 200, 330), self.light(empty, 200, 330), text)
+
     def test_every_english_date_can_be_drawn(self):
         for text in ('MON TUE WED THU FRI SAT SUN 0123456789 JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC').split():
             self.assertGreater(self.lib.strip_date_width(text.encode()), 20, text)

@@ -5,7 +5,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kit import Card, figure, label, row, MUTED  # noqa: E402
+from kit import Card, dl, figure, label, row, MUTED  # noqa: E402
+import lang
 from gi.repository import GLib, Gtk  # noqa: E402
 
 
@@ -44,10 +45,10 @@ def main():
 
     def tick():
         now = time.localtime()
-        time_l.set_text(time.strftime('%H:%M', now))
-        sec_l.set_text(time.strftime(':%S', now))
-        date_l.set_text(time.strftime('%A %d %B %Y', now))
-        utc_l.set_text(time.strftime('%H:%M  %a %d %b', time.gmtime()))
+        time_l.set_text(dl.clock_text(now, half=False))
+        sec_l.set_text((time.strftime(':%S', now) + ' ' + dl.clock_half(now)).strip())
+        date_l.set_text(lang.strftime('%A %d %B %Y', now))
+        utc_l.set_text(dl.clock_text(time.gmtime()) + lang.strftime('  %a %d %b', time.gmtime()))
         zone_l.set_text(time.strftime('%Z', now) + time.strftime('  ·  week %V', now))
         return True
 

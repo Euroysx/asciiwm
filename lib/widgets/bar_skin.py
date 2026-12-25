@@ -17,6 +17,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 
 ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD, RULE, CHECK, RING, DATE = range(15)
 LIT, FLAT, OFF, PICTURE, HELD = 1, 2, 4, 8, 16  # flags of a panel's BUTTON
+WARN = '#ff838b'
 FRAME_TIME = 1 / 62  # a 144 Hz screen gains nothing from more
 REST, MOVING = .034, .012  # seconds between looks at the pointer
 
@@ -48,6 +49,68 @@ def load(path):
     except (OSError, AttributeError):
         return None
     return lib
+
+
+def css(p, accent):
+    return f"""
+window {{ background: transparent; }}
+.island {{ background: alpha({p['bg']}, .90); border: 1px solid alpha({p['line']}, .75);
+          border-radius: 21px; padding: 3px 6px; min-height: 34px; }}
+.island label {{ color: {p['text']}; font-family: 'Google Sans Flex','Inter','Noto Sans',sans-serif; }}
+.island .sub {{ color: {p['dim']}; font-size: 10px; }}
+.island .main {{ font-size: 12px; font-weight: 600; }}
+.island .clock {{ font-size: 15px; font-weight: 700; font-feature-settings: 'tnum'; }}
+.island .glyph {{ font-family: 'Material Symbols Rounded'; font-size: 14px; }}
+.island .word {{ font-size: 7px; font-weight: 800; }}
+.island .num {{ font-size: 9px; font-weight: 700; font-feature-settings: 'tnum'; }}
+.island button {{ background: transparent; border: 0; box-shadow: none; outline: none;
+                 border-radius: 16px; padding: 0 5px; min-height: 32px; min-width: 22px;
+                 transition: background 160ms ease; }}
+.island button:hover {{ background: alpha({p['text']}, .10); }}
+.island button:active {{ background: alpha({p['text']}, .18); }}
+.island button.lit {{ background: alpha({accent}, .26); }}
+.island button.hot {{ background: alpha({WARN}, .30); }}
+.island button.hot label {{ color: {WARN}; }}
+.island button.tool {{ padding: 0 4px; }}
+.island button.tool .glyph {{ font-size: 18px; }}
+.island button.app.focused {{ background: alpha({accent}, .22); }}
+.dash {{ background: {p['dim']}; border-radius: 2px; min-height: 3px; min-width: 4px;
+        transition: min-width 220ms cubic-bezier(.2,.9,.3,1.2), background 160ms ease; }}
+.focused .dash {{ background: {accent}; min-width: 16px; }}
+.asleep image {{ opacity: .38; }}
+.asleep .dash {{ background: alpha({p['dim']}, .35); }}
+.swatch {{ background: {accent}; border-radius: 99px; min-width: 12px; min-height: 12px; }}
+"""
+
+
+def ascii_css(p, accent):
+    """On top of css(): the characters behind the words replace every surface."""
+    return f"""
+.island {{ background: transparent; border-color: transparent; }}
+.island label {{ font-family: 'JetBrains Mono','DejaVu Sans Mono',monospace; }}
+.island .main {{ font-size: 11px; font-weight: 700; }}
+.island .sub {{ font-size: 9px; }}
+.island .num {{ font-size: 8px; }}
+.island .glyph {{ font-family: 'Material Symbols Rounded'; }}
+.island button {{ border-radius: 4px; }}
+.island button:hover {{ background: transparent; }}
+.island button:hover label {{ color: mix({accent}, white, .35); }}
+.island button.lit, .island button.app.focused {{ background: alpha({accent}, .16); }}
+.island button.lit label {{ color: {accent}; }}
+"""
+
+
+def ask(sock, what):
+    """One question to the canvas, without starting a program for it. {} when it does not answer."""
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(3)
+            s.connect(str(sock))
+            s.sendall(json.dumps(what).encode() + b'\n')
+            with s.makefile('rb') as lines:
+                return json.loads(lines.readline())['Ok'][what]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
 
 
 class Pointer(threading.Thread):
@@ -190,6 +253,40 @@ class Skin(Gtk.DrawingArea):
         cr.paint()
 
 
+def island_items(islands, area, calm=lambda _w: .20):
+    """Rounded islands with their buttons, words and symbols, in the area's coordinates."""
+    found = []
+
+    def bounds(w):
+        ok, b = w.compute_bounds(area)
+        return (b.get_x(), b.get_y(), b.get_width(), b.get_height()) if ok and w.get_mapped() else None
+
+    def walk(w):
+        child = w.get_first_child()
+        while child:
+            if child.get_visible():
+                b = bounds(child)
+                if b and isinstance(child, Gtk.Button):
+                    found.append(Item(BUTTON, FLAT, *b))
+                if b and isinstance(child, (Gtk.Label, Gtk.Image)) and b[2] > 0:
+                    found.append(Item(QUIET, 0, *b, calm(child)))
+                walk(child)
+            child = child.get_next_sibling()
+
+    for island in islands:
+        b = island.get_visible() and bounds(island)
+        if b:
+            found.append(Item(ISLAND, 0, *b, 21))
+            walk(island)
+    return found
+
+
+def side(label):
+    """Where the words of a label begin, from 0 at the left. Right to left turns it around."""
+    at = label.get_xalign()
+    return 1 - at if label.get_direction() == Gtk.TextDirection.RTL else at
+
+
 def items_of(area, root, accent):
     """What the painter has to know about the widgets under root, in the area's coordinates."""
     found, ink = [], rgb(accent)
@@ -220,13 +317,15 @@ def items_of(area, root, accent):
         elif isinstance(w, Gtk.Label):
             # A label can be wider than its words: only those need a calm background.
             words = w.get_layout().get_pixel_size()[0] if w.get_text() else 0
-            left = whole[0] + max(0, whole[2] - words) * w.get_xalign()
+            left = whole[0] + max(0, whole[2] - words) * side(w)
             if words:
                 found.append(Item(QUIET, 0, left, b[1], min(words, whole[2]), b[3], .10))
             return
         elif isinstance(w, (Gtk.Entry, Gtk.PasswordEntry)):
             found.append(Item(QUIET, 0, *b, .12))
             found.append(Item(BUTTON, OFF*(not w.get_sensitive()), *b))
+            return
+        elif getattr(w, 'dots', False):  # a name the painter draws itself
             return
         elif isinstance(w, (Gtk.TextView, Gtk.DrawingArea, Gtk.Picture)):
             found.append(Item(QUIET, 0, *b, .06 if isinstance(w, Gtk.TextView) else 0))
@@ -289,7 +388,7 @@ class Sheet(Skin):
 
     def layout_items(self, area):
         found = [Item(PANEL, 0, 0, 0, area.get_width(), area.get_height())] + items_of(area, self.root, self.accent)
-        if self.word:
+        if self.word and getattr(self.word[0], 'dots', True):
             ok, b = self.word[0].compute_bounds(area)
             if ok:
                 found.append(Item(WORD, 0, b.get_x(), b.get_y(), b.get_width(), b.get_height(), 0, self.ink,
