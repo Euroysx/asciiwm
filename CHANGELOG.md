@@ -6,6 +6,9 @@
 - A sleep screen, drawn in characters: leave the PC alone for 5 minutes and the scene fills the screen, looks around and follows the mouse, with the clock breathing under it. A key or a click ends it, or your password if you choose so. **Super + Shift + L** shows it now; *Settings, Control* or `awm sleep after` sets the time.
 - A login screen in the same look, with `greetd`: the scene follows the mouse before you are logged in. Choose the desktop and the person with the arrow keys or the mouse. `awm login on` switches it on, `awm login off` brings the old one back, and a text login steps in if the graphics fail.
 
+**Better**
+- The bar stays inside the screen on every size, with any number of windows. It used to stick out for a moment at each full minute when it was nearly full, and all the time on very small screens. Now icons give way too (the rest is a number, click it for every window), space left over is filled again, big screens show more icons, and a screen that changes its size takes the bar along.
+
 ## 1.5.0
 
 **New**
