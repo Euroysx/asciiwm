@@ -1011,4 +1011,7 @@ WORDS = {
     'Caps Lock is on': 'Caps Lockがオンです',
     'That is not it': 'パスワードが違います',
     'That is not it ({#0} tries)': 'パスワードが違います（{#0}回目）',
+    'Browser': 'ブラウザー',
+    'Code editor': 'コードエディター',
+    'Hide the dock': 'Dockを隠す',
 }

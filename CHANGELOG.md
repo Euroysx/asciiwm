@@ -10,6 +10,7 @@
 - The time as you like to read it: *Settings, Bar, Clock* switches between 24 hours and AM/PM, on the bar, the clock cards, the lock, the sleep and the login screen.
 
 **Better**
+- The dock looks like the bar: rounded islands with the same symbols, in the colour of the scene, with characters that follow the mouse. A second click on *Widgets* or *Apps* closes the list, and a right-click on *Screenshot* takes the whole view.
 - The bar stays inside the screen on every size, with any number of windows. It used to stick out for a moment at each full minute when it was nearly full, and all the time on very small screens. Now icons give way too (the rest is a number, click it for every window), space left over is filled again, big screens show more icons, and a screen that changes its size takes the bar along.
 - The clock on the bar is as small as the date beside it, so the date stays in characters on a full bar.
 

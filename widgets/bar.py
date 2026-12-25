@@ -66,6 +66,7 @@ import awmlib as dl  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import gadgets  # noqa: E402
 import bar_skin as skin  # noqa: E402
+from bar_skin import WARN, ascii_css, css  # noqa: E402
 import lang  # noqa: E402
 from kit import cairo_rgba, rounded_rect  # noqa: E402
 
@@ -75,7 +76,6 @@ ASCIIWM, AWM, AWMW = (str(ROOT / n) for n in ('asciiwm', 'awm', 'awmw'))
 
 SCENES = {layer: (name, accent) for name, (layer, accent) in dl.BACKDROPS.items()}
 STILL = ('still', dl.STILL_ACCENT)
-WARN = '#ff838b'
 SHELL_COLORS = dl.shell_colors()
 SIDE = dl.bar_side()
 TALL = SIDE in ('left', 'right')
@@ -98,38 +98,6 @@ def making_room(idle=()):
     return (*idle, *DROP_ORDER[:early], ICONS*2//3, *DROP_ORDER[early:], ICONS//3, *LAST_RESORT, 1, 0)
 
 
-def css(p, accent):
-    return f"""
-window {{ background: transparent; }}
-.island {{ background: alpha({p['bg']}, .90); border: 1px solid alpha({p['line']}, .75);
-          border-radius: 21px; padding: 3px 6px; min-height: 34px; }}
-.island label {{ color: {p['text']}; font-family: 'Google Sans Flex','Inter','Noto Sans',sans-serif; }}
-.island .sub {{ color: {p['dim']}; font-size: 10px; }}
-.island .main {{ font-size: 12px; font-weight: 600; }}
-.island .clock {{ font-size: 15px; font-weight: 700; font-feature-settings: 'tnum'; }}
-.island .glyph {{ font-family: 'Material Symbols Rounded'; font-size: 14px; }}
-.island .word {{ font-size: 7px; font-weight: 800; }}
-.island .num {{ font-size: 9px; font-weight: 700; font-feature-settings: 'tnum'; }}
-.island button {{ background: transparent; border: 0; box-shadow: none; outline: none;
-                 border-radius: 16px; padding: 0 5px; min-height: 32px; min-width: 22px;
-                 transition: background 160ms ease; }}
-.island button:hover {{ background: alpha({p['text']}, .10); }}
-.island button:active {{ background: alpha({p['text']}, .18); }}
-.island button.lit {{ background: alpha({accent}, .26); }}
-.island button.hot {{ background: alpha({WARN}, .30); }}
-.island button.hot label {{ color: {WARN}; }}
-.island button.tool {{ padding: 0 4px; }}
-.island button.tool .glyph {{ font-size: 18px; }}
-.island button.app.focused {{ background: alpha({accent}, .22); }}
-.dash {{ background: {p['dim']}; border-radius: 2px; min-height: 3px; min-width: 4px;
-        transition: min-width 220ms cubic-bezier(.2,.9,.3,1.2), background 160ms ease; }}
-.focused .dash {{ background: {accent}; min-width: 16px; }}
-.asleep image {{ opacity: .38; }}
-.asleep .dash {{ background: alpha({p['dim']}, .35); }}
-.swatch {{ background: {accent}; border-radius: 99px; min-width: 12px; min-height: 12px; }}
-"""
-
-
 def tall_css():
     """On top of the others: a bar at the left or right."""
     return """
@@ -137,23 +105,6 @@ def tall_css():
 .island button { padding: 0; min-height: 29px; }
 .island button.tool { padding: 0; min-height: 26px; }
 .island .main { font-size: 11px; }
-"""
-
-
-def ascii_css(p, accent):
-    """On top of css(): the characters behind the words replace every surface."""
-    return f"""
-.island {{ background: transparent; border-color: transparent; }}
-.island label {{ font-family: 'JetBrains Mono','DejaVu Sans Mono',monospace; }}
-.island .main {{ font-size: 11px; font-weight: 700; }}
-.island .sub {{ font-size: 9px; }}
-.island .num {{ font-size: 8px; }}
-.island .glyph {{ font-family: 'Material Symbols Rounded'; }}
-.island button {{ border-radius: 4px; }}
-.island button:hover {{ background: transparent; }}
-.island button:hover label {{ color: mix({accent}, white, .35); }}
-.island button.lit, .island button.app.focused {{ background: alpha({accent}, .16); }}
-.island button.lit label {{ color: {accent}; }}
 """
 
 
@@ -666,29 +617,13 @@ class Bar:
 
     def layout_items(self, area):
         """Everything the character painter has to know, in its own coordinates."""
-        Item, found, c = skin.Item, [], self.colors
+        Item, c = skin.Item, self.colors
 
         def bounds(w):
             ok, b = w.compute_bounds(area)
             return (b.get_x(), b.get_y(), b.get_width(), b.get_height()) if ok and w.get_mapped() else None
 
-        def walk(w):
-            child = w.get_first_child()
-            while child:
-                if child.get_visible():
-                    b = bounds(child)
-                    if b and isinstance(child, Gtk.Button):
-                        found.append(Item(skin.BUTTON, skin.FLAT, *b))
-                    if b and isinstance(child, (Gtk.Label, Gtk.Image)) and b[2] > 0:
-                        found.append(Item(skin.QUIET, 0, *b, .12 if child is self.time or child is self.date and self.drawn_date else .20))
-                    walk(child)
-                child = child.get_next_sibling()
-
-        for island in self.islands:
-            b = island.get_visible() and bounds(island)
-            if b:
-                found.append(Item(skin.ISLAND, 0, *b, 21))
-                walk(island)
+        found = skin.island_items(self.islands, area, lambda w: .12 if w is self.time or w is self.date and self.drawn_date else .20)
         for ring in self.rings:
             b = bounds(ring.area)
             if b:

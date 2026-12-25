@@ -1012,4 +1012,7 @@ WORDS = {
     'Caps Lock is on': 'Включён Caps Lock',
     'That is not it': 'Пароль неверный',
     'That is not it ({#0} tries)': 'Пароль неверный (попыток: {#0})',
+    'Browser': 'Браузер',
+    'Code editor': 'Редактор кода',
+    'Hide the dock': 'Скрыть док',
 }

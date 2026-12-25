@@ -1011,4 +1011,7 @@ WORDS = {
     'Caps Lock is on': 'Caps Lock مفعّل',
     'That is not it': 'كلمة المرور غير صحيحة',
     'That is not it ({#0} tries)': 'كلمة المرور غير صحيحة (المحاولات: {#0})',
+    'Browser': 'المتصفح',
+    'Code editor': 'محرر الأكواد',
+    'Hide the dock': 'إخفاء شريط التطبيقات',
 }
