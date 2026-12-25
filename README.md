@@ -136,11 +136,11 @@ inputs.asciiwm.nixosModules.default
 { programs.asciiwm.enable = true; }
 ```
 
-To only try it, in a window of your Wayland desktop: `nix run github:Euroysx/asciiwm`.
+To only try it on NixOS, in a window of your Wayland desktop: `nix run github:Euroysx/asciiwm`.
 
 ### What it runs on
 
-[Automatic](https://github.com/Euroysx/asciiwm/actions/workflows/distros.yml) [tests](https://github.com/Euroysx/asciiwm/actions/workflows/ci.yml) install AsciiWm from nothing in a container of each of these, start it, use it and remove it again:
+[Automatic](https://github.com/Euroysx/asciiwm/actions/workflows/distros.yml) [tests](https://github.com/Euroysx/asciiwm/actions/workflows/packages.yml) install AsciiWm from nothing on an empty system of each of these, start it, use it and remove it again:
 
 | Distribution | Processor |
 | --- | --- |
