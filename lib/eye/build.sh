@@ -30,6 +30,11 @@ if [[ -f $session ]] && pkg-config --exists xkbcommon wayland-cursor &&
   cc -O2 -Wall -fno-math-errno -I"$t" "$here/lock.c" "$t/lock-protocol.c" "$t/viewporter.c" "${more[@]}" -lpam -lm -o "$t/awm-lock"
   chmod 755 "$t/awm-lock"
   mv -f "$t/awm-lock" "$root/awm-lock"
+  # The same drawing as a login screen, for greetd. `awm login on` copies it to where root keeps it.
+  cc -O2 -Wall -fno-math-errno -DLOGIN -DAWM_LOGIN_RUN='"/usr/local/lib/awm-login/run"' -I"$t" "$here/lock.c" "$t/lock-protocol.c" "$t/viewporter.c" \
+    "${more[@]}" $(pkg-config --cflags --libs json-c) -lm -o "$t/awm-login"
+  chmod 755 "$t/awm-login"
+  mv -f "$t/awm-login" "$root/awm-login"
 else
   printf '%s\n' 'Lock screen: not built (install the PAM and xkbcommon headers); swaylock, gtklock, waylock or hyprlock is used if present' >&2
 fi

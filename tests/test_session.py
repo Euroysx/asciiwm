@@ -237,6 +237,30 @@ class LockScreen(unittest.TestCase):
                 hold.communicate(b'\n')
             self.assertEqual(len(self.sleep('--idle')[1]), 1)
 
+    def test_the_login_screen_shows_the_scene_of_the_background(self):
+        look, state = self.root/'look', self.root/'state'
+        state.mkdir()
+        self.program('greeter.sh')
+        (self.root/'greeter').mkdir()
+        (self.root/'greeter.sh').rename(self.root/'greeter/greeter.sh')
+
+        def login(*args):
+            with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()):
+                return self.awm.cmd_login(['awm', 'login', *args]), out.getvalue()
+        with patch.object(dl, 'awm_state', return_value=state), patch.object(self.awm, 'LOGIN_LOOK', look):
+            self.assertEqual(login('scene', 'owl')[0], 0)
+            self.assertFalse(look.exists(), 'only the switch makes it')
+            look.touch()
+            login('scene', 'owl')
+            self.assertEqual(look.read_text(), 'owl ' + dl.BACKDROPS['owl'][1].lstrip('#') + '\n')
+            login('scene', 'same')
+            self.assertEqual(look.read_text(), 'titan ' + dl.BACKDROPS['titan'][1].lstrip('#') + '\n')
+            self.assertIn("own", login('status')[1])
+            self.calls.write_text('')
+            for wrong in (('scene',), ('scene', 'nobody'), ('on', 'now'), ('maybe',)):
+                self.assertEqual(login(*wrong)[0], 2, wrong)
+            self.assertEqual(self.calls.read_text(), '', 'a typo switches nothing')
+
     def test_a_sleep_screen_is_locked_by_ours_even_if_another_program_is_chosen(self):
         import fcntl
         self.program('bin/swaylock')

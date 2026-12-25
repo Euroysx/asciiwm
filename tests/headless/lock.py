@@ -22,7 +22,7 @@ SECRET = 'let me in'
 REAL = bool(os.environ.get('AWM_LOCK_REAL') and (os.environ.get('CI') or os.environ.get('AWM_THROWAWAY')))
 
 
-def build(tmp, out, *more):
+def build(tmp, out, *more, libs=()):
     def var(*args):
         return sp.check_output(['pkg-config', *args], text=True).split()
     protocols = var('--variable=pkgdatadir', 'wayland-protocols')[0]
@@ -32,7 +32,7 @@ def build(tmp, out, *more):
             sp.run(['wayland-scanner', kind, f'{protocols}/{xml}.xml', tmp/f'{name}.{end}'], check=True)
         parts.append(tmp/f'{name}.c')
     sp.run(['cc', '-O1', '-g', '-fno-math-errno', f'-DLOCK_TEST_PASSWORD="{SECRET}"', *more, f'-I{tmp}', REPO/'lib/eye/lock.c', *parts,
-            *var('--cflags', '--libs', 'wayland-client', 'wayland-cursor', 'cairo', 'xkbcommon'), *os.environ.get('LOCK_CFLAGS', '').split(),
+            *var('--cflags', '--libs', 'wayland-client', 'wayland-cursor', 'cairo', 'xkbcommon', *libs), *os.environ.get('LOCK_CFLAGS', '').split(),
             '-lm', '-o', out], check=True)
 
 
