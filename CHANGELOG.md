@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- The clipboard card shows copied pictures instead of *binary data*, with their size beside them. Type `image` to see only pictures.
+
 ## 1.7.0
 
 **New**
