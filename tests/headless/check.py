@@ -71,7 +71,7 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
     env = dict(PATH='/usr/bin:/bin', HOME=str(home), TMPDIR=str(tmp),
                XDG_RUNTIME_DIR=str(rt), AWM_ROOT=str(root), WLR_BACKENDS='headless',
                WLR_LIBINPUT_NO_DEVICES='1', WLR_RENDERER='pixman', WLR_HEADLESS_OUTPUTS='1',
-               XDG_SESSION_TYPE='wayland', LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='2',
+               XDG_SESSION_ID='77', XDG_SESSION_TYPE='wayland', LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='2',
                GTK_A11Y='none', LANG='C.UTF-8')
 
     if jump:
@@ -1060,6 +1060,11 @@ runpy.run_path(script, run_name='__main__')
                 with card('power') as (push, _):
                     push('Lock the screen')
                     until(lambda: heard('session lock-session'), 'lock')
+                    push('Log out')
+                    time.sleep(.8)
+                    assert not heard('session terminate-session'), 'one click logged out'
+                    push('Click again: Log out')
+                    until(lambda: heard('session terminate-session 77'), 'log out on the second click')
                     push('Sleep')
                     time.sleep(.8)
                     assert not heard('session suspend'), 'one click put the PC to sleep'

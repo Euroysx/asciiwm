@@ -523,7 +523,7 @@ class Bar:
         for w in (self.mic, self.light):
             w.set_visible(False)
         self.power = button(label('glyph' if self.symbols else 'word', 'power_settings_new' if self.symbols else 'OFF'),
-                            'Lock, log out, sleep, restart, shut down' if dl.is_session() else 'Lock, sleep, restart, shut down', self.card('power'))
+                            'Lock, log out, sleep, restart, shut down', self.card('power'))
         self.time, self.date = label('clock'), label('sub')
         clock = Gtk.Box(spacing=7)
         clock.append(self.time)
