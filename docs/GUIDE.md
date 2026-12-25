@@ -39,7 +39,8 @@ app_background = "plain"
 - **Super + L** locks the screen, and so does going to sleep: that needs `swaylock` (or `gtklock`, `waylock`, `hyprlock`) and `swayidle`. **Super + Shift + E** opens the *Power* card, which has *Log out*. `awm lock` and `awm logout` do the same.
 - The volume, microphone, brightness, media and Print keys work. They use `wpctl`, `brightnessctl` and `playerctl`.
 - Apps use their usual profiles. In a window, the browser and messengers get separate ones.
-- For password questions and notifications it starts what you have: a polkit agent (such as `polkit-gnome`) and `mako`, `dunst`, `swaync` or `fnott`. Screen sharing needs `xdg-desktop-portal-wlr`.
+- Notifications are drawn with characters, icons too, at the top right. Click one to answer it and fly to the window of its app, right-click or `[x]` to put it away. They wait while the mouse is on them, and urgent ones stay. `awm notices off` leaves them to `mako`, `dunst`, `swaync` or `fnott`, `awm notices test` shows one.
+- For password questions it starts the polkit agent you have, such as `polkit-gnome`. Screen sharing needs `xdg-desktop-portal-wlr`.
 - An update can be installed while it runs. It is complete after you log out and in again. `awm logs` shows the log.
 
 ## Long-running apps
