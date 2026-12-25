@@ -385,6 +385,15 @@ esac"""}.items():
                     until(lambda: next(w for w in state()['windows'] if w['id'] == order[place])['is_focused'] and
                           state()['camera'][1] > -19000, f'app icon {place} flies to its window')
                     time.sleep(.5)
+                # With every part of the bar on, this screen has no room for the media button.
+                bar_prefs = home/'.local/state/awm/panel.json'
+                all_parts = bar_prefs.read_text() if bar_prefs.exists() else '{}'
+
+                def bar_without(*names):
+                    bar_prefs.with_suffix('.new').write_text(json.dumps({**json.loads(all_parts), 'bar_hide': [*names]}) if names else all_parts)
+                    bar_prefs.with_suffix('.new').replace(bar_prefs)
+                    time.sleep(1.2)
+                bar_without('weather', 'updates', 'gpu', 'notes', 'calc', 'colors', 'ocr')
                 clear_view()
                 media_x = islands()[4][0] + 26
                 drag(f'click:{media_x},{top+29}')
@@ -392,6 +401,7 @@ esac"""}.items():
                 drag(f'menu:{media_x},{top+29}')
                 until(lambda: heard('-p demo next'), 'media right-click skips')
                 assert (tmp/'media.log').read_text().count('play-pause') == 1, 'right-click also paused'
+                bar_without()
                 a, z = islands()[4]
                 for vol_x in range(z-60, a+60, -18):
                     drag(f'wheel:{vol_x},{top+29},-1')

@@ -28,7 +28,9 @@ if [[ -f $session ]] && pkg-config --exists xkbcommon wayland-cursor &&
   wayland-scanner client-header "$session" "$t/lock-protocol.h"
   wayland-scanner private-code "$session" "$t/lock-protocol.c"
   read -ra more <<< "$(pkg-config --cflags --libs wayland-client wayland-cursor cairo xkbcommon)"
-  cc "${tune[@]}" -Wall -fno-math-errno -I"$t" "$here/lock.c" "$t/lock-protocol.c" "$t/viewporter.c" "${more[@]}" -lpam -lm -o "$t/awm-lock"
+  words=()  # GTK brings Pango along; without its headers the lock screen speaks English
+  if pkg-config --exists pangocairo; then read -ra words <<< "-DWORDS $(pkg-config --cflags --libs pangocairo)"; fi
+  cc "${tune[@]}" -Wall -fno-math-errno -I"$t" "$here/lock.c" "$t/lock-protocol.c" "$t/viewporter.c" "${more[@]}" "${words[@]}" -lpam -lm -o "$t/awm-lock"
   chmod 755 "$t/awm-lock"
   mv -f "$t/awm-lock" "$root/awm-lock"
   # The same drawing as a login screen, for greetd. `awm login on` copies it to where root keeps it.

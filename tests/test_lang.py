@@ -92,6 +92,23 @@ class Languages(unittest.TestCase):
             with mock.patch.object(awmlib, 'prefs', return_value={'language': wrong}):
                 self.assertEqual(lang.chosen(), 'en')
 
+    def test_words_for_the_lock_screen(self):
+        source = (ROOT / 'lib/eye/lock.c').read_text() if (ROOT / 'lib/eye/lock.c').exists() else None
+        for code in CODES:
+            lang.load(code)
+            lines = lang.lock_words().split('\n')
+            self.assertEqual(len(lines), 6 + 1 + 7 + 12, code)
+            self.assertTrue(all(line and len(line.encode()) <= 150 for line in lines), code)
+            self.assertIn('{#0}', lines[5])
+            self.assertEqual(sorted(re.findall('%.', lines[6])), ['%A', '%B', '%e'], code)
+            for english in lang.LOCK if source else ():
+                self.assertIn(f'"{english}"', source)
+        with mock.patch.object(awmlib, 'prefs', return_value={'language': 'ja'}), \
+             mock.patch.object(lang, 'lock_words', side_effect=RuntimeError):
+            self.assertEqual(awmlib.lock_words(), {})  # it locks anyway
+        with mock.patch.object(awmlib, 'prefs', return_value={}):
+            self.assertEqual(awmlib.lock_words(), {})
+
     def test_letters_for_the_bar(self):
         lang.load('fr')
         letters = re.search(r'letters\[\] = "(\w+)"', (ROOT / 'lib/eye/strip.c').read_text())[1]

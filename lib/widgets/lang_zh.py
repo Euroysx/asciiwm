@@ -4,7 +4,7 @@ DATES = {
     'weekdays': '星期一 星期二 星期三 星期四 星期五 星期六 星期日'.split(),
     'short': '1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月'.split(),
     'months': '1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月'.split(),
-    'order': {'%A %d %B %Y': '%Y年%B%d日 %A', '%a, %d %b': '%b%d日 %a', '%a %d %b': '%b%d日 %a', '%B %Y': '%Y年%B', '%d %b': '%b%d日', '%b %d   ': '%b%d日   '},
+    'order': {'%A, %e %B': '%B%e日 %A', '%A %d %B %Y': '%Y年%B%d日 %A', '%a, %d %b': '%b%d日 %a', '%a %d %b': '%b%d日 %a', '%B %Y': '%Y年%B', '%d %b': '%b%d日', '%b %d   ': '%b%d日   '},
 }
 WORDS = {
     'Go to a window': '转到窗口',
@@ -1005,4 +1005,10 @@ WORDS = {
     '(no output)': '（无输出）',
     'Discharging': '正在放电',
     'Widget': '小组件',
+    'type your password': '请输入密码',
+    'a key or a click wakes it': '按任意键或点击唤醒',
+    'checking': '正在验证',
+    'Caps Lock is on': '大写锁定已开启',
+    'That is not it': '密码不正确',
+    'That is not it ({#0} tries)': '密码不正确（已尝试 {#0} 次）',
 }

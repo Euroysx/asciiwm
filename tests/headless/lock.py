@@ -14,6 +14,7 @@ import subprocess as sp
 import sys
 import tempfile
 import time
+from unittest import mock
 
 from check import HERE, REPO, child, until, verify_peer
 from rig import Stage, quiet_config
@@ -25,6 +26,8 @@ REAL = bool(os.environ.get('AWM_LOCK_REAL') and (os.environ.get('CI') or os.envi
 def build(tmp, out, *more, libs=()):
     def var(*args):
         return sp.check_output(['pkg-config', *args], text=True).split()
+    if '-DLOGIN' not in more and not sp.run(['pkg-config', '--exists', 'pangocairo']).returncode:  # as in lib/eye/build.sh
+        more, libs = (*more, '-DWORDS'), (*libs, 'pangocairo')
     protocols = var('--variable=pkgdatadir', 'wayland-protocols')[0]
     parts = []
     for name, xml in (('lock-protocol', 'staging/ext-session-lock/ext-session-lock-v1'), ('viewporter', 'stable/viewporter/viewporter')):
@@ -74,7 +77,7 @@ class Lock:
                 if (p/'comm').read_text().strip() != 'awm-lock':
                     continue
                 # The real one lets nobody look inside; it only runs where it is the only one.
-                if REAL or f'WAYLAND_DISPLAY={self.display}\0' in (p/'environ').read_text() and str(self.s.rt) in (p/'environ').read_text():
+                if REAL or f'WAYLAND_DISPLAY={self.display}\0' in (p/'environ').read_text(errors='replace') and str(self.s.rt) in (p/'environ').read_text(errors='replace'):
                     found[int(p.name)] = int((p/'stat').read_text().rsplit(')', 1)[1].split()[1])
             except (OSError, PermissionError):
                 pass
@@ -154,6 +157,7 @@ def exercise(tmp, binary, log, pictures):
         print('Lock: stays shut through a crash and a hang, opens on SIGUSR1 OK')
 
         if not REAL:
+            speaking(lock, picture)
             dozing(stage, tmp, lock, picture)
 
         # The same program on another compositor, with screens that come and go.
@@ -167,6 +171,56 @@ def exercise(tmp, binary, log, pictures):
         with child(['wtype', '-s', '600000'], host.env, log):
             swaying(stage, lock, host, say, log, pixels, picture)
         print('Lock: on Sway, with screens plugged in, taken out and resized OK')
+
+
+def speaking(lock, picture):
+    """The lock in every language, with a wrong password, a crash, and words that cannot be used."""
+    sys.path[:0] = [str(REPO/'lib'), str(REPO/'lib/widgets')]
+    import awmlib
+    import lang
+    plain, normal = dict(lock.env), lang.now
+    for code in lang.LANGUAGES:
+        with mock.patch.object(awmlib, 'prefs', return_value={'language': code}), \
+             mock.patch.object(awmlib, 'root', return_value=REPO/'lib'):
+            words = awmlib.lock_words()
+        assert (code == 'en') == (not words), code
+        lock.env = {**plain, **words}
+        lock.start()
+        time.sleep(.9)
+        picture(f'say-{code}-1')
+        for _ in range(2):
+            lock.type('no', '-k', 'Return')
+            time.sleep(.9)
+        picture(f'say-{code}-2')
+        assert lock.on(), 'a wrong password opened the screen'
+        os.kill(lock.workers()[0], signal.SIGSEGV)
+        time.sleep(1.2)
+        until(lock.workers, 'a new picture after a crash')
+        time.sleep(.5)
+        picture(f'say-{code}-3')
+        assert lock.on()
+        lock.type(SECRET, '-k', 'Return')
+        lock.opens()
+        lock.start('titan', '7fd4ff', '--sleep')
+        time.sleep(.9)
+        picture(f'say-{code}-4')
+        lock.type('-k', 'a')
+        lock.opens()
+    good = words['AWM_WORDS'].split('\n')
+    for bad in ('', 'one line', '\n'.join(good[:-1]), '\n'.join(good + ['more']), '\n'.join(['%s%n%s', *good[1:-1], '']),
+                '\n'.join(['x'*3000, *good[1:]]), '\n'.join(['%n%s{#0}{#0}']*len(good)), b'\xff\xfe'.decode('utf-8', 'surrogateescape')):
+        lock.env = {**plain, 'AWM_LANG': 'ja', 'AWM_WORDS': bad}
+        lock.start()
+        first = lock.workers()
+        for _ in range(2):
+            lock.type('no', '-k', 'Return')
+            time.sleep(.7)
+        assert lock.workers() == first, ('it crashed over these words', bad[:40])
+        lock.type(SECRET, '-k', 'Return')
+        lock.opens()
+    lock.env = plain
+    lang.load(normal)
+    print('Lock: in every language, English after a crash or with words it cannot use OK')
 
 
 def dozing(stage, tmp, lock, picture):

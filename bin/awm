@@ -484,7 +484,7 @@ def _own_lock(display, *how):
         except (OSError, ValueError):
             scene = None
     scene = scene or 'eye'
-    env = dict(os.environ, WAYLAND_DISPLAY=display, AWM_CLOCK='12' if _dl().clock_12() else '24')
+    env = dict(os.environ, WAYLAND_DISPLAY=display, AWM_CLOCK='12' if _dl().clock_12() else '24', **_dl().lock_words())
     return sp.run([ROOT / 'awm-lock', *how, scene, _dl().BACKDROPS[scene][1].lstrip('#')], env=env, cwd=ROOT, stdin=sp.DEVNULL).returncode
 
 

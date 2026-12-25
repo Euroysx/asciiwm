@@ -29,28 +29,28 @@ packages(){
       fuzzel foot libnotify ttf-dejavu wayland-protocols json-c grim ffmpeg xorg-xwayland xwayland-satellite ;;
     apt-get) echo build-essential git curl ca-certificates libarchive-tools pkg-config patch util-linux xz-utils \
       libdisplay-info-dev libgbm-dev libegl1 libgles2 libgl1-mesa-dri libseat-dev libudev-dev libinput-dev \
-      libxkbcommon-dev libpam0g-dev swayidle libdrm-dev libwayland-dev libwayland-bin wayland-protocols libcairo2-dev libjson-c-dev \
+      libxkbcommon-dev libpam0g-dev swayidle libdrm-dev libwayland-dev libwayland-bin wayland-protocols libcairo2-dev libpango1.0-dev libjson-c-dev \
       python3 tzdata python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 gir1.2-gtk4layershell-1.0 libgtk4-layer-shell0 \
       dbus dbus-bin wl-clipboard fuzzel foot libnotify-bin fonts-dejavu-core grim ffmpeg ;;
     dnf) echo gcc make git curl bsdtar patch pkgconf-pkg-config util-linux diffutils findutils xz rust cargo \
       libdisplay-info-devel mesa-libgbm-devel mesa-libEGL mesa-libGLES mesa-dri-drivers libseat-devel systemd-devel \
-      libinput-devel libxkbcommon-devel pam-devel swayidle libdrm-devel wayland-devel wayland-protocols-devel cairo-devel json-c-devel \
+      libinput-devel libxkbcommon-devel pam-devel swayidle libdrm-devel wayland-devel wayland-protocols-devel cairo-devel pango-devel json-c-devel \
       python3 tzdata python3-gobject python3-cairo gtk4 gtk4-layer-shell dbus-daemon wl-clipboard fuzzel foot \
       libnotify dejavu-sans-mono-fonts grim ffmpeg-free xorg-x11-server-Xwayland xwayland-satellite ;;
     zypper) echo gcc make git curl bsdtar patch pkgconf-pkg-config util-linux diffutils findutils xz rust cargo \
       libdisplay-info-devel libgbm-devel Mesa-libEGL1 Mesa-libGLESv2-2 Mesa-dri seatd-devel systemd-devel \
-      libinput-devel libxkbcommon-devel pam-devel swayidle libdrm-devel wayland-devel wayland-protocols-devel cairo-devel libjson-c-devel \
+      libinput-devel libxkbcommon-devel pam-devel swayidle libdrm-devel wayland-devel wayland-protocols-devel cairo-devel pango-devel libjson-c-devel \
       python3 timezone python3-gobject python3-gobject-Gdk python3-gobject-cairo python3-pycairo typelib-1_0-Gtk-4_0 \
       typelib-1_0-Gtk4LayerShell-1_0 dbus-1-daemon wl-clipboard fuzzel foot libnotify-tools dejavu-fonts grim \
       ffmpeg xwayland xwayland-satellite ;;
     xbps-install) echo base-devel git curl bsdtar pkg-config util-linux xz rust cargo \
       libdisplay-info-devel libgbm-devel libseat-devel eudev-libudev-devel libinput-devel libxkbcommon-devel pam-devel swayidle libdrm-devel \
-      wayland-devel wayland-protocols cairo-devel json-c-devel mesa-dri libglvnd python3 tzdata python3-gobject python3-cairo \
+      wayland-devel wayland-protocols cairo-devel pango-devel json-c-devel mesa-dri libglvnd python3 tzdata python3-gobject python3-cairo \
       gtk4 gtk4-layer-shell dbus wl-clipboard fuzzel foot libnotify dejavu-fonts-ttf grim ffmpeg \
       xorg-server-xwayland xwayland-satellite ;;
     apk) echo bash build-base git curl libarchive-tools pkgconf patch flock coreutils findutils diffutils util-linux-misc xz rust cargo \
       libdisplay-info-dev mesa-dev mesa-egl mesa-gles mesa-dri-gallium libseat-dev eudev-dev libinput-dev \
-      libxkbcommon-dev linux-pam-dev swayidle libdrm-dev wayland-dev wayland-protocols cairo-dev json-c-dev python3 tzdata py3-gobject3 py3-cairo \
+      libxkbcommon-dev linux-pam-dev swayidle libdrm-dev wayland-dev wayland-protocols cairo-dev pango-dev json-c-dev python3 tzdata py3-gobject3 py3-cairo \
       gtk4.0 gtk4-layer-shell dbus wl-clipboard fuzzel foot libnotify font-dejavu grim ffmpeg xwayland xwayland-satellite ;;
   esac
 }
