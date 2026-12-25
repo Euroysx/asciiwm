@@ -532,6 +532,13 @@ s.run()
                         press('power-' + name)
                         until(lambda: (tmp/'power').read_text().strip() == name, 'power ' + name)
 
+                    if '\nB: SW=1\n' in Path('/proc/bus/input/devices').read_text():
+                        for want in (True, False):
+                            press('awake-lid')
+                            until(lambda: kept('panel').get('awake_lid') is want, 'lid switch')
+                            time.sleep(1.8)
+                            assert kept('panel').get('awake_lid') is want, 'lid switch did not stay put'
+
                     # Mouse: the choice is written, survives the check, and the compositor draws it.
                     page('mouse', 'ptr-asciiwm-arrow')
 
