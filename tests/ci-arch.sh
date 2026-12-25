@@ -35,6 +35,7 @@ export PYTHONDONTWRITEBYTECODE=1
 /usr/bin/python3 tests/headless/smooth.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/lock.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/login.py "$root/asciiwm"
+/usr/bin/python3 tests/headless/bar.py "$root/asciiwm"
 AWM_THROWAWAY=1 AWM_LOCK_REAL=1 /usr/bin/python3 tests/headless/lock.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/soak.py "$root/asciiwm" 40
 # As the window manager: the login entry comes, stays when nobody is there to ask, and goes.

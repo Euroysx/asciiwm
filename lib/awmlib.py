@@ -774,6 +774,26 @@ def set_pref(key: str, value) -> None:
     write_json(prefs_path(), {**prefs(), key: value})
 
 
+def clock_12() -> bool:
+    """Hours from 1 to 12 with AM and PM, instead of 0 to 23."""
+    return prefs().get('clock_12') is True
+
+
+def clock_half(t=None) -> str:
+    """AM or PM where the user wants that, else nothing. t is a struct_time or a datetime."""
+    t = t or time.localtime()
+    return ('AM' if getattr(t, 'tm_hour', getattr(t, 'hour', 0)) < 12 else 'PM') if clock_12() else ''
+
+
+def clock_text(t=None, half=True) -> str:
+    """The time as the user wants to read it: 13:07, or 1:07 PM."""
+    t = t or time.localtime()
+    hour, minute = (t.tm_hour, t.tm_min) if hasattr(t, 'tm_hour') else (t.hour, t.minute)
+    if not clock_12():
+        return f'{hour:02}:{minute:02}'
+    return f'{hour % 12 or 12}:{minute:02}' + (' ' + clock_half(t) if half else '')
+
+
 def sleep_after() -> int:
     """Minutes without mouse and keys until the sleep screen comes; 0 for never."""
     got = prefs().get('sleep_after', 5)

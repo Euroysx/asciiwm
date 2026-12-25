@@ -29,12 +29,12 @@ card.action(badge)
 def refresh():
     now = datetime.now(timezone.utc)
     here = (now + timedelta(hours=offset)).astimezone()
-    local.set_text(f'Local   {here:%a %d %b   %H:%M   %Z}')
+    local.set_text(f'Local   {here:%a %d %b}   {dl.clock_text(here)}   {here:%Z}')
     badge.set_text(f'{offset:+d} h' if offset else 'LIVE')
     badge.set_css_classes(['pill', 'warn' if offset else 'open'])
     for (day, clock), (_, dt) in zip(rows, city_times(now, offset)):
         day.set_text(dt.strftime('%a %d %b') if dt else 'Install tzdata')
-        clock.set_text(dt.strftime('%H:%M') if dt else '—')
+        clock.set_text(dl.clock_text(dt) if dt else '—')
     return True
 
 

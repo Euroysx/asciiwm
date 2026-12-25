@@ -6,6 +6,11 @@
 - The clipboard card shows copied pictures instead of *binary data*, with their size beside them. Type `image` to see only pictures.
 - A sleep screen, drawn in characters: leave the PC alone for 5 minutes and the scene fills the screen, looks around and follows the mouse, with the clock breathing under it. A key or a click ends it, or your password if you choose so. **Super + Shift + L** shows it now; *Settings, Control* or `awm sleep after` sets the time.
 - A login screen in the same look, with `greetd`: the scene follows the mouse before you are logged in. Choose the desktop and the person with the arrow keys or the mouse. `awm login on` switches it on, `awm login off` brings the old one back, and a text login steps in if the graphics fail.
+- The time as you like to read it: *Settings, Bar, Clock* switches between 24 hours and AM/PM, on the bar, the clock cards, the lock, the sleep and the login screen.
+
+**Better**
+- The bar stays inside the screen on every size, with any number of windows. It used to stick out for a moment at each full minute when it was nearly full, and all the time on very small screens. Now icons give way too (the rest is a number, click it for every window), space left over is filled again, big screens show more icons, and a screen that changes its size takes the bar along.
+- The clock on the bar is as small as the date beside it, so the date stays in characters on a full bar.
 
 ## 1.5.0
 
