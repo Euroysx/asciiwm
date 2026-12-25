@@ -23,7 +23,7 @@ case $manager in
     extra=(swayidle ffmpeg wireplumber brightnessctl playerctl) ;;
   dnf)
     tools=(rpm-build)
-    needs=(bash coreutils util-linux python3 python3-gobject python3-cairo gtk4 gtk4-layer-shell mesa-libEGL mesa-libGLES mesa-dri-drivers
+    needs=(bash coreutils util-linux python3 python3-gobject python3-cairo gobject-introspection gtk4 gtk4-layer-shell mesa-libEGL mesa-libGLES mesa-dri-drivers
       libwayland-egl libwayland-cursor dbus-daemon dbus-tools wl-clipboard fuzzel foot libnotify dejavu-sans-mono-fonts grim tzdata
       xorg-x11-server-Xwayland xwayland-satellite)
     extra=(swayidle ffmpeg-free wireplumber brightnessctl playerctl) ;;
@@ -55,7 +55,7 @@ done
 case $manager in
   apt-get) apt-get install -y --no-install-recommends "${tools[@]}" ;;
   dnf) dnf install -y "${tools[@]}" ;;
-  zypper) zypper --non-interactive install --no-recommends "${tools[@]}" ;;
+  zypper) zypper --non-interactive install --no-recommends --force-resolution "${tools[@]}" ;;  # its container has another awk
   apk) apk add "${tools[@]}" ;;
   xbps-install) xbps-install -y "${tools[@]}" ;;
 esac
@@ -161,7 +161,7 @@ package() {
 }
 APKBUILD
     abuild-keygen -a -n
-    cp ~/.abuild/*.pub /etc/apk/keys/
+    find ~ -path '*abuild/*.pub' -exec cp {} /etc/apk/keys/ \;
     REPODEST=$work/repo abuild -F -r
     cp "$(find $work/repo -name "asciiwm-$version-r0.apk" | head -n1)" "$out/asciiwm-$version.alpine.$(uname -m).apk" ;;
   xbps-install)
