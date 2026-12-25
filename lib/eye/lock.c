@@ -594,7 +594,12 @@ static void draw_face(void) {
     struct tm tm;
     localtime_r(&stamp, &tm);
     char text[96];
-    strftime(text, sizeof text, "%H:%M", &tm);
+    const char *hours = getenv("AWM_CLOCK");
+    bool half = hours && !strcmp(hours, "12");  // the big digits stay digits; AM or PM goes with the date
+    if (half)
+        snprintf(text, sizeof text, "%d:%02d", tm.tm_hour % 12 ? tm.tm_hour % 12 : 12, tm.tm_min);
+    else
+        strftime(text, sizeof text, "%H:%M", &tm);
     draw_clock(s->ptr, text);
 #ifdef LOGIN
     spotted = 0;
@@ -609,7 +614,7 @@ static void draw_face(void) {
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
     cairo_scale(cr, fscale, fscale);
     float c[3];
-    if (strftime(text, sizeof text, "%A, %e %B", &tm)) {
+    if (strftime(text, sizeof text, !half ? "%A, %e %B" : tm.tm_hour < 12 ? "AM  \u00b7  %A, %e %B" : "PM  \u00b7  %A, %e %B", &tm)) {
         hue(c, 1.5f);
         write_line(cr, text, 162 + 84 * drowsy, 14, c);
     }

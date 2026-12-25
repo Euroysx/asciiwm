@@ -16,6 +16,9 @@ import sys
 import time
 from urllib.parse import unquote, urlparse
 
+sys.path.insert(1, str(Path(__file__).resolve().parent.parent))
+from awmlib import clock_text  # noqa: E402
+
 LIB = 'libgtk4-layer-shell.so.0'
 if __name__ == '__main__' and 'libgtk4-layer-shell' not in os.environ.get('LD_PRELOAD', ''):
     env = dict(os.environ, LD_PRELOAD=LIB + (':' + os.environ['LD_PRELOAD'] if os.environ.get('LD_PRELOAD') else ''))
@@ -59,7 +62,7 @@ class Notice:
         self.forever = not self.left
         value = hints.get('value')
         self.value = max(0, min(100, value)) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
-        self.at = time.strftime('%H:%M')
+        self.at = clock_text()
 
     @property
     def tag(self):

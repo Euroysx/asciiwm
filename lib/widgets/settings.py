@@ -569,6 +569,11 @@ class Settings:
         self.section('Position')
         self.even([self.button('side-' + key, text, lambda k=key: self.do(lambda: dl.set_pref('bar_side', k)),
                                tip=f'Put the bar at the {key} of the screen') for key, text in dl.BAR_SIDES.items()], 4)
+        self.section('Clock')
+        self.even([self.button('clock-24', '24 hours · 13:07', lambda: self.clock(False),
+                               tip='On the bar, the clock cards, the lock and the sleep screen'),
+                   self.button('clock-12', 'AM/PM · 1:07 PM', lambda: self.clock(True),
+                               tip='On the bar, the clock cards, the lock and the sleep screen')], 2)
         for group, parts in dl.BAR_GROUPS.items():
             self.section(group, *([label('lit = shown', 'dim')] if group == 'Tools' else []))
             self.even([self.button('part-' + key, text, lambda k=key: self.part(k)) for key, text in parts.items()], 4)
@@ -581,6 +586,12 @@ class Settings:
                                'If the bar gets too long, the least important go first. '
                                'At the left or right it has no title.', 'dim',
                                wrap=True, max_width_chars=48))
+
+    def clock(self, twelve):
+        def change():
+            dl.set_pref('clock_12', twelve)
+            run(AWM, 'login', 'look')  # the login screen cannot read this choice by itself
+        self.do(change)
 
     @staticmethod
     def card_title(name):
@@ -865,6 +876,8 @@ class Settings:
             for key in dl.BAR_SIDES:
                 b = self.controls['side-' + key]
                 (b.add_css_class if key == self.side else b.remove_css_class)('lit')
+            for key, on in (('clock-12', dl.clock_12()), ('clock-24', not dl.clock_12())):
+                (self.controls[key].add_css_class if on else self.controls[key].remove_css_class)('lit')
             hidden = dl.bar_hidden()
             for key in dl.BAR_PARTS:
                 b = self.controls['part-' + key]

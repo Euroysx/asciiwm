@@ -121,8 +121,8 @@ def canvas_state():
 
 def tick():
     now = time.localtime()
-    clock.set_text(time.strftime('%H:%M', now))
-    date.set_text(time.strftime('%a %d %b', now).upper())
+    clock.set_text(awmlib.clock_text(now, half=False))
+    date.set_text((time.strftime('%a %d %b', now).upper() + '  ' + awmlib.clock_half(now)).strip())
     z, n = canvas_state()
     zoom_v.set_text(f'{z * 100:.0f}%' if z else '—')
     wins_v.set_text(str(n) if n is not None else '—')
