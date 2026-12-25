@@ -56,7 +56,7 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_fails("pgrep -x awm-lock", timeout=30)
         machine.screenshot("open")
         # In a window of a desktop: here of the first AsciiWm, with a folder of its own.
-        machine.execute(alice("env -u ASCIIWM_SOCKET -u AWM_ROOT XDG_DATA_HOME=/home/alice/second asciiwm >/tmp/second.log 2>&1 &"))
+        machine.execute(alice("env -u ASCIIWM_SOCKET -u AWM_ROOT XDG_DATA_HOME=$HOME/second asciiwm >/tmp/second.log 2>&1 &"))
         machine.wait_until_succeeds("ls /run/user/1000/asciiwm/ipc-wayland-2.sock", timeout=120)
         second = alice("ASCIIWM_SOCKET=/run/user/1000/asciiwm/ipc-wayland-2.sock asciiwm msg --json state")
         machine.wait_until_succeeds(second + " | grep -q asciiwm-bar", timeout=120)
