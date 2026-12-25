@@ -29,6 +29,7 @@
 - The candle timer and the MT5 light on the bar, with their *Trading* row in *Settings, Bar*.
 
 **Fixed**
+- **Alt + C** on a full window closes the gaps after the bar moved to another edge or was hidden, and a double tap no longer makes it small.
 - The canvas draws at the refresh rate of the monitor it is on, and follows when you move it to another. It used to assume 60 Hz.
 - Without a graphics card, apps no longer get characters on their background: that alone could cost two thirds of the frames.
 - Settings, the app menu and Mission Control open as layers of the screen on every distribution, not only where libraries are in `/usr/lib`.

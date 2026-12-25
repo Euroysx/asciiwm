@@ -682,6 +682,15 @@ def fit_settle(wid, zoom, wait=0.4, aside=(0.0, 0.0), stop=None):
 
 
 
+def outgrown(size, view, bar):
+    """Whether a window took all the room the bar once left, but not the room it leaves now:
+    the bar moved to another edge, or went away, and there are gaps beside the window."""
+    dl = _dl()
+    (w, h), (vw, vh), (left, top, right, bottom) = size, view, bar
+    return (vw - dl.BAR_SIDE_ROOM - 40 <= w <= vw and vh - dl.BAR_ROOM - 40 <= h <= vh
+            and not is_big(size, (vw - left - right, vh - top - bottom)))
+
+
 def center_plan(win, view, bar):
     """(new size or None, zoom, how far the view sits right of and above the window's middle)
     that puts a window in the middle of the space the bar leaves. `bar` is what it takes
@@ -691,6 +700,8 @@ def center_plan(win, view, bar):
     # A window that filled the screen gives up the strip behind the bar and stays sharp at
     # 100%. One that is bigger than the screen on purpose keeps its size: the view backs off.
     size = wide if wide < w <= vw else w, high if high < h <= vh else h
+    if outgrown((w, h), view, bar):
+        size = wide, high
     zoom = min(1.0, wide / max(size[0], 1), high / max(size[1], 1))
     return size if size != (w, h) else None, zoom, ((right - left) / 2 / zoom, (top - bottom) / 2 / zoom)
 
@@ -762,7 +773,16 @@ def cmd_center(argv):
     wid, view = str(win['id']), out['size']
     bar = _dl().bar_room(st)
     session = center_session()
-    double = center_memory(lambda kept: center_tap(kept, session, wid, now))
+    gaps = outgrown(win['size'], view, bar)
+
+    def tapped(kept):
+        double = center_tap(kept, session, wid, now)
+        # The first of two taps closes the gaps, so the second must not take the window for a
+        # maximized one and make it small.
+        grow = gaps or double and kept.get('gaps') == wid
+        kept['gaps'] = wid if gaps and not double else None
+        return double, grow
+    double, grow = center_memory(tapped)
     if argv[2:3] == ['--max']:
         double = True
 
@@ -770,8 +790,8 @@ def cmd_center(argv):
         return (center_memory().get('tap') or [None, now])[1] != now
 
     if double:
-        return center_max(win, wid, view, bar, newer)
-    if not any(bar):
+        return center_max(win, wid, view, bar, newer, grow)
+    if not any(bar) and not gaps:
         return 0 if msg('action', 'center-window') is not None else 1  # nothing in the way
     if win.get('mode', '').lower() == 'fit':
         # Trimming it makes the canvas forget the size it had before it was maximized, which
@@ -789,12 +809,12 @@ def cmd_center(argv):
     return 0
 
 
-def center_max(win, wid, view, bar, newer):
-    """The double tap: all the room the bar leaves, or back."""
+def center_max(win, wid, view, bar, newer, grow=False):
+    """The double tap: all the room the bar leaves, or back. `grow` never goes back."""
     room = [view[0] - bar[0] - bar[2], view[1] - bar[1] - bar[3]]
     own = center_memory().get('own', {}).get(wid, {})
     maximized = win.get('mode', '').lower() == 'fit'
-    back = maximized or is_big(win['size'], room, own.get('big'))
+    back = maximized or not grow and is_big(win['size'], room, own.get('big'))
     if maximized:                           # by its title bar: the canvas knows its size from before
         msg('action', 'maximize-window')
         time.sleep(0.15)
@@ -804,7 +824,8 @@ def center_max(win, wid, view, bar, newer):
         size = own.get('size') or OPENED if back else room
         size = [min(a, b) for a, b in zip(size, room)]
         if not back:
-            center_memory(lambda kept: kept.setdefault('own', {}).update({wid: {'size': win['size']}}))
+            # A window that was big already keeps the size it had before that.
+            center_memory(lambda kept: kept.setdefault('own', {}).update({wid: own if grow else {'size': win['size']}}))
         msg('resize', '--id', wid, '%d' % size[0], '%d' % size[1])
     _, zoom, aside = center_plan({'size': size}, view, bar)
     x, y = win['position']                  # a resize keeps the middle where it is
