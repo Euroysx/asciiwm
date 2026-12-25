@@ -4,6 +4,7 @@ import json
 import time
 
 from kit import Card, GLib, Gtk, buttons, clipped, dl, empty, task
+import lang
 from gadgets import WATCH_SAMPLE, run_watch, watch_file, watches
 
 card = Card('watch', 'AWM   /   YOUR COMMANDS', 'Watch', dl.WIDGET_SIZES['watch'], resizable=True, close_escape=True)
@@ -56,16 +57,16 @@ def reload():
     entries, tab_buttons = [], []
     create.set_visible(not now)
     if not now:
-        show(f'Nothing to watch yet.\n\nList your commands in {path}')
+        show(lang.t(f'Nothing to watch yet.\n\nList your commands in {path}'))
         status.set_text('Each one gets its own tab')
         return
     try:
         entries = watches(path.read_text())
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        show(f'{path}\n\nCould not read this file: {exc}')
+        show(lang.t(f'{path}\n\nCould not read this file: {exc}'))
         status.set_text('Fix the file and it reloads by itself')
         return
-    bar, tab_buttons = buttons(*[(name, lambda i=i: select(i)) for i, (name, _, _) in enumerate(entries)])
+    bar, tab_buttons = buttons(*[(lang.own(name), lambda i=i: select(i)) for i, (name, _, _) in enumerate(entries)])
     bar.set_hexpand(True)
     tabs.append(bar)
     if entries:

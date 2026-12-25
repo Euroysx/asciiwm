@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Paired devices with their battery, plus pairing for devices that need no code."""
 from kit import Card, GLib, Gtk, Poll, buttons, clipped, dl, empty, label, row, scrolling
+import lang
 from desktop_data import bluetooth, bt_connect, bt_pair, bt_power, bt_scan
 
 card = Card('bluetooth', 'AWM   /   CONNECTIVITY', 'Bluetooth', dl.WIDGET_SIZES['bluetooth'], close_escape=True)
@@ -57,8 +58,8 @@ def flip(_, on):
 
 def entry(d, note, verb, action, lit=False):
     line = row(8)
-    text = clipped(d['name'])
-    text.set_tooltip_text(d['name'])
+    text = clipped(lang.own(d['name']))
+    text.set_tooltip_text(lang.own(d['name']))
     line.append(text)
     if note:
         line.append(label(note, 'small', 1))

@@ -4,6 +4,7 @@ import subprocess
 import time
 
 from kit import Card, GLib, Gtk, ROOT, buttons, clipped, dl, empty, label, row, scrolling, task
+import lang
 
 card = Card('layouts', 'AWM   /   CANVAS', 'Places and layouts', dl.WIDGET_SIZES['layouts'], close_escape=True)
 FOLDER = ROOT / 'layouts'
@@ -83,8 +84,8 @@ def forget(title):
 
 def entry(title, note, verb, action, key, delete):
     line = row(8)
-    text = clipped(title)
-    text.set_tooltip_text(title)
+    text = clipped(lang.own(title))
+    text.set_tooltip_text(lang.own(title))
     line.append(text)
     line.append(label(note, 'small', 1))
     b = Gtk.Button(label=verb)

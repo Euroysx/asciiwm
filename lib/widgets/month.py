@@ -3,6 +3,7 @@
 import calendar
 from datetime import date
 from kit import Card, GLib, Gtk, dl, label, row
+import lang
 
 card = Card('calendar', 'AWM   /   DATES', 'Calendar', dl.WIDGET_SIZES['calendar'], close_escape=True)
 today = selected = date.today()
@@ -21,7 +22,7 @@ buttons = []
 
 
 def render():
-    month.set_text(selected.strftime('%B %Y'))
+    month.set_text(lang.strftime('%B %Y', selected))
     first, count = calendar.monthrange(selected.year, selected.month)
     for i, button in enumerate(buttons):
         day = i - first + 1
@@ -33,7 +34,7 @@ def render():
     diff = (selected - today).days
     span = f'{abs(diff)} day' + ('s' if abs(diff) != 1 else '')
     when = ('In ' + span if diff > 0 else span + ' ago') if diff else 'Today'
-    footer.set_text(f'{selected:%a, %d %b}   ·   {when}   ·   W{selected:%V}')
+    footer.set_text(f'{lang.strftime("%a, %d %b", selected)}   ·   {when}   ·   W{selected:%V}')
 
 
 def change(delta=0, day=None):
@@ -70,4 +71,5 @@ for text, delta in [('‹', -1), ('›', 1), ('Today', 0)]:
     (heading if delta else card.actions).append(b)
 render()
 GLib.timeout_add_seconds(30, tick)
+lang.changed(render)
 card.present(GLib.MainLoop())

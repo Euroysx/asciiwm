@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 from kit import Card, Gtk, GLib, label, clipped, row, dl, scrolling, empty, task
+import lang
 from gadgets import clipboard_entries, copy, decode, picture_box, picture_info, thumbnail
 
 card = Card('clipboard', 'AWM   /   RECENT', 'Clipboard', dl.WIDGET_SIZES['clipboard'], close_escape=True)
@@ -106,7 +107,7 @@ def content(index, preview):
     """What a row shows: the words, or the picture with its size."""
     info = picture_info(preview)
     if not info:
-        return clipped(preview or '…')
+        return clipped(lang.own(preview or '…'))
     size, kind, w, h = info
     box, key = picture_box(w, h), (index, preview)
     beside = box[0] <= 190

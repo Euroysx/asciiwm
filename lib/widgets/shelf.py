@@ -2,6 +2,7 @@
 from pathlib import Path
 from gi.repository import Gio
 from kit import Card, Gtk, Gdk, GLib, clipped, row, dl, scrolling, empty, task
+import lang
 from gadgets import copy
 
 card = Card('shelf', 'AWM   /   TEMPORARY', 'File shelf', dl.WIDGET_SIZES['shelf'], close_escape=True)
@@ -51,8 +52,8 @@ def draw():
     empty(items)
     for p, f in paths.items():
         line = row(4)
-        name = clipped(Path(p).name or '/')
-        name.set_tooltip_text(p)
+        name = clipped(lang.own(Path(p).name or '/'))
+        name.set_tooltip_text(lang.own(p))
         source = Gtk.DragSource(actions=Gdk.DragAction.COPY)
         source.set_content(Gdk.ContentProvider.new_for_value(Gdk.FileList.new_from_list([f])))
         name.add_controller(source)

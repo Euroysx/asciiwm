@@ -22,6 +22,7 @@ Gtk.init()
 sys.path[:0] = [str(ROOT), str(ROOT / 'widgets')]
 import awmlib  # noqa: E402
 import chars  # noqa: E402
+import lang  # noqa: E402
 ASCII = awmlib.cards_ascii()
 
 css = Gtk.CssProvider()
@@ -43,6 +44,7 @@ window { background: transparent; }
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                           Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 
+lang.follow()
 win = Gtk.Window(title='AsciiWm HUD', decorated=False, resizable=False)
 win.connect('close-request', lambda *_: sys.exit(0))
 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=['card'])
@@ -121,8 +123,8 @@ def canvas_state():
 
 def tick():
     now = time.localtime()
-    clock.set_text(time.strftime('%H:%M', now))
-    date.set_text(time.strftime('%a %d %b', now).upper())
+    clock.set_text(awmlib.clock_text(now, half=False))
+    date.set_text((lang.strftime('%a %d %b', now).upper() + '  ' + awmlib.clock_half(now)).strip())
     z, n = canvas_state()
     zoom_v.set_text(f'{z * 100:.0f}%' if z else '—')
     wins_v.set_text(str(n) if n is not None else '—')

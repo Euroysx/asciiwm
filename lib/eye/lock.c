@@ -39,6 +39,11 @@
 #include <xkbcommon/xkbcommon-compose.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 #include <xkbcommon/xkbcommon.h>
+#ifdef WORDS
+#include <pango/pangocairo.h>
+#undef MIN // paint.h has its own
+#undef MAX
+#endif
 #if !defined LOCK_TEST_PASSWORD && !defined LOGIN
 #include <security/pam_appl.h>
 #endif
@@ -393,7 +398,86 @@ static void draw_clock(uint32_t *px, const char *text) {
                 front, 1, back);
         }
 }
+// The language chosen in Settings. `awm lock` hands over its words, see lock_words() in lang.py; without them,
+// without Pango and after a crash everything here is English.
+enum { TYPE_IT, WAKES_IT, CHECKING, CAPS_ON, WRONG, WRONG_AGAIN, DATE_ORDER, DAY_NAMES, MONTH_NAMES = DAY_NAMES + 7, PHRASES = MONTH_NAMES + 12 };
+#ifdef WORDS
+static char *phrases[PHRASES];
+static bool translated;
+static PangoLanguage *tongue;
+static void learn_words(void) {
+    const char *given = getenv("AWM_WORDS"), *which = getenv("AWM_LANG");
+    if (!given || !which || strlen(given) > 4000 || !g_utf8_validate(given, -1, NULL))
+        return;
+    char *rest = strdup(given), *line;
+    int n = 0;
+    while (rest && (line = strsep(&rest, "\n")))
+        if (n == PHRASES || !*line || strlen(line) > 150)
+            return;
+        else
+            phrases[n++] = line;
+    tongue = pango_language_from_string(which);
+    translated = n == PHRASES;
+}
+static const char *in_words(int k, const char *english) {
+    return translated ? phrases[k] : english;
+}
+static void write_words(cairo_t *cr, const char *text, float y, float size, const float *c) {
+    PangoLayout *l = pango_cairo_create_layout(cr);
+    PangoFontDescription *font = pango_font_description_from_string("DejaVu Sans Mono Bold");
+    int w, h;
+    pango_context_set_language(pango_layout_get_context(l), tongue);
+    pango_layout_set_single_paragraph_mode(l, TRUE);
+    pango_layout_set_text(l, text, -1);
+    for (int again = 0; again < 2; again++) {
+        pango_font_description_set_absolute_size(font, size * PANGO_SCALE);
+        pango_layout_set_font_description(l, font);
+        pango_layout_get_pixel_size(l, &w, &h);
+        if (w <= FACE_W - 20)
+            break;
+        size *= (FACE_W - 20.f) / w;
+    }
+    cairo_move_to(cr, (FACE_W - w) / 2.f, y - pango_layout_get_baseline(l) / (float)PANGO_SCALE);
+    cairo_set_source_rgb(cr, c[0], c[1], c[2]);
+    pango_cairo_show_layout(cr, l);
+    pango_font_description_free(font);
+    g_object_unref(l);
+}
+#else
+#define in_words(k, english) (english)
+#endif
+static void name_day(char *out, size_t size, const struct tm *tm) {
+#ifdef WORDS
+    if (translated) {
+        size_t n = 0;
+        for (const char *p = phrases[DATE_ORDER]; *p && n + 1 < size; p++) {
+            int more = 1;
+            if (*p != '%')
+                out[n] = *p;
+            else if (*++p == 'A')
+                more = snprintf(out + n, size - n, "%s", phrases[DAY_NAMES + (tm->tm_wday + 6) % 7]);
+            else if (*p == 'B')
+                more = snprintf(out + n, size - n, "%s", phrases[MONTH_NAMES + tm->tm_mon]);
+            else if (*p == 'e')
+                more = snprintf(out + n, size - n, "%d", tm->tm_mday);
+            else
+                break;
+            n = MIN(size - 1, n + more);
+        }
+        out[n] = 0;
+        return;
+    }
+#endif
+    if (!strftime(out, size, "%A, %e %B", tm))
+        *out = 0;
+}
 static void write_line(cairo_t *cr, const char *text, float y, float size, const float *c) {
+#ifdef WORDS
+    if (translated) {
+        write_words(cr, text, y, size, c);
+        return;
+    }
+#endif
     cairo_text_extents_t e;
     cairo_select_font_face(cr, "DejaVu Sans Mono", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
     cairo_set_font_size(cr, size);
@@ -593,8 +677,13 @@ static void draw_face(void) {
     time_t stamp = time(NULL);
     struct tm tm;
     localtime_r(&stamp, &tm);
-    char text[96];
-    strftime(text, sizeof text, "%H:%M", &tm);
+    char text[96], day[200], dated[256];
+    const char *hours = getenv("AWM_CLOCK");
+    bool half = hours && !strcmp(hours, "12");  // the big digits stay digits; AM or PM goes with the date
+    if (half)
+        snprintf(text, sizeof text, "%d:%02d", tm.tm_hour % 12 ? tm.tm_hour % 12 : 12, tm.tm_min);
+    else
+        strftime(text, sizeof text, "%H:%M", &tm);
     draw_clock(s->ptr, text);
 #ifdef LOGIN
     spotted = 0;
@@ -609,12 +698,14 @@ static void draw_face(void) {
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
     cairo_scale(cr, fscale, fscale);
     float c[3];
-    if (strftime(text, sizeof text, "%A, %e %B", &tm)) {
+    name_day(day, sizeof day, &tm);
+    if (*day) {
+        snprintf(dated, sizeof dated, "%s%s", !half ? "" : tm.tm_hour < 12 ? "AM  \u00b7  " : "PM  \u00b7  ", day);
         hue(c, 1.5f);
-        write_line(cr, text, 162 + 84 * drowsy, 14, c);
+        write_line(cr, dated, 162 + 84 * drowsy, 14, c);
     }
-    const char *line = dream ? now() - touched_at > 4 * SECOND ? "" : freely ? "a key or a click wakes it" : "type your password"
-                     : opened ? status : checking && !*status ? "checking" : *status ? status : caps ? "Caps Lock is on" : layout;
+    const char *line = dream ? now() - touched_at > 4 * SECOND ? "" : freely ? in_words(WAKES_IT, "a key or a click wakes it") : in_words(TYPE_IT, "type your password")
+                     : opened ? status : checking && !*status ? in_words(CHECKING, "checking") : *status ? status : caps ? in_words(CAPS_ON, "Caps Lock is on") : layout;
     if (*line) {
         if (bad && line == status)
             memcpy(c, (float[]){1, .55f, .50f}, sizeof c);
@@ -1122,9 +1213,13 @@ static void heard(void) {
 #endif
     // What PAM had to say, such as a locked account, matters more than a count.
     if (!*status) {
-        char text[64];
-        tries++;
-        snprintf(text, sizeof text, tries > 1 ? "That is not it (%d tries)" : "That is not it", tries);
+        char text[200];
+        const char *phrase = ++tries > 1 ? in_words(WRONG_AGAIN, "That is not it ({#0} tries)") : in_words(WRONG, "That is not it");
+        const char *hole = strstr(phrase, "{#0}");
+        if (hole)
+            snprintf(text, sizeof text, "%.*s%d%s", (int)(hole - phrase), phrase, tries, hole + 4);
+        else
+            snprintf(text, sizeof text, "%s", phrase);
         tell(text, true, 4);
     } else
         bad = true, status_until = now() + 8 * SECOND;
@@ -1449,6 +1544,10 @@ int main(int argc, char **argv) {
             if (done[1] >= 0)
                 close(done[1]);
             said = tell_locked[1];
+#ifdef WORDS
+            if (!round) // not again after a crash: the fonts could be the reason
+                learn_words();
+#endif
             _exit(draw());
         }
         close(tell_locked[1]);

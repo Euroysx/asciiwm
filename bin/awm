@@ -486,7 +486,7 @@ def _own_lock(display, *how):
         except (OSError, ValueError):
             scene = None
     scene = scene or 'eye'
-    env = dict(os.environ, WAYLAND_DISPLAY=display)
+    env = dict(os.environ, WAYLAND_DISPLAY=display, AWM_CLOCK='12' if _dl().clock_12() else '24', **_dl().lock_words())
     return sp.run([ROOT / 'awm-lock', *how, scene, _dl().BACKDROPS[scene][1].lstrip('#')], env=env, cwd=ROOT, stdin=sp.DEVNULL).returncode
 
 
@@ -648,7 +648,7 @@ def _login_look():
             scene = _tracker(tomllib.loads((ROOT / 'config.toml').read_text()).get('background', {}).get('path')) or 'eye'
         except (OSError, ValueError):
             scene = 'eye'
-    LOGIN_LOOK.write_text(f'{scene} {_dl().BACKDROPS[scene][1].lstrip("#")}\n')
+    LOGIN_LOOK.write_text(f'{scene} {_dl().BACKDROPS[scene][1].lstrip("#")}' + ' 12'*_dl().clock_12() + '\n')
     return True
 
 
@@ -659,6 +659,9 @@ def cmd_login(argv=()):
         _dl().set_pref('login_scene', args[1])
         if not _login_look():
             print('Kept for when the login screen is on: awm login on')
+        return 0
+    if args == ['look']:  # Settings, after another clock was chosen
+        _login_look()
         return 0
     if len(args) != 1 or args[0] not in ('status', 'on', 'off', 'update'):
         print('Usage: awm login [status | on | off | update | scene same|SCENE]', file=sys.stderr)

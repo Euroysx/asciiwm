@@ -761,6 +761,37 @@ def set_config_value(text: str, table: str, key: str, value) -> str:
 
 
 # ------------------------------------------------------------------ preferences and session
+def say(text: str) -> str:
+    """One of AsciiWm's own sentences in the language chosen in Settings, for messages from outside a window."""
+    try:
+        lang = _lang()
+        return lang.t(text) if lang else text
+    except (ImportError, OSError, ValueError):
+        return text
+
+
+def _lang():
+    """The words of the chosen language, or None for English."""
+    if prefs().get('language', 'en') == 'en':
+        return None
+    import sys
+    folder = str(root()/'widgets')
+    if folder not in sys.path:
+        sys.path.append(folder)
+    import lang
+    lang.load(lang.chosen())
+    return lang if lang.now != 'en' else None
+
+
+def lock_words() -> dict:
+    """What the lock screen says, for its environment. Whatever goes wrong here, it locks, in English."""
+    try:
+        lang = _lang()
+        return {'AWM_LANG': lang.SCRIPTS.get(lang.now, lang.now), 'AWM_WORDS': lang.lock_words()} if lang else {}
+    except Exception:
+        return {}
+
+
 def prefs_path() -> Path:
     return awm_state() / 'panel.json'
 
@@ -772,6 +803,26 @@ def prefs() -> dict:
 
 def set_pref(key: str, value) -> None:
     write_json(prefs_path(), {**prefs(), key: value})
+
+
+def clock_12() -> bool:
+    """Hours from 1 to 12 with AM and PM, instead of 0 to 23."""
+    return prefs().get('clock_12') is True
+
+
+def clock_half(t=None) -> str:
+    """AM or PM where the user wants that, else nothing. t is a struct_time or a datetime."""
+    t = t or time.localtime()
+    return ('AM' if getattr(t, 'tm_hour', getattr(t, 'hour', 0)) < 12 else 'PM') if clock_12() else ''
+
+
+def clock_text(t=None, half=True) -> str:
+    """The time as the user wants to read it: 13:07, or 1:07 PM."""
+    t = t or time.localtime()
+    hour, minute = (t.tm_hour, t.tm_min) if hasattr(t, 'tm_hour') else (t.hour, t.minute)
+    if not clock_12():
+        return f'{hour:02}:{minute:02}'
+    return f'{hour % 12 or 12}:{minute:02}' + (' ' + clock_half(t) if half else '')
 
 
 def sleep_after() -> int:

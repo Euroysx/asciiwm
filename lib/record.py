@@ -103,7 +103,7 @@ def stop_running():
 
 def notify(text):
     if shutil.which('notify-send'):
-        sp.run(['notify-send', '-a', 'AsciiWm', 'AsciiWm', text], timeout=3, check=False, stderr=sp.DEVNULL)
+        sp.run(['notify-send', '-a', 'AsciiWm', 'AsciiWm', dl.say(text)], timeout=3, check=False, stderr=sp.DEVNULL)
 
 
 def film(target, env, fps, width, over):
