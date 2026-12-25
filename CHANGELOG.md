@@ -7,7 +7,7 @@
 - NixOS: a flake with a module, `programs.asciiwm.enable = true`. A whole NixOS in a virtual machine tests it, from the login to the lock screen.
 
 **Fixed**
-- The shortcuts for the browser, files and editor find programs outside `/usr/bin` too, as on NixOS and Guix or in `~/.local/bin`.
+- The shortcuts for the browser, files and editor find programs outside `/usr/bin` too, as on NixOS or in `~/.local/bin`.
 
 ## 1.5.0
 

@@ -55,8 +55,17 @@ pkgs.testers.runNixOSTest {
         machine.send_chars("open-sesame\n")
         machine.wait_until_fails("pgrep -x awm-lock", timeout=30)
         machine.screenshot("open")
+        # In a window of a desktop: here of the first AsciiWm, with a folder of its own.
+        machine.execute(alice("env -u ASCIIWM_SOCKET -u AWM_ROOT XDG_DATA_HOME=/home/alice/second asciiwm >/tmp/second.log 2>&1 &"))
+        machine.wait_until_succeeds("ls /run/user/1000/asciiwm/ipc-wayland-2.sock", timeout=120)
+        second = alice("ASCIIWM_SOCKET=/run/user/1000/asciiwm/ipc-wayland-2.sock asciiwm msg --json state")
+        machine.wait_until_succeeds(second + " | grep -q asciiwm-bar", timeout=120)
+        machine.wait_until_succeeds(second + " | grep -q asciiwm-dock", timeout=60)
+        machine.sleep(3)
+        machine.screenshot("window")
     finally:
         print(machine.execute("journalctl -b --no-pager -o cat | grep -iE 'asciiwm|awm|traceback|error|python' | tail -60")[1])
     machine.fail("journalctl -b --no-pager | grep -q Traceback")
+    machine.fail("grep Traceback /tmp/second.log")
   '';
 }
