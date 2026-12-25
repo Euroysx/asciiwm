@@ -59,6 +59,8 @@ def private_bus():
 if not session:private_bus()
 os.environ.pop('ASCIIWM_SOCKET',None)
 if not argv:sys.exit('Empty application request')
+# Where programs are, without our own folder: its bin/ leads back here. NixOS has nothing in /usr/bin.
+places=':'.join(['/usr/bin','/bin']+[p for p in os.environ.get('PATH','').split(':') if p and not Path(p).is_relative_to(root)])
 def profile(name):
     p=root/'profiles'/name; p.mkdir(mode=0o700,parents=True,exist_ok=True); return str(p)
 def focus(names):
@@ -97,7 +99,7 @@ else:
                           'brave','brave-browser','vivaldi-stable','epiphany','falkon'],
                  'alt+v':['visual-studio-code-electron','code','code-oss','codium','zed','zeditor']}
         candidates=choices.get(argv[0],[shortcut[argv[0]]])
-        found=next((name for name in candidates if shutil.which(name, path='/usr/bin:/bin')),None)
+        found=next((name for name in candidates if shutil.which(name, path=places)),None)
         if not found:
             print('Install one of: '+', '.join(candidates)+'; opening app picker instead',file=sys.stderr)
             os.execv('/usr/bin/python3',['python3',str(root/'widgets/menu.py')])
@@ -122,7 +124,8 @@ else:
             os.environ[key]=profile(exe+'/'+d)
     elif exe=='dolphin' and '--new-window' not in argv:argv.insert(1,'--new-window')
 if argv[0] in ('firefox','code','zapzap','spotify','visual-studio-code-electron'):
-    argv[0]='/usr/bin/'+argv[0]
+    import shutil
+    argv[0]=shutil.which(argv[0],path=places) or '/usr/bin/'+argv[0]
 def _overlap(a,b):
     ax,ay=a['position'];aw,ah=a['size'];bx,by=b['position'];bw,bh=b['size']
     ox=max(0,min(ax+aw/2,bx+bw/2)-max(ax-aw/2,bx-bw/2))

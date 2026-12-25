@@ -57,6 +57,20 @@ class Packaged(unittest.TestCase):
         self.assertIn('# newer', (self.root/'asciiwm').read_text())
         self.assertIn('\nfocus_follows_mouse = false\n', config.read_text())
 
+    def test_a_package_can_bring_its_own_places(self):
+        (self.share/'env.sh').write_text('export PLACE=here\n')
+        (self.share/'prebuilt/asciiwm').write_text('#!/bin/sh\necho "place $PLACE"\n')
+        self.assertIn('place here', self.call('asciiwm', 'x').stdout)
+        self.assertEqual((self.root/'env.sh').read_text(), 'export PLACE=here\n')
+
+    def test_the_same_file_in_another_folder_is_another_version(self):
+        self.call('asciiwm', '--version')
+        self.share.rename(self.tmp/'lib/newer')
+        for link in (self.tmp/'bin').iterdir():
+            link.unlink()
+            link.symlink_to(self.tmp/'lib/newer/lib/packaged.sh')
+        self.assertIn('preparing', self.call('asciiwm', '--version').stderr)
+
     def test_a_canvas_in_use_is_left_alone(self):
         self.call('asciiwm', '--version')
         (self.share/'prebuilt/asciiwm').write_text(FAKE + '# newer\n')

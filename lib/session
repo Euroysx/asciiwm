@@ -13,6 +13,7 @@ fi
 unset _AWM_LOGIN
 die(){ printf 'AsciiWm: %s\n' "$*" >&2; command -v systemd-cat >/dev/null && printf '%s\n' "$*" | systemd-cat -t asciiwm-session; exit 1; }
 root=${self%/*}
+if [[ -f $root/env.sh ]]; then . "$root/env.sh"; fi  # after the login shell, which sets PATH anew
 [[ -f $root/.standalone && -x $root/asciiwm ]] || die "not installed in $root, run ./setup.sh"
 [[ -d ${XDG_RUNTIME_DIR:-} ]] || die 'no XDG_RUNTIME_DIR: this login has neither logind nor elogind'
 if [[ -n ${WAYLAND_DISPLAY:-} && -S $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ]]; then
