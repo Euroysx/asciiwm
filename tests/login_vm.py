@@ -31,7 +31,7 @@ class Computer:
         sp.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-F', 'qcow2', '-b', image, tmp/'disk.qcow2', '24G'], check=True)
         self.qemu = sp.Popen([
             'qemu-system-x86_64', '-enable-kvm', '-cpu', 'host', '-smp', '4', '-m', '6144', '-display', 'none',
-            '-vga', 'none', '-device', 'virtio-gpu-pci,xres=1440,yres=900', '-device', 'virtio-keyboard-pci', '-device', 'virtio-tablet-pci',
+            '-vga', 'none', '-device', 'virtio-vga,xres=1440,yres=900', '-device', 'virtio-keyboard-pci', '-device', 'virtio-tablet-pci',
             '-drive', f'file={tmp}/disk.qcow2,if=virtio', '-drive', f'file={tmp}/seed.img,if=virtio,format=raw',
             '-nic', f'user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:{PORT}-:22',
             '-serial', f'file:{pictures}/serial.log', '-qmp', f'unix:{tmp}/qmp,server=on,wait=off'])
