@@ -61,10 +61,10 @@ case $manager in
 esac
 
 # The build itself never runs as root.
-if command -v useradd >/dev/null; then useradd -m maker; else adduser -D maker; fi
-work=/home/maker
+if command -v useradd >/dev/null; then useradd -m you; else adduser -D you; fi
+work=/home/you
 cp -R "$src" $work/src
-chown -R maker $work/src
+chown -R you $work/src
 cat > $work/job.sh <<'JOB'
 set -euo pipefail
 cd ~/src
@@ -73,7 +73,7 @@ lib/stage.sh ~/dest ~/cache/out/asciiwm
 strip ~/dest/usr/lib/asciiwm/prebuilt/{asciiwm,eye-render,awm-lock,bar-strip.so}
 JOB
 chmod 644 $work/job.sh
-su -s /bin/bash maker -c "env -i HOME=$work USER=maker PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 ${AWM_BUILD_JOBS:+AWM_BUILD_JOBS=$AWM_BUILD_JOBS} bash $work/job.sh"
+su -s /bin/bash you -c "env -i HOME=$work USER=you PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 ${AWM_BUILD_JOBS:+AWM_BUILD_JOBS=$AWM_BUILD_JOBS} bash $work/job.sh"
 dest=$work/dest
 chown -R root:root $dest
 chmod -R u=rwX,go=rX $dest
