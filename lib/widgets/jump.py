@@ -18,6 +18,7 @@ import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import awmlib as dl
+import lang
 
 KEYS = 'asdfghjklqwe'  # one per tile: grid_size() allows up to 4 x 3
 MODE = 'mission' if '--mission' in sys.argv else 'jump'
@@ -106,6 +107,7 @@ class Jump:
         self.pages = max(1, (len(self.items) + self.limit - 1) // self.limit)
         self.most, self.space = self.cols, (width - 70, height - 140)
         self.cols = min(self.cols, max(1, len(self.items)))
+        lang.follow()
         title = 'Mission Control' if mode == 'mission' else 'Window Jump'
         self.win = Gtk.Window(title=title, decorated=False, resizable=False)
         LS.init_for_window(self.win)
@@ -219,7 +221,7 @@ class Jump:
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             row = Gtk.Box(spacing=9)
             row.append(label(f'[{KEYS[i].upper()}]' if self.lib else KEYS[i].upper(), 'key'))
-            row.append(label(w.get('app_id') or 'Window', 'name', True))
+            row.append(label(lang.own(w.get('app_id')) or 'Window', 'name', True))
             row.append(label(('●  ' if w.get('is_focused') else '') + '#' + str(w['id']),
                              'current' if w.get('is_focused') else 'dim'))
             card.append(row)
@@ -233,7 +235,7 @@ class Jump:
                 frame.set_clip_overlay(picture, True)
                 card.append(frame)
                 jobs.append((w, picture))
-            card.append(label(' '.join((w.get('title') or 'Untitled').split()), 'dim', True))
+            card.append(label(lang.own(' '.join((w.get('title') or '').split())) or 'Untitled', 'dim', True))
             btn = Gtk.Button(child=card, css_classes=['tile', 'primary'] if self.lib and w.get('is_focused') else ['tile'])
             btn.connect('clicked', lambda _, n=i: self.select(n))
             self.grid.attach(btn, i % self.cols, i // self.cols, 1, 1)

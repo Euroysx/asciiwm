@@ -24,6 +24,7 @@ import unicodedata
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import awmlib as dl
 from extra_models import calculate
+import lang
 
 WIDTH, ROWS, ROW = 600, 10, 36
 MONTH = 30 * 86400
@@ -111,8 +112,9 @@ def installed(infos):
 
 
 def entry(kind, key, name, about='', mark='', more='', **kw):
-    return {'id': f'{kind}:{key}', 'name': name, 'about': about, 'mark': mark, 'plain': plain(name),
-            'more': plain(f'{about} {more}'), **kw}
+    said = lang.t(name) if kind in ('card', 'key') else name  # found by its English name as well
+    return {'id': f'{kind}:{key}', 'name': name, 'about': about, 'mark': mark, 'plain': plain(said),
+            'more': plain(f'{about} {more}' + (f' {name}' if said != name else '')), **kw}
 
 
 def total(text):
@@ -255,8 +257,7 @@ class Menu:
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, css_classes=['menu'])
         self.box.set_size_request(min(WIDTH, int(wide - 24)), -1)
         head = Gtk.Box(spacing=8, margin_bottom=8)
-        self.title = Gtk.Box(hexpand=False)
-        self.title.set_size_request(round(lib.strip_word_width(len(self.name))), 34)
+        self.title = chars.heading(self.name, lib, colours['text'])
         head.append(self.title)
         self.counter = label('', 'dim', xalign=1, hexpand=True)
         head.append(self.counter)
@@ -317,7 +318,8 @@ class Menu:
         def bounds(w):
             _ok, b = w.compute_bounds(area)
             return b.get_x(), b.get_y(), b.get_width(), b.get_height()
-        found.append(Item(skin.WORD, 0, *bounds(self.title), 0, self.ink, self.name.encode()[:8]))
+        if self.title.dots:
+            found.append(Item(skin.WORD, 0, *bounds(self.title), 0, self.ink, self.name.encode()[:8]))
         x, y, w, h = bounds(self.line)
         found += [Item(skin.QUIET, 0, x, y, w, h, .12), Item(skin.BUTTON, 0, x, y, w, h)]
         for n, b in enumerate(self.rows):
@@ -338,7 +340,7 @@ class Menu:
         """Only the words need a quiet background, not the whole width of their label."""
         x, y, wide, high = bounds(w)
         words = min(wide, words or w.get_layout().get_pixel_size()[0])
-        left = x + (wide - words) * (w.get_xalign() if isinstance(w, Gtk.Label) else .5)
+        left = x + (wide - words) * (skin.side(w) if isinstance(w, Gtk.Label) else .5)
         if words > 0:
             found.append(skin.Item(skin.QUIET, 0, left, y, words, high, .08))
 
@@ -389,7 +391,8 @@ class Menu:
                     icon.get_child_by_name('picture').set_from_icon_name('application-x-executable')
                 else:
                     icon.get_child_by_name('mark').set_text(app['mark'])
-                name.set_text(app['name'])
+                mine = 'info' in app or 'window' in app or self.name == 'WINDOWS'
+                name.set_text(lang.own(app['name']) if mine else app['name'])
                 about.set_text(app['about'] if plain(app['about']) != app['plain'] else '')
         self.mark()
 
@@ -544,6 +547,7 @@ if __name__ == '__main__':
             except (ImportError, ValueError):
                 pass
             if ready:
+                lang.follow()
                 picked = Menu(painter, sock, spec).run(infos, pool)
         finally:
             if dl.read_pid('menu') == os.getpid():

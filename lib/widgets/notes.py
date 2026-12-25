@@ -7,10 +7,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import Card, label  # noqa: E402
+import lang
 from gi.repository import GLib, Gtk, Gdk, Pango  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import awmlib as dl  # noqa: E402
+
+
+def called(note):
+    """The name of a note: the user's own, or our word for none."""
+    title = note.get('title') or 'Untitled'
+    return title if title == 'Untitled' else lang.own(title)
 
 
 class Notes:
@@ -126,11 +133,11 @@ class Notes:
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
             box.set_margin_top(3)
             box.set_margin_bottom(3)
-            title = label(n.get('title') or 'Untitled', None)
+            title = label(called(n), None)
             title.set_ellipsize(Pango.EllipsizeMode.END)
             title.set_xalign(0)
             title.set_size_request(150, -1)
-            date = label(time.strftime('%d %b %H:%M', time.localtime(n.get('updated', 0))), 'tiny')
+            date = label(lang.strftime('%d %b %H:%M', time.localtime(n.get('updated', 0))), 'tiny')
             date.set_xalign(0)
             box.append(title)
             box.append(date)
@@ -193,8 +200,8 @@ class Notes:
             self._save()
             row = self.row_labels.get(self.current)
             if row:
-                row[0].set_text(n['title'])
-                row[1].set_text(time.strftime('%d %b %H:%M', time.localtime(n['updated'])))
+                row[0].set_text(called(n))
+                row[1].set_text(lang.strftime('%d %b %H:%M', time.localtime(n['updated'])))
             self.status.set_text('saved')
         self.dirty = False
         return False

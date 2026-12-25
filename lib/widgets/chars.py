@@ -6,6 +6,8 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk  # noqa: E402
 
+import lang  # noqa: E402
+
 MONO = "'JetBrains Mono','DejaVu Sans Mono',monospace"
 FACE = 'DejaVu Sans Mono'
 CW, CH = 7, 12  # one character of a frame
@@ -215,11 +217,54 @@ def painter():
     return bar_skin.load(awmlib.root() / 'bar-strip.so')
 
 
-def heading(word, lib):
-    """Room for a sheet's name, which the skin draws in dots."""
-    box = Gtk.Box(valign=Gtk.Align.CENTER)
-    box.set_size_request(round(lib.strip_word_width(len(word))), 34)
-    return box
+class Heading(Gtk.DrawingArea):
+    """A sheet's name. The skin draws the English one in dots; it has no letters for the other languages,
+    so those are drawn here, in letters filled with small characters."""
+    def __init__(self, word, lib, colour):
+        super().__init__(valign=Gtk.Align.CENTER, halign=Gtk.Align.START, can_target=False)
+        self.word, self.lib, self.colour = word, lib, colour
+        self.set_draw_func(self.draw)
+        self.fit()
+        lang.changed(self.fit)
+
+    def fit(self):
+        self.shown = str(lang.t(self.word))
+        self.dots = lang.now == 'en' or self.shown == self.word
+        if self.dots:
+            self.set_size_request(round(self.lib.strip_word_width(len(self.word))), 34)
+        else:
+            wide, _high = self.layout(cairo.Context(cairo.ImageSurface(cairo.FORMAT_A8, 1, 1))).get_pixel_size()
+            self.set_size_request(wide + 4, 34)
+        self.queue_draw()
+
+    def layout(self, cr):
+        cr.select_font_face('DejaVu Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(23)
+        return lang.drawn(cr, self.shown)
+
+    def draw(self, _a, cr, _w, h):
+        if self.dots:
+            return
+        from gi.repository import PangoCairo
+        layout = self.layout(cr)
+        wide, high = layout.get_pixel_size()
+        cr.move_to(2, (h - high) / 2)
+        PangoCairo.layout_path(cr, layout)
+        cr.clip()
+        cr.set_source_rgba(*rgb(self.colour), .62)
+        cr.paint()
+        cr.set_source_rgb(*mix(rgb(self.colour), (1, 1, 1), .4))
+        cr.select_font_face(FACE, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(5.5)
+        for row in range(h // 4 + 1):
+            for col in range(wide // 3 + 2):
+                cr.move_to(col*3.3, row*4 + 3)
+                cr.show_text(RAMP[3 + (row*7 + col*5) % (len(RAMP) - 3)])
+
+
+def heading(word, lib, colour='#edf2ff'):
+    """A sheet's name, and room for it."""
+    return Heading(word, lib, colour)
 
 
 def dressed(child, colours=COLOURS, word=None, sock=None, lib=None):

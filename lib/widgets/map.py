@@ -34,6 +34,7 @@ from gi.repository import Gtk, Gdk, GLib  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chars  # noqa: E402
+import lang  # noqa: E402
 from kit import rounded_rect, cairo_rgba, TEAL  # noqa: E402
 
 W, H = 340, 236
@@ -63,6 +64,7 @@ class Map:
 
         GLib.set_prgname('awm-map')
         Gtk.init()
+        lang.follow(mirror=False)
 
         self.win = Gtk.Window(title='AsciiWm · Map', decorated=False)
         self.win.set_default_size(W, H)
@@ -188,7 +190,7 @@ class Map:
         accent, text, dim = (rgb(c) for c in chars.COLOURS[:3])
         wins, view = self.places()
         found = [Item(skin.PANEL, 0, 0, 0, area.get_width(), area.get_height()),
-                 Item(skin.WORD, 0, 14, 4, 80, 32, 0, text, b'MAP'),
+                 *([Item(skin.WORD, 0, 14, 4, 80, 32, 0, text, b'MAP')] if lang.now == 'en' else []),
                  Item(skin.QUIET, 0, *self.map_rect, .3), Item(skin.QUIET, 0, 100, 8, W - 112, 22, .1),
                  Item(skin.QUIET, 0, 12, H - 22, W - 24, 14, .1), Item(skin.BUTTON, skin.FLAT, *self.close_rect)]
         for win, *box in wins:
@@ -204,7 +206,7 @@ class Map:
 
         def say(text, x, y, colour, size=9, right=False, back=False):
             cr.set_font_size(size)
-            wide = cr.text_extents(text).x_advance
+            wide = lang.advance(cr, text)
             x -= wide if right else 0
             if back:
                 cr.set_source_rgba(*cairo_rgba('#0a101a', .82))
@@ -212,22 +214,24 @@ class Map:
                 cr.fill()
             cr.set_source_rgba(*cairo_rgba(colour, 1))
             cr.move_to(x, y)
-            cr.show_text(text)
+            lang.show_text(cr, text)
         wins = self.hits
-        say(f'{dl.zoom(st) * 100:.0f}%  {len(wins)} open', w - 46, 23, DIM, right=True)
+        if lang.now != 'en':  # the skin has no letters for it
+            say(lang.t('MAP'), 16, 25, HEAD, 15)
+        say(lang.t(f'{dl.zoom(st) * 100:.0f}%  {len(wins)} open'), w - 46, 23, DIM, right=True)
         say('[x]', w - 14, 23, DIM, 11, right=True)
         if not wins:
-            say('empty canvas', w/2 - 34, h/2, DIM)
+            say(lang.t('empty canvas'), w/2 - 34, h/2, DIM)
         for win, x, y, wide, high in wins:
             room = int((wide - 8) / 5)
             if room > 3 and high > 14:
                 say(short(win.get('app_id') or '?', room), x + 5, y + 12, HEAD if win.get('is_focused') else TEXT, 8, back=True)
-        hint = 'click fly there  right-click all  scroll zoom'
+        hint = lang.t('click fly there  right-click all  scroll zoom')
         over = next((q for q, *_ in wins if q.get('id') == self.hover), None) if self.hover is not None else None
         if over:
             hint = ' '.join((over.get('title') or over.get('app_id') or '').split())
         cr.set_font_size(9)
-        while hint and cr.text_extents(hint).x_advance > w - 30:
+        while hint and lang.advance(cr, hint) > w - 30:
             hint = hint[:-1]
         say(hint, 14, h - 11, DIM)
 
@@ -249,17 +253,16 @@ class Map:
         cr.set_font_size(8.5)
         cr.set_source_rgba(*cairo_rgba(HEAD, 0.95))
         cr.move_to(16, 22)
-        cr.show_text('AWM   /   MAP')
+        lang.show_text(cr, lang.t('AWM   /   MAP'))
 
         st = self.st or {}
         zoom = dl.zoom(st) * 100
         n = len(st.get('windows', []))
         cr.set_font_size(9.5)
         cr.set_source_rgba(*cairo_rgba(DIM, 1))
-        txt = f'{zoom:.0f}%   {n} win'
-        ext = cr.text_extents(txt)
-        cr.move_to(w - 42 - ext.width, 22)
-        cr.show_text(txt)
+        txt = lang.t(f'{zoom:.0f}%   {n} win')
+        cr.move_to(w - 42 - lang.advance(cr, txt), 22)
+        lang.show_text(cr, txt)
 
         # close
         cr.set_font_size(13)
@@ -296,10 +299,9 @@ class Map:
         if not ws:
             cr.set_font_size(10)
             cr.set_source_rgba(*cairo_rgba(DIM, 0.9))
-            msg = 'empty canvas'
-            ext = cr.text_extents(msg)
-            cr.move_to(mx + mw / 2 - ext.width / 2, my + mh / 2)
-            cr.show_text(msg)
+            msg = lang.t('empty canvas')
+            cr.move_to(mx + mw / 2 - lang.advance(cr, msg) / 2, my + mh / 2)
+            lang.show_text(cr, msg)
 
         for win in ws:
             x, y = win['position']
@@ -324,7 +326,7 @@ class Map:
                 cr.set_font_size(8)
                 cr.set_source_rgba(*cairo_rgba('#0c1926' if focused else '#b6c3db', 1))
                 cr.move_to(sx + 3, sy + min(sh - 4, 11))
-                cr.show_text(short(win.get('app_id') or '?', max(4, int(sw / 5.6))))
+                lang.show_text(cr, short(win.get('app_id') or '?', max(4, int(sw / 5.6))))
 
         # viewport rectangle
         cxw, cyw = dl.camera(st)
@@ -342,13 +344,13 @@ class Map:
         # footer
         cr.set_font_size(8.5)
         cr.set_source_rgba(*cairo_rgba(DIM, 1))
-        hint = 'click: focus/jump   right: fit   scroll: zoom'
+        hint = lang.t('click: focus/jump   right: fit   scroll: zoom')
         if self.hover is not None:
             win = next((q for q in ws if q.get('id') == self.hover), None)
             if win:
                 hint = (win.get('title') or win.get('app_id') or '')[:52]
         cr.move_to(14, h - 10)
-        cr.show_text(hint)
+        lang.show_text(cr, hint)
 
     # ------------------------------------------------------------ input
     def to_world(self, x, y):

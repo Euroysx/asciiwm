@@ -3,6 +3,7 @@
 import time
 
 from kit import Card, GLib, Gtk, Poll, buttons, clipped, dl, empty, label, row, scrolling
+import lang
 from gadgets import busiest, end_process, processes
 
 card = Card('procs', 'AWM   /   SYSTEM', 'Processes', dl.WIDGET_SIZES['procs'], close_escape=True)
@@ -50,7 +51,7 @@ def render(*_):
     for key, name, cpu, mem, safe in [r for r in rows if query in r[1].casefold()][:16]:
         line = row(8)
         line.set_size_request(-1, 30)
-        title = clipped(name)
+        title = clipped(lang.own(name))
         title.set_tooltip_text(f'{name} · pid {key[0]}')
         line.append(title)
         for text, width in ((f'{cpu:.0f}%', 5), (size(mem), 7)):

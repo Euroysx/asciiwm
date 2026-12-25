@@ -761,6 +761,22 @@ def set_config_value(text: str, table: str, key: str, value) -> str:
 
 
 # ------------------------------------------------------------------ preferences and session
+def say(text: str) -> str:
+    """One of AsciiWm's own sentences in the language chosen in Settings, for messages from outside a window."""
+    if prefs().get('language', 'en') == 'en':
+        return text
+    import sys
+    folder = str(root()/'widgets')
+    if folder not in sys.path:
+        sys.path.append(folder)
+    try:
+        import lang
+        lang.load(lang.chosen())
+        return lang.t(text)
+    except (ImportError, OSError, ValueError):
+        return text
+
+
 def prefs_path() -> Path:
     return awm_state() / 'panel.json'
 

@@ -54,6 +54,7 @@ Gtk.init()
 sys.path[:0] = [str(ROOT), str(ROOT / 'widgets')]
 import awmlib  # noqa: E402
 import chars  # noqa: E402
+import lang  # noqa: E402
 ASCII = awmlib.cards_ascii()
 
 css = Gtk.CssProvider()
@@ -78,6 +79,7 @@ button.quit:hover { background:#ff8fa3; color:#101624; }
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                           Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 
+lang.follow(mirror=False)
 win = Gtk.Window(title='AsciiWm Dock', decorated=False, resizable=False)
 win.connect('close-request', lambda *_: sys.exit(0))
 

@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 from kit import Card, GLib, Gtk, Poll, buttons, clipped, label, row, dl, scrolling, empty
+import lang
 from gadgets import services
 
 card = Card('services', 'AWM   /   READ ONLY', 'Services', dl.WIDGET_SIZES['services'], close_escape=True)
@@ -38,8 +39,8 @@ def render(*_):
     hits = [r for r in current if query in ' '.join(r[:2]).casefold()]
     for name, state, failed in hits[:80]:
         line = row(6)
-        title = clipped(name)
-        title.set_tooltip_text(name)
+        title = clipped(lang.own(name))
+        title.set_tooltip_text(lang.own(name))
         line.append(title)
         pill = label(state[:22], 'pill')
         pill.set_tooltip_text(state)

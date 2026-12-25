@@ -3,6 +3,7 @@
 import time
 
 from kit import Card, GLib, Gtk, buttons, clipped, dl, empty, label, row, scrolling, task, ROOT
+import lang
 from gadgets import RESTART, updates
 
 card = Card('updates', 'AWM   /   SYSTEM', 'Updates', dl.WIDGET_SIZES['updates'], close_escape=True)
@@ -20,8 +21,8 @@ def render(*_):
     query = search.get_text().casefold().strip()
     for name, old, new, source in [r for r in rows if query in r[0].casefold()][:120]:
         line = row(8)
-        title = clipped(name)
-        title.set_tooltip_text(f'{name}\n{old} → {new}\n{source}')
+        title = clipped(lang.own(name))
+        title.set_tooltip_text(lang.own(f'{name}\n{old} → {new}\n{source}'))
         line.append(title)
         version = clipped(new, 'small')
         version.set_xalign(1)
@@ -36,7 +37,7 @@ def render(*_):
     if known.get('time'):
         heavy = sum(bool(RESTART.match(r[0])) for r in rows)
         status.set_text((f'{len(rows)} waiting · {heavy} need a restart' if rows else 'Everything is up to date') +
-                        ' · checked ' + time.strftime('%d %b %H:%M', time.localtime(known['time'])))
+                        ' · checked ' + lang.strftime('%d %b %H:%M', time.localtime(known['time'])))
 
 
 def check():
