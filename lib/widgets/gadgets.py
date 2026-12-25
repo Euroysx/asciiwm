@@ -51,6 +51,52 @@ def copy(payload):
                   stderr=sp.DEVNULL, timeout=4).returncode == 0
 
 
+PICTURE = re.compile(r'\[\[ binary data (\S+ \S+) (\w+) (\d+)x(\d+) \]\]')
+
+
+def picture_info(preview):
+    """(size, kind, width, height) of a cliphist picture, or None for anything else."""
+    m = PICTURE.fullmatch(preview.strip())
+    return (m[1], m[2], int(m[3]), int(m[4])) if m and int(m[3]) and int(m[4]) else None
+
+
+def picture_box(w, h):
+    """(width, height, scale) of a preview. Long strips are cut off instead of shrunk to a line."""
+    wide, high = (268, 84) if w > 3*h else (190, 126)
+    k = min(1, wide/w, high/h)
+    if h*k < 30:
+        k = min(1, 30/h)
+    if w*k < 40:
+        k = min(1, 40/w)
+    return max(1, min(wide, round(w*k))), max(1, min(high, round(h*k))), k
+
+
+def thumbnail(payload, box, density=1):
+    """A small cairo picture of a decoded entry, or None when it cannot be read."""
+    if not payload or not payload[0].startswith('image/'):
+        return None
+    import cairo
+    import gi
+    gi.require_version('Gdk', '4.0')
+    from gi.repository import Gdk, GLib
+    try:
+        texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(payload[1]))
+    except GLib.Error:
+        return None
+    w, h = texture.get_width(), texture.get_height()
+    data, stride = Gdk.TextureDownloader.new(texture).download_bytes()
+    source = cairo.ImageSurface.create_for_data(bytearray(data.get_data()), cairo.FORMAT_ARGB32, w, h, stride)
+    small = cairo.ImageSurface(cairo.FORMAT_RGB24, box[0]*density, box[1]*density)
+    cr = cairo.Context(small)
+    cr.set_source_rgb(.24, .29, .37)  # see-through pictures: dark and light ink both show on this
+    cr.paint()
+    cr.scale(box[2]*density, box[2]*density)
+    cr.set_source_surface(source, 0, 0)
+    cr.get_source().set_filter(cairo.FILTER_GOOD)
+    cr.paint()
+    return small
+
+
 def recognize(data):
     # Upscale small UI labels locally so glyphs survive Tesseract segmentation.
     import cairo

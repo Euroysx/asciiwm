@@ -46,7 +46,7 @@ WIDGET_SIZES = {
     'calc': (314, 400),
     'stopwatch': (348, 360),
     'world': (334, 350),
-    'clipboard': (384, 406), 'ocr': (380, 340), 'pin': (390, 328),
+    'clipboard': (384, 560), 'ocr': (380, 340), 'pin': (390, 328),
     'shelf': (380, 374), 'network': (378, 324),
     'mixer': (386, 376), 'services': (390, 410),
     'quick': (344, 320), 'media': (356, 268),
