@@ -113,6 +113,13 @@ def exercise(box, package, old):
         box.ssh(f'sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy ./{package.name}')
         before = box.ssh('basename $(readlink /etc/systemd/system/display-manager.service)')
         box.ssh('sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy greetd')
+    elif package.name.endswith('.pkg.tar.zst'):
+        box.ssh('sudo pacman -Syu --noconfirm')
+        box.restart()  # the modules of the running kernel went with the update
+        box.ssh(f'sudo pacman -S --noconfirm --needed {old} && sudo pacman -U --noconfirm ./{package.name}')
+        box.ssh(f'sudo systemctl enable --force {old.split()[0]}')
+        before = box.ssh('basename $(readlink /etc/systemd/system/display-manager.service)')
+        box.ssh('sudo pacman -S --noconfirm --needed greetd')
     else:
         box.ssh(f'sudo dnf install -y --setopt=install_weak_deps=False kernel-modules {old} ./{package.name}')
         box.ssh(f'sudo systemctl enable --force {old}; sudo systemctl set-default graphical.target')
