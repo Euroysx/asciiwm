@@ -1011,4 +1011,7 @@ WORDS = {
     'Caps Lock is on': 'Verr. Maj est activé',
     'That is not it': 'Mot de passe incorrect',
     'That is not it ({#0} tries)': 'Mot de passe incorrect (essais : {#0})',
+    'Browser': 'Navigateur',
+    'Code editor': 'Éditeur de code',
+    'Hide the dock': 'Masquer le dock',
 }

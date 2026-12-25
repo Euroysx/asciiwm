@@ -1011,4 +1011,7 @@ WORDS = {
     'Caps Lock is on': '大写锁定已开启',
     'That is not it': '密码不正确',
     'That is not it ({#0} tries)': '密码不正确（已尝试 {#0} 次）',
+    'Browser': '浏览器',
+    'Code editor': '代码编辑器',
+    'Hide the dock': '隐藏程序坞',
 }
