@@ -17,6 +17,7 @@
   awm sleep      the sleep screen, now: a scene that follows the mouse, a key or a click ends it
   awm sleep after MINUTES|off     when it comes by itself; awm sleep lock on|off: ask for the password
   awm notices    on|off|status|test: notifications drawn with characters, as the window manager
+  awm login      on|off|update|status: AsciiWm's own login screen, with greetd; awm login scene same|SCENE
   awm logout     end the login session, at once: also the desktop around the canvas
   awm layout     save / load named window layouts
   awm arrange    tidy every window into a grid (or columns / row)
@@ -631,6 +632,48 @@ def _watch_idle():
     return True
 
 
+LOGIN_LOOK = Path('/var/lib/awm-login/look')
+
+
+def _login_look():
+    """Tell the login screen which scene to show. It cannot look into your home folder."""
+    if not os.access(LOGIN_LOOK, os.W_OK):
+        return False
+    scene = _dl().prefs().get('login_scene')
+    if scene not in PRESETS:
+        import tomllib
+        try:
+            scene = _tracker(tomllib.loads((ROOT / 'config.toml').read_text()).get('background', {}).get('path')) or 'eye'
+        except (OSError, ValueError):
+            scene = 'eye'
+    LOGIN_LOOK.write_text(f'{scene} {_dl().BACKDROPS[scene][1].lstrip("#")}\n')
+    return True
+
+
+def cmd_login(argv=()):
+    """The login screen of the whole computer. Switching it asks for root and counts from the next start."""
+    args, tool = list(argv[2:]) or ['status'], ROOT / 'greeter/greeter.sh'
+    if args[0] == 'scene' and len(args) == 2 and args[1] in (*PRESETS, 'same'):
+        _dl().set_pref('login_scene', args[1])
+        if not _login_look():
+            print('Kept for when the login screen is on: awm login on')
+        return 0
+    if len(args) != 1 or args[0] not in ('status', 'on', 'off', 'update'):
+        print('Usage: awm login [status | on | off | update | scene same|SCENE]', file=sys.stderr)
+        return 2
+    if args == ['status']:
+        on = sp.run([tool, 'status'], capture_output=True).returncode == 0
+        print('login screen: ' + ("AsciiWm's own" if on else 'not ours; awm login on changes that'))
+        return 0
+    import shutil
+    root = [] if os.geteuid() == 0 else [t for t in ('sudo', 'doas', 'run0') if shutil.which(t)][:1]
+    import getpass
+    rc = sp.run([*root, tool, args[0], ROOT, os.environ.get('SUDO_USER') or getpass.getuser()]).returncode
+    if rc == 0 and args[0] == 'on':
+        _login_look()
+    return rc
+
+
 def cmd_logout():
     if not _dl().is_session():
         return host_logout()
@@ -755,6 +798,7 @@ def _bg_write(kind, path=None, mirror=False):
             if cfgp.read_text() != original:
                 raise ValueError('config changed during validation, try again')
             candidate.replace(cfgp)
+            _login_look()
     scene = _tracker(path)
     if result.returncode == 0 and kind == 'wallpaper' and scene:
         if not os.access(ROOT / 'eye-render', os.X_OK):
@@ -1838,7 +1882,7 @@ def main(argv):
     table = {'status': cmd_status, 'pointer': cmd_pointer, 'doctor': cmd_doctor, 'keys': cmd_keys, 'apps': cmd_apps,
              'restart': cmd_restart, 'logs': cmd_logs, '--install-bind': cmd_install_bind,
              'path': lambda: print(ROOT) or 0,
-             'lock': lambda: cmd_lock(sys.argv), 'sleep': lambda: cmd_sleep(sys.argv), 'logout': cmd_logout, 'helpers': cmd_helpers,
+             'lock': lambda: cmd_lock(sys.argv), 'sleep': lambda: cmd_sleep(sys.argv), 'login': lambda: cmd_login(sys.argv), 'logout': cmd_logout, 'helpers': cmd_helpers,
              'notices': lambda: cmd_notices(sys.argv),
              'sheet': lambda: open_window('alt+slash'),
              'guide': lambda: open_window('--welcome'),

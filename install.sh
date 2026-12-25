@@ -61,6 +61,9 @@ for f in hud.py dock.py bar.py; do put "$here/widgets/$f" "$root/widgets/$f" 755
 put "$here/lib/eye/eye-start" "$root/eye-start" 755
 bash "$here/lib/eye/build.sh" "$root"
 put "$here/bin/awm"  "$root/awm"  755
+mkdir -p "$root/greeter"
+for f in greeter greeter.sh run begin; do put "$here/lib/greeter/$f" "$root/greeter/$f" 755; done
+put "$here/lib/greeter/config.toml" "$root/greeter/config.toml" 644
 put "$here/bin/awmw" "$root/awmw" 755
 put "$here/bin/awmfetch" "$root/awmfetch" 755
 # Mouse pointers of characters, as ordinary XCursor themes. `start` and `toggle` add the folder to the search path.

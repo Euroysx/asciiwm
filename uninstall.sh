@@ -34,6 +34,9 @@ if ((hypr)); then
   done
   "$root/rollback" --check
 fi
+if [[ $(readlink /etc/systemd/system/display-manager.service 2>/dev/null) == */awm-login.service && $(stat -c %u /var/lib/awm-login/look 2>/dev/null) == "$EUID" ]]; then
+  die "AsciiWm is this computer's login screen. First bring back the one before it: $root/awm login off"
+fi
 if ((check)); then printf 'Safe to archive: %s\n' "$root"; exit 0; fi
 if ((hypr)); then
   "$root/rollback"
