@@ -19,6 +19,7 @@ from gi.repository import Gtk, Gdk, GLib, Pango  # noqa: E402
 
 import awmlib as dl  # noqa: E402
 import chars  # noqa: E402
+import lang  # noqa: E402
 
 ASCII = dl.cards_ascii()
 
@@ -113,6 +114,7 @@ class Card:
         guard(name)
         GLib.set_prgname(f'awm-{name}')
         Gtk.init()
+        lang.follow()
         _init_css()
         self.name = name
         self.win = Gtk.Window(title=f'AsciiWm · {title}', decorated=False)

@@ -33,7 +33,8 @@ lib=None
 keys=str  # shortcuts below are written with Alt; awmlib knows the key that works here
 session=False
 try:
-    import awmlib, chars
+    import awmlib, chars, lang
+    lang.follow()
     keys=awmlib.keys; session=awmlib.is_session()
     lib=chars.painter() if awmlib.cards_ascii() else None
 except ImportError:

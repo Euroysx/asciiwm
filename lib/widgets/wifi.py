@@ -3,6 +3,7 @@
 import time
 
 from kit import Card, GLib, Gtk, Poll, buttons, clipped, dl, empty, label, row, scrolling
+import lang
 from desktop_data import address, known_networks, wifi, wifi_join, wifi_leave, wifi_power
 
 card = Card('wifi', 'AWM   /   CONNECTIVITY', 'Wi-Fi', dl.WIDGET_SIZES['wifi'], close_escape=True)
@@ -119,7 +120,7 @@ def render():
         level.set_size_request(38, 5)
         inner = row(10)
         inner.append(level)
-        inner.append(clipped(n['ssid']))
+        inner.append(clipped(lang.own(n['ssid'])))
         inner.append(label('connected' if n['active'] else 'saved' if n['ssid'] in known else
                            'password' if n['secure'] else 'open', 'small', 1))
         b = Gtk.Button(child=inner, css_classes=['primary'] if n['active'] else [],
@@ -148,7 +149,7 @@ def draw(data, done):
     dl.show_switch(power, net['on'])
     active = next((n for n in net['networks'] if n['active']), None)
     actions[1].set_sensitive(bool(active))
-    state.set_text(f'{active["ssid"]} · {active["signal"]}%' if active else 'Not connected' if net['on'] else 'Wi-Fi is off')
+    state.set_text(lang.own(f'{active["ssid"]} · {active["signal"]}%') if active else 'Not connected' if net['on'] else 'Wi-Fi is off')
     if time.monotonic() > hold:
         status.set_text(f'{len(net["networks"])} networks' + (f' · {where[0]} on {where[1]}' if where else ' · offline'))
     # Rows stay put under the pointer, so a click never lands on another network.

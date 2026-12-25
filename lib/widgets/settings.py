@@ -55,6 +55,7 @@ import awmlib as dl  # noqa: E402
 import bar_skin as skin  # noqa: E402
 import chars  # noqa: E402
 import desktop_data as dd  # noqa: E402
+import lang  # noqa: E402
 import pointers  # noqa: E402
 import widget_tools as wt  # noqa: E402
 
@@ -190,6 +191,7 @@ class Settings:
         Gtk.init()
         if not LS.is_supported():
             sys.exit('AsciiWm settings needs gtk4-layer-shell')
+        lang.follow(watch=False)  # show() looks at the choice, in turn with the changes made here
         self.loop = GLib.MainLoop()
         self.jobs = ThreadPoolExecutor(1)  # config writers take turns, never overlap
         self.busy = 0                      # while a change is on its way, do not redraw the old value
@@ -265,9 +267,8 @@ class Settings:
         """Characters that follow the pointer or the plain look, as chosen on the Look page."""
         if self.skin:
             self.skin.switch(self.fancy)
-            self.title.set_opacity(0 if self.fancy else 1)
-            # Drawn from characters, the name is bigger than the word it stands in for.
-            self.title.set_size_request(*((round(self.skin.lib.strip_word_width(8)), 34) if self.fancy else (-1, -1)))
+            self.title.set_visible(not self.fancy)
+            self.name.set_visible(self.fancy)
         self.restyle()
 
     def touch(self, seconds=0):
@@ -278,8 +279,9 @@ class Settings:
         """Everything the character painter has to know, in its own coordinates."""
         Item, high = skin.Item, area.get_height()
         found = [Item(skin.PANEL, 0, 0, 0, area.get_width(), high)] + skin.items_of(area, self.scroll, self.accent)
-        ok, b = self.title.compute_bounds(area)
-        if ok:
+        ok, b = self.name.compute_bounds(area)
+        if ok and self.name.dots:
+            found.append(Item(skin.QUIET, 0, b.get_x(), b.get_y(), b.get_width(), b.get_height(), .10))
             found.append(Item(skin.WORD, 0, b.get_x(), b.get_y(), b.get_width(), b.get_height(), 0,
                               skin.rgb(self.colors['text']), b'SETTINGS'))
         return found
@@ -317,6 +319,7 @@ class Settings:
         row.append(label(caption, width_chars=10))
         scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
         scale.set_draw_value(False)
+        scale.set_direction(Gtk.TextDirection.LTR)  # the painter fills it from the left
         scale.set_hexpand(True)
         for c in list(scale.observe_controllers()):
             if isinstance(c, Gtk.EventControllerScroll):
@@ -375,6 +378,13 @@ class Settings:
         head = Gtk.Box(spacing=8)
         self.title = label('Settings', 'title', hexpand=True)
         head.append(self.title)
+        if self.skin:
+            self.name = chars.heading('SETTINGS', self.skin.lib, self.colors['text'])
+            self.name.set_hexpand(True)
+            head.append(self.name)
+        # Always in reach, and readable for whoever cannot read the rest.
+        head.append(self.button('language', lang.own(lang.SHORT[lang.now]), lambda: self.turn('system'), 'language', cls='quiet',
+                                tip='Language'))
         head.append(self.button('close', '✕', self.quit, cls='quiet', tip='Close · Esc'))
         self.body.append(head)
         self.even([
@@ -422,7 +432,7 @@ class Settings:
                               halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
             pic.set_size_request(*THUMB)
             pic.set_overflow(Gtk.Overflow.HIDDEN)
-            b = Gtk.Button(child=pic, css_classes=['thumb'], tooltip_text=name.capitalize())
+            b = Gtk.Button(child=pic, css_classes=['thumb'], tooltip_text=lang.own(name.capitalize()))
             b.connect('clicked', lambda *_, n=name: self.background(n))
             self.controls['bg-' + name] = b
             self.pictures[path] = pic
@@ -462,6 +472,7 @@ class Settings:
                 box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
                 box.append(pic)
                 text = found.get(name, 'System')
+                text = text if name in mine or name == 'none' else lang.own(text)
                 box.append(label(text, xalign=.5, ellipsize=Pango.EllipsizeMode.END, max_width_chars=12))
                 about = pointers.STYLES.get(name.removeprefix(pointers.PREFIX), ('', text))[1]
                 b = Gtk.Button(child=box, css_classes=['thumb'], tooltip_text=about)
@@ -600,6 +611,13 @@ class Settings:
         return short.get(name) or wt.WIDGET_TITLES[name].partition(' · ')[0]
 
     def page_system(self):
+        self.section('Language')
+        self.even([self.button('lang-' + code, lang.own(name), lambda c=code: self.speak(c)) for code, name in lang.LANGUAGES.items()], 3)
+        for code in lang.LANGUAGES:
+            self.controls['lang-' + code].get_child().set_attributes(lang.script(code))
+        self.mark_language()
+        self.body.append(label('Everything AsciiWm says, here and on every card. Your apps keep their own', 'dim', wrap=True,
+                               max_width_chars=48))
         self.section('Health', Gtk.Box(hexpand=True),
                      self.button('check', 'Check now', self.check, cls='quiet', tip='Run every check again'))
         self.health = label('', wrap=True, max_width_chars=48)
@@ -650,6 +668,25 @@ class Settings:
         _, job = self.waiting.pop(name)
         self.do(job)
         return False
+
+    def speak(self, code):
+        """The panel changes at once. The other windows see the choice as soon as it is on record."""
+        self.do(lambda: dl.set_pref('language', code))
+        self.use_language(code)
+
+    def use_language(self, code):
+        self.syncing = True
+        lang.use(code)
+        self.syncing = False
+        self.mark_language()
+        self.touch(.2)
+
+    def mark_language(self):
+        for code in lang.LANGUAGES:
+            b = self.controls['lang-' + code]
+            (b.add_css_class if code == lang.now else b.remove_css_class)('lit')
+        child = self.controls['language'].get_child()
+        (child.get_last_child() if isinstance(child, Gtk.Box) else child).set_text(lang.own(lang.SHORT[lang.now]))
 
     def background(self, name):
         self.mark(name)
@@ -775,7 +812,7 @@ class Settings:
         for key, b in self.controls.items():
             if key.startswith('bg-'):
                 (b.add_css_class if key == 'bg-' + name else b.remove_css_class)('lit')
-        self.scene.set_text(name)
+        self.scene.set_text(lang.own(name))
         accent = dl.BACKDROPS.get(name, (None, dl.STILL_ACCENT))[1]
         if accent != self.accent:
             self.accent = accent
@@ -841,6 +878,8 @@ class Settings:
     def show(self, st, audio, light):
         if self.busy:
             return False
+        if lang.chosen() != lang.now:
+            self.use_language(lang.chosen())
         self.syncing = True
         try:
             if self.skin and dl.cards_ascii() != self.fancy:
@@ -888,7 +927,7 @@ class Settings:
             dl.show_switch(self.controls['reopen'], dl.prefs().get('reopen', True) is not False)
             last = dl.backups()
             self.controls['restore'].set_sensitive(bool(last))
-            self.saved.set_text('Last backup ' + time.strftime('%d %b %H:%M', time.localtime(last[0].stat().st_mtime))
+            self.saved.set_text('Last backup ' + lang.strftime('%d %b %H:%M', time.localtime(last[0].stat().st_mtime))
                                 if last else 'No backup yet')
             apps = [w for w in st.get('windows', []) if dl.is_app(w)]
             self.about.set_text(f'{len(apps)} app windows · zoom {dl.zoom(st)*100:.0f}% · running {self.uptime()}')

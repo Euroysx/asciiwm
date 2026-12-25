@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 from kit import Card, GLib, Gtk, Poll, clipped, label, row, dl, scrolling, empty
+import lang
 from gadgets import adjust, streams
 
 card = Card('mixer', 'AWM   /   AUDIO', 'App mixer', dl.WIDGET_SIZES['mixer'], close_escape=True)
@@ -20,7 +21,7 @@ def draw(data, ok):
         controls.clear()
         for key in values:
             line = row(4)
-            line.append(clipped(f'{key[-1]}  ·  #{key[0]}', 'small'))
+            line.append(clipped(lang.own(f'{key[-1]}  ·  #{key[0]}'), 'small'))
             volume = label('', 'mono')
             line.append(volume)
             items.append(line)

@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Search the live canvas and jump by window ID, even with duplicate app names."""
 from kit import Card, GLib, Gtk, Poll, dl, label, clipped
+import lang
 from desktop_data import matches
 
 card = Card('radar', 'AWM   /   NAVIGATION', 'Window radar', dl.WIDGET_SIZES['radar'], close_escape=True)
@@ -33,8 +34,8 @@ def render(*_):
     for w in items:
         app = w.get('app_id') or 'Window'
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        content.append(clipped(f"#{w['id']}   {app}"))
-        content.append(clipped(' '.join((w.get('title') or app).split()), 'small'))
+        content.append(clipped(lang.own(f"#{w['id']}   {app}")))
+        content.append(clipped(lang.own(' '.join((w.get('title') or app).split())), 'small'))
         b = Gtk.Button(child=content)
         b.connect('clicked', lambda _, win=w: jump(win))
         stack.append(b)

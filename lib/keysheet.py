@@ -392,11 +392,13 @@ def main():
     os.environ.setdefault('GSK_RENDERER', 'cairo')
     Gtk.init()
     prov = Gtk.CssProvider()
-    ascii_look, lib, view = False, None, (1920, 1036)
+    ascii_look, lib, view, lang = False, None, (1920, 1036), None
     try:
         sys.path[:0] = [str(root), str(root/'widgets')]
         import awmlib
         import chars
+        import lang
+        lang.follow()
         ascii_look = awmlib.cards_ascii()
         lib = chars.painter() if ascii_look else None
         view = awmlib.viewport()
@@ -457,16 +459,21 @@ def main():
         grid = Gtk.Grid(column_spacing=12, row_spacing=3)
         grid.set_margin_bottom(9)
         for i, (key, text) in enumerate(rows):
+            english = f'{key} {text}'
+            if lang:
+                # Left and Right are keys here, not places.
+                key = lang.own(key) if key.split(' + ')[-1] in ('Left', 'Right') else lang.t(key)
+                text = lang.t(text)
             k = Gtk.Label(label=key, xalign=0, css_classes=['key'])
             k.set_size_request(118, -1)
             d = Gtk.Label(label=text, xalign=0, css_classes=['desc'])
             if ascii_look:  # these letters are wider
                 d.set_ellipsize(Pango.EllipsizeMode.END)
                 d.set_width_chars(min(len(text), room))
-                d.set_tooltip_text(text if len(text) > room else None)
+                d.set_tooltip_text(text if len(text) * (1 if text.isascii() else 2) > room else None)
             grid.attach(k, 0, i, 1, 1)
             grid.attach(d, 1, i, 1, 1)
-            shown.append((key, text, k, d))
+            shown.append((key, f'{text} {english}', k, d))
         parent.append(grid)
 
     cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=22)

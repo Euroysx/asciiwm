@@ -66,6 +66,7 @@ import awmlib as dl  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import gadgets  # noqa: E402
 import bar_skin as skin  # noqa: E402
+import lang  # noqa: E402
 from kit import cairo_rgba, rounded_rect  # noqa: E402
 
 NAME = 'asciiwm.bar'
@@ -364,7 +365,7 @@ class App(Gtk.Button):
     def update(self, win):
         self.set_css_classes(['app'] + ['focused']*bool(win.get('is_focused')) + ['asleep']*bool(win.get('suspended')))
         title = ' '.join((win.get('title') or win.get('app_id') or 'Window').split())
-        self.set_tooltip_text(title[:90] + (' · suspended, click to relaunch' if win.get('suspended') else ''))
+        self.set_tooltip_text(title[:90] + ' · suspended, click to relaunch' if win.get('suspended') else lang.own(title[:90]))
 
 
 class Bar:
@@ -792,8 +793,8 @@ class Bar:
         self.want(radar=True, title=not TALL, stats=True, apps=True, background=True, date=True)
         focused = next((w for w in self.windows if w.get('is_focused')), None)
         name = (focused.get('app_id') or 'Window') if focused else 'AsciiWm'
-        self.app_name.set_text(name.removesuffix('.exe').rsplit('.', 1)[-1])
-        self.app_title.set_text(' '.join((focused.get('title') or name).split()) if focused else 'Canvas')
+        self.app_name.set_text(lang.own(name.removesuffix('.exe').rsplit('.', 1)[-1]))
+        self.app_title.set_text(lang.own(' '.join((focused.get('title') or name).split())) if focused else 'Canvas')
 
         shown = self.windows[:MOST_ICONS]
         if focused and focused not in shown:
@@ -957,8 +958,8 @@ class Bar:
             self.bt_ring.symbol('bluetooth_connected' if live else 'bluetooth' if bt['on'] else 'bluetooth_disabled',
                                 'BT' if bt['on'] else 'OFF')
             self.bt_ring.update(0 if not live else 1 if level is None else level/100, level is not None and level <= 20)
-            self.bluetooth.set_tooltip_text(' · '.join(
-                d['name'] + (f' {d["battery"]}%' if d['battery'] is not None else '') for d in live) or
+            self.bluetooth.set_tooltip_text(lang.own(' · '.join(
+                d['name'] + (f' {d["battery"]}%' if d['battery'] is not None else '') for d in live)) or
                 ('Bluetooth · nothing connected' if bt['on'] else 'Bluetooth is off'))
         if speed:
             self.down.set_text('↓ ' + dd.rate(speed[0]))
@@ -1050,7 +1051,7 @@ class Bar:
             playing, length = fields[0] == 'Playing', dd.duration(fields[2])
             self.media_ring.symbol('pause' if playing else 'play_arrow', 'STOP' if playing else 'PLAY')
             self.media_ring.update(dd.duration(fields[1])/length if length else 0)
-            self.media_text.set_text(fields[4])
+            self.media_text.set_text(lang.own(fields[4]))
             self.media.set_tooltip_text(' · '.join(filter(None, [fields[4], fields[3]]))[:90] +
                                         '\nclick to play or pause, right-click for the next one')
         if self.mtime() != self.palette_mtime:
@@ -1082,6 +1083,14 @@ class Bar:
             self.show(self.st)
             self.wake.set()
             self.link_wake.set()
+
+    def spoken(self):
+        """Another language: other widths, and texts made from parts."""
+        self.fitted = None
+        self.tell_time()
+        self.show(self.st)
+        self.wake.set()
+        self.link_wake.set()
 
     def remember(self):
         """After AsciiWm restarts, bring widgets and the Alt+1-4 places back; then keep both on record."""
@@ -1134,14 +1143,14 @@ class Bar:
         lines = now.split('\n')  # hours over minutes, and AM or PM, where the bar stands
         wide = max(self.skin.lib.strip_clock_width(part.encode()) for part in lines) if self.ascii else 0
         self.time.set_size_request(round(wide) + 3 if wide else -1, 29*len(lines) if self.ascii and TALL else -1)
-        self.date.set_text(time.strftime('%a\n%d\n%b' if TALL else '%a %d %b'))
+        self.date.set_text(lang.strftime('%a\n%d\n%b' if TALL else '%a %d %b'))
         self.draw_date()
         self.touch()
 
     def draw_date(self, room=None):
         """Characters for the date too, unless the bar is short of room or its letters are not among them."""
         room = self.wide_date = self.wide_date if room is None else room
-        text = self.date.get_text().upper().replace('.', '')
+        text = lang.bare(self.date.get_text().upper().replace('.', ''))
         wide = self.skin.lib.strip_date_width(text.encode()) if self.ascii and room and not TALL else 0
         self.drawn_date = text if wide else ''
         self.date.set_opacity(0 if wide else 1)
@@ -1160,6 +1169,7 @@ class Bar:
         except (ImportError, AttributeError):
             watch = GLib.unix_signal_add
         watch(GLib.PRIORITY_HIGH, signal.SIGTERM, self.loop.quit)
+        lang.changed(self.spoken)
         self.show(dl.state() or {})
         self.tick()
         self.win.present()
@@ -1177,4 +1187,5 @@ if __name__ == '__main__':
     Gtk.init()
     if not LS.is_supported():
         sys.exit('AsciiWm bar needs gtk4-layer-shell')
+    lang.follow(mirror=False)
     Bar().run()

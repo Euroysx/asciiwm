@@ -190,6 +190,12 @@ class Skin(Gtk.DrawingArea):
         cr.paint()
 
 
+def side(label):
+    """Where the words of a label begin, from 0 at the left. Right to left turns it around."""
+    at = label.get_xalign()
+    return 1 - at if label.get_direction() == Gtk.TextDirection.RTL else at
+
+
 def items_of(area, root, accent):
     """What the painter has to know about the widgets under root, in the area's coordinates."""
     found, ink = [], rgb(accent)
@@ -220,13 +226,15 @@ def items_of(area, root, accent):
         elif isinstance(w, Gtk.Label):
             # A label can be wider than its words: only those need a calm background.
             words = w.get_layout().get_pixel_size()[0] if w.get_text() else 0
-            left = whole[0] + max(0, whole[2] - words) * w.get_xalign()
+            left = whole[0] + max(0, whole[2] - words) * side(w)
             if words:
                 found.append(Item(QUIET, 0, left, b[1], min(words, whole[2]), b[3], .10))
             return
         elif isinstance(w, (Gtk.Entry, Gtk.PasswordEntry)):
             found.append(Item(QUIET, 0, *b, .12))
             found.append(Item(BUTTON, OFF*(not w.get_sensitive()), *b))
+            return
+        elif getattr(w, 'dots', False):  # a name the painter draws itself
             return
         elif isinstance(w, (Gtk.TextView, Gtk.DrawingArea, Gtk.Picture)):
             found.append(Item(QUIET, 0, *b, .06 if isinstance(w, Gtk.TextView) else 0))
@@ -289,7 +297,7 @@ class Sheet(Skin):
 
     def layout_items(self, area):
         found = [Item(PANEL, 0, 0, 0, area.get_width(), area.get_height())] + items_of(area, self.root, self.accent)
-        if self.word:
+        if self.word and getattr(self.word[0], 'dots', True):
             ok, b = self.word[0].compute_bounds(area)
             if ok:
                 found.append(Item(WORD, 0, b.get_x(), b.get_y(), b.get_width(), b.get_height(), 0, self.ink,

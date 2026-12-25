@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import Card, label, row  # noqa: E402
+import lang
 from gi.repository import GLib, Gtk, Pango  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -80,7 +81,7 @@ class Todo:
             check = Gtk.CheckButton(active=bool(it.get('done')))
             box.append(check)
             text = GLib.markup_escape_text(it.get('text') or '')
-            lab = label(f'<s>{text}</s>' if it.get('done') else text, None, markup=True)
+            lab = label(lang.own(f'<s>{text}</s>' if it.get('done') else text), None, markup=True)
             lab.set_hexpand(True)
             lab.set_xalign(0)
             lab.set_wrap(True)
@@ -110,7 +111,7 @@ class Todo:
         it['done'] = check.get_active()
         if lab is not None:
             text = GLib.markup_escape_text(it.get('text') or '')
-            lab.set_markup(f'<s>{text}</s>' if it['done'] else text)
+            lab.set_markup(lang.own(f'<s>{text}</s>' if it['done'] else text))
         self._save()
         done = sum(1 for x in self.items if x.get('done'))
         self.count.set_text(f'{done} of {len(self.items)} done' if self.items else 'Nothing yet')
