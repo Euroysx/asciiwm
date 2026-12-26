@@ -27,6 +27,8 @@ class Updates(unittest.TestCase):
         self.source.write_bytes(b'new')
         self.candidate = self.root / 'asciiwm.next'
         self.cli = runpy.run_path(str(REPO / 'bin/awm'))
+        # Cycling a test wallpaper must never reset the real greeter to eye.
+        self.cli['_login_look'].__globals__['LOGIN_LOOK'] = self.root / 'look'
         self.mock = patch.object(upgrade.sp, 'run', return_value=Mock(returncode=0))
         self.mock_run = self.mock.start()
         self.addCleanup(self.mock.stop)
@@ -116,7 +118,8 @@ class Updates(unittest.TestCase):
                      'plasma.jpg', 'frost.jpg', 'fox.jpg', 'pinball.jpg',
                      'vinyl.jpg', 'jelly.jpg', 'kaleido.jpg', 'highway.jpg', 'bloom.jpg', 'castle.jpg',
                      'shrine.jpg', 'titan.jpg', 'wave.jpg', 'phoenix.jpg', 'hourglass.jpg',
-                     'hollow.jpg', 'thunder.jpg', 'clash.jpg', 'angler.jpg'):
+                     'hollow.jpg', 'thunder.jpg', 'clash.jpg', 'angler.jpg',
+                     'shark.jpg', 'python.jpg', 'scorpion.jpg', 'crocodile.jpg', 'eagle.jpg', 'manta.jpg', 'tiger.jpg'):
             (folder / name).touch()
         renderer = self.root / 'eye-render'
         renderer.touch(mode=0o755)
@@ -133,13 +136,14 @@ class Updates(unittest.TestCase):
                            'plasma', 'frost', 'fox', 'pinball',
                            'vinyl', 'jelly', 'kaleido', 'highway', 'bloom', 'castle',
                            'shrine', 'titan', 'wave', 'phoenix', 'hourglass',
-                           'hollow', 'thunder', 'clash', 'angler'):
+                           'hollow', 'thunder', 'clash', 'angler',
+                           'shark', 'python', 'scorpion', 'crocodile', 'eagle', 'manta', 'tiger'):
                 self.assertEqual(bg(['awm', 'bg', 'cycle']), 0)
                 self.assertIn(preset + '.jpg', self.config.read_text())
-            self.assertEqual(dispatch.call_count, 56)
+            self.assertEqual(dispatch.call_count, 63)
             self.assertEqual(bg(['awm', 'bg', 'cycle']), 0)
             self.assertIn('eye.jpg', self.config.read_text())
-        self.assertEqual(dispatch.call_count, 57)
+        self.assertEqual(dispatch.call_count, 64)
         dispatch.assert_called_with('action', 'exec', str(self.root / 'eye-start'))
 
     def test_background_never_restarts(self):

@@ -63,7 +63,7 @@ SLEEPS = (0, 2, 5, 10, 30)  # minutes
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
 CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
-WIDTH, THUMB = 396, (42, 25)
+WIDTH, THUMB = 396, (36, 22)
 
 TITLES = 'The characters in title bars glow where the mouse is, like the status bar'
 PAGES = {'look': 'Look', 'mouse': 'Mouse', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
@@ -439,7 +439,7 @@ class Settings:
             self.controls['bg-' + name] = b
             self.pictures[path] = pic
             thumbs.append(b)
-        self.even(thumbs, 7, 2)  # the whole page has to fit a screen 900 high
+        self.even(thumbs, 8, 2)  # the whole page has to fit a screen 900 high
         self.section('App windows')
         self.switches([
             self.switch('glass', 'See-through', self.set_glass, 'Show the background through every app'),

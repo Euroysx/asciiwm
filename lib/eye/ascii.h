@@ -764,6 +764,13 @@ static void knot(bool first) {
 #include "fables.h"
 #include "domains.h"
 #include "deep.h"
+#include "shark.h"
+#include "python.h"
+#include "scorpion.h"
+#include "crocodile.h"
+#include "eagle.h"
+#include "manta.h"
+#include "tiger.h"
 static void cells_render(struct slot *s) {
     // A clock that only counts up loses its small steps: after three days an endless
     // scene ran a third too slow, after a week it stood still. Start it afresh long
@@ -949,6 +956,27 @@ static void cells_render(struct slot *s) {
         break;
     case ANGLER:
         angler(first);
+        break;
+    case SHARK:
+        shark(first);
+        break;
+    case PYTHON:
+        python(first);
+        break;
+    case SCORPION:
+        scorpion(first);
+        break;
+    case CROCODILE:
+        crocodile(first);
+        break;
+    case EAGLE:
+        eagle(first);
+        break;
+    case MANTA:
+        manta(first);
+        break;
+    case TIGER:
+        tiger(first);
         break;
     case BLOOM:
         bloom(first);
