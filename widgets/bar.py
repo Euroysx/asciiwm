@@ -65,6 +65,7 @@ from gi.repository import Gtk, Gdk, Gio, GLib, Pango  # noqa: E402
 import awmlib as dl  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import gadgets  # noqa: E402
+import bar_date  # noqa: E402
 import bar_skin as skin  # noqa: E402
 from bar_skin import WARN, ascii_css, css  # noqa: E402
 import lang  # noqa: E402
@@ -348,7 +349,7 @@ class Bar:
         self.style = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(win.get_display(), self.style,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
-        self.wanted, self.fitted, self.drawn_date = {}, None, ''
+        self.wanted, self.fitted, self.drawn_date = {}, None, ()
         self.icons_shown, self.wide_date = ICONS, True
         self.monitor = self.monitor_watch = None
         win.connect('realize', self.shown_on)
@@ -356,7 +357,7 @@ class Bar:
         row = self.row = line(8)
         lib = skin.load(ROOT / 'bar-strip.so')
         self.ascii = bool(lib) and dl.bar_ascii()
-        self.skin = skin.Skin(lib, SOCK, self.layout_items) if lib else None
+        self.skin = bar_date.Skin(lib, SOCK, self.layout_items) if lib else None
         if self.skin:
             self.skin.origin = self.corner
             stack = Gtk.Overlay(child=self.skin)
@@ -647,12 +648,7 @@ class Bar:
                 left = b[0] + (max(0, (b[2] - self.skin.lib.strip_clock_width(text.encode())) / 2 - 1) if TALL else 0)
                 found.append(Item(skin.CLOCK, 0, left, b[1] + n*high, b[2], high, 0, skin.rgb(c['text']), text.encode()))
         b = self.drawn_date and bounds(self.date)
-        if b:
-            x = b[0]
-            for part in self.drawn_date.split():  # the day stands out between its week day and month
-                found.append(Item(skin.DATE, 0, x, b[1], b[2], b[3], 0,
-                                  skin.rgb(self.accent if part.isdigit() else c['text']), part.encode()[:8]))
-                x += self.skin.lib.strip_date_width(part.encode() + b' ') - 1
+        found.extend(area.date_items(self.drawn_date, b, c['text'], self.accent))
         return found
 
     def icon(self, app_id):
@@ -1085,9 +1081,10 @@ class Bar:
     def draw_date(self, room=None):
         """Characters for the date too, unless the bar is short of room or its letters are not among them."""
         room = self.wide_date = self.wide_date if room is None else room
-        text = lang.bare(self.date.get_text().upper().replace('.', ''))
-        wide = self.skin.lib.strip_date_width(text.encode()) if self.ascii and room and not TALL else 0
-        self.drawn_date = text if wide else ''
+        wide, self.drawn_date = 0, ()
+        if self.ascii and room and not TALL:
+            wide, self.drawn_date = bar_date.layout(self.skin.lib, self.date.get_text(), lang.now,
+                                                    self.date.get_scale_factor())
         self.date.set_opacity(0 if wide else 1)
         self.date.set_size_request(round(wide) + 3 if wide else -1, -1)
 
