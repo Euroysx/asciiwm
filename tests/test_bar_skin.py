@@ -102,6 +102,37 @@ class Painter(unittest.TestCase):
             self.items(skin.Item(skin.ISLAND, 0, 10, 0, 380, 42, 21), skin.Item(skin.CLOCK, 0, 200, 3, 120, 36, 0, 0xffffff, text))
             self.assertGreater(self.light(self.paint(), 200, 330), self.light(empty, 200, 330), text)
 
+    def test_local_dates_keep_the_clock_digits(self):
+        import datetime
+        import bar_date
+        import lang
+        self.addCleanup(lang.load, lang.now)
+        when = datetime.date(2026, 12, 26)
+        for code in lang.LANGUAGES:
+            lang.load(code)
+            text = lang.strftime('%a %d %b', when)
+            with self.subTest(language=code):
+                width, runs = bar_date.layout(self.lib, text, code, 1)
+                if not width and not text.isascii():
+                    import cairo
+                    cr = cairo.Context(cairo.ImageSurface(cairo.FORMAT_A8, 1, 1))
+                    cr.select_font_face('DejaVu Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+                    if lang.drawn(cr, text).get_unknown_glyphs_count():
+                        self.skipTest(f'no font for {code}')
+                self.assertGreater(width, 70)
+                self.assertEqual([part for _, part, day in runs if day], [b'26'])
+                if code in ('zh', 'ja'):
+                    self.assertEqual(runs[0], (0, b'12', False))
+                if code == 'ar':
+                    self.assertIs(runs[0][1], bar_date.ink('ar', 'ديسمبر', 1))
+                if code in ('en', 'fr'):
+                    self.assertEqual([part for _, part, _ in runs], [b'SAT' if code == 'en' else b'SAM', b'26', b'DEC'])
+                for _, part, _ in runs:
+                    if not isinstance(part, bytes):
+                        self.assertTrue(any(part.get_data()))
+                        self.assertLessEqual(part.get_height(), H)
+                self.assertAlmostEqual(bar_date.layout(self.lib, text, code, 2)[0], width)
+
     def test_every_english_date_can_be_drawn(self):
         for text in ('MON TUE WED THU FRI SAT SUN 0123456789 JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC').split():
             self.assertGreater(self.lib.strip_date_width(text.encode()), 20, text)
