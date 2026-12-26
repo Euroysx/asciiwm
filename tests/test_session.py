@@ -188,6 +188,19 @@ class LockScreen(unittest.TestCase):
         (self.root/'config.toml').write_text('[background]\ntype = "none"\n')
         self.assertTrue(self.lock()[1][0].startswith('awm-lock wayland-7 eye '))
 
+    def test_lock_and_login_follow_every_wallpaper(self):
+        look = self.root/'look'
+        look.touch()
+        with patch.object(self.awm, 'LOGIN_LOOK', look), patch.object(dl, 'prefs', return_value={}):
+            for name, (_, colour) in dl.BACKDROPS.items():
+                with self.subTest(scene=name):
+                    (self.root/'config.toml').write_text(
+                        f'[background]\ntype = "wallpaper"\npath = "{self.root}/backgrounds/{name}.jpg"\n')
+                    expected = f'{name} {colour.lstrip("#")}'
+                    self.assertEqual(self.lock(), (0, [f'awm-lock wayland-7 {expected}']))
+                    self.assertTrue(self.awm._login_look())
+                    self.assertEqual(look.read_text().split()[:2], expected.split())
+
     def test_another_program(self):
         self.program('bin/swaylock')
         self.program('awm-lock', 14)
