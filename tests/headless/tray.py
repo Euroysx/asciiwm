@@ -24,6 +24,7 @@ def app(folder):
     loop = GLib.MainLoop()
     info = Gio.DBusNodeInfo.new_for_xml('''<node>
       <interface name="org.kde.StatusNotifierItem">
+        <property name="Id" type="s" access="read"/>
         <property name="Title" type="s" access="read"/>
         <property name="IconPixmap" type="a(iiay)" access="read"/>
         <property name="Menu" type="o" access="read"/>
@@ -52,11 +53,17 @@ def app(folder):
             loop.quit()
         inv.return_value(reply)
 
-    bus.register_object('/Test', info.interfaces[0], method, lambda *a: props[a[-1]], None)
+    def properties(item_id):
+        values = dict(props, Id=V('s', item_id))
+        return lambda *a: values[a[-1]]
+
+    # The watcher still serves other hosts; only our bar suppresses the two applets.
+    for path, item_id in (('/Network', 'nm-applet'), ('/Bluetooth', 'blueman'), ('/Test', 'tray-test')):
+        bus.register_object(path, info.interfaces[0], method, properties(item_id), None)
     bus.register_object('/Menu', info.interfaces[1], method, None, None)
-    for _ in range(2):  # repeated registration must not duplicate the icon
+    for path in ('/Network', '/Bluetooth', '/Test', '/Test'):  # repeated registration is idempotent
         bus.call_sync(WATCHER, '/StatusNotifierWatcher', WATCHER, 'RegisterStatusNotifierItem',
-                      V('(s)', ('/Test',)), None, Gio.DBusCallFlags.NONE, 3000, None)
+                      V('(s)', (path,)), None, Gio.DBusCallFlags.NONE, 3000, None)
     loop.run()
 
 
@@ -70,10 +77,11 @@ def probe(out):
 
     def note():
         x, y = bar.corner()
-        data = {'count': len(bar.tray.items), 'watching': bool(bar.tray.owner)}
+        data = {'count': len(bar.tray.items), 'watching': bool(bar.tray.owner), 'visible': []}
         for item in bar.tray.items.values():
             if not item.button.get_mapped():
                 continue
+            data['visible'].append(item.path)
             _, r = item.button.compute_bounds(bar.win)
             data['at'] = [round(x + r.get_x() + r.get_width()/2), round(y + r.get_y() + r.get_height()/2)]
             data['icon'] = item.image.get_paintable() is not None
@@ -126,7 +134,8 @@ def main(binary):
                     with child(['/usr/bin/python3', HERE, 'app', tmp], env, log) as client:
                         until(lambda: state().get('at'), 'tray icon')
                         time.sleep(.6)
-                        assert state()['count'] == 1 and state()['icon'], state()
+                        snapshot = state()
+                        assert snapshot['count'] == 3 and snapshot['visible'] == ['/Test'] and snapshot['icon'], snapshot
                         click('click', state()['at'])
                         until((tmp/'activated').exists, 'Activate')
                         click('menu', state()['at'])

@@ -190,9 +190,18 @@ class Item:
         def get(key, kind='s'):
             v = props.lookup_value(key, GLib.VariantType.new(kind))
             return v.unpack() if v is not None else None
+        # The bar already has Wi-Fi and Bluetooth controls. Keep these applets
+        # registered for other hosts, but out of our tray and its overflow count.
+        item_id = get('Id')
+        if item_id in ('nm-applet', 'blueman'):
+            if self.ready:
+                self.ready = False
+                self.button.set_visible(False)
+                self.tray.arrange()
+            return
         self.menu = get('Menu', 'o')
         self.only_menu = get('ItemIsMenu', 'b')
-        title = get('Title') or get('Id') or self.name
+        title = get('Title') or item_id or self.name
         # Electron often supplies an implementation ID instead of a title.
         app, marker, number = title.rpartition('_status_icon_')
         if app and marker and number.isdecimal():
@@ -203,7 +212,7 @@ class Item:
         attention = get('Status') == 'NeedsAttention'
         self.button.set_css_classes(['tool', 'hot'] if attention else ['tool'])
         if not (attention and icon(self.image, props, 'AttentionIcon') or icon(self.image, props, 'Icon')):
-            self.image.set_from_gicon(self.tray.bar.icon(get('Id') or title))
+            self.image.set_from_gicon(self.tray.bar.icon(item_id or title))
         if not self.ready:
             self.ready = True
             self.tray.arrange()
