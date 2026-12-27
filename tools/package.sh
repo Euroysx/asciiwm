@@ -13,10 +13,10 @@ manager=$("$src/lib/deps.sh" command); manager=${manager%% *}
 case $manager in
   apt-get)
     tools=(dpkg-dev)
-    needs=(bash coreutils util-linux python3 python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 gir1.2-gtk4layershell-1.0
+    needs=(bash coreutils playerctl pulseaudio-utils util-linux python3 python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 gir1.2-gtk4layershell-1.0
       libgtk4-layer-shell0 libegl1 libgles2 libgl1-mesa-dri libwayland-egl1 libwayland-cursor0 libxkbcommon0 dbus-daemon dbus-bin wl-clipboard fuzzel foot
       libnotify-bin fonts-dejavu-core grim tzdata)
-    extra=(swayidle ffmpeg wireplumber brightnessctl playerctl)
+    extra=(swayidle ffmpeg wireplumber brightnessctl)
     ours=''
     if [[ $(. /etc/os-release; echo "${UBUNTU_CODENAME:-}") == noble ]]; then
       ours='libgtk4-layer-shell0, gir1.2-gtk4layershell-1.0'
@@ -24,24 +24,24 @@ case $manager in
     fi ;;
   dnf)
     tools=(rpm-build)
-    needs=(bash coreutils util-linux python3 python3-gobject python3-cairo gobject-introspection gtk4 gtk4-layer-shell mesa-libEGL mesa-libGLES mesa-dri-drivers
+    needs=(bash coreutils playerctl pulseaudio-utils util-linux python3 python3-gobject python3-cairo gobject-introspection gtk4 gtk4-layer-shell mesa-libEGL mesa-libGLES mesa-dri-drivers
       libwayland-egl libwayland-cursor dbus-daemon dbus-tools wl-clipboard fuzzel foot libnotify dejavu-sans-mono-fonts grim tzdata
       xorg-x11-server-Xwayland xwayland-satellite)
-    extra=(swayidle ffmpeg-free wireplumber brightnessctl playerctl) ;;
+    extra=(swayidle ffmpeg-free wireplumber brightnessctl) ;;
   zypper)
     tools=(rpm-build)
-    needs=(bash coreutils util-linux python3 python3-gobject python3-gobject-Gdk python3-gobject-cairo python3-pycairo typelib-1_0-Gtk-4_0
+    needs=(bash coreutils playerctl pulseaudio-utils util-linux python3 python3-gobject python3-gobject-Gdk python3-gobject-cairo python3-pycairo typelib-1_0-Gtk-4_0
       typelib-1_0-Gtk4LayerShell-1_0 Mesa-libEGL1 Mesa-libGLESv2-2 Mesa-dri libwayland-egl1 libwayland-cursor0 dbus-1-daemon dbus-1-tools
       wl-clipboard fuzzel foot libnotify-tools dejavu-fonts grim timezone xwayland xwayland-satellite)
-    extra=(swayidle ffmpeg wireplumber brightnessctl playerctl) ;;
+    extra=(swayidle ffmpeg wireplumber brightnessctl) ;;
   apk)
     tools=(abuild)
-    needs=(bash coreutils flock util-linux-misc setpriv python3 py3-gobject3 py3-cairo gtk4.0 gtk4-layer-shell mesa-egl mesa-gles mesa-dri-gallium
+    needs=(bash coreutils playerctl pulseaudio-utils flock util-linux-misc setpriv python3 py3-gobject3 py3-cairo gtk4.0 gtk4-layer-shell mesa-egl mesa-gles mesa-dri-gallium
       wayland-libs-egl wayland-libs-cursor dbus wl-clipboard fuzzel foot libnotify font-dejavu grim tzdata xwayland xwayland-satellite)
     extra=() ;;
   xbps-install)
     tools=(binutils)
-    needs=(bash coreutils util-linux python3 python3-gobject python3-cairo gtk4 gtk4-layer-shell libdisplay-info libgbm libseat eudev-libudev libinput
+    needs=(bash coreutils playerctl pulseaudio-utils util-linux python3 python3-gobject python3-cairo gtk4 gtk4-layer-shell libdisplay-info libgbm libseat eudev-libudev libinput
       libxkbcommon pam-libs cairo json-c wayland mesa-dri libglvnd dbus wl-clipboard fuzzel foot libnotify dejavu-fonts-ttf grim tzdata
       xorg-server-xwayland xwayland-satellite)
     extra=() ;;
