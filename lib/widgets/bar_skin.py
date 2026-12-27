@@ -15,8 +15,8 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import GLib, Gtk  # noqa: E402
 
-ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD, RULE, CHECK, RING, DATE = range(15)
-LIT, FLAT, OFF, PICTURE, HELD = 1, 2, 4, 8, 16
+ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD, RULE, CHECK, RING, DATE, LYRICS = range(16)
+LIT, FLAT, OFF, PICTURE, HELD = 1, 2, 4, 8, 16  # flags of a panel's BUTTON
 WARN = '#ff838b'
 FRAME_TIME = 1 / 62
 REST, MOVING = .034, .012
@@ -65,7 +65,7 @@ window {{ background: transparent; }}
 .island .num {{ font-size: 9px; font-weight: 700; font-feature-settings: 'tnum'; }}
 .island button {{ background: transparent; border: 0; box-shadow: none; outline: none;
                  border-radius: 16px; padding: 0 5px; min-height: 32px; min-width: 22px;
-                 transition: background 160ms ease; }}
+                 transition: background 120ms cubic-bezier(.2,.75,.25,1); }}
 .island button:hover {{ background: alpha({p['text']}, .10); }}
 .island button:active {{ background: alpha({p['text']}, .18); }}
 .island button.lit {{ background: alpha({accent}, .26); }}
@@ -75,7 +75,7 @@ window {{ background: transparent; }}
 .island button.tool .glyph {{ font-size: 18px; }}
 .island button.app.focused {{ background: alpha({accent}, .22); }}
 .dash {{ background: {p['dim']}; border-radius: 2px; min-height: 3px; min-width: 4px;
-        transition: min-width 220ms cubic-bezier(.2,.9,.3,1.2), background 160ms ease; }}
+        transition: min-width 170ms cubic-bezier(.2,.82,.29,1), background 120ms ease-out; }}
 .focused .dash {{ background: {accent}; min-width: 16px; }}
 .asleep image {{ opacity: .38; }}
 .asleep .dash {{ background: alpha({p['dim']}, .35); }}
@@ -89,6 +89,7 @@ def ascii_css(p, accent):
 .island {{ background: transparent; border-color: transparent; }}
 .island label {{ font-family: 'JetBrains Mono','DejaVu Sans Mono',monospace; }}
 .island .main {{ font-size: 11px; font-weight: 700; }}
+.island .word {{ font-size: 9px; font-weight: 700; }}
 .island .sub {{ font-size: 9px; }}
 .island .num {{ font-size: 8px; }}
 .island .glyph {{ font-family: 'Material Symbols Rounded'; }}

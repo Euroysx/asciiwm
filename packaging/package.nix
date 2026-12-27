@@ -1,6 +1,6 @@
 { lib, stdenv, fetchurl, cargo, rustc, pkg-config, wayland-scanner, libarchive, patchelf, gobject-introspection
 , bash, cairo, dbus, dejavu_fonts, fontconfig, foot, fuzzel, gdk-pixbuf, glib, graphene, grim, gtk4, gtk4-layer-shell, harfbuzz, json_c
-, libdisplay-info, libGL, libgbm, libinput, libnotify, libxkbcommon, linux-pam, pango, procps, python3, seatd, systemd, udev, util-linux
+, libdisplay-info, libGL, libgbm, libinput, libnotify, libxkbcommon, linux-pam, pango, playerctl, procps, pulseaudio, python3, seatd, systemd, udev, util-linux
 , coreutils, findutils, gnugrep, gnused, diffutils, gawk, wayland, wayland-protocols, wl-clipboard, xwayland, xwayland-satellite }:
 
 let
@@ -8,7 +8,7 @@ let
   cargoToml = builtins.fromTOML (builtins.readFile ../compositor/Cargo.toml);
   byName = lib.makeLibraryPath [ libGL wayland libxkbcommon libgbm ];
   programs = lib.makeBinPath [
-    bash coreutils findutils gnugrep gnused diffutils gawk util-linux procps python dbus fontconfig
+    bash coreutils findutils gnugrep gnused diffutils gawk util-linux procps playerctl pulseaudio python dbus fontconfig
     foot fuzzel grim libnotify systemd wl-clipboard xwayland xwayland-satellite
   ];
 in

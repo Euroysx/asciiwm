@@ -45,7 +45,7 @@ WIDGET_SIZES = {
     'clipboard': (384, 560), 'ocr': (380, 340), 'pin': (390, 328),
     'shelf': (380, 374), 'network': (378, 324),
     'mixer': (386, 376), 'services': (390, 410),
-    'quick': (344, 320), 'media': (356, 268),
+    'quick': (344, 320), 'media': (414, 416),
     'radar': (370, 392), 'thermal': (358, 374),
     'procs': (392, 440), 'layouts': (360, 420), 'watch': (600, 400),
     'colors': (340, 372), 'updates': (408, 440),
@@ -792,6 +792,23 @@ def prefs() -> dict:
 
 def set_pref(key: str, value) -> None:
     write_json(prefs_path(), {**prefs(), key: value})
+
+
+PULSE_LIMIT = 5000  # lyric timing correction, in either direction (ms)
+
+
+def pulse_prefs() -> dict:
+    """One snapshot for the bar and card. Online lookup always needs an explicit opt-in."""
+    p = prefs()
+    mode, lyrics, offset = (p.get('pulse_' + key) for key in ('mode', 'lyrics', 'offset'))
+    return {
+        # Older previews used an Off intensity instead of a separate switch.
+        'pulse_spectrum': p.get('pulse_spectrum', mode != 'off') is True,
+        'pulse_mode': mode if mode in ('subtle', 'full') else 'full',
+        'pulse_lyrics': lyrics if lyrics in ('off', 'local', 'online') else 'local',
+        'pulse_offset': offset if type(offset) is int and abs(offset) <= PULSE_LIMIT else 0,
+        'pulse_reduce': p.get('pulse_reduce') is True,
+    }
 
 
 def clock_12() -> bool:

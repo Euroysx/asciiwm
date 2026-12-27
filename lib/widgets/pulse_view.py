@@ -1,0 +1,218 @@
+"""Fixed-size media control. Audio drives ink only, not layout or playback time."""
+import ctypes as ct
+import math
+import time
+
+from gi.repository import Gtk, Pango, PangoCairo, GLib
+import awmlib as dl
+from kit import cairo_rgba
+from pulse_pcm import PCM
+from pulse_track import Tracker
+
+
+SILENT = (0.,) * 16
+
+
+def stamp(seconds):
+    minutes, seconds = divmod(int(seconds or 0), 60)
+    return f'{minutes}:{seconds:02d}'
+
+
+class Pulse(Gtk.DrawingArea):
+    def __init__(self, bar, tall):
+        super().__init__(content_height=30, valign=Gtk.Align.CENTER)
+        self.bar, self.tall = bar, tall
+        self.options, self.state, self.layouts = {}, {}, {}
+        self.active = self.stopped = self.over = False
+        self.target = self.bands = SILENT
+        self.current = self.old = ''
+        self.last = self.changed = self.attack = self.hit = self.sampled = 0.
+        self.punch = 0.
+        self.ticking = self.pending = 0
+        self.samples = (0.,)*64
+        lib = getattr(bar.skin, 'lib', None)
+        self.levels = PCM(self.signal, getattr(lib, 'strip_spectrum', None))
+        self.tracker = Tracker(self.track)
+        self.send = getattr(lib, 'strip_audio', None)
+        if self.send:
+            self.send.argtypes = [ct.POINTER(ct.c_float), ct.c_float]
+            self.send.restype = None
+        self.set_draw_func(self.draw)
+        self.compact(0)
+        for event in ('map', 'unmap'):
+            self.connect(event, self.schedule)
+
+    def compact(self, level):
+        self.set_visible(not self.tall and level < 2)
+        self.set_content_width(28 if self.tall else 192 if level else 354)
+
+    def start(self):
+        self.configure()
+        self.tracker.start()
+
+    def stop(self):
+        self.stopped = True
+        self.tracker.stop()
+        self.levels.stop()
+
+    def configure(self):
+        self.options = dl.pulse_prefs()
+        self.reduced = self.options['pulse_reduce']
+        self.tracker.configure(lyrics=self.options['pulse_lyrics'] if 'media' not in self.bar.hidden else 'off',
+                               offset=self.options['pulse_offset'])
+        self.schedule()
+        self.queue_draw()
+
+    def schedule(self, *_):
+        # fit() may map and unmap the same element several times in one turn.
+        if not self.pending:
+            self.pending = GLib.idle_add(self.reconcile)
+
+    def reconcile(self):
+        self.pending = 0
+        if self.stopped:
+            return False
+        active = (not self.tall and self.get_mapped() and self.bar.ascii and bool(self.send)
+                  and self.options['pulse_spectrum'] and not self.reduced
+                  and self.state.get('status') == 'Playing')
+        if active != self.active:
+            self.active = active
+            self.levels.set_listening(active)
+            if not active:
+                self.target = SILENT
+                self.hit = self.punch = 0.
+                if self.get_mapped():
+                    self.animate()
+                else:
+                    self.bands = SILENT
+                    if self.send:
+                        self.send((ct.c_float * 64)(), 0.)
+                        self.bar.skin.queue_draw()
+        return False
+
+    def track(self, state):
+        if self.stopped:
+            return
+        bar = self.bar
+        previous, self.state = self.state, state
+        bar.player = state.get('player')
+        playing = state.get('status') == 'Playing'
+        visible = bool(bar.player and state.get('status') in ('Paused', 'Playing'))
+        if visible != bar.wanted.get('media', False):
+            bar.want(media=visible)
+            bar.fit()
+        if previous.get('status') != state.get('status'):
+            self.schedule()
+            bar.media_ring.symbol('pause' if playing else 'play_arrow', 'STOP' if playing else 'PLAY')
+        length = state.get('length') or 0
+        bar.media_ring.update((state.get('position') or 0) / length if length else 0)
+        if visible:
+            self.caption()
+            if stamp(state.get('position')) != stamp(previous.get('position')) or any(
+                    previous.get(k) != state.get(k) for k in ('title', 'artist', 'status', 'line')):
+                self.queue_draw()
+
+    def hover(self, over):
+        self.over = over
+        self.caption()
+        self.queue_draw()
+
+    def caption(self):
+        s = self.state
+        title = s.get('title') or s.get('artist') or ''
+        line = (not self.over and s.get('line')) or title
+        if line != self.current:
+            self.old, self.current = self.current, line
+            self.changed = time.monotonic()
+            self.animate()
+
+    def signal(self, frame, hit):
+        if self.stopped or not self.active:
+            return
+        self.samples = frame if len(frame) == 64 else (0.,)*64
+        bands = tuple(max(self.samples[i:i+4]) for i in range(0,64,4))
+        self.target, self.sampled = bands, time.monotonic()
+        if hit:
+            self.attack, self.hit = self.sampled, hit
+        if max(bands) or max(self.bands) or hit:
+            self.animate()
+
+    def animate(self):
+        if not self.ticking and self.get_mapped():
+            self.ticking = self.add_tick_callback(self.frame)
+
+    def frame(self, _area, _clock):
+        now = time.monotonic()
+        dt, self.last = min(.06, now - self.last), now
+        if now - self.sampled > .18 or self.reduced:
+            self.target = SILENT
+        full = self.options['pulse_mode'] == 'full'
+        attack, release = (112, 24) if full else (47, 13)
+
+        def follow(a, b):
+            v = b + (a - b) * math.exp(-dt * (attack if b > a else release))
+            return v if v > .008 and not self.reduced else 0.
+        self.bands = tuple(map(follow, self.bands, self.target))
+        age = now - self.attack
+        if age > .58 or self.reduced:
+            self.hit = 0.
+        self.punch = self.hit * max(0., 1. - age/.245)**2 if full else 0.
+        moving = bool(max(self.bands) or self.hit)
+        if self.send:
+            skin = self.bar.skin
+            gain = 1. if full else .48
+            if not self.active or now-self.sampled > .15 or not moving:
+                gain = 0.
+            self.send((ct.c_float * 64)(*self.samples), gain)
+            if self.bar.ascii:
+                skin.queue_draw()
+        self.queue_draw()
+        if not moving and (self.reduced or now - self.changed > .18):
+            self.ticking = 0
+            return False
+        return True
+
+    def write(self, cr, text, color, size, mid, wide, y, opacity=1.):
+        if not text or opacity <= 0:
+            return
+        key = text, size, wide
+        if key not in self.layouts:
+            if len(self.layouts) >= 10:
+                self.layouts.clear()
+            layout = self.create_pango_layout(text[:512])
+            layout.set_single_paragraph_mode(True)
+            font = Pango.FontDescription.from_string('DejaVu Sans Mono Bold')
+            font.set_absolute_size(size * Pango.SCALE)
+            layout.set_font_description(font)
+            layout.set_ellipsize(Pango.EllipsizeMode.END)
+            layout.set_width(int(wide * Pango.SCALE))
+            layout.set_alignment(Pango.Alignment.CENTER)
+            self.layouts[key] = layout
+        layout = self.layouts[key]
+        cr.set_source_rgba(*cairo_rgba(color, opacity))
+        cr.move_to(round(mid - wide/2), round(y - layout.get_pixel_size()[1]/2))
+        PangoCairo.show_layout(cr, layout)
+
+    @staticmethod
+    def padding(width):
+        return 70 if width > 250 else 24
+
+    def draw(self, _area, cr, w, h):
+        if not self.options:
+            return
+        accent, ink = self.bar.accent, self.bar.colors['text']
+        s, middle = self.state, h//2
+        if self.tall:
+            return
+        wide = max(1, w - 2*self.padding(w) - 6)
+        label = s.get('title') if s.get('line') and not self.over else s.get('artist')
+        elapsed = stamp(s.get('position')) if s.get('position') is not None else ''
+        if self.over and s.get('length'):
+            elapsed += ' / ' + stamp(s['length'])
+        detail = '  /  '.join(filter(None, [label, elapsed]))
+        self.write(cr, detail.upper(), accent, 10, w/2, wide, middle-8)
+        t = 1. if self.reduced else min(1., (time.monotonic() - self.changed)/(.12 if self.over else .18))
+        t = 1 - (1-t)**3
+        y = middle + (6 if detail else 0)
+        self.write(cr, self.old, ink, 13, w/2, wide, y-5*t, 1-t)
+        self.write(cr, self.current, ink, 13, w/2, wide, y+5*(1-t), t)

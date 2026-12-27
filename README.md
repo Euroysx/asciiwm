@@ -231,6 +231,14 @@ Tours follow the [van Wijk and Nuij](https://doi.org/10.1109/INFVIS.2003.1249004
 
 The [guide](docs/GUIDE.md) covers every tool, what each one reads, and what it never touches.
 
+### Music and lyrics
+
+In **Settings → Bar → Music**, switch **ASCII spectrum** on or off, adjust its intensity, or reduce motion. Only the characters beside the lyric line on a horizontal ASCII bar react to the beat. Hover to see the title, click to play or pause, right-click to skip, or middle-click for Now Playing and player selection.
+
+Use an MPRIS player and install `playerctl` for the transport buttons. By default lyrics come from a matching `.lrc` file beside the track. **Local + online** optionally sends the title, artist, album and duration to LRCLIB. A positive timing offset shows lines earlier. Without timed lyrics the bar shows the track title.
+
+The spectrum uses the default audio output monitor (the whole mix, not the microphone) via `pactl` and `parec` from PulseAudio or PipeWire-Pulse, and `setpriv` from util-linux. It processes audio in memory and stops listening when hidden, paused or disabled. Playback and lyrics work independently.
+
 ## Script it
 
 ```sh

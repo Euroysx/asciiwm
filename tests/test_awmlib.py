@@ -20,6 +20,24 @@ os.environ['XDG_STATE_HOME'] = str(STATE)
 import awmlib as dl  # noqa: E402
 
 
+class SpectrumPrefs(unittest.TestCase):
+    def test_independent_spectrum_toggle(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp, patch.object(dl, 'prefs_path', return_value=pathlib.Path(tmp) / 'panel.json'):
+            self.assertTrue(dl.pulse_prefs()['pulse_spectrum'])
+            dl.set_pref('pulse_mode', 'off')
+            self.assertFalse(dl.pulse_prefs()['pulse_spectrum'])
+            dl.set_pref('pulse_spectrum', True)
+            self.assertEqual(dl.pulse_prefs()['pulse_mode'], 'full')
+            dl.set_pref('pulse_mode', 'subtle')
+            dl.set_pref('pulse_offset', 100)
+            before = dl.pulse_prefs()
+            dl.set_pref('pulse_spectrum', False)
+            self.assertEqual(dl.pulse_prefs(), dict(before, pulse_spectrum=False))
+            dl.set_pref('pulse_spectrum', True)
+            self.assertEqual(before, dl.pulse_prefs())
+
+
 _next_id = [0]
 
 
