@@ -187,6 +187,8 @@ WORDS = {
     'Radar': 'Радар',
     'Title': 'Заголовок',
     'System tray': 'Системный лоток',
+    'ASCII icons': 'Значки ASCII',
+    'Bar, tray and launcher. Hover to see the original icon.': 'На панели, в трее и в меню приложений наведите указатель на значок, чтобы увидеть оригинал.',
     'App icons': 'Значки окон',
     'Background': 'Фон',
     'CPU, RAM': 'CPU, память',

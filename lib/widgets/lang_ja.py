@@ -186,6 +186,8 @@ WORDS = {
     'Radar': 'レーダー',
     'Title': 'タイトル',
     'System tray': 'システムトレイ',
+    'ASCII icons': 'ASCII アイコン',
+    'Bar, tray and launcher. Hover to see the original icon.': 'バー、トレイ、ランチャーのアイコンにポインターを合わせると元の画像を表示します。',
     'App icons': 'アプリアイコン',
     'Background': '背景',
     'CPU, RAM': 'CPU・RAM',

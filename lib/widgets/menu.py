@@ -233,6 +233,7 @@ class Menu:
         st = self.state = dl.state() or {}
         wide, high = dl.viewport(st)
         colours = dl.shell_palette()
+        self.ascii_icons = dl.prefs().get('ascii_icons', True) is not False
         self.ink = skin.rgb(colours['text'])
         self.accent = next((accent for layer, accent in dl.BACKDROPS.values() if layer in st.get('layers', [])),
                            dl.STILL_ACCENT)
@@ -296,14 +297,15 @@ class Menu:
     def row(self, n):
         icon = Gtk.Stack(hhomogeneous=True)
         icon.set_size_request(26, -1)
-        icon.add_named(Gtk.Image(pixel_size=24), 'picture')
+        b = Gtk.Button(focusable=False, focus_on_click=False)
+        icon.add_named(app_icons.Icon(b, 24) if self.ascii_icons else Gtk.Image(pixel_size=24), 'picture')
         icon.add_named(label('', 'mark', xalign=.5), 'mark')
         name = label('', 'name', ellipsize=Pango.EllipsizeMode.END)
         about = label('', 'about', xalign=1, hexpand=True, ellipsize=Pango.EllipsizeMode.END)
         line = Gtk.Box(spacing=12)
         for part in (icon, name, about):
             line.append(part)
-        b = Gtk.Button(child=line, focusable=False, focus_on_click=False)
+        b.set_child(line)
         b.connect('clicked', lambda *_: self.open(self.top + n))
         b.parts = icon, name, about
         self.box.append(b)
@@ -380,10 +382,12 @@ class Menu:
                 gicon = app['info'].get_icon() if 'info' in app else None
                 icon.set_visible('info' in app or bool(app['mark']))
                 icon.set_visible_child_name('picture' if 'info' in app else 'mark')
-                if gicon:
-                    icon.get_child_by_name('picture').set_from_gicon(gicon)
-                elif 'info' in app:
-                    icon.get_child_by_name('picture').set_from_icon_name('application-x-executable')
+                if 'info' in app:
+                    picture = icon.get_child_by_name('picture')
+                    source = picture.original if self.ascii_icons else picture
+                    source.set_from_gicon(gicon or Gio.ThemedIcon.new('application-x-executable'))
+                    if self.ascii_icons:
+                        picture.refresh()
                 else:
                     icon.get_child_by_name('mark').set_text(app['mark'])
                 mine = 'info' in app or 'window' in app or self.name == 'WINDOWS'
@@ -534,6 +538,7 @@ if __name__ == '__main__':
                 from gi.repository import Gtk4LayerShell as LS, Gtk, Gdk, GLib, Pango
                 import bar_skin as skin
                 import chars
+                import app_icons
                 painter = skin.load(dl.root()/'bar-strip.so')
                 GLib.set_prgname('awm-menu')
                 ready = bool(painter and sock and Gtk.init_check() and LS.is_supported())

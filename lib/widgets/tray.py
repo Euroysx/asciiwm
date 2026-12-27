@@ -9,6 +9,7 @@ from pathlib import Path
 
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
+import app_icons
 import lang
 
 WATCHER = 'org.kde.StatusNotifierWatcher'
@@ -144,8 +145,10 @@ class Item:
         self.tray, self.bus = tray, tray.bus
         self.name, self.path = key.split('/', 1)
         self.path = '/' + self.path
-        self.image = Gtk.Image(pixel_size=18)
-        self.button = Gtk.Button(child=self.image, valign=Gtk.Align.CENTER, css_classes=['tool'])
+        self.button = Gtk.Button(valign=Gtk.Align.CENTER, css_classes=['tool'])
+        self.icon_view = app_icons.Icon(self.button, 18) if tray.bar.ascii_icons else None
+        self.image = self.icon_view.original if self.icon_view else Gtk.Image(pixel_size=18)
+        self.button.set_child(self.icon_view or self.image)
         self.button.connect('clicked', lambda *_: self.activate())
         for number, action in ((3, self.context), (2, lambda: self.send('SecondaryActivate'))):
             gesture = Gtk.GestureClick(button=number, propagation_phase=Gtk.PropagationPhase.CAPTURE)
@@ -209,6 +212,8 @@ class Item:
         self.button.set_css_classes(['tool', 'hot'] if attention else ['tool'])
         if not (attention and icon(self.image, props, 'AttentionIcon') or icon(self.image, props, 'Icon')):
             self.image.set_from_gicon(self.tray.bar.icon(item_id or title))
+        if self.icon_view:
+            self.icon_view.refresh()
         if not self.ready:
             self.ready = True
             self.tray.arrange()

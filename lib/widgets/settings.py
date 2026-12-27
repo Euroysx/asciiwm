@@ -599,7 +599,9 @@ class Settings:
                         dl.keys('Show the status bar · Alt+`')),
             self.switch('bar-ascii', 'ASCII, follows mouse', lambda on: dl.set_pref('bar_ascii', on),
                         'Draw the bar from characters that follow the pointer')])
-        self.section('Position')
+        self.section('Position', Gtk.Box(hexpand=True),
+                     self.switch('ascii-icons', 'ASCII icons', lambda on: dl.set_pref('ascii_icons', on),
+                                 'Bar, tray and launcher. Hover to see the original icon.'))
         self.even([self.button('side-' + key, text, lambda k=key: self.do(lambda: dl.set_pref('bar_side', k)),
                                tip=f'Put the bar at the {key} of the screen') for key, text in dl.BAR_SIDES.items()], 4)
         self.section('Clock')
@@ -989,6 +991,7 @@ class Settings:
                 b = self.controls['part-' + key]
                 (b.remove_css_class if key in hidden else b.add_css_class)('lit')
             dl.show_switch(self.controls['bar-ascii'], dl.bar_ascii())
+            dl.show_switch(self.controls['ascii-icons'], dl.prefs().get('ascii_icons', True) is not False)
             self.show_music()
             dl.show_switch(self.controls['cards-ascii'], dl.cards_ascii())
             dl.show_switch(self.controls['menu-ascii'], dl.menu_ascii())
