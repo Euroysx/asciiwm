@@ -35,6 +35,8 @@ for f in /usr/lib/asciiwm/prebuilt/*; do
 done
 /usr/bin/python3 - <<'PY' || bad=1
 import ctypes
+strip = ctypes.CDLL('/usr/lib/asciiwm/prebuilt/bar-strip.so')
+assert strip.strip_spectrum and strip.strip_audio
 for name in ('libEGL.so.1', 'libGLESv2.so.2', 'libwayland-egl.so.1', 'libwayland-cursor.so.0', 'libxkbcommon.so.0', 'libgtk4-layer-shell.so.0'):
     ctypes.CDLL(name)
 import cairo, gi
@@ -44,7 +46,7 @@ for name, version in (('Gtk4LayerShell', '1.0'), ('Gtk', '4.0'), ('GdkPixbuf', '
 from gi.repository import GdkPixbuf, Graphene, Gtk, Gtk4LayerShell
 assert Gtk.get_minor_version() >= 12 and Gtk4LayerShell.get_major_version() >= 1
 PY
-for tool in fuzzel foot grim wl-copy wl-paste notify-send dbus-daemon dbus-send flock; do
+for tool in fuzzel foot grim wl-copy wl-paste notify-send dbus-daemon dbus-send flock setpriv pactl parec playerctl; do
   command -v $tool >/dev/null || { echo "missing: $tool"; bad=1; }
 done
 [[ -n $(fc-list 'DejaVu Sans Mono' 2>/dev/null) ]] || { echo 'missing: the font'; bad=1; }

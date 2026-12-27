@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.8.1
 
 - Music: synced lyrics and a theme-colored ASCII spectrum confined to the lyric area. Toggle the spectrum independently in Settings → Bar → Music. Local lyrics by default; LRCLIB is opt-in.
+- Playback: click the song to play or pause, right-click to skip, or middle-click for player selection and lyrics timing.
+- System tray: apps that support the tray can stay visible after their window closes. Right-click for the app’s own menu, including Quit when offered. Duplicate network and Bluetooth icons are filtered.
+- Seven more scenes for the desktop, lock and login screens: shark, python, scorpion, crocodile, eagle, manta and tiger.
+- Localized dates now keep the ASCII clock style across all six languages.
 
 ## 1.8.0
 

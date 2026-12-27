@@ -168,7 +168,7 @@ class Provider:
     def fetch(title, artist, album, duration):
         fields = dict(track_name=title, artist_name=artist, album_name=album, duration=duration)
         request = Request('https://lrclib.net/api/get?' + urlencode(fields), headers={
-            'User-Agent': 'AsciiWm/1.8.0 (https://github.com/Euroysx/asciiwm)', 'Accept': 'application/json'})
+            'User-Agent': 'AsciiWm/1.8.1 (https://github.com/Euroysx/asciiwm)', 'Accept': 'application/json'})
         with urlopen(request, timeout=4) as response:
             data = response.read(LIMIT + 1)
         if len(data) > LIMIT:
