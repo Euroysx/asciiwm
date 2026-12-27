@@ -37,6 +37,7 @@
   awm sign TEXT  put a big name on the canvas | list | go N | rm N|all
   awm scratchpad [name]   summon or hide a scratchpad (terminal|calc|files|notes)
   awm pan        edge pan: off | on   (moving the mouse never pans)
+  awm icons on|off|toggle|status   ASCII files and folders for this user
   awm bg         show the canvas background
   awm bg list    built-in presets and where they live
   awm bg set eye|skull|ink|matrix|torii|peaks|knot|blackhole|whale|wheat|forest|swarm|city
@@ -1856,6 +1857,7 @@ def main(argv):
              'tour': lambda: _tool('tour.py'),
              'record': lambda: _tool('record.py'),
              'sign': lambda: cmd_sign(sys.argv),
+             'icons': lambda: _tool('widgets/file_icons.py'),
              'bg': lambda: cmd_bg(sys.argv),
              'layout': lambda: cmd_layout(sys.argv),
              'arrange': lambda: cmd_arrange(sys.argv),

@@ -186,6 +186,8 @@ WORDS = {
     'Radar': 'Radar',
     'Title': 'Titre',
     'System tray': 'Zone de notification',
+    'ASCII files': 'Fichiers ASCII',
+    'File and folder icons for this user. Reopen your file manager if needed.': 'Icônes de fichiers et dossiers pour ce compte. Rouvrez le gestionnaire de fichiers si nécessaire.',
     'ASCII icons': 'Icônes ASCII',
     'Bar, tray and launcher. Hover to see the original icon.': 'Barre, zone de notification et lanceur : survolez une icône pour voir l’original.',
     'App icons': 'Icônes',

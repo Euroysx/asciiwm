@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.3
+
+- Settings → Look → ASCII files turns on an original folder and file icon theme for your account. `awm icons off` restores your previous theme. File previews stay on.
+
 ## 1.8.2
 
 - Window buttons, the system tray and the app launcher draw icons in colour using tiny ASCII characters. Hover to see the original. Turn off Settings → Bar → ASCII icons to keep the native artwork.

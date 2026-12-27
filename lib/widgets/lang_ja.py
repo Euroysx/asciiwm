@@ -186,6 +186,8 @@ WORDS = {
     'Radar': 'レーダー',
     'Title': 'タイトル',
     'System tray': 'システムトレイ',
+    'ASCII files': 'ASCII ファイル',
+    'File and folder icons for this user. Reopen your file manager if needed.': 'このユーザーのファイルとフォルダーのアイコンを変更します。必要ならファイルマネージャーを開き直してください。',
     'ASCII icons': 'ASCII アイコン',
     'Bar, tray and launcher. Hover to see the original icon.': 'バー、トレイ、ランチャーのアイコンにポインターを合わせると元の画像を表示します。',
     'App icons': 'アプリアイコン',

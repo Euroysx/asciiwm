@@ -186,6 +186,8 @@ WORDS = {
     'Radar': 'الرادار',
     'Title': 'العنوان',
     'System tray': 'علبة النظام',
+    'ASCII files': 'ملفات ASCII',
+    'File and folder icons for this user. Reopen your file manager if needed.': 'أيقونات الملفات والمجلدات لهذا المستخدم. أعد فتح مدير الملفات عند الحاجة.',
     'ASCII icons': 'أيقونات ASCII',
     'Bar, tray and launcher. Hover to see the original icon.': 'مرّر المؤشر فوق الأيقونة في الشريط أو علبة النظام أو قائمة التطبيقات لرؤية الأصل.',
     'App icons': 'الأيقونات',

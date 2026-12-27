@@ -19,6 +19,17 @@ Everything the [README](../README.md) leaves out. As the window manager, read **
 - It uses no network and no root. The only file it writes is a package count in `~/.cache` on RPM systems and NixOS, where counting is slow.
 - `tests/fetch-distros.py` runs it inside real images of more than 50 distributions and compares its package count with their own package managers.
 
+## File and folder icons
+
+In Settings → Look, switch on **ASCII files**. Or use `awm icons on`, `awm icons off`,
+`awm icons toggle` and `awm icons status`. This is independent of Settings → Bar → ASCII icons.
+
+AsciiWm Files draws folders and file types for your account, including GTK and Qt file managers
+and file pickers. Other icons fall back to your previous theme. Reopen apps that cache icons.
+Thumbnails, custom folder artwork and apps that supply their own icons can override the theme.
+Turn it off before uninstalling to restore the previous settings; the generated theme stays
+available in your user icons directory. No system theme or document is changed.
+
 ## Characters in apps
 
 The canvas draws them itself, so no app needs a theme for it. A cell gets a character only where the app shows one flat colour in it and around it. Text, pictures, lines and small buttons stay as the app drew them. The characters lie still and fade out as you zoom out. Fullscreen windows have none, so games and films are untouched.
