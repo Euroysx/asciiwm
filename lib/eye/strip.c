@@ -8,7 +8,7 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-enum { ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD, RULE, CHECK, RING, DATE };
+enum { ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD, RULE, CHECK, RING, DATE, LYRICS };
 struct item {
     int32_t kind, flags;
     float x, y, w, h, value;
@@ -30,6 +30,7 @@ static int scale = 1, width, height, cols, rows;
 static uint32_t *base;
 static float *heat, *quiet;
 static struct item *items;
+static struct item lyrics;  // mapped caption rectangle in logical pixels, empty when hidden
 static int count;
 static uint32_t colour[COLOURS];
 static float px = -1, py, sx, sy, speed;
@@ -194,8 +195,12 @@ EXPORT void strip_items(const struct item *from, int n) {
     if (items)
         memcpy(items, from, n * sizeof *items);
     panel = false;
-    for (int i = 0; i < count; i++)
+    lyrics = (struct item){0};
+    for (int i = 0; i < count; i++) {
         panel |= items[i].kind == PANEL;
+        if (items[i].kind == LYRICS)
+            lyrics = items[i];
+    }
     tall = panel || height > 100 * scale;
     if (base)
         ground();
@@ -218,7 +223,8 @@ EXPORT void strip_ping(float x, float y) {
 }
 
 static bool spring(float *at, float *v, float to, float dt) {
-    const float k = 26;
+    // Critically damped, so the brackets arrive without wobbling.
+    const float k = 32;
     float gap = *at - to, pull = (*v + k * gap) * dt, e = expf(-k * dt);
     *at = to + (gap + pull) * e;
     *v = (*v - k * pull) * e;
@@ -237,7 +243,7 @@ EXPORT bool strip_step(float x, float y, float dt) {
     speed += (hypotf(x - px, y - py) / dt - speed) * (1 - expf(-dt * 14));
     px = x;
     py = y;
-    float ox = sx, oy = sy, follow = 1 - expf(-dt * 15);
+    float ox = sx, oy = sy, follow = 1 - expf(-dt * 21);
     sx += (px - sx) * follow;
     sy += (py - sy) * follow;
     bool alive = hypotf(px - sx, py - sy) > .3f || speed > 6;
@@ -253,7 +259,7 @@ EXPORT bool strip_step(float x, float y, float dt) {
         ay = fminf(fmaxf(oy, 0), h), by = fminf(fmaxf(sy, 0), h);
     }
     float near = .34f + .66f / (1 + sq(away / 130)), rx = 44 + fminf(away * .42f, 210), ry = tall ? rx : 26 + away;
-    float cy = fminf(fmaxf(sy, 0), h), way = sq(bx - ax) + sq(by - ay), stir = sat(speed / 700), fade = expf(-dt / .38f);
+    float cy = fminf(fmaxf(sy, 0), h), way = sq(bx - ax) + sq(by - ay), stir = sat(speed / 700), fade = expf(-dt / .26f);
     for (int n = 0; n < 4; n++)
         if (ping[n].age > 0) {
             ping[n].age += dt;
@@ -308,7 +314,7 @@ EXPORT bool strip_step(float x, float y, float dt) {
     }
     float want = over ? 1 : 0;
     if (fabsf(want - hover) > .01f) {
-        hover += (want - hover) * (1 - expf(-dt * 16));
+        hover += (want - hover) * (1 - expf(-dt * (over ? 24 : 30)));
         alive = true;
     } else
         hover = want;
@@ -600,6 +606,76 @@ EXPORT void strip_picture(const uint32_t *in, uint32_t *out, int w, int h, float
     free(mean);
 }
 
+// Same 46 ms Hann window and 64 log bands on every install. Called on the
+// audio worker, never touches GTK or the renderer. Input: 2048 stereo s16le frames.
+EXPORT void strip_spectrum(const unsigned char *pcm, float *out) {
+    enum { N = 4096 };
+    double re[N] = {0}, im[N] = {0};
+    for (unsigned i = 0, j = 0; i < N/2; i++, pcm += 4) {
+        int left = (int16_t)(pcm[0] | pcm[1] << 8);
+        int right = (int16_t)(pcm[2] | pcm[3] << 8);
+        double window = .5 - .5 * cos(2 * M_PI * i / (N/2 - 1));
+        re[j] = (left + right) * window / 65536.;
+        unsigned bit = N/2;
+        while (j & bit) { j ^= bit; bit >>= 1; }
+        j |= bit;  // bit-reversed order, second half zero-padded
+    }
+    for (int span = 2; span <= N; span *= 2) {
+        double c = cos(2*M_PI/span), s = -sin(2*M_PI/span);
+        for (int base = 0; base < N; base += span) {
+            double x = 1., y = 0.;
+            for (int i = base; i < base + span/2; i++) {
+                int j = i + span/2;
+                double r = x*re[j] - y*im[j], t = x*im[j] + y*re[j];
+                re[j] = re[i] - r; im[j] = im[i] - t;
+                re[i] += r; im[i] += t;
+                double next = x*c - y*s;
+                y = y*c + x*s;
+                x = next;
+            }
+        }
+    }
+    int first = (int)round(35.*N/44100);
+    for (int i = 0; i < 64; i++) {
+        double hz = 35 * pow(16000./35, i/64.);
+        int end = (int)round(35 * pow(16000./35, (i+1)/64.) * N/44100);
+        double peak = 0.;
+        for (int j = first; j < MAX(first+1, end); j++) {
+            double power = re[j]*re[j] + im[j]*im[j];
+            peak = MAX(peak, power);
+        }
+        double db = 20*log10(sqrt(peak)/512 + 1e-8) + 3.6*log2(hz/65);
+        out[i] = sat((db + 51)/45);
+        first = end;
+    }
+}
+
+static float sound[64], sound_gain;
+EXPORT void strip_audio(const float *data, float amount) {
+    memcpy(sound, data, sizeof sound);
+    sound_gain = sat(amount);
+}
+
+// Audio only modulates the bar's existing glyph cells. No extra drawing
+// pass, pixel lines, filled columns, geometry displacement or extra widget.
+static float density(float x, float y) {
+    if (!sound_gain || tall) return 0;
+    x -= lyrics.x;
+    y -= lyrics.y;
+    // Include whole glyphs only. A missing or collapsed caption paints nothing.
+    if (x < .5f*CW || x > lyrics.w - .5f*CW || y < .5f*CH || y > lyrics.h - .5f*CH)
+        return 0;
+    float v = y / lyrics.h;
+    // Mirror the frequency range in the caption margins, bass nearest the words.
+    float margin = MAX(CW, lyrics.value);
+    float dist = MIN(x, lyrics.w - x);
+    float p = sat(1.f - (dist - .5f*CW) / margin)*63;
+    int j = MIN(62,(int)p);
+    float band = sound[j] + (sound[j+1]-sound[j])*(p-j);
+    return sound_gain * sat((band+v-1)*6+.45f) * (.42f+.58f*band);
+}
+
+// Around an island, lying or standing: two straight sides, joined by round corners.
 static void rim(uint32_t *out, const struct item *q) {
     float r = fminf(q->value, fminf(q->w, q->h) / 2) - 2.5f, x0 = q->x + 2.5f, y0 = q->y + 2.5f, w = q->w - 5, h = q->h - 5;
     const float run[4] = {w - 2 * r, h - 2 * r, w - 2 * r, h - 2 * r}, arc = (float)M_PI * r / 2;
@@ -632,10 +708,17 @@ EXPORT void strip_paint(uint32_t *out) {
             float swell = sinf((x + drift * 6) * .021f + r * .9f) + sinf((x - drift * 4) * .047f - r * 1.3f + lean) +
                           .7f * sinf(x * .113f + drift + r * 2.1f);
             float grain = noise(r * 7919u + c), low = sat(.25f + .085f * swell) * (.62f + .6f * grain);
-            float level = low + sat(lit) * (.75f + .35f * grain);
+            float music = density(x, y);
+            lit = sat(lit + music);
+            float level = low*(1-.5f*music) + sat(lit) * (.75f + .35f * grain);
             int k = MIN(GL - 1, (int)(level * 14.5f));
             float alpha = ((.42f + .7f * low) * (panel ? .6f : 1) + .75f * sat(lit)) * hush;
-            put(out, 0, k, x, y, mix(colour[LINE], bright(colour[ACCENT], .3f * sat(lit - .5f)), .26f + 1.25f * lit), alpha);
+            uint32_t ink = mix(colour[LINE], bright(colour[ACCENT], .3f * sat(lit - .5f)), .26f + 1.25f * lit);
+            if (music > 0) {
+                ink = mix(ink, colour[ACCENT], sat(1.6f * music - .35f));
+                alpha += music * .14f * (1-hush) * (hush>.1f);
+            }
+            put(out, 0, k, x, y, ink, alpha);
         }
     for (int n = 0; n < count; n++) {
         const struct item *q = items + n;

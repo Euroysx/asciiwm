@@ -44,6 +44,60 @@ class Painter(unittest.TestCase):
         self.lib.strip_paint(ct.addressof(out))
         return out.raw
 
+    def test_spectrum_inherits_live_palette(self):
+        self.items(skin.Item(skin.ISLAND, 0, 10, 0, 380, 42, 21), skin.Item(skin.LYRICS, 0, 20, 6, 354, 30, 70))
+        audio = self.lib.strip_audio
+        audio.argtypes = [ct.POINTER(ct.c_float), ct.c_float]
+        audio.restype = None
+        audio((ct.c_float * 64)(*([1.] * 64)), 1.)
+        for accent, channel in ((0xff0000, 2), (0x0000ff, 0)):
+            self.lib.strip_colours((ct.c_uint32 * 6)(accent, 0xffffff, 0x777777, 0x333333, 0x111111, 0x222222))
+            rgba = self.paint()
+            self.assertEqual(rgba[1::4], rgba[2-channel::4])
+            self.assertGreater(max(rgba[channel::4]), 190)
+
+    def test_audio_never_changes_pixels_outside_the_caption(self):
+        audio = self.lib.strip_audio
+        audio.argtypes = [ct.POINTER(ct.c_float), ct.c_float]
+        audio.restype = None
+        data = (ct.c_float * 64)(*([1.] * 64))
+        island = skin.Item(skin.ISLAND, 0, 0, 0, W, H, 20)
+        for scale in (1, 2):
+            self.assertTrue(self.lib.strip_open(W, H, scale))
+
+            def render(gain):
+                audio(data, gain)
+                out = ct.create_string_buffer(W * H * scale**2 * 4)
+                self.lib.strip_paint(ct.addressof(out))
+                return out.raw
+
+            for x, width, pad in ((21, 354, 70), (136, 192, 24)):
+                self.items(island, skin.Item(skin.LYRICS, 0, x, 6, width, 30, pad),
+                           skin.Item(skin.QUIET, 0, x+pad, 6, width-2*pad, 30, .06))
+                rest, beat = render(0.), render(1.)
+                changed = [(i//4 % (W*scale), i//4 // (W*scale))
+                           for i, (a, b) in enumerate(zip(rest, beat)) if a != b]
+                self.assertTrue(any(i < (x+pad)*scale for i, j in changed))
+                self.assertTrue(any(i >= (x+width-pad)*scale for i, j in changed))
+                self.assertTrue(all(x*scale <= i < (x+width)*scale and 6*scale <= j < 36*scale
+                                    for i, j in changed))
+            self.items(island)
+            self.assertEqual(render(0.), render(1.))
+
+    def test_spectrum_preserves_bar_shape_and_goes_idle(self):
+        self.items(skin.Item(skin.ISLAND, 0, 10, 0, 380, 42, 21), skin.Item(skin.LYRICS, 0, 20, 6, 354, 30, 70))
+        audio = self.lib.strip_audio
+        audio.argtypes = [ct.POINTER(ct.c_float), ct.c_float]
+        audio.restype = None
+        data = (ct.c_float * 64)(*([.6] * 64))
+        rest = self.paint()
+        audio(data, 1.)
+        active = self.paint()
+        self.assertNotEqual(active, rest)
+        self.assertEqual(list(map(bool, active[3::4])), list(map(bool, rest[3::4])))
+        audio(data, 0.)
+        self.assertEqual(rest, self.paint())
+
     def settle(self, x, y, limit=400):
         for n in range(limit):
             if not self.lib.strip_step(x, y, 1/60):

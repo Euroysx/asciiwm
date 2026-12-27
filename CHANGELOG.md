@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Music: synced lyrics and a theme-colored ASCII spectrum confined to the lyric area. Toggle the spectrum independently in Settings → Bar → Music. Local lyrics by default; LRCLIB is opt-in.
+
 ## 1.8.0
 
 **New**

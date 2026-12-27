@@ -24,7 +24,6 @@ def probe(out):
     g = {'__name__': 'bar', '__file__': path}
     exec(compile(Path(path).read_text(), path, 'exec'), g)
     dd, GLib = g['dd'], g['GLib']
-    dd.track = lambda *_: ('Playing', 'x', ('Playing', '60000000', '200000000', 'Somebody', 'A song with a long title'))
     dd.backlight, dd.battery, dd.audio, dd.wired = lambda: 60, lambda: (80, True), lambda *_: (40, False), lambda: False
     dd.wifi = lambda: {'on': True, 'networks': [{'active': True, 'signal': 80, 'ssid': 'Home'}]}
     dd.bluetooth = lambda: {'on': True, 'devices': []}
@@ -32,6 +31,8 @@ def probe(out):
     GLib.set_prgname(g['NAME'])
     g['Gtk'].init()
     bar = g['Bar']()
+    bar.pulse.tracker.start = lambda: bar.pulse.track(dict(player=('test', None), status='Paused',
+        position=60, length=200, title='A song with a long title', artist='Somebody', line='A line ' * 100))
 
     def note():
         now = dict(size=(bar.win.get_width(), bar.win.get_height()), windows=len(bar.windows), icons=getattr(bar, 'icons_shown', 0))

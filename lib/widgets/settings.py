@@ -79,6 +79,8 @@ SHAPES = {'default': 'Arrow', 'pointer': 'Links', 'text': 'Text', 'wait': 'Busy'
           'crosshair': 'Exact spot', 'not-allowed': 'Not allowed'}
 SIZES = {24: 'Small', 32: 'Medium', 48: 'Large', 64: 'Huge'}
 POWER = {'power-saver': 'Saver', 'balanced': 'Balanced', 'performance': 'Fast'}
+PULSE = {'pulse_mode': {'subtle': 'Subtle', 'full': 'Full motion'},
+         'pulse_lyrics': {'off': 'Off', 'local': 'Local', 'online': 'Local + online'}}
 
 
 def css(p, accent):
@@ -246,6 +248,7 @@ class Settings:
         self.build()
         self.syncing = True
         self.read_config()
+        self.show_music()
         self.syncing = False
         self.dress()
 
@@ -568,7 +571,29 @@ class Settings:
                                icons.get(n, '')) for n in dl.SCRATCHPADS], 4)
 
     def page_bar(self):
-        self.section('Status bar')
+        # Two views in the same footprint: the parts alone fill a 900px screen.
+        outer = self.body
+        views = Gtk.Stack(vhomogeneous=False)
+
+        def choose(which):
+            views.set_visible_child_name(which)
+            for key in ('parts', 'music'):
+                b = self.controls['bar-' + key]
+                (b.add_css_class if which == key else b.remove_css_class)('lit')
+            self.scroll.get_vadjustment().set_value(0)
+            self.touch(.2)
+
+        self.even([self.button('bar-parts', 'Status bar', lambda: choose('parts'), cls='tab quiet'),
+                   self.button('bar-music', 'Music', lambda: choose('music'), cls='tab quiet')], 2)
+        for name, build in (('parts', self.bar_parts), ('music', self.music)):
+            self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5 if name == 'parts' else 7)
+            build()
+            views.add_named(self.body, name)
+        self.body = outer
+        outer.append(views)
+        choose('parts')
+
+    def bar_parts(self):
         self.switches([
             self.switch('bar', 'Show the bar', lambda on: run(AWM, 'widgets', 'on' if on else 'off', 'bar'),
                         dl.keys('Show the status bar · Alt+`')),
@@ -594,6 +619,50 @@ class Settings:
                                'If the bar gets too long, the least important go first. '
                                'At the left or right it has no title.', 'dim',
                                wrap=True, max_width_chars=48))
+
+    def music(self):
+        def choices(name):
+            self.even([self.button(name + '-' + key, text, lambda k=key: self.do(lambda: dl.set_pref(name, k)))
+                       for key, text in PULSE[name].items()], len(PULSE[name]))
+
+        self.section(lang.own('Pulse'), Gtk.Box(hexpand=True),
+                     self.button('music-card', 'Now playing', lambda: self.start(AWMW, 'toggle', 'media')))
+        self.body.append(label('The bar reacts to all desktop audio, not the microphone.', 'dim',
+                               wrap=True, max_width_chars=48))
+        self.body.append(self.switch('pulse_spectrum', 'ASCII spectrum',
+                                     lambda on: dl.set_pref('pulse_spectrum', on),
+                                     'Use the bar accent for the spectrum. Lyrics and playback stay on when disabled.'))
+        choices('pulse_mode')
+        self.body.append(self.switch('pulse_reduce', 'Reduce motion', lambda on: dl.set_pref('pulse_reduce', on),
+                                     'Skip ripples and lyric fades'))
+        self.section('Lyrics')
+        choices('pulse_lyrics')
+        self.body.append(label('Local uses a matching .lrc file next to the song. '
+                               'Online sends artist, title, album and duration to LRCLIB.',
+                               'dim', wrap=True, max_width_chars=48))
+        self.section('Lyric timing', Gtk.Box(hexpand=True),
+                     self.button('reset-pulse', 'Reset', lambda: self.controls['pulse_offset'].set_value(0), cls='quiet'))
+        hint = 'Positive values show lyrics earlier, negative values later.'
+        self.slider('pulse_offset', 'Offset', -dl.PULSE_LIMIT, dl.PULSE_LIMIT, 100,
+                    lambda v: dl.set_pref('pulse_offset', round(v / 100) * 100), hint)
+        self.controls['pulse_offset'].value_label.set_width_chars(11)
+        self.body.append(label(hint, 'dim', wrap=True, max_width_chars=48))
+
+    def show_music(self):
+        prefs = dl.pulse_prefs()
+        for name, choices in PULSE.items():
+            for key in choices:
+                b = self.controls[name + '-' + key]
+                (b.add_css_class if key == prefs[name] else b.remove_css_class)('lit')
+        for name in ('pulse_spectrum', 'pulse_reduce'):
+            dl.show_switch(self.controls[name], prefs[name])
+        for key in PULSE['pulse_mode']:
+            self.controls['pulse_mode-' + key].set_sensitive(prefs['pulse_spectrum'] and not prefs['pulse_reduce'])
+        if 'pulse_offset' not in self.waiting:
+            self.controls['pulse_offset'].set_value(prefs['pulse_offset'])
+            self.caption('pulse_offset')
+        for name in ('reset-pulse', 'pulse_offset'):
+            self.controls[name].set_sensitive(prefs['pulse_lyrics'] != 'off')
 
     def clock(self, twelve):
         def change():
@@ -791,6 +860,10 @@ class Settings:
 
     def caption(self, name):
         value = self.controls[name].get_value()
+        if name == 'pulse_offset':
+            offset = int(value) if self.syncing else round(value / 100) * 100
+            self.controls[name].value_label.set_text(f'{offset:+d} ms' if offset else '0 ms')
+            return
         self.controls[name].value_label.set_text(f'{value:.0f}%' if name not in TUNES else f'{value:.0f} px' if isinstance(TUNES[name][3], int) else f'{value:.2f}')
 
     def restyle(self):
@@ -916,6 +989,7 @@ class Settings:
                 b = self.controls['part-' + key]
                 (b.remove_css_class if key in hidden else b.add_css_class)('lit')
             dl.show_switch(self.controls['bar-ascii'], dl.bar_ascii())
+            self.show_music()
             dl.show_switch(self.controls['cards-ascii'], dl.cards_ascii())
             dl.show_switch(self.controls['menu-ascii'], dl.menu_ascii())
             dl.show_switch(self.controls['reopen'], dl.prefs().get('reopen', True) is not False)

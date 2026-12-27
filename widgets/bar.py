@@ -65,6 +65,7 @@ import awmlib as dl  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import gadgets  # noqa: E402
 import bar_date  # noqa: E402
+from pulse_view import Pulse  # noqa: E402
 import tray  # noqa: E402
 import bar_skin as skin  # noqa: E402
 from bar_skin import WARN, ascii_css, css  # noqa: E402
@@ -85,8 +86,9 @@ ICONS = 6 if TALL else 9
 MOST_ICONS = 40
 ZEN_MARK = 'awm-zen.json'
 CAN_UPDATE = bool(shutil.which('checkupdates'))
-DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'brightness', 'media', 'notes', 'zen', 'weather', 'stats',
-              'gpu', 'mic', 'background', 'updates', 'clipboard', 'wide date', 'date', 'radar', 'record', 'awake', 'bluetooth',
+# On a narrow screen the first of these go first. 'wide date' is the date in characters: after it comes the plain one.
+DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'brightness', 'compact media', 'notes', 'zen', 'weather', 'stats',
+              'gpu', 'mic', 'background', 'updates', 'mini media', 'clipboard', 'wide date', 'media', 'date', 'radar', 'record', 'awake', 'bluetooth',
               'picker')
 LAST_RESORT = ('battery', 'volume', 'wifi', 'snip')
 
@@ -305,14 +307,24 @@ class App(Gtk.Button):
     def __init__(self, bar, win):
         super().__init__(css_classes=['app'], valign=Gtk.Align.CENTER)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
-        image = Gtk.Image.new_from_gicon(bar.icon(win.get('app_id') or ''))
-        image.set_pixel_size(20)
-        box.append(image)
-        box.append(Gtk.Box(css_classes=['dash'], halign=Gtk.Align.CENTER))
+        self.mark = None
+        if bar.ascii:
+            name = (win.get('app_id') or 'APP').rsplit('.', 1)[-1]
+            tag = ''.join(c for c in name if c.isascii() and c.isalnum())[:3].upper()
+            box.append(label('word', tag or 'APP'))
+            self.mark = label('word', '...')
+            box.append(self.mark)
+        else:
+            image = Gtk.Image.new_from_gicon(bar.icon(win.get('app_id') or ''))
+            image.set_pixel_size(20)
+            box.append(image)
+            box.append(Gtk.Box(css_classes=['dash'], halign=Gtk.Align.CENTER))
         self.set_child(box)
         self.connect('clicked', lambda *_: bar.go(win['id']))
 
     def update(self, win):
+        if self.mark:
+            self.mark.set_text('===' if win.get('is_focused') else '...')
         self.set_css_classes(['app'] + ['focused']*bool(win.get('is_focused')) + ['asleep']*bool(win.get('suspended')))
         title = ' '.join((win.get('title') or win.get('app_id') or 'Window').split())
         self.set_tooltip_text(title[:90] + ' · suspended, click to relaunch' if win.get('suspended') else lang.own(title[:90]))
@@ -333,7 +345,7 @@ class Bar:
 
         win = self.win = Gtk.Window(title='AsciiWm Bar', decorated=False, resizable=False)
         families = {f.get_name() for f in win.get_pango_context().list_families()}
-        self.symbols = 'Material Symbols Rounded' in families
+        self.symbols = not dl.bar_ascii() and 'Material Symbols Rounded' in families
         self.theme = Gtk.IconTheme.get_for_display(win.get_display())
         LS.init_for_window(win)
         LS.set_namespace(win, NAME.replace('.', '-'))
@@ -500,13 +512,17 @@ class Bar:
 
     def right(self):
         self.media_ring = Ring(self, 'music_note', 'PLAY')
-        self.media_text = label('main', chars=16)
+        self.pulse = Pulse(self, TALL)
         media = line(6)
         media.append(self.media_ring)
-        if not TALL:
-            media.append(self.media_text)
+        media.append(self.pulse)
         self.media = button(media, '', lambda: self.play('play-pause'))
         on_press(self.media, 3, lambda *_: self.play('next'))
+        on_press(self.media, 2, lambda *_: self.card('media')())
+        motion = Gtk.EventControllerMotion()
+        motion.connect('enter', lambda *_: self.pulse.hover(True))
+        motion.connect('leave', lambda *_: self.pulse.hover(False))
+        self.media.add_controller(motion)
         self.media.set_visible(False)
 
         self.cpu_ring = Ring(self, 'memory', 'CPU')
@@ -530,7 +546,7 @@ class Bar:
         self.bat_ring = Ring(self, 'battery_full', 'BAT')
         self.battery = button(self.bat_ring, '', lambda: run(AWMW, 'toggle', 'thermal'))
         self.battery.set_visible(False)
-        self.swatch = button(Gtk.Box(css_classes=['swatch'], valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER),
+        self.swatch = button(label('word', 'BG') if self.ascii else Gtk.Box(css_classes=['swatch'], valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER),
                              '', lambda: run(AWM, 'bg', 'cycle'))
         for w in (self.mic, self.light):
             w.set_visible(False)
@@ -540,7 +556,7 @@ class Bar:
         clock = line(2 if TALL else 7)
         clock.append(self.time)
         clock.append(self.date)
-        gear = label('glyph' if self.symbols else 'main', 'tune' if self.symbols else '⚙')
+        gear = label('glyph' if self.symbols else 'main', 'tune' if self.symbols else 'SET')
         day = button(clock, 'Calendar', self.card('calendar'))
         gear = button(gear, 'Settings', self.card('settings'))
         self.cards.update(sysmon=self.stats, quick=self.light, thermal=self.battery, power=self.power,
@@ -627,6 +643,14 @@ class Bar:
             if b:
                 found.append(Item(skin.QUIET, 0, *b, .16))
                 found.append(Item(skin.GAUGE, 0, *b, ring.value, skin.rgb(WARN if ring.warn else self.accent)))
+        b = bounds(self.pulse)
+        if b:
+            if not TALL:
+                # Only the caption owns a spectrum, never the transport or the island rim.
+                pad = self.pulse.padding(b[2])
+                found.append(Item(skin.LYRICS, 0, *b, pad))
+                b = (b[0]+pad, b[1], b[2]-2*pad, b[3])
+            found.append(Item(skin.QUIET, 0, *b, .06))
         b = self.radar.get_visible() and bounds(self.radar)
         if b:
             found.append(Item(skin.QUIET, 0, *b, .45))
@@ -790,7 +814,8 @@ class Bar:
         for step in making_room(self.idle):
             if fits():
                 break
-            if step not in gone and (step == 'wide date' or step in wanted or isinstance(step, int) and step < most):
+            if step not in gone and (step == 'wide date' or step in wanted or
+                                     'media' in wanted and step in ('compact media', 'mini media') or isinstance(step, int) and step < most):
                 gone.append(step)
                 self.arrange(wanted, gone)
         if gone and fits():
@@ -808,6 +833,7 @@ class Bar:
 
     def arrange(self, wanted, gone):
         shown = wanted.difference(gone)
+        self.pulse.compact(2 if 'mini media' in gone else int('compact media' in gone))
         self.draw_date(room='wide date' not in gone)
         self.show_icons(min([ICONS, *(g for g in gone if isinstance(g, int))]))
         for name, w in self.parts.items():
@@ -886,8 +912,8 @@ class Bar:
                 d['name'] + (f' {d["battery"]}%' if d['battery'] is not None else '') for d in live)) or
                 ('Bluetooth · nothing connected' if bt['on'] else 'Bluetooth is off'))
         if speed:
-            self.down.set_text('↓ ' + dd.rate(speed[0]))
-            self.up.set_text('↑ ' + dd.rate(speed[1]))
+            self.down.set_text('v ' + dd.rate(speed[0]))
+            self.up.set_text('^ ' + dd.rate(speed[1]))
             self.speed.set_tooltip_text('Download and upload per second · click for the stability test')
         data = known.get('data')
         if data:
@@ -919,18 +945,18 @@ class Bar:
         return False
 
     def poll(self):
-        media, light, turn, card = None, None, 0, dd.Graphics()
+        light, turn, card = None, 0, dd.Graphics()
         while True:
             if turn % 2 == 0 or self.wake.is_set():
-                media, light = dd.track(self.player), dd.backlight()
+                light = dd.backlight()
             self.wake.clear()
-            GLib.idle_add(self.system, dd.cpu_times(), dd.memory(), dd.battery(), dd.audio(dd.SINK), media,
+            GLib.idle_add(self.system, dd.cpu_times(), dd.memory(), dd.battery(), dd.audio(dd.SINK),
                           dd.audio(dd.MIC), light, dd.recording(), (RUNTIME / ZEN_MARK).exists(),
                           None if 'gpu' in self.hidden else card.look(time.monotonic()))
             turn += 1
             self.wake.wait(3)
 
-    def system(self, cpu, ram, battery, audio, media, mic, light, filming, zen, gpu):
+    def system(self, cpu, ram, battery, audio, mic, light, filming, zen, gpu):
         self.want(mic=mic, brightness=light is not None)
         if mic:
             self.mic_ring.symbol('mic_off' if mic[1] else 'mic', 'OFF' if mic[1] else 'MIC')
@@ -967,16 +993,7 @@ class Bar:
             self.bat_ring.symbol('bolt' if plugged else 'battery_full', 'BAT')
             self.bat_ring.update(pct/100, pct <= 20 and not plugged)
             self.battery.set_tooltip_text(f'Battery {pct}%' + (' · plugged in' if plugged else ''))
-        _, self.player, fields = media
-        self.want(media=fields and fields[4])
         self.fit()
-        if fields:
-            playing, length = fields[0] == 'Playing', dd.duration(fields[2])
-            self.media_ring.symbol('pause' if playing else 'play_arrow', 'STOP' if playing else 'PLAY')
-            self.media_ring.update(dd.duration(fields[1])/length if length else 0)
-            self.media_text.set_text(lang.own(fields[4]))
-            self.media.set_tooltip_text(' · '.join(filter(None, [fields[4], fields[3]]))[:90] +
-                                        '\nclick to play or pause, right-click for the next one')
         if self.mtime() != self.palette_mtime:
             self.colors, self.palette_mtime = dl.shell_palette(), self.mtime()
             self.restyle()
@@ -986,6 +1003,7 @@ class Bar:
         """Another edge needs another shape. Same process, so whoever started the bar still knows it."""
         if self.stream and self.stream.poll() is None:
             self.stream.terminate()
+        self.pulse.stop()
         os.execve(sys.executable, [sys.executable] + sys.argv, CHILD_ENV)
 
     def prefs_changed(self, *_):
@@ -993,9 +1011,8 @@ class Bar:
             self.move()
         hidden, chosen = dl.bar_hidden(), bool(self.skin) and dl.bar_ascii()
         if chosen != self.ascii:
-            self.ascii, self.fitted = chosen, None
-            self.dress()
-            self.fit()
+            # The plain and ASCII controls are built with different labels.
+            self.move()
         if dl.clock_12() != self.half_days:
             self.half_days = dl.clock_12()
             self.tell_time()
@@ -1005,6 +1022,8 @@ class Bar:
             self.show(self.st)
             self.wake.set()
             self.link_wake.set()
+
+        self.pulse.configure()
 
     def spoken(self):
         """Another language: other widths, and texts made from parts."""
@@ -1094,11 +1113,13 @@ class Bar:
         self.show(dl.state() or {})
         self.tick()
         self.win.present()
+        self.pulse.start()
         self.prefs_file = Gio.File.new_for_path(str(dl.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.prefs_file.connect('changed', self.prefs_changed)
         for work in (self.follow, self.poll, self.remember, self.link_poll, self.outside):
             threading.Thread(target=work, daemon=True).start()
         self.loop.run()
+        self.pulse.stop()
         if self.stream and self.stream.poll() is None:
             self.stream.terminate()
 
