@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Replay pointer entry + native snips in a disposable desktop, never the host."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import argparse
 import io
 import json
@@ -62,6 +62,19 @@ def verify_peer(sock, pid):
     creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
     if struct.unpack('iii', creds)[:2] != (pid, os.getuid()):
         raise RuntimeError('Wrong display owner; refusing test')
+
+
+@contextmanager
+def demo_player(rt, env, log):
+    # Discovery uses MPRIS, not playerctl -l. Keep the transport spy below
+    # and publish a paused player on a private bus visible to the bar.
+    sock = rt/'asciiwm-canvas-demo.bus'
+    address = f'unix:path={sock}'
+    with child(['dbus-daemon', '--session', '--nofork', '--address=' + address], env, log):
+        until(sock.is_socket, 'demo bus')
+        with child([sys.executable, HERE/'demo_player.py'], dict(env, DBUS_SESSION_BUS_ADDRESS=address), log):
+            until((rt/'player-ready').exists, 'MPRIS player')
+            yield
 
 
 def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
@@ -181,7 +194,8 @@ esac"""}.items():
                         'xwayland disable\ndefault_border none\nfocus_follows_mouse no\n'
                         'for_window [app_id="[.]AsciiWm$"] floating enable, '
                         'resize set width 1440 px height 900 px, move position 0 px 44 px\n')
-    with child(['sway', '-c', swayconf], env, log) as sway:
+    player = demo_player(rt, env, log) if jump else nullcontext()
+    with player, child(['sway', '-c', swayconf], env, log) as sway:
         outer = rt/'wayland-1'
         until(outer.is_socket, 'headless Sway')
         env['WAYLAND_DISPLAY'] = outer.name
