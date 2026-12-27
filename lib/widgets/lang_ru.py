@@ -187,6 +187,8 @@ WORDS = {
     'Radar': 'Радар',
     'Title': 'Заголовок',
     'System tray': 'Системный лоток',
+    'ASCII files': 'Файлы ASCII',
+    'File and folder icons for this user. Reopen your file manager if needed.': 'Значки файлов и папок для этой учётной записи. При необходимости заново откройте файловый менеджер.',
     'ASCII icons': 'Значки ASCII',
     'Bar, tray and launcher. Hover to see the original icon.': 'На панели, в трее и в меню приложений наведите указатель на значок, чтобы увидеть оригинал.',
     'App icons': 'Значки окон',

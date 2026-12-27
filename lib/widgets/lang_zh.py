@@ -186,6 +186,8 @@ WORDS = {
     'Radar': '雷达',
     'Title': '窗口标题',
     'System tray': '系统托盘',
+    'ASCII files': 'ASCII 文件图标',
+    'File and folder icons for this user. Reopen your file manager if needed.': '为此用户启用文件和文件夹图标。必要时重新打开文件管理器。',
     'ASCII icons': 'ASCII 图标',
     'Bar, tray and launcher. Hover to see the original icon.': '在状态栏、托盘和启动器中悬停可查看原图标。',
     'App icons': '应用图标',

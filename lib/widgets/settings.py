@@ -57,6 +57,7 @@ import chars  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import lang  # noqa: E402
 import pointers  # noqa: E402
+import file_icons  # noqa: E402
 import widget_tools as wt  # noqa: E402
 
 SLEEPS = (0, 2, 5, 10, 30)
@@ -438,7 +439,9 @@ class Settings:
             self.pictures[path] = pic
             thumbs.append(b)
         self.even(thumbs, 8, 2)
-        self.section('App windows')
+        self.section('App windows', Gtk.Box(hexpand=True),
+                     self.switch('file-icons', 'ASCII files', lambda on: run(AWM, 'icons', 'on' if on else 'off'),
+                                 'File and folder icons for this user. Reopen your file manager if needed.'))
         self.switches([
             self.switch('glass', 'See-through', self.set_glass, 'Show the background through every app'),
             self.switch('blur', 'Blur background', lambda on: dl.tune({('decorations', 'blur'): on}),
@@ -992,6 +995,7 @@ class Settings:
                 (b.remove_css_class if key in hidden else b.add_css_class)('lit')
             dl.show_switch(self.controls['bar-ascii'], dl.bar_ascii())
             dl.show_switch(self.controls['ascii-icons'], dl.prefs().get('ascii_icons', True) is not False)
+            dl.show_switch(self.controls['file-icons'], file_icons.enabled())
             self.show_music()
             dl.show_switch(self.controls['cards-ascii'], dl.cards_ascii())
             dl.show_switch(self.controls['menu-ascii'], dl.menu_ascii())
