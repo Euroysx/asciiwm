@@ -1,11 +1,9 @@
-// The deep sea: solid things are drawn into a small depth buffer of cells, `py`, and lit later.
-// Same clock and units as legends.h (y down, screen height = -1..1).
 typedef struct {
-    float z, nx, ny, nz, r, g, b, u, v; // u runs along a part, v across it (-1..1)
+    float z, nx, ny, nz, r, g, b, u, v;
     int id;
 } PyHit;
 static PyHit *py;
-static float py_floor = 9; // parts are cut off below this height
+static float py_floor = 9;
 static void py_clear(bool first) {
     if (first) {
         free(py);
@@ -15,7 +13,6 @@ static void py_clear(bool first) {
     for (int k = 0; k < GW * GH; k++)
         py[k].z = -1e9f, py[k].id = 0;
 }
-// Parts with the same id melt into each other when their depths are close.
 static void py_put(int i, int j, PyHit h, float melt) {
     PyHit *p = &py[j * GW + i];
     float d = h.z - p->z;
@@ -44,7 +41,6 @@ static void py_cone(V3 a, V3 b, float ra, float rb, Ink c, int id, float u0, flo
             py_put(i, j, (PyHit){a.z + (b.z - a.z) * t + r * nz, ox, oy, nz, c.r, c.g, c.b, u0 + t * l, (ox * -dy + oy * dx) / l, id}, melt);
         }
 }
-// Ellipsoid, turned by `ang` in the plane of the screen.
 static void py_egg(V3 c0, float rx, float ry, float rz, float ang, Ink c, int id, float melt) {
     float R = fmaxf(rx, ry), cs = cosf(ang), sn = sinf(ang);
     int i0 = MAX(0, lg_i(c0.x - R)), i1 = MIN(GW - 1, lg_i(c0.x + R)), j0 = MAX(0, lg_j(c0.y - R)), j1 = MIN(GH - 1, lg_j(fminf(py_floor, c0.y + R)));
@@ -59,17 +55,14 @@ static void py_egg(V3 c0, float rx, float ry, float rz, float ang, Ink c, int id
         }
 }
 static V3 py_at(Point p, float z) { return (V3){p.x, p.y, z}; }
-static float py_lit(const PyHit *h, float x, float y, float z) { // Lambert, for a direction that need not be unit
+static float py_lit(const PyHit *h, float x, float y, float z) {
     return sat((h->nx * x + h->ny * y + h->nz * z) / (sqrtf(x * x + y * y + z * z) + 1e-5f));
 }
-// Outline and slope characters where a surface turns away from you.
 
-// ---- angler: you are the light on the end of the line. All there is to see is
-// what you happen to shine on.
 #define AN_TEETH 19
 static float an_t, an_near, an_open, an_glow;
 static Point an_p, an_v, an_at;
-static float an_lip(float u, bool low, float open) { // the grim curve of the mouth, in fish units
+static float an_lip(float u, bool low, float open) {
     float w = sqrtf(fmaxf(0, 1 - u * u)), droop = .20f * u * u * u * u + .10f * u * u;
     return .24f + droop + (low ? .46f * open + .02f : -.40f * open - .02f) * powf(w, .75f);
 }
@@ -86,10 +79,9 @@ static void angler(bool first) {
     if (an_t >= 0 && (an_t += dt) > 4.2f)
         an_t = -1, lg_rest = 0;
     float T = an_t, lunge = T < 0 ? 0 : step3(0, .20f, T) * step3(1.7f, 1.25f, T), still = energy > .1f ? 0 : 1;
-    // Hold still and it dares to come closer.
     an_near += ((T > 1.5f ? 0 : still) - an_near) * (1 - expf(-dt * (T > 1.5f ? 5 : still ? .30f : 1.3f)));
     float goalx = (T >= 0 && T < 1.7f ? an_at.x : lg_px * .74f), goaly = (T >= 0 && T < 1.7f ? an_at.y - .24f * 1.4f : lg_py * .55f + .02f), k = T >= 0 && T < .3f ? 130 : 2.4f, c0 = T >= 0 && T < .3f ? 20 : 2.6f;
-    for (float left = dt; left > 0; left -= .02f) { // small steps: a stiff spring must not explode on a slow machine
+    for (float left = dt; left > 0; left -= .02f) {
         float h = fminf(left, .02f);
         an_v.x += ((goalx - an_p.x) * k - an_v.x * c0) * h, an_v.y += ((goaly - an_p.y) * k - an_v.y * c0) * h, an_p.x += an_v.x * h, an_p.y += an_v.y * h;
     }
@@ -101,14 +93,14 @@ static void angler(bool first) {
 #define AF(u, v) P(fx + (u) * sc, fy + (v) * sc)
     py_clear(first);
     Ink bone0 = {.95f, 1.0f, .86f, .8f, 0};
-    for (int row = 0; row < 2; row++) // needles, no two alike, that cannot all fit in one mouth
+    for (int row = 0; row < 2; row++)
         for (int low = 0; low < 2; low++)
             for (int n = 0; n < AN_TEETH; n++) {
                 float u = ((n + .5f + .5f * (rand1(n * 7 + low * 31 + row * 97) - .5f)) / AN_TEETH * 2 - 1) * (.93f - .05f * row), big = (.13f + .25f * rand1(n * 5 + low * 13 + row * 59) * (1 - .5f * u * u)) * (row ? .62f : 1), y0 = an_lip(u / .98f, low, open), lean = (rand1(n * 3 + low * 17 + row) - .5f) * .10f - .06f * u;
                 Point a = AF(u * .86f, y0 + (low ? .02f : -.02f)), b = AF((u + lean) * .86f, y0 + (low ? -big : big));
                 py_cone(py_at(a, row ? .20f : .44f), py_at(b, row ? .28f : .56f), .020f * sc, .004f, bone0, row ? 61 : 60, 0, 0);
             }
-    for (int n = 0; n < 7; n++) { // barbels under the chin, each with a tiny lamp of its own
+    for (int n = 0; n < 7; n++) {
         float u = (n - 3) * .19f, y0 = an_lip(u, true, open) + .22f;
         Point o = AF(u * .86f, y0);
         for (int s = 1; s <= 7; s++) {
@@ -144,22 +136,22 @@ static void angler(bool first) {
                 float l = light * (.18f + 1.05f * dl) * (.62f + .55f * wart + .25f * wart2) * (1 + .7f * lip0 + .5f * brow);
                 p = (Ink){.95f * l + .020f, .74f * l + .034f, .72f * l + .060f, 0, wart2 > .74f ? 'o' : 0};
                 float scar = 9;
-                for (int c1 = 0; c1 < 3; c1++) // somebody got away once
+                for (int c1 = 0; c1 < 3; c1++)
                     scar = fminf(scar, fabsf((u + .80f - c1 * .10f) - (v + .50f) * .55f) + .04f * sat(fabsf(v + .30f) - .30f) * 20);
                 if (scar < .016f)
                     p = (Ink){1.25f * l, .82f * l, .80f * l, 0, '/'};
-                float spot = noise(u * 17 + 70, floorf((v + 2) / .11f) * 9), line0 = fabsf(fmodf(v + 2, .11f) - .055f); // rows of cold little lamps, seen from far away
+                float spot = noise(u * 17 + 70, floorf((v + 2) / .11f) * 9), line0 = fabsf(fmodf(v + 2, .11f) - .055f);
                 if (line0 < .010f && spot > .72f && a > .35f && e > 1.4f && (v < l0 - .10f || v > l1 + .08f || a > .92f)) {
                     float b = (.16f + .20f * (.5f + .5f * sinf(t * 1.3f + u * 7 + v * 5))) * (1 - .6f * lunge);
                     p.r += b * .25f, p.g += b * .85f, p.b += b * 1.1f, p.ch = '.';
                 }
-                if (a < .90f && v > l0 && v < l1) { // the way in
+                if (a < .90f && v > l0 && v < l1) {
                     float depth = sat(fminf(v - l0, l1 - v) * 5), rib = .5f + .5f * sinf(hypotf(u * .8f, (v - .28f) * 1.5f) * 34 - t * 1.2f), fl = light * (1 - .72f * depth);
                     p = (Ink){.62f * fl * (.4f + .7f * rib) + .010f, .16f * fl * (.4f + .6f * rib), .20f * fl * (.4f + .6f * rib) + .008f, 0, rib < .16f ? '(' : 0};
                     if (p.ch && u > 0)
                         p.ch = ')';
                 }
-                if (e < 1) { // milky, patient, and always on the light
+                if (e < 1) {
                     Point ec = eyes[u > 0];
                     float gx1 = fmaxf(-.42f, fminf(.42f, (lg_px - ec.x) * .75f)), gy1 = fmaxf(-.40f, fminf(.40f, (lg_py - ec.y) * .75f)), ex = (a - .60f) * s0 / .185f - gx1, ey = (v + .30f) / .185f - gy1, r = hypotf(ex, ey), f = .5f + .5f * sinf(atan2f(ey, ex) * 17 + r * 6), lid = v + .30f < -.185f * (.42f - .16f * (a - .60f) / .185f) + .02f * sinf(a * 40), sph = sqrtf(1 - e * e);
                     float el = light * 1.15f * (.45f + .55f * sph) + shine * expf(-r * r * 2.5f);
@@ -170,7 +162,7 @@ static void angler(bool first) {
                         p = (Ink){.50f * l + .01f, .40f * l + .01f, .42f * l + .015f, 0, '='};
                 } else if (e < 1.14f)
                     p = lg_lit(p, .35f);
-                if (inside > 0) { // your light, seen from outside, through flesh and between teeth
+                if (inside > 0) {
                     float r2 = sq(x - an_at.x) * 1.0f + sq((y - an_at.y) * 1.2f), w = inside * expf(-r2 * 5) * (.7f + .3f * sinf(t * 11));
                     p.r += .85f * w * (.5f + .6f * wart), p.g += .16f * w, p.b += .10f * w;
                     if (fabsf(v - l0) < .022f && a < .9f)
@@ -201,18 +193,18 @@ static void angler(bool first) {
                 p.d = .02f;
             lg_buf[q] = p;
         }
-    for (int n = 0; n < 200; n++) { // marine snow
+    for (int n = 0; n < 200; n++) {
         float z = .4f + .6f * rand1(n + 9), x = fmodf(rand1(n) * 40 + .05f * sinf(t * .4f + n) - lg_px * .05f * z + .02f * t * z, 2 * side + .2f) - side - .1f, y = fmodf(rand1(n + 300) * 40 + t * .045f * z, 2.1f) - 1.05f, d2 = sq(x - lg_px) + sq(y - lg_py), l = an_glow * .95f / sq(1 + d2 * 7) + .045f;
         dm_add(lg_i(x), lg_j(y), l * .55f * z, l * .85f * z, l * .80f * z, l > .3f ? '*' : '.');
     }
-    for (int n = 0; n < 34; n++) { // the ones that came to look, like you were meant to make them
+    for (int n = 0; n < 34; n++) {
         float w = .5f + .5f * rand1(n + 5), a = t * (.35f + .4f * rand1(n + 80)) * (n & 1 ? 1 : -1) + n * 2.4f, r = (.16f + .34f * rand1(n + 40)) * (1 + .15f * sinf(t * .9f + n)) + 2.6f * lunge + (1 - an_glow) * .4f, x = lg_px + cosf(a) * r * 1.25f, y = lg_py + sinf(a) * r * .8f + .02f * sinf(t * 3 + n), l = an_glow * w / (1 + 7 * (sq(x - lg_px) + sq(y - lg_py)));
         bool left = (n & 1 ? -sinf(a) : sinf(a)) < 0;
         if (l < .05f)
             continue;
         lg_put(lg_i(x), lg_j(y), (Ink){.75f * l, 1.0f * l, 1.1f * l, .95f, left ? '<' : '>'}), lg_put(lg_i(x) + (left ? 1 : -1), lg_j(y), (Ink){.45f * l, .75f * l, .85f * l, .8f, left ? '-' : '-'}), lg_put(lg_i(x) + (left ? 2 : -2), lg_j(y), (Ink){.4f * l, .6f * l, .7f * l, .7f, left ? '<' : '>'});
     }
-    if (an_glow > .05f) { // the lure: a bead of light in a frill
+    if (an_glow > .05f) {
         dm_glow(lg_px, lg_py, .075f, .85f * an_glow, 1.2f * an_glow, 1.0f * an_glow);
         for (int n = 0; n < 9; n++) {
             float a = n * tau / 9 + .3f * sinf(t * 1.7f + n), r = .055f + .020f * sinf(t * 2.3f + n * 2);

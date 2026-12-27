@@ -1,8 +1,3 @@
-//! Runtime per-window opacity over the IPC `opacity` verb. A bare window reads
-//! the `[decorations]` focus-dependent default; a rule or the setter writes a
-//! pin into the stored `AppliedWindowRule`, and a pinned window reads that one
-//! value in both focus states.
-
 use super::{
     Fixture, config, first_popup_surface, keyboard_focus, map_popup, map_window, server_surface,
     window_by_app_id,
@@ -74,7 +69,6 @@ fn out_of_range_value_errors() {
             "opacity {bad} must be rejected"
         );
     }
-    // A rejected set leaves the stored value untouched.
     assert_eq!(read_opacity(&mut f, None), 1.0);
 }
 
@@ -86,7 +80,6 @@ fn id_selector_targets_unfocused_window() {
     map_window(&mut f, id, "first", (400, 300));
     map_window(&mut f, id, "second", (400, 300));
 
-    // `second` mapped last, so it holds focus; target `first` by id.
     let first = window_by_app_id(&mut f, "first").unwrap();
     let first_id = f.state().stage.id_of(&first).unwrap().0;
 
@@ -103,7 +96,6 @@ fn id_selector_targets_unfocused_window() {
         read_opacity(&mut f, Some(WindowSelector::Id(first_id))),
         0.6
     );
-    // The focused window (`second`) is untouched.
     assert_eq!(read_opacity(&mut f, None), 1.0);
 }
 
@@ -137,8 +129,6 @@ widget = true
     let id = f.add_client();
     map_window(&mut f, id, "dim", (400, 300));
 
-    // Widgets never take focus, so reach it by id rather than the default
-    // (focused) selector.
     let window = window_by_app_id(&mut f, "dim").unwrap();
     let window_id = f.state().stage.id_of(&window).unwrap().0;
 
@@ -155,14 +145,9 @@ widget = true
         read_opacity(&mut f, Some(WindowSelector::Id(window_id))),
         0.7
     );
-    // The rule's other field must survive the opacity-only field update.
     assert!(window.is_widget());
 }
 
-/// A toplevel can carry its app_id before its first buffer, and its rule is
-/// stored then, but the placement rewrites that record when it comes. A set in
-/// between would be lost, so `opacity <v>` refuses until the window is on
-/// screen, and the rule's value stands.
 #[test]
 fn set_on_a_window_that_is_not_on_screen_yet_is_refused() {
     let mut f = Fixture::with_config(config(
@@ -218,8 +203,6 @@ fn app_id_selector_matches_case_insensitive_substring() {
     map_window(&mut f, id, "alpha", (400, 300));
     map_window(&mut f, id, "beta", (400, 300));
 
-    // `beta` mapped last, so it holds focus; target `alpha` by an
-    // uppercase substring of its lowercase app_id.
     let set = dispatch(
         Request::Opacity {
             window: Some(WindowSelector::AppId("ALPH".into())),
@@ -233,7 +216,6 @@ fn app_id_selector_matches_case_insensitive_substring() {
         read_opacity(&mut f, Some(WindowSelector::AppId("ALPH".into()))),
         0.5
     );
-    // The focused window (`beta`) is untouched.
     assert_eq!(read_opacity(&mut f, None), 1.0);
 }
 
@@ -256,7 +238,6 @@ opacity_focused = 0.9
     let second = window_by_app_id(&mut f, "second").unwrap();
     let second_id = f.state().stage.id_of(&second).unwrap().0;
 
-    // `second` mapped last, so it holds focus.
     assert_eq!(read_opacity(&mut f, None), 0.9);
     assert_eq!(
         read_opacity(&mut f, Some(WindowSelector::Id(first_id))),
@@ -298,7 +279,6 @@ opacity = 0.7
     let pinned = window_by_app_id(&mut f, "pinned").unwrap();
     let pinned_id = f.state().stage.id_of(&pinned).unwrap().0;
 
-    // `other` mapped last, so `pinned` reads its pin while unfocused.
     assert_eq!(
         read_opacity(&mut f, Some(WindowSelector::Id(pinned_id))),
         0.7
@@ -378,7 +358,6 @@ opacity = 1.0
     let term = window_by_app_id(&mut f, "term").unwrap();
     let term_id = f.state().stage.id_of(&term).unwrap().0;
 
-    // `term` mapped last, so it holds focus.
     assert_eq!(
         read_opacity(&mut f, Some(WindowSelector::Id(firefox_id))),
         1.0
@@ -419,7 +398,6 @@ opacity_focused = 0.9
     f.state().enter_fullscreen(&fs, Some(output.clone()));
     f.double_roundtrip(id);
 
-    // Exempt even from `opacity_focused`.
     assert_eq!(keyboard_focus(&mut f), Some(server_surface(&fs)));
     assert_eq!(read_opacity(&mut f, Some(WindowSelector::Id(fs_id))), 1.0);
 
@@ -448,8 +426,6 @@ widget = true
     let id = f.add_client();
     map_window(&mut f, id, "clock", (400, 300));
 
-    // Widgets never take focus, so reach it by id rather than the default
-    // (focused) selector.
     let clock = window_by_app_id(&mut f, "clock").unwrap();
     let clock_id = f.state().stage.id_of(&clock).unwrap().0;
 
@@ -459,10 +435,6 @@ widget = true
     );
 }
 
-/// A popup grab moves the seat's keyboard focus onto the popup surface at the
-/// first key event, so the parent's own surface stops holding focus while its
-/// menu is keyed through. The parent is still the focused window, and must not
-/// dim under its own menu.
 #[test]
 fn a_window_stays_focused_while_its_popup_holds_the_keyboard() {
     let mut f = Fixture::with_config(config(

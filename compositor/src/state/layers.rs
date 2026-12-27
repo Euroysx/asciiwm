@@ -1,11 +1,3 @@
-//! Layer-surface ordering. The wlr-layer protocol defines no z-order within a
-//! layer, so map order decides unless `layer_order` window rules rank surfaces
-//! explicitly. Render, hit-testing, and focus scans all take the order from
-//! here, so visual z, input z, and focus priority cannot disagree.
-//!
-//! Also home to [`CanvasLayer`] — a layer surface pinned to a canvas position
-//! by rule instead of anchored through a LayerMap.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use smithay::output::Output;
@@ -15,12 +7,6 @@ use smithay::wayland::shell::wlr_layer::Anchor;
 
 use super::AsciiWm;
 
-/// Where `layer` is drawn, given `geo`, its map rect: the attached buffer's
-/// size at the location arranged for its configured size. Until the client
-/// acks a configure that changes that size, the old buffer would sit at the
-/// new location (a bottom-anchored bar that grows would flash it at the top of
-/// the grown rect), so it stays against the edges the surface is anchored to
-/// instead, centred on an axis anchored to both edges or neither.
 fn drawn_layer_rect(
     layer: &smithay::desktop::LayerSurface,
     geo: Rectangle<i32, Logical>,
@@ -45,8 +31,6 @@ fn drawn_layer_rect(
     Rectangle::new(geo.loc + Point::from((dx, dy)), geo.size)
 }
 
-/// How far a buffer `slack` px short of its configured span moves along an
-/// axis, by which of the axis's two edges the surface is anchored to.
 fn anchored_shift(slack: i32, near: bool, far: bool) -> i32 {
     match (near, far) {
         (true, false) => 0,
@@ -55,27 +39,16 @@ fn anchored_shift(slack: i32, near: bool, far: bool) -> i32 {
     }
 }
 
-/// Whether `layer` has a buffer. smithay sets the committed `last_acked` on
-/// every commit that leaves the surface with a buffer and clears it on every
-/// commit that leaves it without one, so it tracks the buffer exactly.
 pub(crate) fn layer_is_mapped(layer: &smithay::desktop::LayerSurface) -> bool {
     layer.cached_state().last_acked.is_some()
 }
 
-/// [`layer_is_mapped`] as [`layer_just_mapped`] saw it: smithay merges a commit
-/// into the layer's state before the commit handler runs, and a hide resets the
-/// role to look like one that never mapped.
 #[derive(Default)]
 struct LayerWasMapped {
     at_last_commit: AtomicBool,
     since_role_created: AtomicBool,
 }
 
-/// Whether the commit being handled mapped `layer`: its first buffer, or the
-/// first after a hide. Each call records the state the next one compares
-/// against and [`layer_counts_for_exclusive_focus`] reads, so it has to see every
-/// commit of the layer. A child surface's commit leaves the layer's state alone and
-/// never reads as a map.
 pub(crate) fn layer_just_mapped(layer: &smithay::desktop::LayerSurface) -> bool {
     let mapped = layer_is_mapped(layer);
     let was_mapped = smithay::wayland::compositor::with_states(layer.wl_surface(), |states| {
@@ -91,10 +64,6 @@ pub(crate) fn layer_just_mapped(layer: &smithay::desktop::LayerSurface) -> bool 
     mapped && !was_mapped
 }
 
-/// Whether `layer` can hold the keyboard exclusively: it has a buffer, or its
-/// role has never had one. A launcher takes the keyboard from its first commit,
-/// before its first frame, while a layer hidden after mapping waits for its next
-/// map; smithay leaves the two looking the same, so the record tells them apart.
 pub(crate) fn layer_counts_for_exclusive_focus(layer: &smithay::desktop::LayerSurface) -> bool {
     layer_is_mapped(layer) || layer_never_mapped(layer)
 }
@@ -108,8 +77,6 @@ fn layer_never_mapped(layer: &smithay::desktop::LayerSurface) -> bool {
     })
 }
 
-/// Forget what earlier roles on `surface` mapped, so a new role counts as never
-/// mapped even if the last one only hid.
 pub(crate) fn reset_layer_map_record(surface: &WlSurface) {
     smithay::wayland::compositor::with_states(surface, |states| {
         if let Some(record) = states.data_map.get::<LayerWasMapped>() {
@@ -119,8 +86,6 @@ pub(crate) fn reset_layer_map_record(surface: &WlSurface) {
     });
 }
 
-/// Whether `surface`'s layer role has yet to be sent its initial configure. A
-/// surface with no layer role, such as a layer's popup, owes none.
 pub(crate) fn layer_owes_initial_configure(surface: &WlSurface) -> bool {
     smithay::wayland::compositor::with_states(surface, |states| {
         states
@@ -130,42 +95,21 @@ pub(crate) fn layer_owes_initial_configure(surface: &WlSurface) -> bool {
     })
 }
 
-/// Whether `layer` has yet to make the initial commit a configure answers. Its
-/// committed state is then smithay's default, zero size and no anchors, which
-/// no client commit can produce (a zero size needs both anchors of its axis,
-/// and smithay rejects the rest). That holds before a role's first commit,
-/// after a role is destroyed and re-created, and after a commit that removes
-/// the buffer, which smithay answers by resetting the role. No commit seen in
-/// that state, the unmapping one or a child surface's, is owed a configure.
 pub(crate) fn layer_awaits_initial_commit(layer: &smithay::desktop::LayerSurface) -> bool {
     let state = layer.cached_state();
     state.size.w == 0 && state.size.h == 0 && state.anchor.is_empty()
 }
 
-/// A layer surface pinned to a canvas position instead of being anchored
-/// via LayerMap. Created when a layer's namespace matches a rule with `position`.
 pub struct CanvasLayer {
     pub surface: smithay::desktop::LayerSurface,
-    /// Rule position (Y-up, window-centered) — converted to canvas coords after first commit.
     pub rule_position: (i64, i64),
-    /// Internal canvas position (Y-down, top-left). None until first commit reveals size.
     pub position: Option<asciiwm::canvas::CanvasLoc>,
     pub namespace: String,
-    /// The output it was created for, entered then unless it is a placeholder
-    /// (no monitor attached). Until the layer has a position it is told this
-    /// output's scale. Its logical size fills a dimension the client requests as 0.
     pub output: Output,
-    /// Last size sent in a configure; a changed request re-configures.
     pub configured_size: Option<smithay::utils::Size<i32, Logical>>,
 }
 
 impl AsciiWm {
-    /// Layer-shell surfaces of `layer` on `output` with their mapped
-    /// geometries, topmost first. The protocol has no z-order within a
-    /// wlr-layer, so map order decides (newest on top) unless `layer_order`
-    /// window rules rank surfaces explicitly (higher on top; ties keep map
-    /// order). Render, hit-testing, and focus scans all use this, so visual
-    /// z, input z, and focus priority can't disagree.
     pub fn layers_on_sorted(
         &self,
         output: &Output,
@@ -175,7 +119,6 @@ impl AsciiWm {
         smithay::utils::Rectangle<i32, smithay::utils::Logical>,
     )> {
         let map = smithay::desktop::layer_map_for_output(output);
-        // Rule resolution globs per surface; skip it when no rule ranks layers.
         let has_orders = self
             .config
             .window_rules
@@ -209,11 +152,6 @@ impl AsciiWm {
             .collect()
     }
 
-    /// The window rule applying to the canvas layer at `idx`. Rules resolve per
-    /// *instance* — the count of same-namespace canvas layers ahead of this one
-    /// in the Vec, the same `existing_count` `new_layer_surface` computed — so
-    /// creation-time, render-time and inventory lookups all land on the same
-    /// positioned rule.
     pub fn canvas_layer_applied_rule(
         &self,
         idx: usize,
@@ -227,8 +165,6 @@ impl AsciiWm {
             .resolve_window_rules_for_layer_instance(&cl.namespace, "", instance_idx)
     }
 
-    /// The chrome a canvas layer wears. A layer never gets a title bar and does
-    /// not inherit `[decorations]`, so this is the per-rule opt-in border alone.
     pub fn canvas_layer_chrome(&self, idx: usize) -> asciiwm::canvas::Chrome {
         asciiwm::canvas::Chrome {
             bar: 0,
@@ -239,12 +175,6 @@ impl AsciiWm {
         }
     }
 
-    /// Indices into `canvas_layers`, topmost first: higher `layer_order`
-    /// rules stack above; ties keep the existing first-mapped-on-top order.
-    /// Shared by canvas-layer rendering and hit-testing, like
-    /// [`Self::layers_on_sorted`] for the screen-space layers. Rules resolve
-    /// per instance (same prefix-count as the render path), so two positioned
-    /// rules for the same namespace can order their instances independently.
     pub fn canvas_layer_indices_sorted(&self) -> Vec<usize> {
         if self.canvas_layers.len() < 2 {
             return (0..self.canvas_layers.len()).collect();
@@ -273,8 +203,6 @@ impl AsciiWm {
         indices.into_iter().map(|(_, idx)| idx).collect()
     }
 
-    /// The layer surface, canvas or screen-space, whose own `wl_surface` is
-    /// `surface`; a subsurface or popup of a layer finds nothing.
     pub(crate) fn find_layer(&self, surface: &WlSurface) -> Option<smithay::desktop::LayerSurface> {
         if let Some(cl) = self
             .canvas_layers
@@ -291,8 +219,6 @@ impl AsciiWm {
         })
     }
 
-    /// The keyboard interactivity `surface` asks for, `None` if it is no
-    /// layer. An unmapped layer asks for no keyboard.
     pub(crate) fn layer_interactivity(
         &self,
         surface: &WlSurface,
@@ -305,9 +231,6 @@ impl AsciiWm {
         })
     }
 
-    /// Whether `surface` is a screen-space layer that a fullscreen window
-    /// on its own output hides from the pointer: hit-testing there reaches
-    /// no layer but `Overlay`.
     pub(crate) fn layer_hidden_by_fullscreen(&self, surface: &WlSurface) -> bool {
         self.space.outputs().any(|output| {
             self.is_output_fullscreen(output)

@@ -1,7 +1,3 @@
-//! The IPC socket under clients that misbehave: one streaming requests is
-//! served a read at a time so the loop keeps turning, and a connection past
-//! the cap is told so and closed as soon as it is accepted.
-
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -17,7 +13,6 @@ fn request_line() -> Vec<u8> {
     line
 }
 
-/// Reply lines readable on `stream` right now, without waiting for more.
 fn replies_ready(stream: &mut UnixStream) -> usize {
     stream.set_nonblocking(true).unwrap();
     let mut count = 0;
@@ -33,8 +28,6 @@ fn replies_ready(stream: &mut UnixStream) -> usize {
     count
 }
 
-/// Everything the server sent on `stream` before closing it, or `None` if it
-/// kept the connection open.
 fn sent_before_close(f: &mut Fixture, stream: &mut UnixStream) -> Option<String> {
     stream
         .set_read_timeout(Some(Duration::from_millis(10)))
@@ -54,7 +47,6 @@ fn sent_before_close(f: &mut Fixture, stream: &mut UnixStream) -> Option<String>
     None
 }
 
-/// Send one request on `stream` and wait for its reply.
 pub(super) fn answered(f: &mut Fixture, stream: &mut UnixStream) -> bool {
     stream.write_all(&request_line()).unwrap();
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -83,7 +75,6 @@ fn a_client_streaming_requests_is_served_one_read_per_turn_of_the_loop() {
     let burst: Vec<u8> = (0..count).flat_map(|_| request_line()).collect();
     stream.write_all(&burst).unwrap();
 
-    // The first turn that answers anything answers only what one read held.
     let mut first = 0;
     for _ in 0..50 {
         f.pump(1);
@@ -97,7 +88,6 @@ fn a_client_streaming_requests_is_served_one_read_per_turn_of_the_loop() {
         "one turn of the loop answered {first} of {count} requests"
     );
 
-    // Later turns pick up the rest, none stranded behind the read boundary.
     let mut total = first;
     let deadline = Instant::now() + Duration::from_secs(5);
     while total < count && Instant::now() < deadline {

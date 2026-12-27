@@ -1,12 +1,5 @@
 #!/bin/sh
-# awmfetch: this computer on one card, drawn with characters. Part of AsciiWm.
 # https://github.com/Euroysx/asciiwm   GPL-3.0-or-later
-#
-# One file for any Linux and any CPU. It needs /bin/sh, nothing to build or install:
-# it reads /proc and /sys itself, and a tool that is missing only costs its row.
-# Rules that keep it that way: POSIX sh only (no local, no arrays, no [[ ]], and | in
-# quotes inside ${ }, where Korn shells read it as "or"), at most 32-bit sums, plain
-# ASCII out, every value cleaned before it is printed, no network, no root.
 
 VERSION=1
 PATH=${PATH:-/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/run/current-system/sw/bin}
@@ -18,7 +11,7 @@ NL='
 '
 TAB='	'
 ROWS='os host kernel uptime packages shell terminal desktop scene screen cpu gpu memory swap disk battery colors'
-sys=${AWMFETCH_ROOT:-}  # the tests put a made-up computer here
+sys=${AWMFETCH_ROOT:-}
 
 usage() {
   cat <<EOF
@@ -42,14 +35,13 @@ die() {
   exit 2
 }
 
-# ---- text. These work on R, so no value needs a process of its own.
-first() { # the first line of a file
+first() {
   R=
   [ -r "$1" ] && [ ! -d "$1" ] && { IFS= read -r R < "$1"; } 2>/dev/null
   [ -n "$R" ]
 }
 
-swap() { # every $1 becomes $2
+swap() {
   t=$R
   R=
   while :; do
@@ -60,7 +52,7 @@ swap() { # every $1 becomes $2
   done
 }
 
-clean() { # printable ASCII only, single spaces, none at the ends
+clean() {
   case $R in
     *[!\ -~]*)
       t=$R
@@ -86,7 +78,7 @@ clean() { # printable ASCII only, single spaces, none at the ends
   done
 }
 
-cut_to() { # at most $1 characters
+cut_to() {
   [ ${#R} -le "$1" ] && return
   while [ ${#R} -gt $(($1 > 3 ? $1 - 3 : $1)) ]; do R=${R%?}; done
   [ "$1" -gt 3 ] && R=$R...
@@ -94,7 +86,7 @@ cut_to() { # at most $1 characters
 
 number() { case $1 in '' | *[!0-9]*) return 1 ;; esac; }
 
-plain_number() { # digits without leading zeros, which would mean octal
+plain_number() {
   R=$1
   while :; do case $R in 0?*) R=${R#0} ;; *) return ;; esac; done
 }
@@ -103,13 +95,13 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 want() { case " $show " in *" $1 "*) return 0 ;; esac; return 1; }
 
-add() { # row, value, and for a gauge its percentage and what a high one means
+add() {
   R=$2
   clean
   [ -n "$R" ] && rows="$rows$1|${3:-}|${4:-}|$R$NL"
 }
 
-size() { # MiB as text
+size() {
   if [ "$1" -lt 1024 ]; then R="$1 MiB"
   elif [ "$1" -lt 102400 ]; then R="$(($1 / 1024)).$(($1 % 1024 * 10 / 1024)) GiB"
   elif [ "$1" -lt 1048576 ]; then R="$(($1 / 1024)) GiB"
@@ -117,14 +109,12 @@ size() { # MiB as text
   fi
 }
 
-mib() { # KiB to MiB, also where the shell counts in 32 bits
+mib() {
   plain_number "$1"
   case $R in ??????????*) R=$((${R%???} * 125 / 128)) ;; *) R=$((R / 1024)) ;; esac
 }
 
-# ---- what the computer is
-# The loops below end at the first failed read: yash fails for ever at a byte it cannot decode.
-read_release() { # name=value lines, never run as code
+read_release() {
   more=y
   while [ -n "$more" ] && { IFS= read -r line 2>/dev/null || more=; [ -n "$more$line" ]; }; do
     R=${line#*=}
@@ -147,7 +137,7 @@ get_os() {
     [ -n "$pretty$name" ] && break
     [ -r "$sys/$f" ] && [ ! -d "$sys/$f" ] && read_release "$sys/$f"
   done
-  if [ -z "$pretty$name" ]; then  # from before os-release, or too small to have one
+  if [ -z "$pretty$name" ]; then
     for f in redhat-release slackware-version gentoo-release SuSE-release alpine-release \
       debian_version arch-release system-release issue; do
       [ -e "$sys/etc/$f" ] || continue
@@ -175,7 +165,6 @@ get_os() {
     else id=linux pretty=Linux
     fi
   fi
-  # Two that call themselves Debian.
   if [ -e "$sys/etc/rpi-issue" ] && [ "$id" = debian ]; then id=raspbian pretty="Raspberry Pi OS $release"
   elif [ -e "$sys/usr/bin/pveversion" ]; then id=proxmox pretty="Proxmox VE on $pretty"
   fi
@@ -183,7 +172,7 @@ get_os() {
   os=$pretty
 }
 
-spelled() { # the word for the big letters
+spelled() {
   R=${id:-$name}
   R=${R%%[!A-Za-z0-9]*}
   case $R in
@@ -197,7 +186,7 @@ spelled() { # the word for the big letters
   word=$R
 }
 
-junk() { # what makers leave in fields they forgot to fill in
+junk() {
   case $1 in
     '' | [Nn]one | [Uu]nknown | [Dd]efault* | *O.E.M* | *OEM* | *[Tt]o\ [Bb]e\ [Ff]illed* | [Ss]ystem\ [Pp]roduct* | \
       [Ss]ystem\ [Vv]ersion* | [Ss]ystem\ [Mm]anufacturer* | [Ss]ystem\ [Nn]ame* | [Nn]ot\ * | N/A | [Ii][Nn][Vv][Aa][Ll][Ii][Dd]* | \
@@ -212,7 +201,6 @@ get_host() {
   maker='' model=''
   R=
   for f in proc/device-tree/model sys/firmware/devicetree/base/model; do
-    # Ends in a zero byte, after which old yash reads nothing more: let a subshell have that.
     [ -z "$R" ] && [ -r "$sys/$f" ] && R=$(first "$sys/$f"; printf '%s' "$R")
   done
   if [ -n "$R" ]; then
@@ -271,13 +259,12 @@ get_uptime() {
   add uptime "$R$m min"
 }
 
-# ---- packages: read the databases, because asking the managers can take a second
-files() { # how many of these exist
+files() {
   [ -e "$1" ] || [ -L "$1" ] || return 1
   R=$#
 }
 
-lines() { # how many lines of a file match
+lines() {
   [ -r "$2" ] || return 1
   R=$(grep -c "$1" "$2" 2>/dev/null)
   number "$R" && [ "$R" -gt 0 ]
@@ -285,7 +272,7 @@ lines() { # how many lines of a file match
 
 counted() { found="$found${found:+, }$R $1"; }
 
-remember() { # a slow count: name, state of its database, command. Counted again when the state changes.
+remember() {
   store=${XDG_CACHE_HOME:-${HOME:-/nonexistent}/.cache}/awmfetch-$1
   if [ -n "$2" ] && [ -O "$store" ] 2>/dev/null && first "$store" && [ "${R#* }" = "$2" ]; then
     R=${R%% *}
@@ -350,8 +337,7 @@ get_packages() {
   add packages "$found"
 }
 
-# ---- who started this
-family() { # the shell and terminal above this process
+family() {
   shell='' terminal='' poor=''
   p=${PPID:-0} n=0
   while [ "$n" -lt 20 ] && number "$p" && [ "$p" -gt 0 ]; do
@@ -436,7 +422,7 @@ get_desktop() {
     elif [ -n "${SWAYSOCK:-}" ]; then de=sway
     elif [ -n "${NIRI_SOCKET:-}" ]; then de=niri
     elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-      for f in "$sys"/proc/[0-9]*/comm; do  # plain window managers do not say who they are
+      for f in "$sys"/proc/[0-9]*/comm; do
         first "$f" || continue
         case $R in
           i3 | bspwm | dwm | awesome | openbox | fluxbox | blackbox | icewm | jwm | herbstluftwm | qtile | xmonad* | spectrwm | \
@@ -471,7 +457,7 @@ get_desktop() {
   add desktop "$de${R:+ ($R)}"
 }
 
-get_scene() { # only inside the canvas
+get_scene() {
   [ "${XDG_CURRENT_DESKTOP:-}" = asciiwm ] && [ -r "$awm/config.toml" ] || return
   part=
   more=y
@@ -494,8 +480,7 @@ get_screen() {
   add screen "$out"
 }
 
-# ---- parts
-arm_core() { # CPU implementer and part
+arm_core() {
   case $1:$2 in
     0x41:0xb76) R=ARM1176 ;;
     0x41:0xc05) R=Cortex-A5 ;; 0x41:0xc07) R=Cortex-A7 ;; 0x41:0xc08) R=Cortex-A8 ;; 0x41:0xc09) R=Cortex-A9 ;;
@@ -521,7 +506,7 @@ arm_core() { # CPU implementer and part
   esac
 }
 
-threads() { # "0-3,6" is five
+threads() {
   n=0
   first "$sys/sys/devices/system/cpu/online" || return
   t=$R,
@@ -542,7 +527,6 @@ get_cpu() {
   while [ -n "$more" ] && { IFS= read -r line 2>/dev/null || more=; [ -n "$more$line" ]; }; do
     if [ -z "$line" ]; then
       blocks=$((blocks + 1))
-      # Every core says the same, except on ARM with big and small ones.
       [ -n "$cpu" ] && [ -z "$cores" ] && break
       [ "$blocks" -ge 16 ] && break
       continue
@@ -637,7 +621,7 @@ get_gpu() {
     add gpu "$R"
   done
   [ -n "$ids" ] && return
-  for d in "$sys"/sys/class/drm/card[0-9]*; do  # no PCI: phones, boards, Apple
+  for d in "$sys"/sys/class/drm/card[0-9]*; do
     case ${d##*/} in *-*) continue ;; esac
     [ -r "$d/device/uevent" ] || continue
     while IFS= read -r line 2>/dev/null; do
@@ -675,14 +659,13 @@ get_memory() {
   want swap && [ "$stotal" -gt 0 ] && used swap "$((stotal - sfree))" "$stotal"
 }
 
-used() { # row, used KiB, all KiB
+used() {
   mib "$2"; u=$R
   mib "$3"; a=$R
   [ "$a" -gt 0 ] || return
   size "$u"; u_text=$R
   size "$a"
   [ "${u_text#* }" = "${R#* }" ] && u_text=${u_text% *}
-  # Halve both first where 32 bits would not hold a hundred times the size.
   while [ "$a" -gt 20000000 ]; do a=$((a / 2)) u=$((u / 2)); done
   add "$1" "$u_text of $R" "$((u * 100 / a))" full
 }
@@ -690,7 +673,6 @@ used() { # row, used KiB, all KiB
 get_disk() {
   have df || return
   keep=
-  # An immutable system has a small read-only root; its real disk is elsewhere.
   for m in / /sysroot /nix /var /home; do
     [ -d "$m" ] || continue
     line=$(df -Pk "$m" 2>/dev/null)
@@ -700,7 +682,7 @@ get_disk() {
     set -- $line
     set +f
     [ $# -ge 6 ] || continue
-    while [ $# -gt 6 ]; do shift; done  # a device name with spaces
+    while [ $# -gt 6 ]; do shift; done
     number "$2" && number "$3" && [ "$2" != 0 ] || continue
     [ -n "$keep" ] || keep="$3 $2"
     case $1 in tmpfs | ramfs | rootfs | none | composefs* | airootfs | cowspace | /dev/loop*) continue ;; esac
@@ -713,7 +695,7 @@ get_disk() {
 get_battery() {
   for d in "$sys"/sys/class/power_supply/*; do
     first "$d/type" && [ "$R" = Battery ] || continue
-    first "$d/scope" && [ "$R" = Device ] && continue  # of a mouse or a headset
+    first "$d/scope" && [ "$R" = Device ] && continue
     first "$d/capacity" && number "$R" || continue
     plain_number "$R"
     v=$R
@@ -725,8 +707,7 @@ get_battery() {
   done
 }
 
-# ---- colour
-rgb() { # R,G,B or #RRGGBB into r g b
+rgb() {
   case $1 in
     \#??????)
       t=${1#?}
@@ -747,7 +728,7 @@ rgb() { # R,G,B or #RRGGBB into r g b
 
 cube() { if [ "$1" -lt 48 ]; then q=0; elif [ "$1" -lt 115 ]; then q=1; else q=$((($1 - 35) / 40)); fi; }
 
-paint() { # r g b, as well as this terminal can: R
+paint() {
   case $depth in
     0) R= ;;
     24) R="${E}38;2;$1;$2;$3m" ;;
@@ -766,7 +747,7 @@ paint() { # r g b, as well as this terminal can: R
   esac
 }
 
-toward() { # r g b mixed with grey level $1, $2 per cent of it
+toward() {
   paint $(((r * (100 - $2) + $1 * $2) / 100)) $(((g * (100 - $2) + $1 * $2) / 100)) $(((b * (100 - $2) + $1 * $2) / 100))
 }
 
@@ -790,7 +771,7 @@ colours() {
     off="${E}0m"
   fi
   if [ -z "$own" ]; then
-    case $ansi in  # the distribution's own colour comes first
+    case $ansi in
       *38\;2\;*)
         t=${ansi#*38;2;}
         R=$t
@@ -824,7 +805,7 @@ colours() {
     esac
   fi
   rgb "$own"
-  while [ $(((r * 2 + g * 5 + b) / 8)) -lt 90 ]; do  # too dark to read on a dark terminal
+  while [ $(((r * 2 + g * 5 + b) / 8)) -lt 90 ]; do
     r=$((r + (255 - r) / 8 + 1)) g=$((g + (255 - g) / 8 + 1)) b=$((b + (255 - b) / 8 + 1))
   done
   paint "$r" "$g" "$b"; face=$R
@@ -835,8 +816,7 @@ colours() {
   paint 240 95 95; hot=$R
 }
 
-# ---- drawing
-glyph() { # five rows of a letter, joined with /
+glyph() {
   case $1 in
     [Aa]) G='###/#.#/###/#.#/#.#' ;; [Bb]) G='##./#.#/##./#.#/##.' ;; [Cc]) G='###/#../#../#../###' ;;
     [Dd]) G='##./#.#/#.#/#.#/##.' ;; [Ee]) G='###/#../##./#../###' ;; [Ff]) G='###/#../##./#../#..' ;;
@@ -856,7 +836,7 @@ glyph() { # five rows of a letter, joined with /
   esac
 }
 
-spell() { # the word in $1 columns: p1 to p5, $wide, $scale
+spell() {
   wide=0
   [ -n "$word" ] || return
   p1='' p2='' p3='' p4='' p5=''
@@ -876,7 +856,7 @@ spell() { # the word in $1 columns: p1 to p5, $wide, $scale
   if [ $wide -gt "$1" ]; then wide=0; fi
 }
 
-draw_word() { # lit from above, with a shaded side
+draw_word() {
   above='' n=0
   for now in "$p1" "$p2" "$p3" "$p4" "$p5" ''; do
     if [ $scale = 2 ]; then R=$now; swap '#' '@@'; swap . '..'; now=$R; fi
@@ -901,18 +881,18 @@ draw_word() { # lit from above, with a shaded side
   done
 }
 
-blanks() { # $1 spaces, or of $2: S
+blanks() {
   S='' k=$1
   while [ "$k" -ge 8 ]; do S="$S${2:-        }" k=$((k - 8)); done
   while [ "$k" -gt 0 ]; do S="$S${3:- }" k=$((k - 1)); done
 }
 
-put() { # one line between the sides: text and how many columns it takes
+put() {
   blanks $((inner - $2))
   card="$card$line|$off  $1$S$line|$off$NL"
 }
 
-gauge() { # percentage, what a high one means: R, $bar columns
+gauge() {
   full=$(($1 * 16 / 100))
   [ "$1" -gt 0 ] && [ $full = 0 ] && full=1
   [ $full -gt 16 ] && full=16
@@ -931,7 +911,7 @@ gauge() { # percentage, what a high one means: R, $bar columns
 }
 
 draw() {
-  left=11  # columns of a name
+  left=11
   bar=19
   tall=0 most=0 IFS=$NL
   set -f
@@ -943,7 +923,7 @@ draw() {
     [ $n -gt $most ] && most=$n
   done
   unset IFS
-  room=$((columns - 7))  # between the sides and their margins
+  room=$((columns - 7))
   [ $room -gt 94 ] && room=94
   spell $room
   R="$user@$machine_name"
@@ -955,7 +935,6 @@ draw() {
   [ $inner -lt 40 ] && inner=40
   [ $inner -gt $room ] && inner=$room
   inner=$((inner + 2))
-  # What does not fit in the window scrolls away, and the top is the best part.
   airy=1
   [ $wide -gt 0 ] && tall=$((tall + 6))
   if [ $((tall + 9)) -gt "$height" ]; then airy=0; fi
@@ -1011,7 +990,6 @@ draw() {
   card="$card$line+$S---[ AsciiWm ]-+$off"
 }
 
-# ---- start
 show=$ROWS plain=0 word='' spell_it=1 colour=auto own=''
 soc='' isa=''
 while [ $# -gt 0 ]; do

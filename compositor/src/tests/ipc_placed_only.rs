@@ -1,7 +1,3 @@
-//! A toplevel is staged when its client creates it but placed on its first
-//! sized commit. Until then its position and size are provisional, so `state`
-//! does not list it and the `move` / `resize` reads refuse it.
-
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, Response, WindowSelector};
 
@@ -27,7 +23,6 @@ fn state_windows(f: &mut Fixture) -> Vec<(String, [i32; 2])> {
     }
 }
 
-/// A fixture with one toplevel created and committed without a buffer.
 fn unplaced() -> (Fixture, super::client::ClientId, ClientSurface) {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));

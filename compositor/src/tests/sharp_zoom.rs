@@ -1,12 +1,3 @@
-//! Sharp zoom-in: once an output's zoom rests above 100%, the window it shows
-//! most of is told its scale times the zoom (capped at 2), rounded up to a
-//! whole number; while a zoom moves, nothing rises and nothing drops.
-//!
-//! The settle reads the server's `clock`, which only a scenario moves, and a
-//! flight lands only when a scenario ticks it. Every scale assertion compares
-//! a surface's whole log, the event sent when its scale object was bound
-//! included.
-
 use std::time::{Duration, Instant};
 
 use smithay::backend::input::AxisSource;
@@ -42,7 +33,6 @@ use crate::state::{NavZoom, output_logical_size};
 
 const MAX_4: &str = "[zoom]\nmax = 4\n";
 
-/// `max = 4`, one output of 1920 x 1080 logical px at `scale`, and a client.
 pub(super) fn fixture(scale: f64) -> (Fixture, Output, ClientId) {
     let mut f = Fixture::with_config(config(MAX_4));
     let output = add_output(&mut f, 1, scale);
@@ -50,7 +40,6 @@ pub(super) fn fixture(scale: f64) -> (Fixture, Output, ClientId) {
     (f, output, id)
 }
 
-/// An output of 1920 x 1080 logical px at `scale`, right of those before it.
 fn add_output(f: &mut Fixture, n: u8, scale: f64) -> Output {
     let mode = (
         (1920.0 * scale).round() as u16,
@@ -64,7 +53,6 @@ pub(super) fn place(f: &mut Fixture, app_id: &str, at: (i32, i32)) {
     f.state().map_window(window, at, false);
 }
 
-/// A window of `size` with its top-left at canvas `at`, its scale object bound.
 pub(super) fn window_sized(
     f: &mut Fixture,
     id: ClientId,
@@ -79,19 +67,14 @@ pub(super) fn window_sized(
     surface
 }
 
-/// A 400 x 300 window with its top-left at canvas `at`.
 fn window_at(f: &mut Fixture, id: ClientId, app_id: &str, at: (i32, i32)) -> WlSurface {
     window_sized(f, id, app_id, at, (400, 300))
 }
 
-/// A 400 x 300 window centred on the canvas origin, in view at every zoom the
-/// scenarios use.
 pub(super) fn centred(f: &mut Fixture, id: ClientId, app_id: &str) -> WlSurface {
     window_at(f, id, app_id, (-200, -150))
 }
 
-/// Centre `output`'s view on canvas `centre` at `zoom`, nothing in flight,
-/// synced as a frame syncs it. Pumps nothing.
 fn look_at(f: &mut Fixture, output: &Output, centre: (f64, f64), zoom: f64) {
     let size = output_logical_size(output);
     let camera = (
@@ -106,20 +89,17 @@ pub(super) fn zoom_to(f: &mut Fixture, output: &Output, zoom: f64) {
     look_at(f, output, (0.0, 0.0), zoom);
 }
 
-/// Let `ms` pass on the clock the settle reads, then turn the loop.
 fn wait(f: &mut Fixture, id: ClientId, ms: u64) {
     f.state.server.clock += Duration::from_millis(ms);
     f.double_roundtrip(id);
 }
 
-/// Zoom `output` about the canvas origin and let it rest there.
 pub(super) fn rest_at(f: &mut Fixture, output: &Output, id: ClientId, zoom: f64) {
     zoom_to(f, output, zoom);
     f.double_roundtrip(id);
     wait(f, id, 250);
 }
 
-/// Land whatever flies, sync the view, turn the loop. The clock stays.
 fn land(f: &mut Fixture, id: ClientId) {
     settle(f);
     f.state().update_output_from_camera();
@@ -138,9 +118,6 @@ fn ms(millis: u64) -> Duration {
     Duration::from_millis(millis)
 }
 
-/// With `max = 1` nothing rests above 100%, so pinches out, a pan, a fit and
-/// a hotplug tell every window what they told it before sharp zoom existed,
-/// however long each pause.
 #[test]
 fn with_the_default_max_every_scale_log_is_the_one_before_sharp_zoom() {
     let mut f = Fixture::new();
@@ -157,7 +134,6 @@ fn with_the_default_max_every_scale_log_is_the_one_before_sharp_zoom() {
     f.double_roundtrip(id);
     wait(&mut f, id, 1000);
 
-    // 1440 x 900 logical, its view centred on the canvas origin.
     let fine = f.add_output_scaled(2, (2880, 1800), 2.0);
     f.double_roundtrip(id);
     wait(&mut f, id, 1000);
@@ -253,9 +229,6 @@ fn a_pinch_ended_rests_250_ms_after_its_last_change() {
     );
 }
 
-/// While the fingers are on the pad the timer waits for a second of
-/// stillness; lifted 100 ms after the last change, it is armed again for
-/// 250 ms after that change, not left to fire 750 ms late.
 #[test]
 fn fingers_lifting_while_the_timer_waits_bring_it_forward_to_the_rest() {
     let (mut f, output, id) = fixture(1.0);
@@ -281,10 +254,6 @@ fn fingers_lifting_while_the_timer_waits_bring_it_forward_to_the_rest() {
     assert_eq!(scales(&mut f, id, &surface), [120, 240]);
 }
 
-/// The timer fires on the wall clock, so this scenario runs the settle's
-/// clock in the past: a deadline is due the moment the loop next turns.
-/// Every pinch update pushes the deadline later; a record of the fired timer
-/// left behind would keep the settle from arming for it.
 #[test]
 fn the_rest_timer_clears_its_record_and_a_later_deadline_is_armed_after_it() {
     let (mut f, output, id) = fixture(1.0);
@@ -317,8 +286,6 @@ fn the_rest_timer_clears_its_record_and_a_later_deadline_is_armed_after_it() {
     trackpad_pinch_end(&mut f);
 }
 
-/// Two fingers land on empty canvas below the centred window and spread, 10
-/// ms a step. They stay down.
 fn touch_spread(f: &mut Fixture) {
     let row = |x: f64| Point::from((x, 950.0));
     touch_down_screen_at(f, row(810.0), 0, 1000);
@@ -330,9 +297,6 @@ fn touch_spread(f: &mut Fixture) {
     }
 }
 
-/// A touch pinch held for 300 ms, then ended by `end`: a second's wait while
-/// two fingers are down, the 250 ms rest once they are not. Returns the log
-/// after the hold and after the end.
 fn touch_pinch_ended_by(end: fn(&mut Fixture)) -> [Vec<u32>; 2] {
     let (mut f, output, id) = fixture(1.0);
     let surface = centred(&mut f, id, "app");
@@ -380,8 +344,6 @@ fn wheel(f: &mut Fixture, notch: f64, time: u32) {
     );
 }
 
-/// A wheel step in, its flight landed, then `gap` ms later a step back out to
-/// 100%. Returns the window's log a second after.
 fn two_wheel_steps(gap: u64) -> Vec<u32> {
     let (mut f, output, id) = fixture(1.0);
     let surface = centred(&mut f, id, "app");
@@ -437,9 +399,6 @@ fn a_zoom_flight_never_rests_however_long_it_lasts() {
     );
 }
 
-/// A camera flight holds a zoom target equal to the zoom: no zoom moves, so
-/// the window it brings into view is told the sharp scale the moment it is
-/// shown, before the flight lands and with no time passing.
 #[test]
 fn a_camera_flight_at_a_sharp_rest_is_not_a_zoom_moving() {
     let (mut f, output, id) = fixture(1.0);
@@ -475,8 +434,6 @@ fn a_camera_flight_at_a_sharp_rest_is_not_a_zoom_moving() {
     );
 }
 
-/// Placed where only the unplugged output's view shows it, a window is told
-/// the sharp scale the moment that output comes back at its 150% view.
 #[test]
 fn a_view_restored_above_100_percent_is_sharp_at_once() {
     let mut f = Fixture::with_config(config(MAX_4));
@@ -500,8 +457,6 @@ fn a_view_restored_above_100_percent_is_sharp_at_once() {
     );
 }
 
-/// With every monitor off, a key or `msg zoom` still moves the placeholder's
-/// view; it lends windows the factor of its last rest regardless.
 #[test]
 fn the_placeholder_of_the_last_output_unplugged_never_settles() {
     let (mut f, output, id) = fixture(1.0);
@@ -517,10 +472,6 @@ fn the_placeholder_of_the_last_output_unplugged_never_settles() {
     f.hotplug_output(1, (1920, 1080));
 }
 
-/// The fullscreen parks the view at 100%, framing an `edge` window the 200%
-/// view did not show. Nothing behind the video is told anything, however long
-/// the video plays, nor is a sharp window out of every view; the video itself
-/// is told its output's plain scale.
 #[test]
 fn fullscreen_entry_and_exit_at_a_sharp_rest_tell_the_windows_behind_nothing() {
     let (mut f, output, id) = fixture(1.0);
@@ -572,9 +523,6 @@ fn fullscreen_entry_and_exit_at_a_sharp_rest_tell_the_windows_behind_nothing() {
     );
 }
 
-/// A fullscreen at a 200% rest, ended by `end` without `exit_fullscreen_on`:
-/// its window goes. Returns the log of a sharp window behind the video a second
-/// after, the video playing on a client of its own.
 fn behind_a_fullscreen_ended_by(end: fn(&mut Fixture, ClientId, &WlSurface)) -> Vec<u32> {
     let (mut f, output, id) = fixture(1.0);
     let behind = centred(&mut f, id, "behind");
@@ -619,10 +567,6 @@ fn a_fullscreen_ended_by_its_client_dying_tells_the_sharp_windows_behind_nothing
     assert_eq!(log, [120, 240]);
 }
 
-/// Both views show the window, the second's resting at 200% sharpens it. A
-/// video goes fullscreen on the first, whose view rested at 100%, and the
-/// second pans away, leaving the window shown only behind the video: held
-/// while the video plays, plain once it ends.
 #[test]
 fn a_sharp_window_shown_only_behind_a_fullscreen_keeps_its_scale_until_it_ends() {
     let mut f = Fixture::with_config(config(MAX_4));
@@ -654,8 +598,6 @@ fn a_sharp_window_shown_only_behind_a_fullscreen_keeps_its_scale_until_it_ends()
     );
 }
 
-/// The toggle back from home sets 150% and enters fullscreen in one action,
-/// so no settle ever sees that zoom before the fullscreen ends.
 #[test]
 fn the_home_toggle_into_a_fullscreen_at_150_percent_leaves_windows_sharp_after_it() {
     let (mut f, output, id) = fixture(1.0);
@@ -719,7 +661,6 @@ fn a_reload_lowering_max_below_a_sharp_rest_tells_nothing() {
     rest_at(&mut f, &output, id, 2.0);
 
     f.state().reload_config_from_contents("");
-    // A backend drains the mode change the reload queues; the fixture has none.
     f.state().pending_mode_changes.clear();
     f.double_roundtrip(id);
     wait(&mut f, id, 1000);
@@ -846,9 +787,6 @@ fn a_scale_whole_on_paper_is_not_rounded_up_past_it() {
     assert_eq!(scales(&mut f, id, &surface), [180, 240]);
 }
 
-/// A 1000 px window wants 4 at a 200% rest on a scale-2 output: 4000 px, past
-/// a 3000 px limit, so 3; under a 1500 px limit not even plain fits, and
-/// plain it is.
 #[test]
 fn the_texture_limit_lowers_the_sharp_scale_in_whole_steps_and_never_below_plain() {
     let (mut f, output, id) = fixture(2.0);
@@ -866,8 +804,6 @@ fn the_texture_limit_lowers_the_sharp_scale_in_whole_steps_and_never_below_plain
     );
 }
 
-/// The menu reaches 200 px past the window's right edge: counted, it would
-/// bring the window under the limit's next step down.
 #[test]
 fn a_menu_opened_on_a_window_at_the_texture_limit_changes_nothing() {
     let (mut f, output, id) = fixture(2.0);
@@ -903,8 +839,6 @@ fn before_any_backend_reports_a_limit_a_window_past_8192_px_stays_plain() {
     );
 }
 
-/// A backend's report is kept, never above the bound asciiwm puts on its own
-/// buffers.
 #[test]
 fn a_reported_texture_limit_guards_the_sharp_scale_up_to_16384_px() {
     let (mut f, output, id) = fixture(1.0);
@@ -971,9 +905,6 @@ fn a_window_coming_into_view_while_the_zoom_moves_stays_plain_until_it_rests() {
     );
 }
 
-/// A frame's membership pass runs before the turn's settle has looked at the
-/// zoom that frame changed: the first frame of a zoom-out from 200% must not
-/// tell a window it brings into view the 200% rest's scale.
 #[test]
 fn a_window_brought_into_view_by_a_zoom_outs_first_frame_is_not_told_sharp() {
     let (mut f, output, id) = fixture(1.0);
@@ -988,8 +919,6 @@ fn a_window_brought_into_view_by_a_zoom_outs_first_frame_is_not_told_sharp() {
     assert_eq!(scales(&mut f, id, &newcomer), [120]);
 }
 
-/// Unmapped and mapped again while a zoom-out from its 200% rest moves, the
-/// window keeps the sharp scale it holds.
 #[test]
 fn a_window_unmapped_and_mapped_again_while_its_sharp_scale_is_held_keeps_it() {
     let (mut f, output, id) = fixture(1.0);
@@ -1028,8 +957,6 @@ fn a_zoom_in_tells_nothing_before_it_rests() {
     assert_eq!(scales(&mut f, id, &surface), [120, 240]);
 }
 
-/// The window holds 2 from a scale-1 output and moves to a scale-3 one whose
-/// zoom moves: the hold keeps no scale below the output's own.
 #[test]
 fn a_held_scale_below_a_sharper_moving_outputs_own_gives_way_to_it() {
     let mut f = Fixture::with_config(config(MAX_4));
@@ -1046,12 +973,9 @@ fn a_held_scale_below_a_sharper_moving_outputs_own_gives_way_to_it() {
     place(&mut f, "app", (9800, -150));
     f.double_roundtrip(id);
 
-    // Both views showed it whole when it opened; the sharper output won the tie.
     assert_eq!(scales(&mut f, id, &surface), [360, 120, 240, 360]);
 }
 
-/// Both outputs show the whole window; the second pinches in past the first's
-/// 150% and decides it, still moving.
 #[test]
 fn the_hold_never_drops_a_scale_when_a_moving_output_takes_the_window() {
     let mut f = Fixture::with_config(config(MAX_4));
@@ -1084,8 +1008,6 @@ fn the_hold_never_drops_a_scale_when_a_moving_output_takes_the_window() {
     assert_eq!(scales(&mut f, id, &surface), [120, 240]);
 }
 
-/// Sharpened to 4, panned away, the view rested at 130% (which tells 3), then
-/// pinched toward 180% back over the window: it keeps 4 throughout.
 #[test]
 fn the_hold_never_drops_a_scale_when_the_window_comes_back_into_a_moving_view() {
     let (mut f, output, id) = fixture(2.0);
@@ -1109,9 +1031,6 @@ fn the_hold_never_drops_a_scale_when_the_window_comes_back_into_a_moving_view() 
     assert_eq!(scales(&mut f, id, &surface), [240, 480]);
 }
 
-/// Mapped into a view resting at 150% on a scale-1.25 output, the window is
-/// told 2 by its first judgment and never plain; out of view when the zoom
-/// rests at 100%, it is told 1.25, the scale of the output that sharpened it.
 #[test]
 fn a_window_first_judged_at_a_sharp_rest_returns_to_its_outputs_plain_scale() {
     let (mut f, output, id) = fixture(1.25);
@@ -1124,7 +1043,6 @@ fn a_window_first_judged_at_a_sharp_rest_returns_to_its_outputs_plain_scale() {
     f.double_roundtrip(id);
     wait(&mut f, id, 250);
 
-    // Bound after that judgment, its scale object heard the 2 first.
     assert_eq!(scales(&mut f, id, &surface), [240, 150]);
 }
 
@@ -1151,16 +1069,12 @@ fn a_window_moved_to_a_2x_output_returns_to_that_outputs_plain_scale() {
     f.double_roundtrip(id);
     wait(&mut f, id, 250);
 
-    // Both views showed it whole when it opened; the sharper output won the tie.
     assert_eq!(
         [off_screen, scales(&mut f, id, &surface)],
         [vec![240, 120, 240, 360], vec![240, 120, 240, 360, 240]]
     );
 }
 
-/// Two views at 150% show the window whole, one resting, one just zoomed
-/// there: equal in screen pixels, the tie goes to the output whose rule gives
-/// the larger scale, the resting one.
 #[test]
 fn a_tie_goes_to_the_output_that_tells_the_sharper_scale() {
     let mut f = Fixture::with_config(config(MAX_4));
@@ -1180,8 +1094,6 @@ fn a_tie_goes_to_the_output_that_tells_the_sharper_scale() {
     assert_eq!(scales(&mut f, id, &surface), [120, 240]);
 }
 
-/// The window straddles a 100% output and a 150% one. A sliver on the zoomed
-/// one leaves it plain; mostly there, it is sharp.
 #[test]
 fn the_output_showing_most_of_a_window_decides_its_sharp_scale() {
     let mut f = Fixture::with_config(config(MAX_4));
@@ -1231,8 +1143,6 @@ fn a_subsurface_and_a_popup_of_a_sharp_window_are_told_its_scale() {
     );
 }
 
-/// Opens a 300 x 600 menu with its top-left at window-local `(700, 100)` on
-/// the window `surface`, then closes it.
 fn open_and_close_a_tall_menu(f: &mut Fixture, id: ClientId, surface: &WlSurface) {
     let menu = map_popup_with(
         f,
@@ -1254,9 +1164,6 @@ fn open_and_close_a_tall_menu(f: &mut Fixture, id: ClientId, surface: &WlSurface
     f.double_roundtrip(id);
 }
 
-/// One view rests at 150% over most of the window, another at 100% shows the
-/// rest. Counted, the tall menu would hand the window to the second view while
-/// it is open, and back when it closes.
 #[test]
 fn a_menu_reaching_onto_another_view_does_not_change_the_windows_scale() {
     let mut f = Fixture::with_config(config(MAX_4));
@@ -1264,7 +1171,6 @@ fn a_menu_reaching_onto_another_view_does_not_change_the_windows_scale() {
     let plain = add_output(&mut f, 2, 1.0);
     let id = f.add_client();
     let surface = window_sized(&mut f, id, "app", (900, 100), (400, 200));
-    // Canvas x 0..1280 at 150%, and x 1000..2920 at 100%.
     view(&zoomed, (0.0, 0.0), 1.5);
     view(&plain, (1000.0, 0.0), 1.0);
     f.state().update_output_from_camera();
@@ -1280,8 +1186,6 @@ fn a_menu_reaching_onto_another_view_does_not_change_the_windows_scale() {
     );
 }
 
-/// The same with `max = 1`, between a scale-1 and a scale-2 output: the
-/// output showing most of the window, menu left out, decides its scale.
 #[test]
 fn with_the_default_max_a_menu_reaching_onto_a_finer_output_does_not_change_the_windows_scale() {
     let mut f = Fixture::new();
@@ -1305,8 +1209,6 @@ fn with_the_default_max_a_menu_reaching_onto_a_finer_output_does_not_change_the_
     assert_eq!(scales(&mut f, id, &surface), before);
 }
 
-/// A scale object bound before its surface has a role hears the active
-/// output's plain scale at once, then its window's sharp one.
 #[test]
 fn a_subsurface_whose_scale_object_was_bound_before_its_role_hears_plain_then_sharp() {
     let (mut f, output, id) = fixture(1.0);
@@ -1343,22 +1245,17 @@ fn a_popup_whose_scale_object_was_bound_before_its_role_hears_plain_then_sharp()
     assert_eq!(scales(&mut f, id, &popup), [120, 240]);
 }
 
-/// The window is shown by a view at 100%, its menu by one resting at 150%:
-/// the menu is told that view's sharp scale, keeps it while the view zooms
-/// out, and is told plain once it rests at 100%. The window stays plain.
 #[test]
 fn a_menu_on_a_view_resting_zoomed_in_is_told_its_sharp_scale_and_keeps_it_while_the_view_moves() {
     let mut f = Fixture::with_config(config(MAX_4));
     let plain = add_output(&mut f, 1, 1.0);
     let zoomed = add_output(&mut f, 2, 1.0);
     let id = f.add_client();
-    // Canvas x -1920..0 at 100%, and x 0..1280 at 150%.
     view(&plain, (-1920.0, -540.0), 1.0);
     view(&zoomed, (0.0, -360.0), 1.5);
     f.state().update_output_from_camera();
     let surface = window_sized(&mut f, id, "app", (-500, -150), (400, 300));
     wait(&mut f, id, 250);
-    // Canvas (100, -150)..(400, 50).
     let menu = open_popup(&mut f, id, &surface, popup_at((300, 200), (600, 0)));
     let rested = scales(&mut f, id, &menu);
 
@@ -1384,28 +1281,21 @@ fn a_menu_on_a_view_resting_zoomed_in_is_told_its_sharp_scale_and_keeps_it_while
     );
 }
 
-/// The window rests sharp on a view at 150%; its menu opens onto another view
-/// while that one zooms out. With no hold of its own, the menu is told the
-/// sharp scale its window holds, then plain once its own view rests at 80%;
-/// the window keeps its sharp scale.
 #[test]
 fn a_menu_opened_on_a_moving_view_is_told_what_its_window_holds_then_its_own_scale_at_rest() {
     let mut f = Fixture::with_config(config(MAX_4));
     let zoomed = add_output(&mut f, 1, 1.0);
     let moving = add_output(&mut f, 2, 1.0);
     let id = f.add_client();
-    // Canvas x 0..1280 at 150%, and x -1920..0 at 100%.
     view(&zoomed, (0.0, -360.0), 1.5);
     view(&moving, (-1920.0, -540.0), 1.0);
     f.state().update_output_from_camera();
     let surface = window_sized(&mut f, id, "app", (100, -150), (400, 300));
     wait(&mut f, id, 250);
 
-    // Canvas x -2400..0 at 80%.
     view(&moving, (-2400.0, -675.0), 0.8);
     f.state().update_output_from_camera();
     f.double_roundtrip(id);
-    // Canvas (-400, -150)..(-100, 50).
     let menu = open_popup(&mut f, id, &surface, popup_at((300, 200), (-500, 0)));
     let opened = scales(&mut f, id, &menu);
     wait(&mut f, id, 250);
@@ -1420,23 +1310,17 @@ fn a_menu_opened_on_a_moving_view_is_told_what_its_window_holds_then_its_own_sca
     );
 }
 
-/// A toolkit hides a sharp menu by destroying its role, then shows the same
-/// surface as a menu again while that menu's view zooms out. The surface
-/// starts from what its plain window holds, nothing, not from the sharp scale
-/// it held before.
 #[test]
 fn a_menu_shown_again_on_its_old_surface_while_the_view_moves_starts_from_its_windows_hold() {
     let mut f = Fixture::with_config(config(MAX_4));
     let plain = add_output(&mut f, 1, 1.0);
     let zoomed = add_output(&mut f, 2, 1.0);
     let id = f.add_client();
-    // Canvas x -1920..0 at 100%, and x 0..1280 at 150%.
     view(&plain, (-1920.0, -540.0), 1.0);
     view(&zoomed, (0.0, -360.0), 1.5);
     f.state().update_output_from_camera();
     let surface = window_sized(&mut f, id, "app", (-500, -150), (400, 300));
     wait(&mut f, id, 250);
-    // Canvas (100, -150)..(400, 50).
     let props = popup_at((300, 200), (600, 0));
     let menu = open_popup(&mut f, id, &surface, props);
     let sharp = scales(&mut f, id, &menu);
@@ -1491,9 +1375,6 @@ fn a_pinned_windows_menu_stays_plain_at_a_sharp_rest() {
     assert_eq!(scales(&mut f, id, &menu), [120]);
 }
 
-/// A menu opened at a 200% rest, sharp, is told plain with its window once
-/// the window goes fullscreen. The parked view is at 100%, but a fullscreen
-/// counts as a moving view, so the menu's hold alone would keep it sharp.
 #[test]
 fn a_fullscreen_windows_menu_is_told_plain() {
     let (mut f, output, id) = fixture(1.0);
@@ -1514,9 +1395,6 @@ fn a_fullscreen_windows_menu_is_told_plain() {
     );
 }
 
-/// Panned out of every view, a sharp menu keeps its scale while the view
-/// stays zoomed in, and is told plain once, with its window, when the view
-/// rests at 100%.
 #[test]
 fn a_menu_out_of_view_is_told_plain_once_no_view_is_zoomed_in() {
     let (mut f, output, id) = fixture(1.0);
@@ -1543,9 +1421,6 @@ fn a_menu_out_of_view_is_told_plain_once_no_view_is_zoomed_in() {
     );
 }
 
-/// Told a sharp scale, the X bridge would shrink its window to half its size;
-/// it is told plain and holds nothing, so its close and resize bake at the
-/// output's scale. The native window beside it is sharp.
 #[test]
 fn an_x_bridge_window_stays_plain_at_a_sharp_rest_beside_a_sharp_native_one() {
     let (mut f, output, native_id) = fixture(1.0);
@@ -1609,8 +1484,6 @@ fn a_window_out_of_view_is_told_plain_when_the_zoomed_output_is_unplugged() {
     assert_eq!(scales(&mut f, id, &surface), [120, 240, 120]);
 }
 
-/// Places the 400 x 300 `widget` centred on the canvas origin and `gadget`
-/// centred 700 px right of it.
 const WIDGETS: &str = r#"
 [[window_rules]]
 app_id = "widget"
@@ -1621,8 +1494,6 @@ app_id = "gadget"
 position = [700, 0]
 "#;
 
-/// The `namespace` layer, created for `output` and shown, its scale object
-/// bound: a canvas layer when a rule places it.
 fn layer(f: &mut Fixture, id: ClientId, output: &Output, namespace: &str) -> WlSurface {
     let surface = create_layer_for(f, id, output, namespace);
     layer_commit(f, id, &surface);
@@ -1630,8 +1501,6 @@ fn layer(f: &mut Fixture, id: ClientId, output: &Output, namespace: &str) -> WlS
     surface
 }
 
-/// Map a hidden layer again: the fresh initial commit with its whole state,
-/// which asks for a new configure, then a buffer of its size.
 fn show_again(f: &mut Fixture, id: ClientId, surface: &WlSurface) {
     let layer = f.client(id).layer(surface);
     layer.set_configure_props(LayerConfigureProps {
@@ -1643,8 +1512,6 @@ fn show_again(f: &mut Fixture, id: ClientId, surface: &WlSurface) {
     show(f, id, surface);
 }
 
-/// With `max = 1` a canvas layer's scale log through pinches out and back in,
-/// a pan and a hotplug is the one before sharp zoom existed.
 #[test]
 fn with_the_default_max_a_canvas_layers_scale_log_is_the_one_before_sharp_zoom() {
     let mut f = Fixture::with_config(config(WIDGETS));
@@ -1656,8 +1523,6 @@ fn with_the_default_max_a_canvas_layers_scale_log_is_the_one_before_sharp_zoom()
     let widget = layer(&mut f, id, &coarse, "widget");
     wait(&mut f, id, 1000);
 
-    // 1440 x 900 logical, its view centred on the canvas origin: a tie the
-    // sharper output wins.
     let fine = f.add_output_scaled(2, (2880, 1800), 2.0);
     f.double_roundtrip(id);
     wait(&mut f, id, 1000);
@@ -1688,9 +1553,6 @@ fn with_the_default_max_a_canvas_layers_scale_log_is_the_one_before_sharp_zoom()
     assert_eq!(scales(&mut f, id, &widget), [120, 240, 120, 240]);
 }
 
-/// `max = 4` and the `WIDGETS` rules, one output of 1920 x 1080 logical px at
-/// `scale` with its view at 100% on the canvas origin, and a client that knows
-/// the output's name.
 fn layer_fixture(scale: f64) -> (Fixture, Output, ClientId) {
     let mut f = Fixture::with_config(config(&format!("{MAX_4}{WIDGETS}")));
     let output = add_output(&mut f, 1, scale);
@@ -1758,8 +1620,6 @@ fn a_canvas_layer_coming_into_view_while_the_zoom_moves_stays_plain_until_it_res
     );
 }
 
-/// The 400 px widget wants 2 at a 200% rest: 800 px, past a 600 px limit, so
-/// plain; under 900 px it fits.
 #[test]
 fn the_texture_limit_guards_a_canvas_layers_sharp_scale() {
     let (mut f, output, id) = layer_fixture(1.0);
@@ -1777,8 +1637,6 @@ fn the_texture_limit_guards_a_canvas_layers_sharp_scale() {
     );
 }
 
-/// The menu reaches 150 px past the widget's right edge: counted, the 550 px
-/// it spans would not fit twice under the 900 px limit.
 #[test]
 fn a_menu_opened_on_a_canvas_layer_at_the_texture_limit_changes_nothing() {
     let (mut f, output, id) = layer_fixture(1.0);
@@ -1883,9 +1741,6 @@ fn a_canvas_layer_hidden_and_shown_within_one_sharp_rest_hears_nothing() {
     assert_eq!(scales(&mut f, id, &widget), [120, 240]);
 }
 
-/// One view rests at 150% over the whole widget, another at 100% shows its
-/// right edge. Counted, a large menu reaching onto the second view would hand
-/// the widget to it while it is open.
 #[test]
 fn a_menu_reaching_onto_another_view_does_not_change_a_canvas_layers_scale() {
     let mut f = Fixture::with_config(config(&format!("{MAX_4}{WIDGETS}")));
@@ -1899,7 +1754,6 @@ fn a_menu_reaching_onto_another_view_does_not_change_a_canvas_layers_scale() {
         Some(Point::from((-200.0, -150.0))),
         "test setup bug: the widget's place"
     );
-    // Canvas x -1080..200 at 150%, and x 100..2020 at 100%.
     view(&zoomed, (-1080.0, -360.0), 1.5);
     view(&plain, (100.0, -540.0), 1.0);
     f.state().update_output_from_camera();
@@ -1930,9 +1784,6 @@ fn a_menu_reaching_onto_another_view_does_not_change_a_canvas_layers_scale() {
     );
 }
 
-/// Two views at 150% start to show the widget together, one resting, one
-/// just zoomed there: the tie goes to the output whose rule gives the larger
-/// scale.
 #[test]
 fn a_tie_over_a_canvas_layer_goes_to_the_output_that_tells_the_sharper_scale() {
     let mut f = Fixture::with_config(config(&format!("{MAX_4}{WIDGETS}")));
@@ -1978,8 +1829,6 @@ fn a_subsurface_and_a_popup_of_a_sharp_canvas_layer_are_told_its_scale() {
     );
 }
 
-/// Until its first sized commit places it, the commit path tells the widget
-/// the plain scale of the output it was created for, whatever the zoom.
 #[test]
 fn a_canvas_layer_not_yet_placed_is_told_its_creation_outputs_plain_scale_at_a_sharp_rest() {
     let (mut f, output, id) = layer_fixture(1.0);
@@ -2056,9 +1905,6 @@ fn a_lock_surface_stays_plain_at_a_sharp_rest() {
     assert_eq!(scales(&mut f, id, &surface), [120]);
 }
 
-/// A real pinch out from a 200% rest, which stops at 100% on the way through:
-/// the picture is stretched while the fingers are on the pad and for a quarter
-/// second after, then the window is told its plain scale.
 #[test]
 fn a_pinch_out_to_100_percent_tells_plain_only_at_the_rest() {
     let (mut f, output, id) = fixture(1.0);
@@ -2087,9 +1933,6 @@ fn a_pinch_out_to_100_percent_tells_plain_only_at_the_rest() {
     );
 }
 
-/// Zoom-to-fit flies the view out from a 150% rest to frame both windows, and
-/// back: the near window keeps its sharp scale through each flight and gets the
-/// next one a quarter second after it lands; the far one is never sharpened.
 #[test]
 fn zoom_to_fit_from_a_sharp_rest_and_back_changes_scales_only_at_each_rest() {
     let (mut f, output, id) = fixture(1.0);
@@ -2144,9 +1987,6 @@ fn a_window_pinned_at_a_sharp_rest_is_told_plain_and_sharp_again_when_unpinned()
     );
 }
 
-/// The window moves from the zoomed output to a scale-3 one and back while the
-/// first is zooming again: each output's own plain scale is told at once, the
-/// sharp one only at the rest.
 #[test]
 fn a_window_moved_between_outputs_of_different_scales_is_told_each_ones_plain_scale() {
     let mut f = Fixture::with_config(config(MAX_4));
@@ -2177,8 +2017,6 @@ fn a_window_moved_between_outputs_of_different_scales_is_told_each_ones_plain_sc
     );
 }
 
-/// The window never had a scale object while the view rested sharp; binding one
-/// then tells the sharp scale once, with no plain one before it.
 #[test]
 fn a_scale_object_bound_after_the_window_was_sharpened_hears_the_sharp_scale_once() {
     let (mut f, output, id) = fixture(1.0);
@@ -2197,8 +2035,6 @@ fn a_scale_object_bound_after_the_window_was_sharpened_hears_the_sharp_scale_onc
     );
 }
 
-/// A subsurface created and bound at the rest hears the active output's scale
-/// that a brand-new surface gets, then its window's sharp one.
 #[test]
 fn a_subsurface_created_at_a_sharp_rest_ends_on_the_sharp_scale() {
     let (mut f, output, id) = fixture(1.0);
@@ -2243,8 +2079,6 @@ fn the_only_output_unplugged_and_replugged_tells_windows_in_and_out_of_view_noth
     );
 }
 
-/// 4000 px at 200% on a scale-2 output wants 4, past the 3000 px limit, so 3;
-/// grown to 1600 px not even 2 fits twice, and plain it is.
 #[test]
 fn a_window_resized_across_the_texture_limit_at_a_sharp_rest_changes_step() {
     let (mut f, output, id) = fixture(2.0);
@@ -2269,8 +2103,6 @@ fn a_window_resized_across_the_texture_limit_at_a_sharp_rest_changes_step() {
     );
 }
 
-/// The lock clears the pinch, so the hand is off the zoom: it rests a quarter
-/// second after its last change, not a second.
 #[test]
 fn a_session_lock_during_a_pinch_takes_the_hand_off_the_zoom() {
     let (mut f, output, id) = fixture(1.0);
@@ -2288,8 +2120,6 @@ fn a_session_lock_during_a_pinch_takes_the_hand_off_the_zoom() {
     assert_eq!(scales(&mut f, id, &surface), [120, 240]);
 }
 
-/// The density title bars and stand-in labels on the canvas are drawn at, and
-/// the one the error bar and pinned windows' bars are.
 fn bar_densities(f: &mut Fixture) -> (i32, i32) {
     let state = f.state();
     (state.canvas_decoration_scale, state.decoration_scale)
@@ -2322,8 +2152,6 @@ fn with_every_factor_at_1_canvas_bars_are_as_dense_as_plain_ones() {
     }
 }
 
-/// Whether the turn in which `output`'s zoom rests at `zoom` marks an output
-/// for a redraw. Nothing is on screen to mark one for any other reason.
 fn a_rest_marks_a_redraw(f: &mut Fixture, output: &Output, id: ClientId, zoom: f64) -> bool {
     zoom_to(f, output, zoom);
     f.double_roundtrip(id);
@@ -2332,12 +2160,9 @@ fn a_rest_marks_a_redraw(f: &mut Fixture, output: &Output, id: ClientId, zoom: f
     !f.state().redraws_needed.is_empty()
 }
 
-/// An output showing only stand-ins, or apps that ignore the scale, draws no
-/// frame of its own at a rest: the bars' new density has to ask for one.
 #[test]
 fn a_rest_that_changes_the_bars_density_marks_a_redraw_and_one_that_keeps_it_does_not() {
     let (mut f, output, id) = fixture(1.0);
-    // Only the udev backend fills `active_outputs`, which `mark_all_dirty` copies.
     f.state().active_outputs.insert(output.clone());
 
     let marked = [1.5, 1.7, 1.0].map(|zoom| a_rest_marks_a_redraw(&mut f, &output, id, zoom));
@@ -2357,9 +2182,6 @@ fn with_the_default_max_no_rest_marks_a_redraw() {
     assert_eq!(marked, [false; 3]);
 }
 
-/// The toggle back from home sets 150% and enters fullscreen in one action,
-/// so no settle sees that zoom: the exit brings it back, and with it the
-/// density, redrawn.
 #[test]
 fn a_fullscreen_ending_on_a_sharp_view_makes_canvas_bars_sharp_and_redraws_them() {
     let (mut f, output, id) = fixture(1.0);
@@ -2391,8 +2213,6 @@ fn a_fullscreen_ending_on_a_sharp_view_makes_canvas_bars_sharp_and_redraws_them(
     assert!(marked, "the exit marks a redraw");
 }
 
-/// On a scale-2 output resting at 150% and 200% a stand-in's name is drawn at
-/// 3 and 4.
 #[test]
 fn a_stand_in_name_is_drawn_at_3_and_4_at_150_and_200_percent_on_a_scale_2_output() {
     let (mut f, output, id) = fixture(2.0);
@@ -2432,7 +2252,6 @@ const SSD_MAX_4: &str = "[zoom]\n\
     app_id = \"pin\"\n\
     decoration = \"server\"\n";
 
-/// The default `max`, otherwise as [`SSD_MAX_4`].
 const SSD: &str = "[background]\n\
     type = \"none\"\n\
     \n\
@@ -2440,8 +2259,6 @@ const SSD: &str = "[background]\n\
     app_id = \"ssd\"\n\
     decoration = \"server\"\n";
 
-/// One scale-1 output under `toml`, a renderer, and a client, the font scan
-/// landed: bars and labels carry it in their keys. `None` without EGL.
 fn drawn_fixture(toml: &str) -> Option<(Fixture, Output, ClientId)> {
     let renderer = gl::surfaceless_renderer("sharp bars")?;
     let mut f = Fixture::with_config(config(toml));
@@ -2458,8 +2275,6 @@ fn draw(f: &mut Fixture, output: &Output) {
     f.state().backend = Some(backend);
 }
 
-/// What the damage tracker knows `buffer`'s picture by: a redrawn bar or
-/// label is a new buffer, under a new id.
 fn picture_id(
     f: &mut Fixture,
     buffer: &smithay::backend::renderer::element::memory::MemoryRenderBuffer,
@@ -2479,7 +2294,6 @@ fn picture_id(
     picture.id().clone()
 }
 
-/// The scale `key`'s bar was last drawn at, and its picture's id.
 fn bar(f: &mut Fixture, key: &DecorationKey) -> (i32, Id) {
     let deco = &f.state().decorations[key];
     let (scale, buffer) = (deco.scale, deco.title_bar.clone());
@@ -2491,17 +2305,12 @@ fn bar_key(f: &mut Fixture, app_id: &str) -> DecorationKey {
     DecorationKey::from(window.wl_surface().unwrap().id())
 }
 
-/// With the renderer gone, dismissing stand-in `sid` arms no fade.
 fn teardown_drawn(mut f: Fixture, output: &Output, sid: crate::state::SuspendedId) {
     f.state().render.remove_output(&output.name());
     gl::uninstall(&mut f);
     f.state().dismiss_suspended(sid);
 }
 
-/// On a scale-1 output, a window's and a stand-in's bars are redrawn at 2
-/// once at a 150% rest, not on the next frame nor at the 200% rest after it,
-/// and at 1 once back at 100%. A pinned window's bar stays at 1, never
-/// redrawn.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn canvas_bars_are_redrawn_once_at_each_rest_that_changes_their_density() {
@@ -2570,8 +2379,6 @@ fn canvas_bars_are_redrawn_once_at_each_rest_that_changes_their_density() {
     teardown_drawn(f, &output, sid);
 }
 
-/// With `max = 1` nothing rests above 100%: through zoom-outs and back no bar
-/// or label is redrawn, and neither density nor any key moves.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn with_the_default_max_no_bar_is_redrawn_through_zoom_outs_and_back() {
@@ -2617,7 +2424,6 @@ fn with_the_default_max_no_bar_is_redrawn_through_zoom_outs_and_back() {
     teardown_drawn(f, &output, sid);
 }
 
-/// The scale of `sid`'s label as last drawn, and its picture's id.
 fn label(f: &mut Fixture, sid: crate::state::SuspendedId) -> (i32, Id) {
     let s = f.state().find_suspended(sid).unwrap();
     let (key, buffer) = {
@@ -2627,9 +2433,6 @@ fn label(f: &mut Fixture, sid: crate::state::SuspendedId) -> (i32, Id) {
     (key.2, picture_id(f, &buffer))
 }
 
-/// At a 200% rest on a scale-1 output the canvas density is 2; a bar 5000 px
-/// wide would not fit an 8192 px texture limit at it, and one 3000 px wide
-/// would.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_bar_too_wide_for_the_texture_limit_at_the_canvas_density_is_drawn_at_the_plain_one() {
@@ -2704,9 +2507,6 @@ fn a_stand_in_too_wide_for_the_texture_limit_at_the_canvas_density_has_its_label
     f.state().dismiss_suspended(narrow);
 }
 
-/// The canvas density is one value for every output, so an output at 100%
-/// drawing the window's bar between the zoomed-in one's frames neither redraws
-/// it nor wins it back.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn two_outputs_drawing_one_bar_in_turn_redraw_it_once_when_a_rest_changes_its_density() {
@@ -2739,8 +2539,6 @@ fn two_outputs_drawing_one_bar_in_turn_redraw_it_once_when_a_rest_changes_its_de
     gl::uninstall(&mut f);
 }
 
-/// A stand-in's label is drawn again once when a rest changes the density, and
-/// not on the frame after.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_stand_ins_label_is_redrawn_once_when_a_rest_changes_the_density() {
@@ -2772,8 +2570,6 @@ fn a_stand_ins_label_is_redrawn_once_when_a_rest_changes_the_density() {
     teardown_drawn(f, &output, sid);
 }
 
-/// A canvas screenshot taken at a rest draws its chrome at the density the
-/// frame did, so it redraws no stand-in bar and no label.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_capture_at_a_sharp_rest_redraws_no_stand_in_bar_and_no_label() {
@@ -2816,7 +2612,6 @@ fn a_capture_at_a_sharp_rest_redraws_no_stand_in_bar_and_no_label() {
     teardown_drawn(f, &output, sid);
 }
 
-/// The unplugged output was the only one resting zoomed in.
 #[test]
 fn the_canvas_density_drops_to_the_plain_one_when_the_zoomed_in_output_is_unplugged() {
     let mut f = Fixture::with_config(config(MAX_4));
@@ -2835,8 +2630,6 @@ fn the_canvas_density_drops_to_the_plain_one_when_the_zoomed_in_output_is_unplug
     assert_eq!([both, bar_densities(&mut f)], [(2, 1), (1, 1)]);
 }
 
-/// No time passes between the output coming back and the check, so no settle
-/// runs.
 #[test]
 fn an_output_connected_with_a_restored_zoom_above_100_percent_makes_the_canvas_density_sharp_at_once()
  {

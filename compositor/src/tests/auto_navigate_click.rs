@@ -1,12 +1,3 @@
-//! `auto_navigate_on_click`: a completed click on a partially off-screen
-//! window scrolls it just into view, while a fully visible window keeps
-//! focus-only. Content clicks pan immediately on release; only the
-//! SSD title bar defers past the double-click window (its own double-click-fit
-//! must beat the pan). Tests split at the resolve/fire seam: the content path
-//! pans inside `resolve` (assert `camera_target`), the title-bar path schedules
-//! a deferred fire (assert the timer), and `fire` performs the final gated pan
-//! (assert `camera_target`).
-
 use asciiwm::config::{Action, BTN_LEFT, BTN_RIGHT, Config};
 use smithay::utils::{Point, SERIAL_COUNTER};
 
@@ -23,8 +14,6 @@ fn config_on() -> Config {
     )
 }
 
-/// Slide the active output's camera far enough that `window` is no longer fully
-/// in view, and clear any camera_target the move produced.
 fn clip_window(f: &mut Fixture, window: &smithay::desktop::Window) {
     let cam = f.state().camera();
     f.state().set_camera(cam + Point::from((5000.0, 0.0)));
@@ -37,8 +26,6 @@ fn focus(f: &mut Fixture, window: &smithay::desktop::Window) {
     f.state().raise_and_focus(window, serial);
 }
 
-/// Flag on + a clipped, focused window + a completed content click → the camera
-/// pans immediately on release, without deferral.
 #[test]
 fn content_click_on_clipped_window_pans() {
     let mut f = Fixture::with_config(config_on());
@@ -65,9 +52,6 @@ fn content_click_on_clipped_window_pans() {
     );
 }
 
-/// A click on a window hanging off the right edge scrolls it just far enough to
-/// show it whole, `outer_gap` in from that edge, rather than parking it on
-/// `focus_placement`. The other axis holds.
 #[test]
 fn click_on_clipped_window_scrolls_it_just_into_view() {
     let mut f = Fixture::with_config(config(
@@ -113,8 +97,6 @@ fn click_on_clipped_window_scrolls_it_just_into_view() {
     assert_eq!(camera.y, 0.0, "the other axis held");
 }
 
-/// A click on a window hanging off a corner scrolls it in along both axes,
-/// each edge `outer_gap` in from the screen's.
 #[test]
 fn click_on_a_window_clipped_at_a_corner_scrolls_it_in_both_ways() {
     let mut f = Fixture::with_config(config(
@@ -159,8 +141,6 @@ fn click_on_a_window_clipped_at_a_corner_scrolls_it_in_both_ways() {
     );
 }
 
-/// A click on a window shown whole leaves a camera flight under way alone, even
-/// one heading where the window will be clipped.
 #[test]
 fn click_on_visible_window_leaves_a_flight_alone() {
     let mut f = Fixture::with_config(config_on());
@@ -189,7 +169,6 @@ fn click_on_visible_window_leaves_a_flight_alone() {
     );
 }
 
-/// A click on a pinned window, which lives in screen space, pans nothing.
 #[test]
 fn click_on_pinned_window_does_not_pan() {
     let mut f = Fixture::with_config(config_on());
@@ -214,7 +193,6 @@ fn click_on_pinned_window_does_not_pan() {
     );
 }
 
-/// A click that fires just after its window went fullscreen pans nothing.
 #[test]
 fn click_on_fullscreen_window_does_not_pan() {
     let mut f = Fixture::with_config(config_on());
@@ -242,8 +220,6 @@ fn click_on_fullscreen_window_does_not_pan() {
     );
 }
 
-/// Flag off + a clipped window + a completed click → nothing armed, nothing
-/// pans (arm no-ops without the flag).
 #[test]
 fn click_does_not_pan_when_disabled() {
     let mut f = Fixture::new();
@@ -266,8 +242,6 @@ fn click_does_not_pan_when_disabled() {
     );
 }
 
-/// The pointer travels past the slop between press and release → treated as a
-/// drag, no pan.
 #[test]
 fn drag_beyond_slop_does_not_pan() {
     let mut f = Fixture::with_config(config_on());
@@ -282,7 +256,6 @@ fn drag_beyond_slop_does_not_pan() {
     let press = Point::from((10.0, 10.0));
     f.state()
         .arm_click_navigate(&window, press, BTN_LEFT, false);
-    // Release 100 px away (zoom 1 → 100 screen px, well past the 5 px slop).
     f.state()
         .resolve_click_navigate(BTN_LEFT, press + Point::from((100.0, 0.0)));
 
@@ -293,8 +266,6 @@ fn drag_beyond_slop_does_not_pan() {
     assert!(f.state().click_navigate_timer.is_none());
 }
 
-/// A release of a different button keeps the pending armed (no pan); the armed
-/// button's release then pans.
 #[test]
 fn button_mismatch_keeps_pending_until_armed_button_lifts() {
     let mut f = Fixture::with_config(config_on());
@@ -310,7 +281,6 @@ fn button_mismatch_keeps_pending_until_armed_button_lifts() {
     f.state()
         .arm_click_navigate(&window, press, BTN_LEFT, false);
 
-    // The right button lifts first (an already-held chord): keep waiting.
     f.state().resolve_click_navigate(BTN_RIGHT, press);
     assert!(
         f.state().pending_click_navigate.is_some(),
@@ -318,7 +288,6 @@ fn button_mismatch_keeps_pending_until_armed_button_lifts() {
     );
     assert!(f.state().camera_target().is_none());
 
-    // The armed button lifts: pan.
     f.state().resolve_click_navigate(BTN_LEFT, press);
     assert!(f.state().pending_click_navigate.is_none());
     assert!(
@@ -328,8 +297,6 @@ fn button_mismatch_keeps_pending_until_armed_button_lifts() {
     assert!(f.state().click_navigate_timer.is_none());
 }
 
-/// Press on one output, release while a different output is active → the coords
-/// are incompatible, so the pending is dropped without scheduling.
 #[test]
 fn release_on_different_output_drops_pending() {
     let mut f = Fixture::with_config(config_on());
@@ -339,12 +306,10 @@ fn release_on_different_output_drops_pending() {
     map_window(&mut f, id, "xout", (640, 480));
     let window = window_by_app_id(&mut f, "xout").unwrap();
 
-    // Arm against the default active output (HEADLESS-1).
     let press = Point::from((10.0, 10.0));
     f.state()
         .arm_click_navigate(&window, press, BTN_LEFT, false);
 
-    // Switch the active output before the release resolves.
     f.state().focused_output = Some(out2);
     f.state().with_output_state(|os| os.camera_target = None);
     f.state().resolve_click_navigate(BTN_LEFT, press);
@@ -357,8 +322,6 @@ fn release_on_different_output_drops_pending() {
     );
 }
 
-/// The slop is screen-space: at zoom 0.5 a canvas travel of 8 px (4 screen px)
-/// still schedules, while 12 px (6 screen px) does not.
 #[test]
 fn slop_is_screen_space_at_zoom() {
     let mut f = Fixture::with_config(config_on());
@@ -387,10 +350,6 @@ fn slop_is_screen_space_at_zoom() {
     );
 }
 
-/// A title-bar click (`defer`) waits out the double-click window: resolve
-/// schedules the deferred fire instead of panning now, so the title bar's own
-/// double-click-fit can still cancel it. Same clipped+focused setup as the
-/// content path — only `defer` differs.
 #[test]
 fn titlebar_click_defers_the_pan() {
     let mut f = Fixture::with_config(config_on());
@@ -416,7 +375,6 @@ fn titlebar_click_defers_the_pan() {
     );
 }
 
-/// Fire on a clipped, focused window → the pan starts.
 #[test]
 fn fire_on_clipped_focused_window_navigates() {
     let mut f = Fixture::with_config(config_on());
@@ -436,7 +394,6 @@ fn fire_on_clipped_focused_window_navigates() {
     );
 }
 
-/// Fire on a fully visible window → focus only, no pan (visibility gate).
 #[test]
 fn fire_on_visible_window_does_not_navigate() {
     let mut f = Fixture::with_config(config_on());
@@ -456,7 +413,6 @@ fn fire_on_visible_window_does_not_navigate() {
     );
 }
 
-/// Fire on a window whose client died during the delay → no pan, no panic.
 #[test]
 fn fire_on_dead_window_is_noop() {
     let mut f = Fixture::with_config(config_on());
@@ -478,8 +434,6 @@ fn fire_on_dead_window_is_noop() {
     );
 }
 
-/// Focus moved to another window before the fire (e.g. Alt-Tab) → no pan; the
-/// deferred fire must not yank the camera back.
 #[test]
 fn fire_after_focus_moved_does_not_navigate() {
     let mut f = Fixture::with_config(config_on());
@@ -491,7 +445,6 @@ fn fire_after_focus_moved_does_not_navigate() {
     let win_b = window_by_app_id(&mut f, "b").unwrap();
     clip_window(&mut f, &win_a);
 
-    // Focus moves to B during the delay.
     focus(&mut f, &win_b);
     f.state().with_output_state(|os| os.camera_target = None);
 

@@ -2,24 +2,11 @@ use smithay::utils::Transform;
 
 use super::*;
 
-/// #1 of the reference-config contract (#2/#3 live in
-/// `tests/config_reference_test.rs`): every config field the code defines is
-/// documented in `config.reference.toml`. Serializing a defaulted
-/// `ConfigFile` to JSON honors serde renames (`type`, `on-window`), and each
-/// leaf's full dotted path (`cursor.theme`, `input.keyboard.repeat_rate`) is
-/// matched under its section, so a field documented under the wrong section
-/// is still caught.
-///
-/// Not covered: the inner fields of `[[window_rules]]`, `[[outputs]]` and
-/// `[[input.touch.devices]]`. They default to no entries, so the defaulted
-/// config has no leaf for them; `tests/config_reference_test.rs` checks the
-/// first two against their `Supported fields:` blocks.
 #[test]
 fn every_config_field_is_documented() {
     use std::collections::BTreeSet;
 
     const REFERENCE: &str = include_str!("../../config.reference.toml");
-    // Deprecated, migration-only — intentionally undocumented.
     const ALLOWLIST: &[&str] = &[
         "navigation.animation_speed",
         "navigation.friction",
@@ -29,10 +16,6 @@ fn every_config_field_is_documented() {
         "mouse.decoration_fit_snapped",
     ];
 
-    // Each `[a.b]` header is itself a documented path and sets the section
-    // for the `key = …` lines under it (→ `a.b.key`) and for the entries of a
-    // `Supported fields:` block in it. A `# ## ` doc heading leaves `section`
-    // naming the table above it, so the entries under it would land there.
     fn documented_paths(reference: &str) -> BTreeSet<String> {
         let mut paths = BTreeSet::new();
         let mut section = String::new();
@@ -44,7 +27,6 @@ fn every_config_field_is_documented() {
             } else if raw.starts_with("# ## ") {
                 under_doc_heading = true;
             }
-            // An entry is `# #   name — …`; deeper lines continue it.
             if in_fields && let Some(entry) = raw.strip_prefix("# #   ") {
                 if !entry.starts_with(' ')
                     && let Some((name, _)) = entry.split_once(" — ")
@@ -57,9 +39,6 @@ fn every_config_field_is_documented() {
             let line = raw.trim_start();
             let line = line.strip_prefix("# ").unwrap_or(line);
             let line = line.strip_prefix("# ").unwrap_or(line).trim();
-            // A real header is a bracketed token with nothing trailing, so
-            // prose that merely opens with `[` isn't mistaken for a section
-            // (mirrors the single-token key guard below).
             if line.starts_with('[') && line.ends_with(']') {
                 section = line
                     .trim_matches(|c: char| c == '[' || c == ']')
@@ -67,8 +46,6 @@ fn every_config_field_is_documented() {
                     .to_string();
                 paths.insert(section.clone());
             } else if let Some((key, _)) = line.split_once('=') {
-                // A real config key is a single token; skip illustrative prose
-                // with `=` (shell `export FOO=1`, GLSL `vec2 c = ...`).
                 let key = key.trim().trim_matches('"');
                 if !key.is_empty() && !key.contains(char::is_whitespace) {
                     paths.insert(if section.is_empty() {
@@ -82,8 +59,6 @@ fn every_config_field_is_documented() {
         paths
     }
 
-    // Dotted path of every leaf; an empty object counts as a leaf, not a
-    // section to recurse into.
     fn collect_paths(value: &serde_json::Value, prefix: &str, out: &mut BTreeSet<String>) {
         if let serde_json::Value::Object(map) = value {
             for (key, child) in map {
@@ -104,8 +79,6 @@ fn every_config_field_is_documented() {
         }
     }
 
-    // The one Option<table> that defaults to None — populate it so its
-    // fields are walked individually, not hidden behind a null.
     let mut raw = ConfigFile::default();
     raw.output.outline = Some(Default::default());
     let default_json = serde_json::to_value(&raw).expect("ConfigFile should serialize");
@@ -127,8 +100,6 @@ fn every_config_field_is_documented() {
 
 #[test]
 fn rejections_sort_before_clamps_for_error_bar() {
-    // accel_speed is parsed before [decorations], so without severity
-    // ordering the auto-clamped value would occupy the bar's first slot.
     let toml_str = r#"
         [input.trackpad]
         accel_speed = 5.0
@@ -246,7 +217,6 @@ fn bookmarks_table_parses_y_up_and_spaces_in_names() {
         "my desk" = [100, -200]
     "#;
     let config = Config::from_toml(toml_str).unwrap();
-    // Y-up values are kept verbatim (not negated like anchors).
     assert_eq!(config.navigation_bookmarks["home"], [0.0, 0.0]);
     assert_eq!(config.navigation_bookmarks["my desk"], [100.0, -200.0]);
 }
@@ -263,7 +233,6 @@ fn bookmarks_absent_section_seeds_four_corners() {
 
 #[test]
 fn bookmarks_empty_section_disables_seeds() {
-    // A present-but-empty table is the explicit-empty escape hatch.
     let config = Config::from_toml("[navigation.bookmarks]\n").unwrap();
     assert!(config.navigation_bookmarks.is_empty());
 }
@@ -274,8 +243,6 @@ fn anchors_default_is_empty() {
     assert!(config.nav_anchors.is_empty());
 }
 
-/// Each binding table wraps errors differently, so check the migration
-/// message survives all of them, not just one.
 #[test]
 fn removed_go_to_errors_in_every_binding_table() {
     let removal = parse_action("go-to 100 200").unwrap_err();
@@ -351,7 +318,6 @@ fn a_bad_hot_corner_action_drops_only_that_corner() {
     "#;
     let (config, _) = Config::from_toml_collect(toml_str).unwrap();
     let output = &config.output_configs[0];
-    // The monitor keeps its scale/mode/position and its working corners.
     assert_eq!(output.scale, Some(2.0));
     assert_eq!(
         output.hot_corners.bindings.get(&HotCorner::TopRight),
@@ -386,9 +352,6 @@ fn non_finite_bookmark_seed_is_dropped_with_warning() {
     );
 }
 
-/// TOML takes `inf` and `nan` as floats. On these keys `inf` would send the
-/// camera, the zoom or a window to infinity, so every non-finite value falls
-/// back to the key's default rather than to 0, which turns several of them off.
 #[test]
 fn a_non_finite_number_warns_and_keeps_the_keys_default() {
     type Read = fn(&Config) -> f64;
@@ -422,9 +385,6 @@ fn a_non_finite_number_warns_and_keeps_the_keys_default() {
     }
 }
 
-/// On a threshold, a distance or the zoom step `inf` means "never" or
-/// "always" and harms nothing, so it loads as written; `nan` still takes the
-/// key's default.
 #[test]
 fn an_infinite_threshold_loads_as_written_and_nan_keeps_the_keys_default() {
     type Read = fn(&Config) -> f64;
@@ -481,8 +441,6 @@ fn an_infinite_threshold_loads_as_written_and_nan_keeps_the_keys_default() {
     }
 }
 
-/// A zoom-in multiplies the zoom by the step, and the camera anchor then
-/// divides by the zoom.
 #[test]
 fn a_zoom_step_not_above_zero_warns_and_keeps_the_default() {
     for value in ["0", "-2", "-inf"] {
@@ -524,9 +482,6 @@ fn non_finite_anchor_is_dropped_with_warning() {
     );
 }
 
-/// Each config coordinate is held to its typed limit: the limit itself and a
-/// number just inside it load, one just past it warns and is ignored, and the
-/// rest of the config (the rule that held it, the keys after it) still loads.
 #[test]
 fn config_coordinates_past_their_typed_limits_warn_and_are_ignored() {
     use crate::canvas::{CAMERA_LIMIT, POSITION_LIMIT};
@@ -1273,8 +1228,6 @@ fn tap_binding_conflicting_with_xkb_option_warns() {
 
 #[test]
 fn tap_binding_conflict_warns_for_side_specific_toggle() {
-    // grp:lalt_lshift_toggle still consumes alt+shift — the warning names the
-    // actual option token, not a hard-coded one.
     let toml_str = r#"
         [keybindings]
         "alt+shift" = "switch-layout next"
@@ -1307,7 +1260,6 @@ fn tap_binding_with_nonconflicting_xkb_option_does_not_warn() {
     );
 }
 
-/// The tap binding warnings `toml_str` gives.
 fn tap_option_warnings(toml_str: &str) -> Vec<String> {
     let (_config, warnings) = Config::from_toml_collect(toml_str).unwrap();
     warnings
@@ -1441,7 +1393,6 @@ fn touch_tap_rejects_continuous_action() {
 
 #[test]
 fn touch_tap_rejects_center_nearest() {
-    // center-nearest needs a swipe direction, which a tap doesn't carry.
     let trigger = GestureTrigger::Tap { fingers: 3 };
     assert!(parse_touch_config_entry(&trigger, "center-nearest").is_err());
 }
@@ -1505,7 +1456,6 @@ fn touch_hold_swipe_accepts_move_window() {
 
 #[test]
 fn touch_hold_swipe_accepts_snapped_window_grabs() {
-    // Touch shares the trackpad's window-grab action set, snapped included.
     let trigger = GestureTrigger::HoldSwipe { fingers: 3 };
     assert_eq!(
         parse_touch_config_entry(&trigger, "resize-window-snapped"),
@@ -1540,7 +1490,6 @@ fn touch_doubletap_swipe_accepts_snapped_window_grabs() {
 
 #[test]
 fn gesture_doubletap_swipe_accepts_move_snapped_windows() {
-    // The trackpad path shares the same window-grab action set.
     let trigger = GestureTrigger::DoubletapSwipe { fingers: 3 };
     assert_eq!(
         parse_gesture_config_entry(&trigger, "move-snapped-windows"),
@@ -1607,7 +1556,6 @@ fn default_touch_bindings_window_targeted_gestures_bind_on_window() {
             ContinuousAction::ResizeWindowSnapped
         ))
     );
-    // Forwarding tiers (1-2 fingers on a window) stay unbound.
     assert!(
         !bindings
             .on_window
@@ -1721,8 +1669,6 @@ fn shadowed_direction_binding_same_context_warns() {
 
 #[test]
 fn shadowed_direction_binding_cross_context_fallback_warns() {
-    // Direction on-window, continuous base in anywhere: the on-window
-    // resolution falls back to the anywhere continuous swipe.
     let toml_str = r#"
         [gestures.anywhere]
         "mod+3-finger-swipe" = "pan-viewport"
@@ -1738,8 +1684,6 @@ fn shadowed_direction_binding_cross_context_fallback_warns() {
 
 #[test]
 fn direction_binding_over_non_continuous_base_does_not_warn() {
-    // Base 4-finger swipe is the default focus-nearest (threshold); an
-    // unbound base (5-finger, unbound here) never shadows — neither warns.
     let toml_str = r#"
         [gestures.anywhere]
         "4-finger-swipe-up" = "home-toggle"
@@ -1814,7 +1758,6 @@ fn mouse_none_unbinds_default_in_its_context() {
 
 #[test]
 fn mouse_none_leaves_the_same_key_in_other_contexts() {
-    // "mod+left" is an anywhere default.
     let toml_str = r#"
         [mouse.on-window]
         "mod+left" = "none"
@@ -1826,8 +1769,6 @@ fn mouse_none_leaves_the_same_key_in_other_contexts() {
     );
 }
 
-/// `trigger` = `action` in [mouse.anywhere]: the binding as loaded and the
-/// load's warnings.
 fn mouse_binding(trigger: &str, action: &str) -> (Option<MouseAction>, Vec<String>) {
     let toml = format!("[mouse.anywhere]\n\"{trigger}\" = \"{action}\"\n");
     let (config, warnings) = Config::from_toml_collect(&toml).unwrap();
@@ -2069,7 +2010,6 @@ fn gesture_none_unbinds_default_in_its_context() {
 
 #[test]
 fn gesture_none_leaves_the_same_key_in_other_contexts() {
-    // "3-finger-swipe" is an anywhere default.
     let toml_str = r#"
         [gestures.on-window]
         "3-finger-swipe" = "none"
@@ -2220,7 +2160,6 @@ fn touch_none_unbinds_default_in_its_context() {
 
 #[test]
 fn touch_none_leaves_the_same_key_in_other_contexts() {
-    // "3-finger-swipe" is an anywhere default.
     let toml_str = r#"
         [touch.on-window]
         "3-finger-swipe" = "none"
@@ -2303,8 +2242,6 @@ fn touch_direction_over_default_pan_warns_until_base_swipe_is_none() {
     assert!(warnings.is_empty(), "got: {warnings:?}");
 }
 
-/// Self-cleaning unique temp directory (mirrors the helpers in
-/// `desktop_entry` and `session`, which this module can't reach).
 struct TempDir {
     path: std::path::PathBuf,
 }
@@ -2349,7 +2286,6 @@ fn check_from_malformed_toml_is_err() {
 fn check_from_unknown_top_level_key_is_err() {
     let tmp = TempDir::new();
     let path = tmp.path.join("config.toml");
-    // There is no `[general]` table; `deny_unknown_fields` rejects it.
     std::fs::write(&path, "[general]\n").unwrap();
     assert!(Config::check_from(&path).is_err());
 }
@@ -2366,7 +2302,6 @@ fn check_from_valid_config_is_ok_with_no_warnings() {
 #[test]
 fn check_from_unreadable_path_is_err() {
     let tmp = TempDir::new();
-    // A directory reads as EISDIR, not NotFound — that is a hard failure.
     assert!(Config::check_from(&tmp.path).is_err());
 }
 

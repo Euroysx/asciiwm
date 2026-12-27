@@ -1,6 +1,3 @@
-// A full test-client API surface (layer surfaces, maximize, parent, title, …).
-// The first scenario module uses only part of it; the rest is deliberate
-// scaffolding the later scenario families build on.
 #![allow(dead_code)]
 
 use std::cmp::min;
@@ -134,9 +131,6 @@ pub struct Client {
     pub state: State,
 }
 
-/// The client-side dispatch state (distinct from the compositor's
-/// `crate::state::AsciiWm`). Tracks bound globals and the surfaces this test
-/// client created.
 pub struct State {
     pub qh: QueueHandle<State>,
 
@@ -152,12 +146,8 @@ pub struct State {
     pub viewporter: Option<WpViewporter>,
     pub fractional_scale_manager: Option<WpFractionalScaleManagerV1>,
     pub seat: Option<WlSeat>,
-    /// Bound alongside the seat, so every scenario can observe touch delivery
-    /// without opting in.
     pub touch: Option<WlTouch>,
-    /// Bound alongside the seat, for the same reason as `touch`.
     pub pointer: Option<WlPointer>,
-    /// Bound alongside the seat, for the same reason as `touch`.
     pub keyboard: Option<WlKeyboard>,
     pub pointer_constraints: Option<ZwpPointerConstraintsV1>,
     pub xdg_activation: Option<XdgActivationV1>,
@@ -167,12 +157,9 @@ pub struct State {
     pub virtual_keyboard_manager: Option<ZwpVirtualKeyboardManagerV1>,
     pub tablet_manager: Option<ZwpTabletManagerV2>,
     pub data_device_manager: Option<WlDataDeviceManager>,
-    /// Created by [`Client::get_data_device`], not at bind time.
     pub data_device: Option<WlDataDevice>,
     pub kde_decoration_manager: Option<OrgKdeKwinServerDecorationManager>,
     pub background_effect_manager: Option<ExtBackgroundEffectManagerV1>,
-    /// Kept alive for as long as the client: destroying one unsets its blur
-    /// region.
     pub background_effects: Vec<ExtBackgroundEffectSurfaceV1>,
     pub output_management: OutputManagement,
 
@@ -180,116 +167,51 @@ pub struct State {
     pub layers: Vec<LayerSurface>,
     pub popups: Vec<Popup>,
     pub session_locks: Vec<Lock>,
-    /// Every `wl_touch` event this client has received, oldest first.
     pub touch_events: Vec<TouchEvent>,
-    /// Every `wl_touch` down, motion and up this client has received, each
-    /// with the touch id it carried, oldest first.
     pub touch_ids: Vec<(TouchEvent, i32)>,
-    /// Surface-local position carried by every `wl_touch` down and motion this
-    /// client has received, with its touch id, oldest first.
     pub touch_positions: Vec<(TouchEvent, i32, (f64, f64))>,
-    /// Touch id and serial of every `wl_touch.down` this client has received,
-    /// oldest first: the serial is what it cites to start a drag.
     pub touch_down_serials: Vec<(i32, u32)>,
-    /// Every `idled`/`resumed` this client's idle notifications have received,
-    /// oldest first.
     pub idle_events: Vec<IdleEvent>,
-    /// Every `locked`/`unlocked`/`confined`/`unconfined` this client's pointer
-    /// constraints have received, oldest first.
     pub constraint_events: Vec<ConstraintEvent>,
-    /// Surface-local position carried by every `wl_pointer` enter/motion this
-    /// client has received, oldest first.
     pub pointer_positions: Vec<(f64, f64)>,
-    /// Count of `wl_pointer.frame` events this client has received. A frame
-    /// with no motion/enter inside it still increments this, so pairing it
-    /// with `pointer_positions.len()` catches an empty frame a plain position
-    /// count would miss.
     pub pointer_frames: usize,
-    /// Every `wl_pointer.button` this client has received as
-    /// `(button code, state)`, oldest first — the record of which clicks the
-    /// compositor forwarded rather than acting on itself.
     pub pointer_buttons: Vec<(u32, u32)>,
-    /// Vertical scroll amounts from every `wl_pointer.axis` this client has
-    /// received, oldest first. A scroll a compositor binding consumed sends a
-    /// bare frame with no axis inside it, so this stays empty for one.
     pub pointer_axes: Vec<f64>,
-    /// Horizontal scroll amounts, the counterpart of [`Self::pointer_axes`].
-    /// Kept apart rather than interleaved: what the liftoff cap does to one
-    /// axis depends on how many samples that axis has of its own.
     pub pointer_axes_h: Vec<f64>,
-    /// Every `wl_keyboard` event this client's keyboard has received, oldest
-    /// first.
     pub keyboard_events: Vec<KeyboardEvent>,
-    /// Every `zwp_tablet_tool_v2` event this client has received, oldest
-    /// first. Empty until [`Client::get_tablet_seat`] runs.
     pub tablet_tool_events: Vec<TabletToolEvent>,
-    /// Every tablet announced to or withdrawn from this client's tablet seat,
-    /// oldest first. Empty until [`Client::get_tablet_seat`] runs.
     pub tablet_events: Vec<TabletEvent>,
-    /// Serial of the most recent `zwp_tablet_tool_v2.down`, the one a tablet
-    /// client cites to start an interactive move, resize or drag.
     pub tablet_down_serial: Option<u32>,
-    /// Serial of the most recent `wl_pointer.enter`, the one a client cites to
-    /// set its own cursor.
     pub pointer_enter_serial: Option<u32>,
-    /// Serial of the most recent `wl_pointer.button`, the one a client cites to
-    /// start a drag.
     pub pointer_button_serial: Option<u32>,
-    /// Serial of the most recent `wl_keyboard.enter`.
     pub keyboard_enter_serial: Option<u32>,
-    /// Every `wl_data_device` enter, leave and drop this client's data device
-    /// has received, oldest first.
     pub data_device_events: Vec<DataDeviceEvent>,
-    /// Surface-local position carried by every `wl_data_device` enter and
-    /// motion this client has received, oldest first.
     pub data_device_positions: Vec<(f64, f64)>,
-    /// Every `cancelled` and `dnd_drop_performed` the sources of this client's
-    /// drags have received, oldest first.
     pub data_source_events: Vec<DataSourceEvent>,
-    /// Every `default_mode` the KDE decoration manager has announced, oldest
-    /// first.
     pub kde_default_modes: Vec<org_kde_kwin_server_decoration_manager::Mode>,
-    /// Every `mode` this client's KDE decorations have received, oldest first.
     pub kde_decoration_modes: Vec<org_kde_kwin_server_decoration::Mode>,
-    /// Every `wp_fractional_scale_v1.preferred_scale` this client has received
-    /// as `(surface, scale in 120ths)`, oldest first. Empty until
-    /// [`Client::get_fractional_scale`] runs for a surface.
     pub preferred_scales: Vec<(WlSurface, u32)>,
-    /// Every `wl_surface.enter` (true) and `leave` (false) this client has
-    /// received, with the surface and output, oldest first.
     pub surface_output_events: Vec<(WlSurface, WlOutput, bool)>,
 
-    /// The token string from the most recent `xdg_activation_token_v1.done`.
     pub activation_token: Option<String>,
 
-    /// Recorded ext-workspace-v1 protocol activity for assertions.
     pub ext_workspace: ExtWorkspace,
 }
 
-/// Every ext-workspace-v1 event the compositor sends, captured for inspection.
-/// Follows the `WlOutput` recording idiom: handle events land in fields, they
-/// never drive behavior. The manager, group and per-workspace handles are all
-/// created by the compositor (the manager via the registry, the group and
-/// workspaces via `new_id` events), so the recorder owns the client-side proxies.
 #[derive(Default)]
 pub struct ExtWorkspace {
     pub manager: Option<ExtWorkspaceManagerV1>,
     pub group: Option<ExtWorkspaceGroupHandleV1>,
     pub group_capabilities: Option<u32>,
-    /// Count of manager `done` events — the protocol's atomicity barrier.
     pub done_count: usize,
     pub finished: bool,
-    /// Group `output_enter` / `output_leave` targets, in arrival order.
     pub output_enters: Vec<WlOutput>,
     pub output_leaves: Vec<WlOutput>,
-    /// Group `workspace_enter` / `workspace_leave` targets, in arrival order.
     pub workspace_enters: Vec<ExtWorkspaceHandleV1>,
     pub workspace_leaves: Vec<ExtWorkspaceHandleV1>,
     pub workspaces: Vec<WorkspaceRecord>,
 }
 
-/// One `ext_workspace_handle_v1` and its latest advertised properties. `state`
-/// and `capabilities` hold the raw bitfields; the last value of each wins.
 pub struct WorkspaceRecord {
     pub handle: ExtWorkspaceHandleV1,
     pub id: Option<String>,
@@ -300,7 +222,6 @@ pub struct WorkspaceRecord {
 }
 
 impl ExtWorkspace {
-    /// Names of every workspace the compositor advertised and hasn't removed.
     pub fn names(&self) -> Vec<String> {
         self.workspaces
             .iter()
@@ -309,14 +230,12 @@ impl ExtWorkspace {
             .collect()
     }
 
-    /// The live workspace record named `name`, if any.
     pub fn workspace(&self, name: &str) -> Option<&WorkspaceRecord> {
         self.workspaces
             .iter()
             .find(|w| !w.removed && w.name.as_deref() == Some(name))
     }
 
-    /// Name of the workspace currently carrying the `active` state bit, if any.
     pub fn active(&self) -> Option<&str> {
         let active_bit = ext_workspace_handle_v1::State::Active.bits();
         self.workspaces
@@ -325,7 +244,6 @@ impl ExtWorkspace {
             .and_then(|w| w.name.as_deref())
     }
 
-    /// Whether the group emitted `workspace_enter` for the workspace named `name`.
     pub fn entered(&self, name: &str) -> bool {
         self.workspaces
             .iter()
@@ -333,8 +251,6 @@ impl ExtWorkspace {
     }
 }
 
-/// Client-side wlr-output-management-v1 state. The compositor creates the head
-/// and mode proxies, so the recorder owns them like `ExtWorkspace` does.
 #[derive(Default)]
 pub struct OutputManagement {
     pub manager: Option<ZwlrOutputManagerV1>,
@@ -358,7 +274,6 @@ pub enum ConfOutcome {
 }
 
 impl OutputManagement {
-    /// The live head proxy the compositor advertised for `name`.
     pub fn head(&self, name: &str) -> Option<ZwlrOutputHeadV1> {
         self.heads
             .iter()
@@ -391,9 +306,6 @@ pub struct Window {
     pub pending_configure: Configure,
     pub configures_received: Vec<(u32, Configure)>,
     pub close_requested: bool,
-    /// The shm pool, buffer, and backing fd of the most recent
-    /// [`Window::attach_shm_buffer`], held so the compositor keeps a live
-    /// mapping to read texels from.
     shm_buffer: Option<(std::fs::File, WlShmPool, WlBuffer)>,
 
     pub configures_looked_at: usize,
@@ -410,8 +322,6 @@ pub struct LayerSurface {
     pub configures_received: Vec<(u32, LayerConfigure)>,
     pub close_requested: bool,
 
-    /// The pool and buffer behind the last [`LayerSurface::attach_shm_buffer`],
-    /// held so the compositor keeps a live texture to import.
     shm_buffer: Option<(std::fs::File, WlShmPool, WlBuffer)>,
 
     pub configures_looked_at: usize,
@@ -428,15 +338,11 @@ pub struct Popup {
     pub viewport: WpViewport,
     pub pending_configure: PopupConfigure,
     pub configures_received: Vec<(u32, PopupConfigure)>,
-    /// Set once the compositor dismisses the popup (`xdg_popup.popup_done`).
     pub popup_done: bool,
 
     pub configures_looked_at: usize,
 }
 
-/// A client-side `ext_session_lock_v1`, plus the lock surfaces created on it —
-/// a real lock screen makes one per output. `events` records every
-/// `locked`/`finished` this object has received, oldest first.
 pub struct Lock {
     pub qh: QueueHandle<State>,
     pub spbm: WpSinglePixelBufferManagerV1,
@@ -465,8 +371,6 @@ pub enum ConstraintEvent {
     Unconfined,
 }
 
-/// A `wl_touch` event, recorded without its payload — these scenarios only
-/// care which events arrived, not their coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TouchEvent {
     Down,
@@ -478,7 +382,6 @@ pub enum TouchEvent {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyboardEvent {
-    /// The keymap text read out of the event's fd.
     Keymap(String),
     Key {
         key: u32,
@@ -490,7 +393,6 @@ pub enum KeyboardEvent {
     },
 }
 
-/// A `wl_data_device` event that marks a drag-and-drop reaching this client.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DataDeviceEvent {
     Enter { surface: WlSurface },
@@ -498,7 +400,6 @@ pub enum DataDeviceEvent {
     Drop,
 }
 
-/// How a drag this client started ended, as its `wl_data_source` hears it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DataSourceEvent {
     Cancelled,
@@ -511,10 +412,6 @@ pub enum TabletEvent {
     Removed,
 }
 
-/// A `zwp_tablet_tool_v2` event as a tablet-aware client sees it. `Frame` is
-/// recorded like the rest: the protocol makes everything before a frame one
-/// hardware event, so where the frames fall is part of what a stroke looks
-/// like. Serials, the tablet object and the hardware ids are not kept.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TabletToolEvent {
     Type(u32),
@@ -527,12 +424,10 @@ pub enum TabletToolEvent {
     ProximityOut,
     Down,
     Up,
-    /// Surface-local.
     Motion {
         x: f64,
         y: f64,
     },
-    /// Normalised to `0..=65535` by the protocol.
     Pressure(u32),
     Distance(u32),
     Tilt {
@@ -599,11 +494,6 @@ pub struct LayerConfigureProps {
     pub exclusive_edge: Option<zwlr_layer_surface_v1::Anchor>,
 }
 
-/// Positioner state for `create_popup_with`. `Default` is a 200×100 popup
-/// whose 1×1 anchor rect sits at the parent's top-left corner with neither
-/// anchor nor gravity set, so the popup ends up *centered on* that corner.
-/// No constraint adjustment either — tests that need the unconstrain logic
-/// to move the popup must set `constraint_adjustment` explicitly.
 #[derive(Clone, Copy)]
 pub struct PopupProps {
     pub size: (i32, i32),
@@ -763,11 +653,6 @@ impl Client {
         }
     }
 
-    /// Checks for a protocol error before unwrapping the dispatch result:
-    /// calloop's wayland source usually maps a dispatch-step
-    /// `WaylandError::Protocol` to a bare `EPROTO`, which would otherwise panic
-    /// before revealing the interface, code and message the compositor
-    /// actually posted.
     pub fn dispatch(&mut self) {
         let result = self.event_loop.dispatch(Duration::ZERO, &mut self.state);
 
@@ -778,31 +663,13 @@ impl Client {
         result.unwrap();
     }
 
-    /// Push queued requests to the compositor without reading anything back —
-    /// for a scenario whose next server-side step is expected to kill this
-    /// client, where `Fixture::roundtrip` would dispatch it and panic.
     pub fn flush(&self) {
         self.connection.flush().unwrap();
     }
 
-    /// The protocol error the compositor posted on this client, if any — reads
-    /// it without panicking, unlike [`Self::dispatch`] (and so
-    /// `Fixture::roundtrip`).
-    ///
-    /// Only catches errors posted on a *live* object: one posted on a destroyed
-    /// proxy is never serialized, and reads as a bare socket close (`Io(_)`,
-    /// which maps to `None` here) instead.
-    ///
-    /// Leaves this client's `WaylandSource` errored but still registered in the
-    /// fixture's outer loop, so any later `Fixture::roundtrip`/`dispatch` — even
-    /// for a different client — panics on it. Call `Fixture::kill_client`
-    /// first.
     pub fn protocol_error(&mut self) -> Option<ProtocolError> {
         let result = self.event_loop.dispatch(Duration::ZERO, &mut self.state);
         let error = self.connection.protocol_error();
-        // A dispatch failure that isn't a caught protocol error would
-        // otherwise vanish behind this `None`, leaving a caller's panic with
-        // nothing but its `why` string and no clue what dispatch actually saw.
         if error.is_none()
             && let Err(err) = result
         {
@@ -820,15 +687,6 @@ impl Client {
         data
     }
 
-    /// Request `wl_surface.frame()` on `surface` and commit it — a request only
-    /// moves from pending to current double-buffered state on commit. Reuses
-    /// the `wl_display.sync` dispatch (`Dispatch<WlCallback, Arc<SyncData>>`)
-    /// since it's the same `wl_callback::Event::Done`.
-    ///
-    /// The commit runs a full commit cycle server-side (marks the output
-    /// dirty, re-arranges the layer map, re-runs keyboard focus for a layer
-    /// surface) — not inert, so probing focus/animation state around a `frame`
-    /// call means probing it across that.
     pub fn frame(&self, surface: &WlSurface) -> Arc<SyncData> {
         let data = Arc::new(SyncData::default());
         surface.frame(&self.qh, data.clone());
@@ -920,26 +778,18 @@ impl Client {
         self.state.layer(surface)
     }
 
-    /// Create an xdg popup whose parent is the toplevel backing `parent`.
     pub fn create_popup(&mut self, parent: &WlSurface) -> &mut Popup {
         self.state.create_popup(parent)
     }
 
-    /// Create an xdg popup whose parent is the toplevel backing `parent`,
-    /// with a custom positioner (see [`PopupProps`]).
     pub fn create_popup_with(&mut self, parent: &WlSurface, props: PopupProps) -> &mut Popup {
         self.state.create_popup_with(parent, props)
     }
 
-    /// Create an xdg popup whose parent is the layer surface backing
-    /// `parent` (`zwlr_layer_surface_v1.get_popup`, per protocol issued on an
-    /// xdg_popup created with a null xdg parent).
     pub fn create_layer_popup(&mut self, parent: &WlSurface) -> &mut Popup {
         self.state.create_layer_popup(parent)
     }
 
-    /// [`Client::create_layer_popup`] with a custom positioner (see
-    /// [`PopupProps`]).
     pub fn create_layer_popup_with(&mut self, parent: &WlSurface, props: PopupProps) -> &mut Popup {
         self.state.create_layer_popup_with(parent, props)
     }
@@ -948,41 +798,28 @@ impl Client {
         self.state.popup(surface)
     }
 
-    /// `xdg_popup.reposition` to a positioner built from `props`. The popup
-    /// moves once it acks the configure that answers and commits.
     pub fn reposition_popup(&mut self, surface: &WlSurface, props: PopupProps) {
         self.state.reposition_popup(surface, props);
     }
 
-    /// Destroy the popup's role objects and keep its `wl_surface` with the
-    /// buffer on it, as a toolkit hiding a popover does. `adopt_as_popup`
-    /// shows it again.
     pub fn drop_popup_role(&mut self, surface: &WlSurface) {
         self.state.drop_popup_role(surface);
     }
 
-    /// Build an activation token and commit it. `with_serial` decides whether
-    /// the token carries a seat serial (an input-driven request) or not (a
-    /// spontaneous attention request). The token string arrives asynchronously
-    /// via `done`; roundtrip before calling [`Client::activate`].
     pub fn request_activation_token(&mut self, requester: &WlSurface, with_serial: bool) {
         self.state
             .request_activation_token(requester, with_serial.then_some(1));
     }
 
-    /// [`Client::request_activation_token`] citing a specific seat `serial`.
     pub fn request_activation_token_with_serial(&mut self, requester: &WlSurface, serial: u32) {
         self.state.request_activation_token(requester, Some(serial));
     }
 
-    /// Register `toplevel` as an xdg-dialog; the returned object carries the
-    /// modal hint.
     pub fn get_dialog(&mut self, toplevel: &XdgToplevel) -> XdgDialogV1 {
         let wm_dialog = self.state.xdg_wm_dialog.as_ref().unwrap();
         wm_dialog.get_xdg_dialog(toplevel, &self.qh, ())
     }
 
-    /// Activate `target` with the most recently received token string.
     pub fn activate(&mut self, target: &WlSurface) {
         self.state.activate(target);
     }
@@ -997,28 +834,18 @@ impl Client {
             .clone()
     }
 
-    /// Lock the pointer to `surface` with a persistent lifetime. The lock only
-    /// becomes active once the pointer is over the surface.
     pub fn lock_pointer(&mut self, surface: &WlSurface) -> ZwpLockedPointerV1 {
         self.state.lock_pointer(surface)
     }
 
-    /// Lock the pointer to `surface` with a one-shot lifetime: once the lock
-    /// is deactivated the object is defunct and a lock needs creating anew.
     pub fn lock_pointer_oneshot(&mut self, surface: &WlSurface) -> ZwpLockedPointerV1 {
         self.state.lock_pointer_oneshot(surface)
     }
 
-    /// Confine the pointer to `surface` with a persistent lifetime and no
-    /// region, i.e. to the whole surface. Unlike a lock, the cursor keeps
-    /// moving inside it.
     pub fn confine_pointer(&mut self, surface: &WlSurface) -> ZwpConfinedPointerV1 {
         self.state.confine_pointer(surface)
     }
 
-    /// Lock the pointer to `surface`, restricted to a region given as
-    /// surface-local `(x, y, w, h)` rects. The lock arms only while the pointer
-    /// is inside the region.
     pub fn lock_pointer_with_region(
         &mut self,
         surface: &WlSurface,
@@ -1027,9 +854,6 @@ impl Client {
         self.state.lock_pointer_with_region(surface, rects)
     }
 
-    /// Confine the pointer to `surface`, restricted to a region given as
-    /// surface-local `(x, y, w, h)` rects. The confine arms only while the
-    /// pointer is inside the region, and then holds the cursor inside it.
     pub fn confine_pointer_with_region(
         &mut self,
         surface: &WlSurface,
@@ -1038,8 +862,6 @@ impl Client {
         self.state.confine_pointer_with_region(surface, rects)
     }
 
-    /// Replace an active confine's region (`zwp_confined_pointer_v1.set_region`).
-    /// Takes effect on the surface's next commit, like the initial region does.
     pub fn set_confine_region(
         &mut self,
         confine: &ZwpConfinedPointerV1,
@@ -1048,65 +870,32 @@ impl Client {
         self.state.set_confine_region(confine, rects);
     }
 
-    /// Ask to be told when the seat has been idle for `timeout_ms`
-    /// (`ext_idle_notifier_v1.get_idle_notification`); the `idled`/`resumed`
-    /// events land in [`State::idle_events`].
     pub fn get_idle_notification(&mut self, timeout_ms: u32) -> ExtIdleNotificationV1 {
         let notifier = self.state.idle_notifier.as_ref().unwrap();
         let seat = self.state.seat.as_ref().unwrap();
         notifier.get_idle_notification(timeout_ms, seat, &self.state.qh, ())
     }
 
-    /// Send `ext_session_lock_manager_v1.lock`, entering
-    /// `SessionLockHandler::lock` on the compositor. The created lock object
-    /// is tracked as this client's most recent [`Lock`]; its `locked`/
-    /// `finished` events land in [`Client::lock_events`].
     pub fn lock_session(&mut self) {
         self.state.lock_session();
     }
 
-    /// Every `locked`/`finished` event received on this client's most recent
-    /// [`Lock`], oldest first.
     pub fn lock_events(&mut self) -> &[LockEvent] {
         &self.state.session_locks.last().unwrap().events
     }
 
-    /// Create a lock surface for `output` on this client's most recent
-    /// [`Lock`] (`ext_session_lock_v1.get_lock_surface`).
     pub fn create_lock_surface(&mut self, output: &WlOutput) -> &mut LockSurface {
         self.state.create_lock_surface(output)
     }
 
-    /// Destroy this client's most recent [`Lock`] object without unlocking, and
-    /// without disconnecting the client. Legal only while the lock is
-    /// unconfirmed — smithay posts `invalid_destroy` once the locker has been
-    /// consumed. Any lock surfaces made on it stay alive.
-    ///
-    /// The destroyed proxy stays in `session_locks`, and stays its `last()`:
-    /// every other lock accessor here reaches for the most recent lock, so one
-    /// called on this client afterwards silently uses the dead object.
     pub fn destroy_lock_object(&mut self) {
         self.state.destroy_lock_object();
     }
 
-    /// Unlock the session over the wire
-    /// (`ext_session_lock_v1.unlock_and_destroy`), the way a lock screen ends a
-    /// lock it confirmed. Prefer this to calling `AsciiWm::unlock` directly:
-    /// only the request clears smithay's own `locked_outputs`.
-    ///
-    /// Like [`Self::destroy_lock_object`], the destroyed proxy stays `last()` in
-    /// `session_locks`, so any lock accessor called on this client afterwards
-    /// silently uses the dead object. The lock surfaces made on it are still
-    /// reachable through [`Self::lock_surface`].
     pub fn unlock_session(&mut self) {
         self.state.unlock_session();
     }
 
-    /// Take a fresh `ext_session_lock_surface_v1` on a `wl_surface` that already
-    /// carried one, on this client's most recent [`Lock`] — a lock screen
-    /// re-locking on the surfaces it kept. The tracked entry is swapped over to
-    /// the new role and moved onto that lock, so both [`Self::lock_surface`] and
-    /// [`Self::last_lock_surface`] return it.
     pub fn retake_lock_surface(
         &mut self,
         surface: &WlSurface,
@@ -1119,8 +908,6 @@ impl Client {
         self.state.lock_surface(surface)
     }
 
-    /// The lock surface most recently created on this client's most recent
-    /// [`Lock`] — the handle back to one a helper made on the caller's behalf.
     pub fn last_lock_surface(&mut self) -> &mut LockSurface {
         self.state.last_lock_surface()
     }
@@ -1129,22 +916,15 @@ impl Client {
         &self.state.keyboard_events
     }
 
-    /// Take the log, so bind-time and focus-change noise can be dropped before
-    /// the interaction a scenario cares about.
     pub fn drain_keyboard_events(&mut self) -> Vec<KeyboardEvent> {
         std::mem::take(&mut self.state.keyboard_events)
     }
 
-    /// `wp_fractional_scale_manager_v1.get_fractional_scale` for `surface`.
-    /// Every `preferred_scale` that follows lands in
-    /// [`State::preferred_scales`], and the compositor sends the first one
-    /// right away, at object creation.
     pub fn get_fractional_scale(&mut self, surface: &WlSurface) -> WpFractionalScaleV1 {
         let manager = self.state.fractional_scale_manager.as_ref().unwrap();
         manager.get_fractional_scale(surface, &self.qh, surface.clone())
     }
 
-    /// Every `preferred_scale` received for `surface`, in 120ths, oldest first.
     pub fn preferred_scales_for(&self, surface: &WlSurface) -> Vec<u32> {
         self.state
             .preferred_scales
@@ -1154,7 +934,6 @@ impl Client {
             .collect()
     }
 
-    /// Names of the outputs `surface` has been entered on and not left since.
     pub fn outputs_of(&self, surface: &WlSurface) -> Vec<String> {
         let mut on: Vec<&WlOutput> = Vec::new();
         for (s, output, entered) in &self.state.surface_output_events {
@@ -1171,8 +950,6 @@ impl Client {
             .collect()
     }
 
-    /// Every `wl_surface.enter` (true) and `leave` (false) `surface` has
-    /// received, by output name, oldest first.
     pub fn output_events_of(&self, surface: &WlSurface) -> Vec<(String, bool)> {
         self.state
             .surface_output_events
@@ -1182,7 +959,6 @@ impl Client {
             .collect()
     }
 
-    /// `org_kde_kwin_server_decoration_manager.create` for `surface`.
     pub fn create_kde_decoration(&mut self, surface: &WlSurface) -> OrgKdeKwinServerDecoration {
         let manager = self.state.kde_decoration_manager.as_ref().unwrap();
         let decoration = manager.create(surface, &self.qh, ());
@@ -1190,8 +966,6 @@ impl Client {
         decoration
     }
 
-    /// `zwp_virtual_keyboard_manager_v1.create_virtual_keyboard` on this
-    /// client's seat.
     pub fn create_virtual_keyboard(&mut self) -> ZwpVirtualKeyboardV1 {
         let manager = self.state.virtual_keyboard_manager.as_ref().unwrap();
         let seat = self.state.seat.as_ref().unwrap();
@@ -1200,10 +974,6 @@ impl Client {
         keyboard
     }
 
-    /// `zwp_tablet_manager_v2.get_tablet_seat` on this client's seat, from
-    /// which point the compositor announces tablets and tools to it. Not sent
-    /// at bind time, so a scenario can make it after the pen is already over
-    /// its window.
     pub fn get_tablet_seat(&mut self) -> ZwpTabletSeatV2 {
         let manager = self.state.tablet_manager.as_ref().unwrap();
         let seat = self.state.seat.as_ref().unwrap();
@@ -1212,8 +982,6 @@ impl Client {
         tablet_seat
     }
 
-    /// `wl_data_device_manager.get_data_device` on this client's seat, from
-    /// which point drag-and-drop events reach [`State::data_device_events`].
     pub fn get_data_device(&mut self) {
         let manager = self.state.data_device_manager.as_ref().unwrap();
         let seat = self.state.seat.as_ref().unwrap();
@@ -1221,13 +989,10 @@ impl Client {
         self.connection.flush().unwrap();
     }
 
-    /// Start dragging a `text/plain` source out of `origin`, citing `serial`.
     pub fn start_drag(&mut self, origin: &WlSurface, serial: u32) {
         self.start_drag_with_icon(origin, None, serial);
     }
 
-    /// [`Client::start_drag`] with `icon` as the drag icon. The source offers
-    /// a copy, which every drop target of this client accepts.
     pub fn start_drag_with_icon(
         &mut self,
         origin: &WlSurface,
@@ -1243,16 +1008,12 @@ impl Client {
         self.connection.flush().unwrap();
     }
 
-    /// Start a drag with no data source out of `origin`, citing `serial`: a
-    /// drag the client keeps to its own surfaces, as a list reordering its
-    /// rows does.
     pub fn start_local_drag(&mut self, origin: &WlSurface, icon: Option<&WlSurface>, serial: u32) {
         let device = self.state.data_device.as_ref().unwrap();
         device.start_drag(None, origin, icon, serial);
         self.connection.flush().unwrap();
     }
 
-    /// A surface with no role yet, for a drag icon.
     pub fn create_icon_surface(&mut self) -> WlSurface {
         let compositor = self.state.compositor.as_ref().unwrap();
         let surface = compositor.create_surface(&self.qh, ());
@@ -1260,8 +1021,6 @@ impl Client {
         surface
     }
 
-    /// `wl_pointer.set_cursor` with no surface — the client hides the cursor —
-    /// citing its latest `wl_pointer.enter` serial.
     pub fn hide_pointer_cursor(&mut self) {
         let serial = self.state.pointer_enter_serial.unwrap();
         self.state
@@ -1272,15 +1031,10 @@ impl Client {
         self.connection.flush().unwrap();
     }
 
-    /// Take the log, so the tool announce and any hover before the stroke a
-    /// scenario cares about can be dropped.
     pub fn drain_tablet_tool_events(&mut self) -> Vec<TabletToolEvent> {
         std::mem::take(&mut self.state.tablet_tool_events)
     }
 
-    /// Upload `text` as `keyboard`'s XKB keymap through a temp file, flushed
-    /// before the file drops so the fd is still open when the message is
-    /// written to the wire.
     pub fn virtual_keyboard_keymap(&mut self, keyboard: &ZwpVirtualKeyboardV1, text: &str) {
         let file = shm_file(text.as_bytes());
         keyboard.keymap(
@@ -1291,7 +1045,6 @@ impl Client {
         self.connection.flush().unwrap();
     }
 
-    /// `zwp_virtual_keyboard_v1.key`.
     pub fn virtual_keyboard_key(
         &mut self,
         keyboard: &ZwpVirtualKeyboardV1,
@@ -1303,7 +1056,6 @@ impl Client {
         self.connection.flush().unwrap();
     }
 
-    /// `zwp_virtual_keyboard_v1.modifiers` with only the depressed mask set.
     pub fn virtual_keyboard_modifiers(
         &mut self,
         keyboard: &ZwpVirtualKeyboardV1,
@@ -1312,7 +1064,6 @@ impl Client {
         self.virtual_keyboard_modifiers_in_group(keyboard, mods_depressed, 0);
     }
 
-    /// `zwp_virtual_keyboard_v1.modifiers` with a layout group as well.
     pub fn virtual_keyboard_modifiers_in_group(
         &mut self,
         keyboard: &ZwpVirtualKeyboardV1,
@@ -1323,7 +1074,6 @@ impl Client {
         self.connection.flush().unwrap();
     }
 
-    /// `zwp_virtual_keyboard_v1.destroy`.
     pub fn virtual_keyboard_destroy(&mut self, keyboard: &ZwpVirtualKeyboardV1) {
         keyboard.destroy();
         self.connection.flush().unwrap();
@@ -1370,9 +1120,6 @@ impl State {
             .unwrap()
     }
 
-    /// Give `parent` a subsurface of `size` at surface-local `position`. A new
-    /// subsurface is synchronized, so its own commit only caches its state and
-    /// the parent's commit here is what applies it.
     pub fn create_subsurface(
         &mut self,
         parent: &WlSurface,
@@ -1382,8 +1129,6 @@ impl State {
         self.create_subsurface_with_role(parent, position, size).0
     }
 
-    /// [`Self::create_subsurface`], also returning the `wl_subsurface` role
-    /// object, which a client can destroy apart from the surface to detach it.
     pub fn create_subsurface_with_role(
         &mut self,
         parent: &WlSurface,
@@ -1399,8 +1144,6 @@ impl State {
         (surface, subsurface)
     }
 
-    /// Give a role-less `surface` (see `create_icon_surface`) the subsurface
-    /// role under `parent`, as [`Self::create_subsurface`] does a new one.
     pub fn adopt_as_subsurface(
         &mut self,
         surface: &WlSurface,
@@ -1423,27 +1166,18 @@ impl State {
         subsurface
     }
 
-    /// Set `surface`'s pending opaque region to the union of `rects`
-    /// (surface-local `(x, y, w, h)`), the same request a real CSD client
-    /// issues to declare which part of its buffer is fully opaque. Takes
-    /// effect on the surface's next commit.
     pub fn set_opaque_region(&mut self, surface: &WlSurface, rects: &[(i32, i32, i32, i32)]) {
         let region = self.region_from(rects);
         surface.set_opaque_region(Some(&region));
         region.destroy();
     }
 
-    /// Set `surface`'s pending input region to the union of `rects`, the way a
-    /// pass-through overlay declares where it takes input; no rects is an empty
-    /// region, taking none. Takes effect on the surface's next commit.
     pub fn set_input_region(&mut self, surface: &WlSurface, rects: &[(i32, i32, i32, i32)]) {
         let region = self.region_from(rects);
         surface.set_input_region(Some(&region));
         region.destroy();
     }
 
-    /// Ask for `surface`'s background to be blurred under the union of
-    /// `rects` only. Takes effect on the surface's next commit.
     pub fn set_blur_region(&mut self, surface: &WlSurface, rects: &[(i32, i32, i32, i32)]) {
         let region = self.region_from(rects);
         let effect = self
@@ -1456,9 +1190,6 @@ impl State {
         self.background_effects.push(effect);
     }
 
-    /// A `wl_region` covering `rects`, given as `(x, y, w, h)`. The compositor
-    /// snapshots a region when it handles the request that carries it, so the
-    /// caller may destroy it as soon as it has been passed on.
     fn region_from(&self, rects: &[(i32, i32, i32, i32)]) -> WlRegion {
         let region = self
             .compositor
@@ -1506,11 +1237,6 @@ impl State {
         self.layers.last_mut().unwrap()
     }
 
-    /// Destroy the layer role on `surface` and take a fresh one on the same
-    /// `wl_surface` — what an OSD does when it re-arms. The role is swapped in
-    /// place: a second entry for one `wl_surface` would shadow the first in
-    /// [`State::layer`] and panic the configure dispatch, and a second
-    /// `wp_viewport` on it is a protocol error.
     pub fn recreate_layer(
         &mut self,
         surface: &WlSurface,
@@ -1540,8 +1266,6 @@ impl State {
             .unwrap()
     }
 
-    /// Build an xdg positioner from `props`. Only consumed by `get_popup`;
-    /// the caller destroys it right after.
     fn build_positioner(&self, props: PopupProps) -> XdgPositioner {
         let xdg_wm_base = self.xdg_wm_base.as_ref().unwrap();
         let positioner = xdg_wm_base.create_positioner(&self.qh, ());
@@ -1559,8 +1283,6 @@ impl State {
         self.create_popup_with(parent, PopupProps::default())
     }
 
-    /// `parent` may be a toplevel or another popup — an xdg popup's parent is
-    /// any xdg surface, which is how submenus nest.
     pub fn create_popup_with(&mut self, parent: &WlSurface, props: PopupProps) -> &mut Popup {
         let parent_xdg = self
             .windows
@@ -1583,8 +1305,6 @@ impl State {
         self.create_popup_on(surface, &parent_xdg, props)
     }
 
-    /// [`Self::create_popup_with`] on a role-less `surface` (see
-    /// `create_icon_surface`), whose parent is the toplevel `parent`.
     pub fn adopt_as_popup(
         &mut self,
         surface: &WlSurface,
@@ -1636,8 +1356,6 @@ impl State {
         let xdg_wm_base = self.xdg_wm_base.as_ref().unwrap();
         let surface = compositor.create_surface(&self.qh, ());
         let xdg_surface = xdg_wm_base.get_xdg_surface(&surface, &self.qh, ());
-        // xdg parent must be null: the layer surface assigns itself as parent
-        // via `get_popup` below, before the popup's initial commit.
         let xdg_popup = xdg_surface.get_popup(None, &positioner, &self.qh, ());
         positioner.destroy();
         parent_layer.get_popup(&xdg_popup);
@@ -1822,20 +1540,6 @@ impl State {
         lock.surfaces.last_mut().unwrap()
     }
 
-    /// The role is swapped in place and the entry moved onto the current lock,
-    /// as [`Self::recreate_layer`] does: a second entry for one `wl_surface`
-    /// would shadow the first in [`Self::lock_surface`], handing later helpers
-    /// the dead role proxy, and a second `wp_viewport` on it is a protocol
-    /// error. Destroying the old proxy here is inert when the caller already
-    /// did it — which the orphan scenarios must, since they commit in between.
-    ///
-    /// Must be called on a freshly created lock, after an unlock — not a
-    /// second surface on the *same* still-locked lock. `get_lock_surface`'s
-    /// `DuplicateOutput` guard (`session_lock/lock.rs:59-62`) checks
-    /// `locked_outputs`, which still holds this client's cached `wl_output`
-    /// binding from the first surface, and [`Client::output`] hands back that
-    /// same binding — so a same-lock retake trips the guard and kills the
-    /// client.
     pub fn retake_lock_surface(
         &mut self,
         surface: &WlSurface,
@@ -1888,8 +1592,6 @@ impl State {
     }
 }
 
-/// A read-write fd holding `pixels`, for a `wl_shm` pool. Created in the temp
-/// dir and unlinked straight away, so nothing outlives the fd itself.
 pub(super) fn shm_file(pixels: &[u8]) -> std::fs::File {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -1911,9 +1613,6 @@ impl Window {
         self.surface.commit();
     }
 
-    /// Clean client-initiated close: tear down the xdg role and surface in
-    /// protocol order (toplevel → xdg_surface → viewport → wl_surface). The
-    /// server sees `toplevel_destroyed` on the next dispatch.
     pub fn destroy(&self) {
         self.xdg_toplevel.destroy();
         self.xdg_surface.destroy();
@@ -1936,13 +1635,6 @@ impl Window {
         self.surface.attach(Some(&buffer), 0, 0);
     }
 
-    /// Attach a `wl_shm` Argb8888 buffer of `size` texels carrying `pixels`
-    /// (premultiplied little-endian BGRA, `size.0 * size.1 * 4` bytes).
-    ///
-    /// Sizing on screen still comes from the viewport destination, so the texel
-    /// grid and the logical size are independent — which is how a client that
-    /// was told a fractional scale allocates a buffer one texel wider than the
-    /// window paints.
     pub fn attach_shm_buffer(&mut self, size: (i32, i32), pixels: &[u8]) {
         let (w, h) = size;
         let stride = w * 4;
@@ -1962,8 +1654,6 @@ impl Window {
         self.shm_buffer = Some((file, pool, buffer));
     }
 
-    /// [`Self::attach_shm_buffer`] by a client that says only `(x, y, w, h)` of it
-    /// changed.
     pub fn attach_shm_buffer_changed(
         &mut self,
         size: (i32, i32),
@@ -1990,19 +1680,14 @@ impl Window {
         self.viewport.set_destination(i32::from(w), i32::from(h));
     }
 
-    /// Declare a minimum size, the floor the compositor's `SizeConstraints`
-    /// clamps a resize request to. Applies on the next commit.
     pub fn set_min_size(&self, w: i32, h: i32) {
         self.xdg_toplevel.set_min_size(w, h);
     }
 
-    /// Declare a maximum size, the ceiling `SizeConstraints` clamps to.
     pub fn set_max_size(&self, w: i32, h: i32) {
         self.xdg_toplevel.set_max_size(w, h);
     }
 
-    /// Declare the visible bounds inside the surface: it extends `(x, y)` beyond
-    /// the window at the top-left, the way a client drawing its own shadows does.
     pub fn set_geometry(&self, x: i32, y: i32, w: i32, h: i32) {
         self.xdg_surface.set_window_geometry(x, y, w, h);
     }
@@ -2023,15 +1708,10 @@ impl Window {
         self.xdg_toplevel.unset_maximized();
     }
 
-    /// Ask the compositor to move this window, as a CSD client does when the
-    /// user drags its title bar.
     pub fn move_(&self, serial: u32) {
         self.xdg_toplevel._move(&self.seat, serial);
     }
 
-    /// Ask the compositor to resize this window from `edges`, as a CSD client
-    /// does when the user drags its own border. A mouse press is matched on
-    /// the seat's pointer grab, a pen tip's on `serial`.
     pub fn resize(&self, edges: xdg_toplevel::ResizeEdge, serial: u32) {
         self.xdg_toplevel.resize(&self.seat, serial, edges);
     }
@@ -2044,8 +1724,6 @@ impl Window {
         self.xdg_toplevel.set_title(title.to_owned());
     }
 
-    /// Window rules match on `app_id`; scenarios that exercise them must set
-    /// one before the first commit.
     pub fn set_app_id(&self, app_id: &str) {
         self.xdg_toplevel.set_app_id(app_id.to_owned());
     }
@@ -2123,8 +1801,6 @@ impl LayerSurface {
         self.surface.attach(Some(&buffer), 0, 0);
     }
 
-    /// [`Window::attach_shm_buffer`] for a layer surface: the single-pixel
-    /// buffer is fully transparent, which the blur mask thresholds away.
     pub fn attach_shm_buffer(&mut self, size: (i32, i32), pixels: &[u8]) {
         let (w, h) = size;
         let stride = w * 4;
@@ -2175,8 +1851,6 @@ impl Popup {
         self.surface.commit();
     }
 
-    /// Tear down the popup role and surface in protocol order (popup →
-    /// xdg_surface → viewport → wl_surface).
     pub fn destroy(&self) {
         self.xdg_popup.destroy();
         self.xdg_surface.destroy();
@@ -2184,9 +1858,6 @@ impl Popup {
         self.surface.destroy();
     }
 
-    /// Request a popup grab with `serial`. Must be sent before the popup is
-    /// mapped (before it attaches a buffer), or the compositor raises
-    /// `invalid_grab`. Tests pass stale/bogus serials here on purpose.
     pub fn grab(&self, serial: u32) {
         self.xdg_popup.grab(&self.seat, serial);
     }
@@ -2206,14 +1877,10 @@ impl Popup {
         self.surface.attach(Some(&buffer), 0, 0);
     }
 
-    /// Scale the 1×1 buffer to `(w, h)`. Without this the popup's input region
-    /// is a single logical pixel whatever the positioner asked for, since
-    /// smithay sizes a surface from its viewport destination or its buffer.
     pub fn set_size(&self, w: u16, h: u16) {
         self.viewport.set_destination(i32::from(w), i32::from(h));
     }
 
-    /// `xdg_surface.set_window_geometry`, applied with the next commit.
     pub fn set_geometry(&self, x: i32, y: i32, w: i32, h: i32) {
         self.xdg_surface.set_window_geometry(x, y, w, h);
     }
@@ -2260,14 +1927,10 @@ impl LockSurface {
         self.surface.attach(None, 0, 0);
     }
 
-    /// Destroy the `ext_session_lock_surface_v1` role, leaving the `wl_surface`
-    /// alive — what a toolkit resetting the surface's role does.
     pub fn destroy_role(&self) {
         self.lock_surface.destroy();
     }
 
-    /// Scale the 1×1 buffer to `(w, h)` via `wp_viewport`, matching a
-    /// `LockSurfaceState` size — the compositor rejects a mismatch.
     pub fn set_size(&self, w: u32, h: u32) {
         self.viewport.set_destination(w as i32, h as i32);
     }
@@ -2757,9 +2420,6 @@ impl Dispatch<XdgSurface, ()> for State {
                     let configure = popup.pending_configure;
                     popup.configures_received.push((serial, configure));
                 } else {
-                    // Entries are never removed, so an unmatched xdg_surface is
-                    // a harness bug; a swallowed configure would surface later
-                    // as an opaque hang.
                     unreachable!();
                 }
             }
@@ -2869,8 +2529,6 @@ impl Dispatch<WlShm, ()> for State {
         _conn: &Connection,
         _qhandle: &QueueHandle<Self>,
     ) {
-        // `wl_shm.format` announcements; the tests attach Argb8888, which every
-        // compositor advertises unconditionally.
     }
 }
 
@@ -2909,8 +2567,6 @@ impl Dispatch<ExtBackgroundEffectManagerV1, ()> for State {
         _conn: &Connection,
         _qhandle: &QueueHandle<Self>,
     ) {
-        // Capabilities: the scenarios only ask for blur, which the compositor
-        // always offers.
     }
 }
 
@@ -3014,8 +2670,6 @@ impl Dispatch<WlPointer, ()> for State {
         if let wl_pointer::Event::Enter { serial, .. } = &event {
             state.pointer_enter_serial = Some(*serial);
         }
-        // `enter` carries a position too, so a regression that dropped focus and
-        // re-entered instead of re-motioning would still land one on the client.
         match event {
             wl_pointer::Event::Motion {
                 surface_x,
@@ -3066,7 +2720,6 @@ impl Dispatch<WlKeyboard, ()> for State {
                 let file = std::fs::File::from(fd);
                 let mut buf = vec![0u8; size as usize];
                 file.read_exact_at(&mut buf, 0).expect("read keymap fd");
-                // The keymap may or may not be NUL-terminated, as in `track_keymap`.
                 let len = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
                 let text = String::from_utf8(buf[..len].to_vec()).expect("keymap must be UTF-8");
                 state.keyboard_events.push(KeyboardEvent::Keymap(text));
@@ -3341,8 +2994,6 @@ impl Dispatch<XdgActivationTokenV1, ()> for State {
         match event {
             xdg_activation_token_v1::Event::Done { token } => {
                 state.activation_token = Some(token);
-                // The token object is single-use; the protocol expects destroy
-                // after done.
                 proxy.destroy();
             }
             _ => unreachable!(),
@@ -3385,7 +3036,6 @@ impl Dispatch<WpFractionalScaleManagerV1, ()> for State {
         _conn: &Connection,
         _qhandle: &QueueHandle<Self>,
     ) {
-        // The manager has no events.
     }
 }
 
@@ -3465,8 +3115,6 @@ impl Dispatch<ZwpTabletSeatV2, ()> for State {
         _conn: &Connection,
         _qhandle: &QueueHandle<Self>,
     ) {
-        // The new objects need no bookkeeping: what the tool then reports is
-        // recorded on the tool itself.
         match event {
             zwp_tablet_seat_v2::Event::TabletAdded { .. } => {
                 state.tablet_events.push(TabletEvent::Added);
@@ -3493,8 +3141,6 @@ impl Dispatch<ZwpTabletV2, ()> for State {
         _conn: &Connection,
         _qhandle: &QueueHandle<Self>,
     ) {
-        // The announce (name, ids, path, done) goes unrecorded: the scenarios
-        // read the tool, not the tablet it is on.
         if let zwp_tablet_v2::Event::Removed = event {
             state.tablet_events.push(TabletEvent::Removed);
         }
@@ -3564,8 +3210,6 @@ impl Dispatch<ZwpTabletPadV2, ()> for State {
         _conn: &Connection,
         _qhandle: &QueueHandle<Self>,
     ) {
-        // Bound only so `pad_added` has a target; the compositor exposes no
-        // pads and no scenario reads one.
     }
 }
 
@@ -3633,7 +3277,6 @@ impl Dispatch<WlDataDevice, ()> for State {
                 y,
                 id,
             } => {
-                // Accepted, or a drag over this client could never end in a drop.
                 if let Some(offer) = id {
                     offer.accept(serial, Some("text/plain".to_owned()));
                     offer.set_actions(DndAction::Copy, DndAction::Copy);
@@ -3657,17 +3300,13 @@ impl Dispatch<WlDataDevice, ()> for State {
     ]);
 }
 
-/// A pointer event as [`PointerLog`] records it: where the pointer is, how much
-/// it moved, and what it pressed or scrolled.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PointerLogEvent {
-    /// Surface-local.
     Enter {
         x: f64,
         y: f64,
     },
     Leave,
-    /// Surface-local.
     Motion {
         x: f64,
         y: f64,
@@ -3678,7 +3317,6 @@ pub enum PointerLogEvent {
         dx_unaccel: f64,
         dy_unaccel: f64,
     },
-    /// `state` is the wire value: 1 pressed, 0 released.
     Button {
         button: u32,
         state: u32,
@@ -3686,9 +3324,6 @@ pub enum PointerLogEvent {
     Axis,
 }
 
-/// What one `wl_pointer` and the `zwp_relative_pointer_v1` made from it have
-/// received, grouped by `wl_pointer.frame`. Shared with the dispatch through
-/// both objects' user data, so reading it needs no borrow of the client.
 #[derive(Clone, Default)]
 pub struct PointerLog(Arc<Mutex<PointerLogFrames>>);
 
@@ -3699,9 +3334,6 @@ struct PointerLogFrames {
 }
 
 impl PointerLog {
-    /// Every frame received, oldest first. Events after the last `frame` come
-    /// last as a frame of their own, so one the compositor never framed still
-    /// shows.
     pub fn frames(&self) -> Vec<Vec<PointerLogEvent>> {
         let log = self.0.lock().unwrap();
         let mut frames = log.closed.clone();
@@ -3711,8 +3343,6 @@ impl PointerLog {
         frames
     }
 
-    /// Events received since the last `wl_pointer.frame`: ones a client would
-    /// not act on yet.
     pub fn unframed(&self) -> Vec<PointerLogEvent> {
         self.0.lock().unwrap().open.clone()
     }
@@ -3732,15 +3362,9 @@ impl PointerLog {
     }
 }
 
-/// User data of the registry [`Client::relative_pointer_log`] binds through.
-/// A type of its own, so that registry's announcements bind nothing a second
-/// time.
 pub struct LateBindRegistry;
 
 impl Client {
-    /// A fresh `wl_pointer` with a `zwp_relative_pointer_v1` made from it,
-    /// logging both. smithay enters a pointer created over one of the client's
-    /// surfaces straight away, so clear the log once the scenario is set up.
     pub fn relative_pointer_log(&mut self) -> PointerLog {
         let interface = ZwpRelativePointerManagerV1::interface();
         let global = self
@@ -3774,7 +3398,6 @@ impl Dispatch<WlRegistry, LateBindRegistry> for State {
         _conn: &Connection,
         _qhandle: &QueueHandle<Self>,
     ) {
-        // The connect-time registry has already recorded every global.
     }
 }
 

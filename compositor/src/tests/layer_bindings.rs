@@ -1,9 +1,3 @@
-//! Mouse bindings over a screen-space layer surface (a desktop widget on
-//! Bottom, a bar on Top). Only `[mouse.anywhere]` bindings apply there: a
-//! layer is neither a window nor empty canvas, so on-window and on-canvas
-//! bindings stay off, and whatever `anywhere` leaves unbound is the layer's
-//! own click or scroll.
-
 use asciiwm::config::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT};
 use smithay::utils::{Logical, Point, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -19,22 +13,16 @@ use super::input_backend::{
 };
 use super::{Fixture, PositionOfI32, TICK, config, map_window, to_canvas, window_by_app_id};
 
-/// evdev codes, the space `key_press` reports in. Super is the default
-/// `mod_key`.
 const KEY_LEFTALT: u32 = 56;
 const KEY_LEFTCTRL: u32 = 29;
 const KEY_LEFTSHIFT: u32 = 42;
 const KEY_LEFTMETA: u32 = 125;
 
-/// `wl_pointer.button_state` on the wire, as the client records it.
 const PRESSED: u32 = 1;
 const RELEASED: u32 = 0;
 
-/// A widget below every canvas window, and a bar above them.
 const LAYERS: [Layer; 2] = [Layer::Bottom, Layer::Top];
 
-/// Where the pointer rests on each layer's surface, in screen coordinates.
-/// The bar spans the output's bottom 40 px; the widget is centred.
 const ON_BAR: (f64, f64) = (1200.0, 1060.0);
 const ON_WIDGET: (f64, f64) = (960.0, 540.0);
 
@@ -43,8 +31,6 @@ const CLICK_ACTION: &str = r#"
 "mod+right" = "zoom-out"
 "#;
 
-/// Bound to the notch alone: no continuous `mod+shift` scroll binding exists,
-/// so only the discrete site can zoom.
 const NOTCH_ACTION: &str = r#"
 [mouse.anywhere]
 "mod+shift+wheel-down" = "zoom-out"
@@ -92,8 +78,6 @@ fn map_layer(f: &mut Fixture, id: ClientId, layer: Layer) {
     f.double_roundtrip(id);
 }
 
-/// Rest the pointer on `layer` and confirm the layer owns it. Without that
-/// check a scene that misses the layer would test the canvas instead.
 fn point_at_layer(f: &mut Fixture, layer: Layer) {
     pointer_to_screen(f, &FakeDevice::mouse(), cursor_on(layer));
     assert!(
@@ -120,8 +104,6 @@ fn layer_axes(f: &mut Fixture, id: ClientId) -> Vec<f64> {
     f.client(id).state.pointer_axes.clone()
 }
 
-/// Map a 400x300 window and put its centre under the screen point `screen`,
-/// clearing the navigate-to flight the map arms so the view stays put.
 fn window_under(f: &mut Fixture, screen: Point<f64, Logical>) -> smithay::desktop::Window {
     let id = f.add_client();
     map_window(f, id, "app", (400, 300));
@@ -137,8 +119,6 @@ fn window_under(f: &mut Fixture, screen: Point<f64, Logical>) -> smithay::deskto
     window
 }
 
-/// The default `mod+left` pan works over a layer like anywhere else, and the
-/// grab it starts owns the release: the layer hears neither half of the click.
 #[test]
 fn mod_drag_over_a_layer_pans_the_canvas_and_the_layer_never_hears_it() {
     for layer in LAYERS {
@@ -168,8 +148,6 @@ fn mod_drag_over_a_layer_pans_the_canvas_and_the_layer_never_hears_it() {
     }
 }
 
-/// A mod+drag over a layer catches a flight in progress, as a press on the
-/// canvas does.
 #[test]
 fn mod_drag_over_a_layer_catches_a_camera_flight() {
     for layer in LAYERS {
@@ -208,8 +186,6 @@ fn mod_drag_over_a_layer_catches_a_camera_flight() {
     }
 }
 
-/// The default `mod+wheel-scroll` zoom works over a layer, and the notch that
-/// drove it never reaches the layer.
 #[test]
 fn mod_wheel_over_a_layer_zooms_and_the_layer_never_hears_it() {
     for layer in LAYERS {
@@ -233,7 +209,6 @@ fn mod_wheel_over_a_layer_zooms_and_the_layer_never_hears_it() {
     }
 }
 
-/// The default `mod+trackpad-scroll` pan works over a layer too.
 #[test]
 fn mod_trackpad_scroll_over_a_layer_pans_the_canvas() {
     for layer in LAYERS {
@@ -257,9 +232,6 @@ fn mod_trackpad_scroll_over_a_layer_pans_the_canvas() {
     }
 }
 
-/// An `anywhere` action bound to a button fires over a layer. No grab is left
-/// to own the release, so the release must be swallowed as well, or the layer
-/// gets a release for a press it never saw.
 #[test]
 fn an_anywhere_click_action_over_a_layer_swallows_press_and_release() {
     for layer in LAYERS {
@@ -285,8 +257,6 @@ fn an_anywhere_click_action_over_a_layer_swallows_press_and_release() {
     }
 }
 
-/// An `anywhere` wheel-notch action fires over a layer: the discrete site has
-/// its own lookup ahead of the continuous one.
 #[test]
 fn an_anywhere_wheel_notch_action_fires_over_a_layer() {
     for layer in LAYERS {
@@ -311,8 +281,6 @@ fn an_anywhere_wheel_notch_action_fires_over_a_layer() {
     }
 }
 
-/// A bare click is the layer's. Over empty canvas the same click is the
-/// on-canvas pan, which must not leak onto a layer.
 #[test]
 fn a_bare_click_over_a_layer_reaches_the_layer() {
     for layer in LAYERS {
@@ -341,8 +309,6 @@ fn a_bare_click_over_a_layer_reaches_the_layer() {
     }
 }
 
-/// A bare scroll is the layer's. Over empty canvas the same wheel is the
-/// on-canvas zoom, which must not leak onto a layer.
 #[test]
 fn a_bare_scroll_over_a_layer_reaches_the_layer() {
     for layer in LAYERS {
@@ -365,9 +331,6 @@ fn a_bare_scroll_over_a_layer_reaches_the_layer() {
     }
 }
 
-/// On-window bindings stay off over a bar even with a window right beneath it:
-/// neither the default `alt+left` move nor the default `mod+middle` fill may
-/// act on the hidden window.
 #[test]
 fn an_on_window_binding_does_not_fire_over_a_bar_covering_a_window() {
     let mut f = Fixture::new();
@@ -418,8 +381,6 @@ fn an_on_window_binding_does_not_fire_over_a_bar_covering_a_window() {
     );
 }
 
-/// The default `mod+ctrl+left` focus-nearest starts its grab over a layer
-/// too, and the grab owns the release.
 #[test]
 fn mod_ctrl_drag_over_a_layer_starts_focus_nearest() {
     for layer in LAYERS {
@@ -450,8 +411,6 @@ fn mod_ctrl_drag_over_a_layer_starts_focus_nearest() {
     }
 }
 
-/// A mod+drag bound to adaptive-pan starts its grab over a layer too, and the
-/// grab owns the release.
 #[test]
 fn mod_drag_bound_to_adaptive_pan_over_a_layer_starts_its_grab() {
     for layer in LAYERS {
@@ -484,9 +443,6 @@ fn mod_drag_bound_to_adaptive_pan_over_a_layer_starts_its_grab() {
     }
 }
 
-/// A click held on a layer keeps routing the buttons pressed during it: an
-/// `anywhere` action chorded onto it stays the layer's, press and release,
-/// rather than firing and leaking its release through the held click.
 #[test]
 fn an_anywhere_action_chorded_onto_a_held_layer_click_stays_the_layers() {
     for layer in LAYERS {
@@ -518,8 +474,6 @@ fn an_anywhere_action_chorded_onto_a_held_layer_click_stays_the_layers() {
     }
 }
 
-/// Below `interact_min` a bare scroll over a canvas window pans instead of
-/// reaching the client. A bar over that window still gets its scroll.
 #[test]
 fn a_bare_scroll_over_a_bar_in_pick_mode_reaches_the_bar() {
     let mut f = Fixture::with_config(config(PICK_MODE));
@@ -549,8 +503,6 @@ fn a_bare_scroll_over_a_bar_in_pick_mode_reaches_the_bar() {
     );
 }
 
-/// An unbound scroll over a stand-in is swallowed, since no client is there to
-/// take it. A bar over that stand-in still gets its scroll.
 #[test]
 fn a_bare_scroll_over_a_bar_covering_a_stand_in_reaches_the_bar() {
     let mut f = Fixture::new();
@@ -575,8 +527,6 @@ fn a_bare_scroll_over_a_bar_covering_a_stand_in_reaches_the_bar() {
     f.state().dismiss_suspended(stand_in);
 }
 
-/// A fullscreen window with an Overlay layer (the one layer drawn above it)
-/// under the pointer. Returns the overlay's client.
 fn overlay_over_fullscreen(f: &mut Fixture) -> ClientId {
     f.add_output(1, (1920, 1080));
     let app = f.add_client();
@@ -594,9 +544,6 @@ fn overlay_over_fullscreen(f: &mut Fixture) -> ClientId {
     overlay
 }
 
-/// In fullscreen, bindings resolve on-window because the window fills the
-/// screen, but not over an Overlay layer: there `alt+left` is the overlay's
-/// click and must not exit fullscreen to start a move.
 #[test]
 fn an_on_window_binding_over_an_overlay_leaves_fullscreen_alone() {
     let mut f = Fixture::new();
@@ -617,8 +564,6 @@ fn an_on_window_binding_over_an_overlay_leaves_fullscreen_alone() {
     );
 }
 
-/// An `anywhere` zoom over an Overlay layer on a fullscreen output does what it
-/// does over the fullscreen window: exit fullscreen and zoom.
 #[test]
 fn an_anywhere_zoom_over_an_overlay_exits_fullscreen_and_zooms() {
     let mut f = Fixture::new();
@@ -649,9 +594,6 @@ const ANYWHERE_MOVE: &str = r#"
 "mod+shift+left" = "move-window"
 "#;
 
-/// A window binding has no window to act on over a layer, even one bound in
-/// `anywhere`, so over an Overlay it must not exit fullscreen for a move that
-/// never starts.
 #[test]
 fn an_anywhere_window_binding_over_an_overlay_leaves_fullscreen_alone() {
     let mut f = Fixture::with_config(config(ANYWHERE_MOVE));
@@ -673,8 +615,6 @@ fn an_anywhere_window_binding_over_an_overlay_leaves_fullscreen_alone() {
     );
 }
 
-/// The fullscreen window claims every trigger below with `pass_mouse`. That is
-/// a window rule, so over an Overlay layer it claims nothing.
 const FULLSCREEN_CLAIMS: &str = r#"
 [mouse.anywhere]
 "mod+shift+wheel-down" = "toggle-fullscreen"

@@ -1,6 +1,3 @@
-//! The line along the border of a canvas with a size, and the black void
-//! beyond it.
-
 use smithay::backend::renderer::Color32F;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::{Id, Kind};
@@ -14,12 +11,8 @@ use asciiwm::config::OutputOutlineSettings;
 use super::OutputRenderElements;
 use super::renderer::AsciiRenderer;
 
-/// The line's strips, then the void's rects, each as top, bottom, left, right:
-/// the order of [`edge_rects`] and of the ids.
 const PIECES: usize = 8;
 
-/// The line elements and the void elements for `output`, drawn from the frame's
-/// `camera` and `zoom`. Both empty while the canvas has no rect.
 pub(super) fn build_canvas_edge_elements<R: AsciiRenderer>(
     state: &mut crate::state::AsciiWm,
     output: &Output,
@@ -66,12 +59,6 @@ pub(super) fn build_canvas_edge_elements<R: AsciiRenderer>(
     (line, void)
 }
 
-/// The void for one tile of a canvas screenshot: the tile's top-left is canvas
-/// point `camera`, at `dpi` px per canvas unit, `size` px large. The line is a
-/// guide on screen and stays out. Each edge comes off the tile's own camera
-/// through the expression a window's edge goes through: past the first tile
-/// that camera is inexact, and a half pixel rounds the way it rounds for a
-/// window flush with the edge. Empty with no canvas rect or with `void = false`.
 pub(super) fn capture_void_elements(
     state: &crate::state::AsciiWm,
     camera: Point<f64, Logical>,
@@ -103,11 +90,6 @@ pub(super) fn capture_void_elements(
         .collect()
 }
 
-/// The ids for `rect`, minted afresh whenever the rect differs from the one they
-/// were minted for. The damage tracker compares an element's geometry and alpha
-/// but not its colour, and the blur's backdrop fingerprints compare background
-/// ids but not where they draw: a kept id would leave a recoloured line, or frost
-/// over a border that moved under a still camera, as it was.
 fn edge_ids(slot: &mut Option<(CanvasBounds, [Id; PIECES])>, rect: CanvasBounds) -> &[Id; PIECES] {
     if slot
         .as_ref()
@@ -118,23 +100,12 @@ fn edge_ids(slot: &mut Option<(CanvasBounds, [Id; PIECES])>, rect: CanvasBounds)
     &slot.as_ref().expect("filled above").1
 }
 
-/// `smithay` draws a solid colour as given, blended as premultiplied.
 fn premultiplied(outline: &OutputOutlineSettings) -> Color32F {
     let [r, g, b, a] = outline.color.map(|c| f32::from(c) / 255.0);
     let alpha = a * outline.opacity as f32;
     Color32F::new(r * alpha, g * alpha, b * alpha, alpha)
 }
 
-/// Where the line's strips and the void's rects land on an output `size` device
-/// px large, in the order of [`PIECES`]. The line lies outside the rect,
-/// `thickness` times the scale thick, rounded and at least 1 px; none of its
-/// strips overlaps another, so a translucent corner blends once. The void is
-/// the output minus the rect. `None` for a piece that is empty once cut to the
-/// output, and for every strip of the line at thickness 0.
-///
-/// A canvas coordinate lands where a window's left or top edge at it would.
-/// Everything stays f64 until cut to the output, so edges far off it, and a
-/// thickness of `i32::MAX` at a scale above 1, never narrow out of range.
 fn edge_rects(
     rect: CanvasBounds,
     camera: Point<f64, Logical>,
@@ -166,9 +137,6 @@ fn edge_rects(
     )
 }
 
-/// The line's strips, `t` px thick, and the void's rects round a rect whose
-/// device edges are `[left, top, right, bottom]`, each cut to an output `size`
-/// device px large, in the order of [`PIECES`]. The edges narrow only once cut.
 fn pieces(
     [left, top, right, bottom]: [f64; 4],
     size: Size<i32, Physical>,
@@ -206,7 +174,6 @@ mod tests {
         Some(Rectangle::new((x, y).into(), (w, h).into()))
     }
 
-    /// A rect whose four edges sit at four different distances from the view.
     const RECT: CanvasBounds = CanvasBounds {
         left: -200.0,
         top: -100.0,
@@ -228,7 +195,6 @@ mod tests {
 
     #[test]
     fn at_full_zoom_each_edge_lands_where_its_canvas_coordinate_does() {
-        // L 200, R 650, T 200, B 430.
         let rects = rects_at((-400.0, -300.0), 1.0, 1.0, 1);
         assert_eq!(
             rects,
@@ -272,13 +238,8 @@ mod tests {
         assert_eq!(rects[4..], rects_at((-400.0, -300.0), 1.0, 1.0, 1)[4..]);
     }
 
-    /// Zoomed out to 0.5 on a 1.5 output: each edge rounds to the pre-zoom
-    /// device grid first, then scales.
     #[test]
     fn zoomed_out_each_edge_rounds_on_the_device_grid_then_scales() {
-        // (X - c) * 1.5: left 300.75 -> 301 -> 150.5 -> 151; right 975.75 ->
-        // 976 -> 488; top 450.15 -> 450 -> 225; bottom 795.15 -> 795 -> 397.5
-        // -> 398.
         let rects = rects_at((-400.5, -400.1), 1.5, 0.5, 1);
         let (l, r, t, b) = (151, 488, 225, 398);
         assert_eq!(rects[2], px(l - 2, t, 2, b - t), "left strip");
@@ -287,15 +248,8 @@ mod tests {
         assert_eq!(rects[1], px(l - 2, b, r - l + 4, 2), "bottom strip");
     }
 
-    /// Magnified, the pre-zoom grid alone would move an edge in steps of the
-    /// zoom while the camera moves smoothly; a window carries the remainder,
-    /// and so does the edge.
     #[test]
     fn magnified_each_edge_carries_the_remainder_a_window_carries() {
-        // At zoom 2, scale 1: left -200 - -400.3 = 200.3 -> 200 -> 400, plus
-        // round(0.3 * 2) = 1; right 650.3 -> 650 -> 1300 + 1, off the output;
-        // top -100 - -300.4 = 200.4 -> 400 + round(0.8) = 401; bottom 430.4 ->
-        // 860 + 1, off the output.
         let rects = rects_at((-400.3, -300.4), 1.0, 2.0, 1);
         assert_eq!(rects[2], px(400, 401, 1, 199), "left strip");
         assert_eq!(rects[0], px(400, 400, 400, 1), "top strip");
@@ -304,11 +258,8 @@ mod tests {
         assert_eq!(rects[6], px(0, 401, 401, 199), "void left");
     }
 
-    /// At exactly zoom 1 the remainder of a tie would round to a whole px: the
-    /// remainder is a magnified view's only.
     #[test]
     fn at_full_zoom_a_half_px_camera_carries_no_remainder() {
-        // 200.5 rounds to 201; its remainder of -0.5 would take it back to 200.
         let rects = rects_at((-400.5, -300.0), 1.0, 1.0, 1);
         assert_eq!(rects[6], px(0, 200, 201, 230), "void left");
         assert_eq!(rects[3], px(651, 200, 1, 230), "right strip");
@@ -341,8 +292,6 @@ mod tests {
         }
     }
 
-    /// At the edge of a rect of 9e15 the edge lands exactly: an f64 holds
-    /// every whole coordinate there, and the far edges never narrow.
     #[test]
     fn at_the_edge_of_a_rect_of_9e15_the_edge_lands_where_it_would_near_the_origin() {
         let huge = CanvasBounds::fixed(9e15, 9e15);
@@ -373,13 +322,10 @@ mod tests {
 
     #[test]
     fn a_thickness_past_the_output_fills_it_without_overflow() {
-        // At scale 2 the top edge is at 400.
         let rects = rects_at((-400.0, -300.0), 2.0, 1.0, i32::MAX);
         assert_eq!(rects[0], px(0, 0, 800, 400), "top strip");
     }
 
-    /// Over many views: the line's strips are pairwise disjoint and so are the
-    /// void's, and the line lies wholly in the void, outside the rect.
     #[test]
     fn the_pieces_never_overlap_and_the_line_lies_outside_the_rect() {
         let mut strips_seen = 0;

@@ -1,11 +1,3 @@
-//! How a canvas screenshot reaches its target path: a band of rows at a time
-//! into a fresh file beside it, renamed into place, so a symlink at the target
-//! is replaced rather than written through, a failed write leaves the target
-//! as it was, and no temp file outlives the capture.
-//!
-//! The GL scenarios are `#[ignore]`d like the others; each takes [`gl::lock`]
-//! first.
-
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -57,13 +49,9 @@ fn setup(test: &str) -> Option<Fixture> {
     Some(f)
 }
 
-/// Side of the square the band scenarios capture, at one px per canvas unit.
 const SIDE: i32 = 48;
-/// Bytes in one row of it.
 const ROW: usize = SIDE as usize * 4;
 
-/// Opaque pixels that never repeat, so no stretch of a capture compresses to
-/// next to nothing.
 fn noise_bgra(w: i32, h: i32) -> Vec<u8> {
     let mut x = 0x9e37_79b9_u32;
     (0..w * h)
@@ -77,7 +65,6 @@ fn noise_bgra(w: i32, h: i32) -> Vec<u8> {
         .collect()
 }
 
-/// [`setup`] with a 64 px window of noise at the canvas origin.
 fn noise_setup(test: &str) -> Option<Fixture> {
     let mut f = setup(test)?;
     let client = f.add_client();
@@ -89,12 +76,10 @@ fn noise_setup(test: &str) -> Option<Fixture> {
     Some(f)
 }
 
-/// The square inside the noise window, clear of its rounded corners.
 fn noise_region() -> CanvasRect {
     CanvasRect::new((8, 8).into(), (SIDE, SIDE).into())
 }
 
-/// [`noise_region`] rendered in one tile.
 fn render_noise_whole(f: &mut Fixture) -> image::RgbaImage {
     let mut backend = f.state().backend.take().expect("renderer installed");
     let img = crate::render::render_region(
@@ -115,8 +100,6 @@ fn render_noise_whole(f: &mut Fixture) -> image::RgbaImage {
     img
 }
 
-/// [`noise_region`] in tiles of at most `max_tile` px and bands of at most
-/// `max_band_bytes`, each band handed to `sink`.
 fn render_noise_bands(
     f: &mut Fixture,
     max_tile: i32,
@@ -140,7 +123,6 @@ fn render_noise_bands(
     rendered
 }
 
-/// A file on a disk with `room` bytes left.
 struct DiskWithRoom {
     file: std::fs::File,
     room: usize,
@@ -194,7 +176,6 @@ fn a_symlink_at_the_target_is_replaced_not_written_through() {
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_capture_that_cannot_be_written_leaves_the_target_as_it_was() {
-    // SAFETY: geteuid has no preconditions.
     if unsafe { libc::geteuid() } == 0 {
         eprintln!("skipping read-only dir: root writes through directory permissions");
         return;
@@ -231,7 +212,6 @@ fn a_capture_that_cannot_take_the_targets_place_leaves_no_temp_file() {
         return;
     };
     let temp = TempDir::new();
-    // The write succeeds; the rename over a directory doesn't.
     let target = temp.path().join("shot.png");
     std::fs::create_dir(&target).unwrap();
 
@@ -241,8 +221,6 @@ fn a_capture_that_cannot_take_the_targets_place_leaves_no_temp_file() {
     gl::uninstall(&mut f);
 }
 
-/// Bands of five rows put ten through the stream, the last one short: the file
-/// decodes to the picture rendered in one piece.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_capture_streamed_in_bands_decodes_to_the_picture_rendered_whole() {
@@ -277,9 +255,6 @@ fn a_capture_streamed_in_bands_decodes_to_the_picture_rendered_whole() {
     gl::uninstall(&mut f);
 }
 
-/// The disk fills once the header is in, with bands still to come: the render
-/// stops there with the disk's error, the target keeps the previous shot, and
-/// no temp file is left.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_capture_whose_disk_fills_midway_stops_and_leaves_the_target_as_it_was() {
@@ -322,9 +297,6 @@ fn a_capture_whose_disk_fills_midway_stops_and_leaves_the_target_as_it_was() {
     gl::uninstall(&mut f);
 }
 
-/// Under a bound of three and a half rows, a region three tiles wide comes in
-/// bands three rows tall: whole rows, none past the bound, and together the
-/// picture rendered in one piece.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_capture_too_wide_for_full_tiles_in_a_band_comes_in_shorter_bands_of_the_same_picture() {
@@ -353,9 +325,6 @@ fn a_capture_too_wide_for_full_tiles_in_a_band_comes_in_shorter_bands_of_the_sam
     gl::uninstall(&mut f);
 }
 
-/// A stream dropped after its first band, as a render error midway drops it:
-/// the drop returns, no temp file is left, and the target is as it was, there
-/// or not.
 #[test]
 fn a_stream_dropped_midway_returns_and_leaves_the_target_as_it_was() {
     for previous in [None, Some("the previous shot")] {
@@ -368,8 +337,6 @@ fn a_stream_dropped_midway_returns_and_leaves_the_target_as_it_was() {
         let mut png = PngStream::start(&target, Size::from((SIDE, SIDE)), std::io::BufWriter::new)
             .expect("start the file");
         png.send(vec![0; 5 * ROW]).expect("the first band");
-        // On a thread of its own, so a drop that never returns fails the test
-        // instead of hanging it.
         let (dropped, done) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             drop(png);

@@ -1,5 +1,3 @@
-//! Hold gesture handlers — fires a threshold action on release.
-
 use smithay::{
     backend::input::{Event, GestureBeginEvent, GestureEndEvent, InputBackend, InputTime},
     input::pointer::{GestureHoldBeginEvent as WlHoldBegin, GestureHoldEndEvent as WlHoldEnd},
@@ -21,8 +19,6 @@ impl AsciiWm {
         let mods = keyboard.modifier_state();
         let pointer = self.seat.get_pointer().unwrap();
         let pos = pointer.current_location();
-        // The fullscreen window fills the screen; the hold action fires on
-        // release through execute_action, whose guard exits fullscreen then.
         let context = if self.is_fullscreen() {
             BindingContext::OnWindow
         } else {

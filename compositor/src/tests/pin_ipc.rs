@@ -1,6 +1,3 @@
-//! Scenarios that check the screen<->canvas math run at zoom 0.5, where a
-//! wrong space is a wrong number rather than a coincidental identity.
-
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size};
@@ -30,8 +27,6 @@ fn visual_rect(f: &mut Fixture, eid: ElementId) -> Rectangle<f64, Logical> {
         .unwrap()
 }
 
-/// The screen site `canvas_to_screen`'s own math predicts for a window at
-/// `loc`, rounded the way the pin verb rounds it.
 fn expected_screen_site(
     loc: Point<f64, Logical>,
     camera: Point<f64, Logical>,
@@ -41,8 +36,6 @@ fn expected_screen_site(
     Point::from((site.x.round() as i32, site.y.round() as i32))
 }
 
-/// One output, one client with a focused 400x300 window (`"a"`), settled at
-/// `zoom` with the camera at the origin and at rest.
 fn setup(zoom: f64) -> (Fixture, Output, ClientId, Window, ElementId) {
     let mut f = Fixture::new();
     let output = f.add_output(1, (1920, 1080));
@@ -61,7 +54,6 @@ fn setup(zoom: f64) -> (Fixture, Output, ClientId, Window, ElementId) {
     (f, output, client, window, eid)
 }
 
-/// A stand-in with no client behind it, plus its stage id.
 fn insert_suspended(f: &mut Fixture) -> (SuspendedId, u64) {
     let sid = f
         .state()
@@ -312,8 +304,6 @@ fn stand_ins_and_deferred_adopt_targets_refuse_to_pin() {
     let window = window_by_app_id(&mut f, "a").unwrap();
     let window_id = f.state().stage.id_of(&window).unwrap().0;
     let (hidden_sid, _) = insert_suspended(&mut f);
-    // The stash entry is itself what hides the window; nothing else has to be
-    // staged for the refusal to see it.
     f.state().deferred_adoptions.push(DeferredAdopt {
         root: server_surface(&window),
         sid: hidden_sid,
@@ -326,15 +316,10 @@ fn stand_ins_and_deferred_adopt_targets_refuse_to_pin() {
         "a window nobody can see has no on-screen rect to pin"
     );
 
-    // Drained by hand so the teardown sweep never meets an adopt it can't land.
     f.state().deferred_adoptions.pop();
     f.state().dismiss_suspended(hidden_sid);
 }
 
-/// A toplevel can carry its app_id before its first buffer, so a selector
-/// reaches it at a provisional position. A pin taken from there would outlive
-/// the placement, so `pin on` refuses until the window is placed, then pins it
-/// where the placed window is drawn.
 #[test]
 fn set_on_a_window_that_is_not_on_screen_yet_is_refused() {
     let mut f = Fixture::new();

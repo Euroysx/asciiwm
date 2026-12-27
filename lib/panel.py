@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path[:0]=[str(Path(__file__).resolve().parent),str(Path(__file__).resolve().parent/'widgets')]
 launcher=str(Path(__file__).resolve().parent/'launch')
 signal.signal(signal.SIGCHLD,signal.SIG_IGN)
-os.environ.pop('AWM_NO_CASCADE',None)  # not for the apps started from here
+os.environ.pop('AWM_NO_CASCADE',None)
 CHILD=dict(os.environ)
 os.environ.setdefault('GSK_RENDERER','cairo')
 def start(token): subprocess.Popen([launcher,token],env=CHILD)
@@ -30,7 +30,7 @@ separator { background:#2c384d; margin:6px 0; }
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER+1)
 loop=GLib.MainLoop()
 lib=None
-keys=str  # shortcuts below are written with Alt; awmlib knows the key that works here
+keys=str
 session=False
 try:
     import awmlib, chars, lang

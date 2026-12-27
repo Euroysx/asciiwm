@@ -1,5 +1,3 @@
-//! The keyboard layout systemd-localed holds, for a config that names none.
-
 use std::collections::HashMap;
 use std::hash::Hash;
 
@@ -10,40 +8,21 @@ use super::{
     MouseAction, ThresholdAction, tap_combo_label,
 };
 
-/// The chord that switches a list of layouts from the system that nothing else
-/// switches.
 const FALLBACK_SWITCH: Modifiers = Modifiers {
     alt: true,
     shift: true,
     ..Modifiers::EMPTY
 };
 
-/// What [`Config::use_system_keyboard`] made of the system's layout switch
-/// options, each as `(option, chord)`.
 #[derive(Debug, Default, PartialEq)]
 pub struct SystemKeyboard {
-    /// Options that became a tap binding of their chord.
     pub taps: Vec<(String, String)>,
-    /// Options dropped with no tap because `[keybindings]` names their chord.
     pub chords_in_keybindings: Vec<(String, String)>,
-    /// Several layouts and nothing to switch them got a tap of this chord.
     pub added_switch: Option<String>,
-    /// Several layouts and nothing to switch them, and `[keybindings]` names
-    /// alt+shift, so nothing switches them.
     pub unswitched: bool,
 }
 
 impl Config {
-    /// Installs `system` as the keyboard layout when the config names none of
-    /// layout, variant, options and model, and says what became of its layout
-    /// switch options; `None` when nothing was installed.
-    ///
-    /// A switch on a modifier pair makes the pair's second key a switch inside
-    /// xkb, which stops every binding that holds the pair, so it does not reach
-    /// xkb: with two or more layouts a tap of the pair switches instead, unless
-    /// `[keybindings]` names that chord. Two or more layouts that nothing
-    /// switches, no `grp:` option and no `switch-layout` binding, get a tap of
-    /// alt+shift unless `[keybindings]` names it.
     pub fn use_system_keyboard(&mut self, system: &KeyboardLayout) -> Option<SystemKeyboard> {
         if !self.keyboard_layout_unset || system.layout.is_empty() {
             return None;
@@ -56,8 +35,6 @@ impl Config {
         self.keyboard_layout = KeyboardLayout {
             layout: system.layout.clone(),
             variant: system.variant.clone(),
-            // Empty but set once a switch is dropped, so that
-            // XKB_DEFAULT_OPTIONS cannot put it back.
             options: (!options.is_empty()).then(|| kept.join(",")),
             model: system.model.clone(),
         };
@@ -65,9 +42,6 @@ impl Config {
         Some(self.add_system_taps(system))
     }
 
-    /// Takes the keyboard layout of `old`, for a reload whose layout xkb
-    /// rejected. When that layout is the system's, the system's taps are the
-    /// ones this config's bindings give, as on any load.
     pub fn keep_keyboard_of(&mut self, old: &Config, system: Option<&KeyboardLayout>) {
         self.keyboard_layout = old.keyboard_layout.clone();
         self.layout_from_system = old.layout_from_system;
@@ -79,7 +53,6 @@ impl Config {
         }
     }
 
-    /// Takes xkb's default layout in place of one it rejected at start-up.
     pub fn use_default_keyboard(&mut self) {
         self.keyboard_layout = KeyboardLayout {
             layout: "us".into(),
@@ -88,11 +61,9 @@ impl Config {
             model: String::new(),
         };
         self.layout_from_system = false;
-        // They would switch between layouts that `us` does not have.
         self.drop_system_taps();
     }
 
-    /// Adds the taps `system`'s layout switch gives this config's bindings.
     fn add_system_taps(&mut self, system: &KeyboardLayout) -> SystemKeyboard {
         let several_layouts = system
             .layout
@@ -117,7 +88,6 @@ impl Config {
                 result.taps.push(entry);
             }
         }
-        // A tap converted above counts as a switch-layout binding.
         if several_layouts && !grp_left && !self.binds_switch_layout() {
             if self.named_taps.contains(&FALLBACK_SWITCH) {
                 result.unswitched = true;
@@ -130,15 +100,11 @@ impl Config {
         result
     }
 
-    /// Drops the taps the system's layout switch options became, leaving those
-    /// `[keybindings]` names.
     fn drop_system_taps(&mut self) {
         self.tap_bindings
             .retain(|chord, _| self.named_taps.contains(chord));
     }
 
-    /// Whether a key, tap, mouse, gesture, touch or hot corner binding runs
-    /// `switch-layout`.
     fn binds_switch_layout(&self) -> bool {
         fn all<K: Eq + Hash, V>(bindings: &ContextBindings<K, V>) -> impl Iterator<Item = &V> {
             [&bindings.on_window, &bindings.on_canvas, &bindings.anywhere]
@@ -161,8 +127,6 @@ impl Config {
     }
 }
 
-/// The modifier pair a layout switch option puts the switch on. Exact names
-/// only: these are the options that take a key of a pair that bindings hold.
 pub(super) fn switch_chord(option: &str) -> Option<Modifiers> {
     let (ctrl, alt, shift, logo) = match option {
         "grp:alt_shift_toggle"
@@ -196,13 +160,8 @@ struct Property {
     data: String,
 }
 
-/// The systemd-localed properties `parse_locale1_json` reads, in the order of
-/// its input lines.
 pub const LOCALE1_PROPERTIES: [&str; 4] = ["X11Layout", "X11Model", "X11Variant", "X11Options"];
 
-/// The keyboard layout in `busctl --json=short get-property` output for
-/// [`LOCALE1_PROPERTIES`]: four lines of `{"type":"s","data":...}`. `None` for
-/// anything else, and for a NUL in a value, which no xkb name holds.
 pub fn parse_locale1_json(stdout: &str) -> Option<KeyboardLayout> {
     let values = stdout
         .lines()

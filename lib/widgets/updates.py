@@ -56,7 +56,6 @@ def check():
 
 
 def install():
-    # yay asks before it changes anything; the window stays open to read the result.
     script = ('if command -v yay >/dev/null; then yay -Syu; elif command -v paru >/dev/null; then paru -Syu; '
               'else sudo pacman -Syu; fi; printf "\\nPress Enter to close"; read -r _')
     dl.canvas_msg('action', 'exec', str(ROOT / 'launch'), 'foot', '-T', 'Updates', 'sh', '-c', "'" + script + "'")

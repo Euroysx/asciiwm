@@ -1,15 +1,3 @@
-//! The IPC pages against the code: the requests, replies, events and field
-//! tables of `docs/ipc-protocol.md` and `docs/ipc.md`, and the `--json` replies
-//! of the generated `docs/cli.md`, against `src/ipc/protocol.rs`; the state-file
-//! table against the writer in `src/state/persistence.rs`; and the `jq`
-//! programs on every page and the scripts in `extras/scripts` against the
-//! names of the protocol.
-//!
-//! The names come from the types: a [`Probe`] deserializer goes down every
-//! field and variant from [`ROOTS`] and learns the wire names of each type
-//! (renames applied), so a new field or type needs no list updated. A type the
-//! probe cannot see into fails, but for the untagged enums of [`UNTAGGED`].
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Range;
@@ -41,19 +29,13 @@ use super::{
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Event, Reply, Request, Response, ScreenshotTarget, WindowSelector};
 
-/// What a type asked a [`Probe`] for at the end of its path.
 #[derive(Debug)]
 enum Shape {
     Struct(&'static str, &'static [&'static str]),
     Enum(&'static str, &'static [&'static str]),
-    /// The fields of a struct variant.
     Variant(&'static [&'static str]),
-    /// A map with keys of any name, and the shape of its values.
     Map(Box<Shape>),
-    /// A number, a string, a tuple or a unit variant.
     Plain,
-    /// serde's own error, also where a type deserializes whatever it is given,
-    /// which the probe cannot see into.
     Error(String),
 }
 
@@ -71,17 +53,12 @@ impl de::Error for Shape {
     }
 }
 
-/// A deserializer with no data that goes down `path`, a field or a variant a
-/// step, and comes back with what the type there asks for as its error. An
-/// option, a list or a map hands it on to what it holds.
 #[derive(Clone, Copy)]
 struct Probe<'a> {
     path: &'a [&'static str],
 }
 
 impl Probe<'_> {
-    /// A struct or a struct variant: `here` at the end of the path, and on
-    /// into the field the path names before it.
     fn fields<'de, V: Visitor<'de>>(self, here: Shape, visitor: V) -> Result<V::Value, Shape> {
         match self.path {
             [] => Err(here),
@@ -112,8 +89,6 @@ macro_rules! zero {
 impl<'de> Deserializer<'de> for Probe<'_> {
     type Error = Shape;
 
-    /// Only a type that takes whatever it is given asks for this. A unit lets
-    /// an untagged enum try its variants and fail with its name.
     fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Shape> {
         visitor.visit_unit()
     }
@@ -196,7 +171,6 @@ impl<'de> Deserializer<'de> for Probe<'_> {
     }
 }
 
-/// A field, a variant or a map key: its name, or 0 to a key that is a number.
 struct Key(&'static str);
 
 impl<'de> Deserializer<'de> for Key {
@@ -217,7 +191,6 @@ impl<'de> Deserializer<'de> for Key {
     }
 }
 
-/// A variant on the way down: its name, and the probe for what it holds.
 struct Entered<'a>(&'static str, Probe<'a>);
 
 impl<'de, 'a> EnumAccess<'de> for Entered<'a> {
@@ -256,7 +229,6 @@ impl<'de> VariantAccess<'de> for Probe<'_> {
     }
 }
 
-/// The one entry of a struct or a map: `key`, and the probe for its value.
 struct Entry<'a> {
     key: Option<&'static str>,
     value: Probe<'a>,
@@ -280,7 +252,6 @@ impl<'de> MapAccess<'de> for Entry<'_> {
     }
 }
 
-/// The one entry of a list.
 struct Element<'a>(Option<Probe<'a>>);
 
 impl<'de> SeqAccess<'de> for Element<'_> {
@@ -306,31 +277,23 @@ fn probe<T: DeserializeOwned>(path: &[&'static str]) -> Shape {
 
 type ProbeFn = fn(&[&'static str]) -> Shape;
 
-/// The types the JSON on a page starts at, by the names the pages use. Every
-/// type they hold is found from here.
 const ROOTS: &[(&str, ProbeFn)] = &[
     ("Request", probe::<Request>),
     ("Reply", probe::<Reply>),
     ("Event", probe::<Event>),
 ];
 
-/// Untagged enums, plain values on the wire: serde tries each variant on the
-/// data, so the probe cannot see their names.
 const UNTAGGED: &[&str] = &["WindowSelector"];
 
-/// Whether serde's error is that of an enum in `UNTAGGED`.
 fn is_untagged(err: &str) -> bool {
     UNTAGGED
         .iter()
         .any(|name| err == format!("data did not match any variant of untagged enum {name}"))
 }
 
-/// A struct, an enum, or the fields of a struct variant such as
-/// `Request::Move`.
 struct Ty {
     name: String,
     is_enum: bool,
-    /// The fields of a struct, or the variants of an enum.
     names: &'static [&'static str],
 }
 
@@ -340,16 +303,13 @@ impl Ty {
     }
 }
 
-/// What a field or a variant holds.
 #[derive(Debug, PartialEq)]
 enum Held {
     Plain,
-    /// A [`Ty`], by its name.
     Type(String),
     Map(Box<Held>),
 }
 
-/// Where the probe finds a type: the root it starts at, and the path down.
 struct Place {
     root: ProbeFn,
     path: Vec<&'static str>,
@@ -358,7 +318,6 @@ struct Place {
 #[derive(Default)]
 struct Protocol {
     types: BTreeMap<String, Ty>,
-    /// By `Type.key`.
     holds: BTreeMap<String, Held>,
 }
 
@@ -373,7 +332,6 @@ impl Protocol {
                 root: *root,
                 path: Vec::new(),
             };
-            // A root goes by the pages' name: to serde, a `Reply` is a `Result`.
             match root(&[]) {
                 Shape::Struct(_, names) => protocol.add(name, false, names, place, &mut queue),
                 Shape::Enum(_, names) => protocol.add(name, true, names, place, &mut queue),
@@ -425,7 +383,6 @@ impl Protocol {
         Held::Type(name)
     }
 
-    /// Adds a type the first time it is reached, to be gone through.
     fn add(
         &mut self,
         name: &str,
@@ -458,12 +415,10 @@ fn ty(name: &str) -> &'static Ty {
         .unwrap_or_else(|| panic!("the probe found no protocol type `{name}`"))
 }
 
-/// What `key`, a field or a variant of `owner`, holds.
 fn held(owner: &str, key: &str) -> &'static Held {
     &PROTOCOL.holds[&format!("{owner}.{key}")]
 }
 
-/// The type a field or a variant holds, through any map.
 fn held_type(owner: &str, key: &str) -> Option<&'static Ty> {
     let mut inner = held(owner, key);
     loop {
@@ -475,7 +430,6 @@ fn held_type(owner: &str, key: &str) -> Option<&'static Ty> {
     }
 }
 
-/// Every name a type and the types it holds have.
 fn names_within(ty: &Ty) -> BTreeSet<&'static str> {
     let mut names: BTreeSet<&str> = ty.names.iter().copied().collect();
     for name in ty.names {
@@ -486,7 +440,6 @@ fn names_within(ty: &Ty) -> BTreeSet<&'static str> {
     names
 }
 
-/// Every field and variant name of the protocol.
 fn protocol_names() -> BTreeSet<&'static str> {
     PROTOCOL
         .types
@@ -502,8 +455,6 @@ fn is_field(name: &str) -> bool {
         .any(|ty| !ty.is_enum && ty.has(name))
 }
 
-/// What the probe learns of today's protocol, by facts a new field leaves
-/// alone.
 #[test]
 fn the_probe_sees_through_every_kind_of_type() {
     let holds = |key: &str| PROTOCOL.holds.get(key);
@@ -577,9 +528,6 @@ fn the_probe_reads_maps_with_number_keys_and_names_what_it_cannot_see_into() {
     );
 }
 
-/// Each key of `value` that its type at that place has no field or variant
-/// for. serde skips an unknown key in silence, so only this finds a misspelt
-/// one.
 fn unknown_keys(holds: &Held, value: &Value, problems: &mut Vec<String>) {
     let ty = match (holds, value) {
         (_, Value::Null) | (Held::Plain, _) => return,
@@ -644,8 +592,6 @@ const PROTOCOL_PAGE: &str = "docs/ipc-protocol.md";
 const IPC_PAGE: &str = "docs/ipc.md";
 const CLI_PAGE: &str = "docs/cli.md";
 
-/// What to change for a problem on `page`. cli.md is generated: its shell
-/// blocks come from `EXAMPLES`, its other text from the doc comments.
 fn fix(page: &str, in_shell_block: bool) -> String {
     const REGENERATE: &str = "then regenerate docs/cli.md: UPDATE_CLI_DOCS=1 cargo test --bin asciiwm docs_cli_md_is_up_to_date";
     match (page, in_shell_block) {
@@ -657,13 +603,11 @@ fn fix(page: &str, in_shell_block: bool) -> String {
     }
 }
 
-/// What a JSON example on a page is, by its top-level name.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
     Request,
     Target,
     Reply,
-    /// A reply's payload without its `Ok`, in running text.
     Response,
     Event,
 }
@@ -683,21 +627,14 @@ impl Kind {
     }
 }
 
-/// Where on a page an example stands.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Source {
-    /// A code span in a table cell.
     Table,
-    /// The text of an `echo '...' | socat` in a shell block.
     Echo,
-    /// A block whose language starts with `json`.
     Fence,
-    /// A code span in running text.
     Prose,
 }
 
-/// The name a request, reply or event goes by: a bare string, or the one key
-/// of an object.
 fn top_name(value: &Value) -> Option<&str> {
     match value {
         Value::String(name) => Some(name),
@@ -706,9 +643,6 @@ fn top_name(value: &Value) -> Option<&str> {
     }
 }
 
-/// A string is a request or a target when it names a unit variant, and plain
-/// text otherwise. An object is a reply, an event or a target by its key, and a
-/// request in every other case, so a misspelt one fails as a request.
 fn kind_of(value: &Value) -> Option<Kind> {
     let is = |t: &str| top_name(value).is_some_and(|name| ty(t).has(name));
     match value {
@@ -724,8 +658,6 @@ fn kind_of(value: &Value) -> Option<Kind> {
     }
 }
 
-/// Whether `value` deserializes as what `kind` stands for and has no key its
-/// type lacks. A shape, see [`complete`], is read for its keys only.
 fn reads_clean_as(kind: Kind, value: &Value, shape: bool) -> bool {
     let parses = shape
         || match kind {
@@ -737,12 +669,6 @@ fn reads_clean_as(kind: Kind, value: &Value, shape: bool) -> bool {
     parses && unknown.is_empty()
 }
 
-/// What an object in running text is. One whose key names a response is a
-/// response when it reads clean as one and not as a request, such as
-/// `{"Focused":null}`, `{"Pin":true}` or `{"Bookmark":{"x":500.0,"y":300.0}}`,
-/// and a request otherwise, so a misspelt one fails as a request. One that
-/// names nothing is a part of one when its keys are fields, such as
-/// `{"window":5}`, and a misspelt request or reply otherwise.
 fn prose_kind(
     map: &Map<String, Value>,
     value: &Value,
@@ -787,7 +713,6 @@ fn running_text_shows_a_response_only_where_it_reads_as_no_request() {
     );
 }
 
-/// A string that reads like the name of a variant, such as `"Fill"`.
 fn reads_like_a_variant(name: &str) -> bool {
     static VARIANT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Z][A-Za-z]*$").unwrap());
     VARIANT.is_match(name)
@@ -797,9 +722,6 @@ fn is_variant(name: &str) -> bool {
     PROTOCOL.types.values().any(|ty| ty.is_enum && ty.has(name))
 }
 
-/// What a value from `source` is, given what its place says, if anything.
-/// `Ok(None)` leaves it out; an error is a value that cannot be what it
-/// stands for.
 fn classify(
     value: &Value,
     shape: bool,
@@ -831,10 +753,6 @@ fn classify(
     }
 }
 
-/// What the place of an object on `page` says it is, where its name cannot:
-/// on cli.md a reply, but an event in the `subscribe` section; in a block of
-/// the Responses section of ipc-protocol.md a reply, of its Events section an
-/// event. An `Ok` or an `Err` is a reply in any place.
 fn kind_by_place(page: &str, md: &str) -> impl Fn(usize, Source) -> Option<Kind> {
     let cli = page == CLI_PAGE;
     let blocks = page == PROTOCOL_PAGE;
@@ -852,9 +770,6 @@ fn kind_by_place(page: &str, md: &str) -> impl Fn(usize, Source) -> Option<Kind>
     }
 }
 
-/// The rule for abridgements: `[..]` and `[...]` stand for an empty list, so
-/// the example still deserializes; `{..}` and `{...}` make it a shape, `{}`,
-/// read for its keys only. Whether it is a shape comes back too.
 fn complete(text: &str) -> (String, bool) {
     let lists = text.replace("[...]", "[]").replace("[..]", "[]");
     let completed = lists.replace("{...}", "{}").replace("{..}", "{}");
@@ -862,15 +777,12 @@ fn complete(text: &str) -> (String, bool) {
     (completed, shape)
 }
 
-/// A shape with a `<placeholder>` or a `...` for a value, such as
-/// `{"Ok": <response>}` or `{"Err":...}`: not an example.
 fn is_template(completed: &str) -> bool {
     static TEMPLATE: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"<[\w -]+>|:\s*\.\.\.\s*[,}\]]").unwrap());
     TEMPLATE.is_match(completed)
 }
 
-/// The line without its `//` comment, outside JSON strings.
 fn strip_comment(line: &str) -> &str {
     let mut in_string = false;
     let mut escaped = false;
@@ -905,21 +817,16 @@ fn abridgements_and_comments_are_completed_by_the_rule() {
     assert!(!is_template(r#"{"Zoom":0.5..}"#));
 }
 
-/// A request, a target, a reply or an event as a page shows it.
 struct Example {
     page: &'static str,
     line: usize,
-    /// As the page writes it.
     text: String,
     source: Source,
     kind: Kind,
-    /// With its abridgements completed.
     value: Value,
-    /// Read for its keys only, see [`complete`].
     shape: bool,
 }
 
-/// Where a page shows `text`, for a message.
 fn at(page: &str, line: usize, text: &str) -> String {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let text = if text.chars().count() > 90 {
@@ -940,7 +847,6 @@ impl Example {
     }
 }
 
-/// A JSON value on a page, before it is told what it is.
 struct Found {
     line: usize,
     text: String,
@@ -948,9 +854,6 @@ struct Found {
     shape: bool,
 }
 
-/// The values in JSON text whose first line is `first_line`, with `//`
-/// comments stripped. A value that does not parse ends the text, and comes
-/// back with its line as the second.
 fn json_values(first_line: usize, body: &str) -> (Vec<Found>, Option<(usize, serde_json::Error)>) {
     let mut shape_lines = Vec::new();
     let mut lines = Vec::new();
@@ -987,13 +890,6 @@ fn is_shell(lang: &str) -> bool {
     matches!(lang, "sh" | "bash" | "shell" | "console" | "")
 }
 
-/// The JSON examples of `page`: blocks whose language starts with `json`,
-/// `echo '...' | socat` in shell blocks, and code spans. Every value an `echo`
-/// sends is a request. A span in a table cell that starts with `{` or `"` is
-/// JSON; in running text one that starts with `{"` or `"` is, and a string
-/// that names no unit variant is plain text. What an object is comes from its
-/// place where [`kind_by_place`] says, and from its name elsewhere. The second
-/// list holds what should be JSON but is not.
 fn json_examples(page: &'static str) -> (Vec<Example>, Vec<String>) {
     static ECHO: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\becho\s+'([^']*)'\s*\|\s*socat\b").unwrap());
@@ -1098,7 +994,6 @@ fn the_table(page: &str, md: &str, header: &str) -> Table {
     found.remove(0)
 }
 
-/// The lines, counted from 1, of the section under the heading `title`.
 fn section(page: &str, md: &str, title: &str) -> Range<usize> {
     let all = headings(md);
     let at = all
@@ -1126,8 +1021,6 @@ fn report(problems: &[String], what: &str) {
     );
 }
 
-/// Each count reaches its minimum, about three quarters of what the pages had
-/// when it was set, so an extractor that stops finding things fails.
 fn at_least(found: &BTreeMap<&str, usize>, minimums: &[(&str, usize)]) {
     let short: Vec<String> = minimums
         .iter()
@@ -1144,11 +1037,6 @@ fn at_least(found: &BTreeMap<&str, usize>, minimums: &[(&str, usize)]) {
     );
 }
 
-/// The request table of docs/ipc-protocol.md shows every request and every
-/// screenshot target the code has, and no other: by the top-level name of the
-/// JSON in its second column, as the first holds labels. Each span there that
-/// starts with `{` or `"` parses. The replies on the page show every response,
-/// and its Events section every event.
 #[test]
 fn the_protocol_page_names_every_request_target_response_and_event() {
     let md = read(&repo().join(PROTOCOL_PAGE));
@@ -1190,7 +1078,6 @@ fn the_protocol_page_names_every_request_target_response_and_event() {
         }
     }
 
-    // The requests test reports what does not read.
     let (examples, unreadable) = json_examples(PROTOCOL_PAGE);
     let all_read = unreadable.is_empty();
     for example in examples.iter().filter(|e| e.kind == Kind::Reply) {
@@ -1240,8 +1127,6 @@ fn the_protocol_page_names_every_request_target_response_and_event() {
         ("Response", "an example under Responses"),
         ("Event", "an example under Events"),
     ] {
-        // A block that breaks hides the examples after the break: its error is
-        // the problem then.
         if !all_read && matches!(t, "Response" | "Event") {
             continue;
         }
@@ -1264,14 +1149,8 @@ fn the_protocol_page_names_every_request_target_response_and_event() {
     );
 }
 
-/// Requests the pages call wrong. Each must fail to deserialize and stand on a
-/// page. When the code takes one, fix the sentence on the page and drop it here.
 const WRONG_REQUESTS: &[&str] = &[r#"{"Layout":{}}"#];
 
-/// Every request on docs/ipc-protocol.md and docs/ipc.md (table cells, code
-/// spans, `echo` in shell blocks) deserializes as a `Request`, a screenshot
-/// target as a `ScreenshotTarget`, names no key its type lacks, and the
-/// payload of an `Action` is an action the config parser takes.
 #[test]
 fn every_request_on_the_ipc_pages_is_one_the_code_takes() {
     let wrong: Vec<Value> = WRONG_REQUESTS
@@ -1364,12 +1243,6 @@ fn default_bindings() -> Value {
     }
 }
 
-/// Every reply, response and event on docs/ipc-protocol.md, docs/ipc.md and
-/// among the `--json` replies of docs/cli.md (from the doc comments in
-/// `src/main.rs` and `src/ipc/client.rs`) deserializes as its type, and has no
-/// key its type lacks at that place; one abridged to a shape, see [`complete`], is
-/// read for its keys only. Each binding a bindings example shows is in the
-/// reply on the default config.
 #[test]
 fn every_reply_and_event_on_the_ipc_pages_reads_as_its_type() {
     let defaults = default_bindings();
@@ -1377,7 +1250,6 @@ fn every_reply_and_event_on_the_ipc_pages_reads_as_its_type() {
     let mut counts = BTreeMap::new();
     for page in [PROTOCOL_PAGE, IPC_PAGE, CLI_PAGE] {
         let (examples, unreadable) = json_examples(page);
-        // The requests test reports what does not read on its pages.
         if page == CLI_PAGE {
             problems.extend(unreadable);
         }
@@ -1449,19 +1321,11 @@ fn every_reply_and_event_on_the_ipc_pages_reads_as_its_type() {
     );
 }
 
-/// A table on docs/ipc-protocol.md whose first column names the fields of a
-/// type: (its first header cell, the type, the fields another table has).
 const FIELD_TABLES: &[(&str, &str, &[&str])] = &[
     ("In `windows`", "WindowInfo", &[]),
     ("Beside `windows`", "StateInfo", &["windows"]),
 ];
 
-/// The names in backticks in the first column of each table in
-/// `FIELD_TABLES` are the fields of its type. A row whose fields hold a type
-/// names in its second cell every field and variant of that type, and of the
-/// types it holds, so a new field anywhere fails until the page has it. Of the
-/// other names in backticks there, quotes trimmed, none is one those types
-/// lack; values such as `null` and the row's own fields are no such names.
 #[test]
 fn the_field_tables_list_every_field_of_the_state() {
     let md = read(&repo().join(PROTOCOL_PAGE));
@@ -1543,7 +1407,6 @@ fn is_identifier(text: &str) -> bool {
 
 const WIDGET_ON_CANVAS: &str = "[[window_rules]]\napp_id = \"widget\"\nposition = [0, 0]\n";
 
-/// A line for each branch of the state-file writer that a state can lack.
 const STATE_FILE_BRANCHES: &[&str] = &[
     "saved_x",
     "windows",
@@ -1553,18 +1416,12 @@ const STATE_FILE_BRANCHES: &[&str] = &[
     "outputs.<name>.pinned",
 ];
 
-/// The lines of a state file written with every branch of the writer taken: a
-/// window on the canvas, a pinned and a fullscreen one, a panel, a layer on the
-/// canvas, and a view `home-toggle` goes back to. An output's name in a key is
-/// `<name>`, as the page writes it.
 fn state_file_with_every_key() -> Vec<(String, String)> {
     let mut f = Fixture::with_config(config(WIDGET_ON_CANVAS));
-    // The writer's camera baseline outlives the scenario by design.
     f.skip_baseline_check();
     let first = f.add_output(1, (1920, 1080));
     let second = f.add_output(2, (1280, 720));
     let id = f.add_client();
-    // The client learns the outputs' names.
     f.roundtrip(id);
 
     map_window(&mut f, id, "on-canvas", (400, 300));
@@ -1629,10 +1486,6 @@ fn state_file_with_every_key() -> Vec<(String, String)> {
         .collect()
 }
 
-/// The keys of the state-file table, by their row's line, with the names in
-/// backticks in the row's second cell. A cell can hold several keys, and one
-/// that starts with `.` goes on from the first key of its cell up to its last
-/// dot: `outputs.<name>.camera_x`, `.zoom` holds `outputs.<name>.zoom`.
 fn state_file_table() -> BTreeMap<String, (usize, BTreeSet<String>)> {
     let md = read(&repo().join(PROTOCOL_PAGE));
     let mut keys = BTreeMap::new();
@@ -1654,8 +1507,6 @@ fn state_file_table() -> BTreeMap<String, (usize, BTreeSet<String>)> {
     keys
 }
 
-/// The keys of the JSON objects in a state-file value: one object, or a list
-/// of them. `None` for a value that is no such JSON.
 fn json_keys(value: &str) -> Option<BTreeSet<String>> {
     let objects = match serde_json::from_str::<Value>(value).ok()? {
         Value::Object(object) => vec![object],
@@ -1676,10 +1527,6 @@ fn json_keys(value: &str) -> Option<BTreeSet<String>> {
     )
 }
 
-/// The keys a state file has, with every branch of the writer taken, are the
-/// keys in the first column of the state-file table on docs/ipc-protocol.md.
-/// Where a row names the keys of a JSON value in its second cell, they are the
-/// keys the file's JSON has.
 #[test]
 fn the_state_file_table_lists_every_key_the_writer_writes() {
     let written = state_file_with_every_key();
@@ -1740,7 +1587,6 @@ fn the_state_file_table_lists_every_key_the_writer_writes() {
     );
 }
 
-/// The files in `extras/scripts`, in order.
 fn scripts() -> Vec<PathBuf> {
     let mut scripts: Vec<PathBuf> = std::fs::read_dir(repo().join("extras/scripts"))
         .expect("read extras/scripts")
@@ -1750,17 +1596,13 @@ fn scripts() -> Vec<PathBuf> {
     scripts
 }
 
-/// What a `jq` runs.
 #[derive(Debug, PartialEq)]
 enum Jq<'a> {
     Program(&'a str),
-    /// `-f FILE` or `--from-file FILE`: a program the check does not read.
     FromFile,
     Missing,
 }
 
-/// Each `jq` in shell text that reads what `asciiwm msg` prints: the offset of
-/// its pipe, and what it runs. A `jq` fed by another command is left out.
 fn jq_after_msg(text: &str) -> Vec<(usize, Jq<'_>)> {
     static PIPED_JQ: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\|(?:\s|\\\n)*\bjq\b").unwrap());
@@ -1776,7 +1618,6 @@ fn jq_after_msg(text: &str) -> Vec<(usize, Jq<'_>)> {
         .collect()
 }
 
-/// Where the command line around `at` starts, past lines that end in `\`.
 fn logical_line_start(text: &str, at: usize) -> usize {
     let mut start = at;
     while let Some(newline) = text[..start].rfind('\n') {
@@ -1788,8 +1629,6 @@ fn logical_line_start(text: &str, at: usize) -> usize {
     0
 }
 
-/// The program among the arguments of a `jq`: the first word that is neither
-/// an option nor the value of one.
 fn jq_program(args: &str) -> Jq<'_> {
     static WORD: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"^(?:[ \t]|\\\n)*(?:'([^']*)'|"((?s:[^"\\]|\\.)*)"|([^\s|;&)<>#'"]+))"#)
@@ -1822,17 +1661,12 @@ fn jq_program(args: &str) -> Jq<'_> {
     Jq::Missing
 }
 
-/// Every name a jq program reads: each `.name`, and each bare name in an
-/// object such as `{app_id, title}`, which reads `.app_id` and `.title`.
-/// String literals are skipped, but not the `\(...)` inside them, which is
-/// code.
 fn jq_names(program: &str) -> Vec<&str> {
     static NAME: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\.([A-Za-z_][A-Za-z0-9_]*)").unwrap());
     static BARE: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*$").unwrap());
     let mut code = program.as_bytes().to_vec();
-    // For each `\(` the program is in: the parentheses open in it.
     let mut interpolations: Vec<usize> = Vec::new();
     let mut in_string = false;
     let mut chars = program.char_indices();
@@ -1940,14 +1774,9 @@ fn jq_programs_are_found_after_asciiwm_msg_only() {
     );
 }
 
-/// Every `.name` in a `jq` program that reads what `asciiwm msg` prints, on the
-/// README, on the pages of docs/ (those of cli.md come from `EXAMPLES` in
-/// `src/tests/cli_docs.rs`) and in `extras/scripts`, is a field or a variant of
-/// a protocol type. The programs are read, not run.
 #[test]
 fn jq_programs_read_only_names_the_protocol_has() {
     let names = protocol_names();
-    // (file, its line the text starts on, the text, what to change)
     let mut sources: Vec<(String, usize, String, String)> = Vec::new();
     for path in readme_and_docs() {
         let page = path.strip_prefix(repo()).unwrap().display().to_string();
@@ -1999,13 +1828,8 @@ fn jq_programs_read_only_names_the_protocol_has() {
     at_least(&counts, &[("jq programs", 4), ("names in jq programs", 26)]);
 }
 
-/// Keys the scripts look up in things other than protocol JSON: the
-/// environment, and the memo file of asciiwm-summon.
 const OTHER_KEYS: &[&str] = &["XDG_RUNTIME_DIR", "focus", "spot", "started"];
 
-/// Every key a Python script in `extras/scripts` looks up, as `x["key"]` or
-/// `.get("key")`, is a field or a variant of a protocol type, or one of
-/// `OTHER_KEYS`.
 #[test]
 fn scripts_look_up_only_keys_the_protocol_has() {
     static KEY: LazyLock<Regex> = LazyLock::new(|| {

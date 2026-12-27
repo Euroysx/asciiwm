@@ -1,25 +1,3 @@
-//! The values the reference and the pages list, against the code behind them.
-//!
-//! - Action arguments: each placeholder of the action list in
-//!   `config.reference.toml` (`<dir>`, `<mode>`, `on|off|toggle`, ...) has a row in
-//!   `placeholders()`, and every name it stands for is accepted by the actions that
-//!   take it. Which actions take four directions and which eight is read from the
-//!   text of the reference and of `docs/actions.md`.
-//! - Settings and rule fields with listed values: every variant of the enum
-//!   behind the key is in the key's reference text and loads without a warning,
-//!   and where the reference writes a definition list, every item of it is a
-//!   variant. A key whose reference text has a list of values has a row, or an
-//!   entry with its reason in `SKIPPED_LISTS`; so does one that states a limit.
-//! - Clamps the reference states ("up to 1000", "from 1 to 8"): the number in the
-//!   text is the number the loader clamps to.
-//! - Every `key = value` span in the prose of the pages loads in a table that has
-//!   the key.
-//! - The actions `docs/actions.md` says do not end fullscreen are those whose
-//!   `ends_fullscreen()` is false.
-//!
-//! Not claimed: aliases. A parser that accepts a second spelling of a variant
-//! (`previous`, `fit-window`, upper case) is not seen here.
-
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
@@ -39,30 +17,18 @@ use docs_common::{
     repo, table_rows,
 };
 
-/// A part of the reference that tells of one key: the comment above a setting
-/// and the one after its value, or a field of a list of supported fields.
 #[derive(Clone)]
 struct Block {
-    /// The line of the setting or of the field, from 1.
     line: usize,
-    /// The `[table]` the setting is under, "" before the first one.
     section: String,
-    /// The comment as one line of text: not the default of a setting.
     text: String,
-    /// The labels of a definition list in it, without quotes.
     labels: Vec<String>,
-    /// The comment lists values in a form that is no definition list: `"a": text`
-    /// or `"a", "b" or "c"`.
     inline_list: bool,
 }
 
-/// Where the reference tells of a key.
 #[derive(Clone, Copy)]
 enum Form {
-    /// A default `key = value` line in this section ("" for the top).
     Setting(&'static str),
-    /// A field in the list of supported fields under the heading line given
-    /// first; a loaded config puts the second string before the field.
     Field(&'static str, &'static str),
 }
 
@@ -77,21 +43,17 @@ fn flat(lines: &[&str]) -> String {
         .map(|line| line.trim_start_matches(['#', ' ']))
         .collect();
     let default = Regex::new(r"\(default: [^)]*\)").unwrap();
-    // A default is not a value the text names.
     default
         .replace_all(&collapsed(&text.join(" ")), "")
         .into_owned()
 }
 
-/// Whether the text lists values in a line of prose: `"a": text` or
-/// `"a", "b" or "c"`.
 fn inline_list(text: &str) -> bool {
     let colon = Regex::new(r#""[a-z_0-9-]+": "#).unwrap();
     let list = Regex::new(r#""[a-z_0-9-]+"(?:, "[a-z_0-9-]+")*,? or "[a-z_0-9-]+""#).unwrap();
     colon.is_match(text) || list.is_match(text)
 }
 
-/// The items of a definition list among the lines: `# #   "label" — text`.
 fn labels(lines: &[&str]) -> Vec<String> {
     let label = Regex::new(r#"^# #\s+("[^"]+"|\[[^\]]*\]|[^\s"`]+)\s+— "#).unwrap();
     lines
@@ -115,7 +77,6 @@ fn id(key: &str, form: Form) -> String {
     }
 }
 
-/// Every setting and every field of the reference with its block, by id.
 fn all_blocks() -> &'static [(String, Block)] {
     static BLOCKS: LazyLock<Vec<(String, Block)>> = LazyLock::new(read_blocks);
     &BLOCKS
@@ -152,7 +113,6 @@ fn read_blocks() -> Vec<(String, Block)> {
             while to < lines.len() && lines[to].starts_with(' ') {
                 to += 1;
             }
-            // The default stands before the first ` # `; the rest is comment.
             let own = line.trim_start_matches("# ");
             let trailing = own.find(" # ").map_or("", |at| &own[at + 3..]);
             let mut text = lines[from..i].to_vec();
@@ -206,8 +166,6 @@ fn block(key: &str, form: Form) -> Block {
         })
 }
 
-/// Whether `name` stands in the text as a word of its own: `90` is not in
-/// `flipped-90`, `center` is not in `centered`.
 fn mentions(text: &str, name: &str) -> bool {
     let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-');
     text.match_indices(name).any(|(at, _)| {
@@ -225,12 +183,10 @@ fn load(toml: &str) -> Result<Config, String> {
     }
 }
 
-/// How a value is written in TOML, from the name the reference gives it.
 fn quoted(name: &str) -> String {
     format!("\"{name}\"")
 }
 
-/// For a name that is the TOML literal itself: `true`, `"movable"`.
 fn raw(name: &str) -> String {
     name.to_string()
 }
@@ -260,7 +216,6 @@ fn plain(key: &str, _name: &str, literal: &str) -> String {
     format!("{key} = {literal}\n")
 }
 
-/// A background that reads a file needs the path beside its type.
 fn background(key: &str, name: &str, literal: &str) -> String {
     match name {
         "shader" | "tile" | "wallpaper" => format!("{key} = {literal}\npath = \"x\"\n"),
@@ -276,17 +231,13 @@ fn toml_for(block: &Block, form: Form, body: &str) -> String {
     }
 }
 
-/// A key with listed values. `names` are what the reference writes for each
-/// variant; `read` gives the value a loaded config holds for the key.
 struct Row<T: 'static> {
     key: &'static str,
     form: Form,
     names: (Vec<&'static str>, fn(&T) -> &'static str),
     literal: fn(&str) -> String,
     body: fn(&str, &str, &str) -> String,
-    /// Listed values that are no variant, such as `false` for a widget.
     extras: &'static [&'static str],
-    /// Variants the text says the key does not take: they warn instead.
     refused: &'static [&'static str],
     read: fn(&Config) -> Option<T>,
 }
@@ -309,7 +260,6 @@ fn row<T: 'static>(
     }
 }
 
-/// What the row finds wrong, one message for each.
 fn check_row<T: 'static>(row: &Row<T>, problems: &mut Vec<String>) {
     let block = block(row.key, row.form);
     let at = format!("config.reference.toml:{}", block.line);
@@ -383,8 +333,6 @@ fn check_row<T: 'static>(row: &Row<T>, problems: &mut Vec<String>) {
     }
 }
 
-/// Lists of values in the reference that have no row, and why: the key takes
-/// no enum of the lib.
 const SKIPPED_LISTS: &[(&str, &str)] = &[
     (
         "input.trackpad.click_method",
@@ -396,10 +344,8 @@ const SKIPPED_LISTS: &[(&str, &str)] = &[
     ),
 ];
 
-/// Blocks with a list of values found today, less a quarter.
 const MIN_LISTED_BLOCKS: usize = 13;
 
-/// Limits in the reference text that have no clamp row, and why.
 const SKIPPED_LIMITS: &[(&str, &str)] = &[];
 
 #[test]
@@ -494,7 +440,6 @@ fn listed_values_are_the_variants_and_load() {
         }),
         |c| Some(c.mouse_device.accel_profile),
     ));
-    // The text says `server` is for rules only, and the loader warns for it.
     check!(Row {
         refused: &["server"],
         ..row(
@@ -691,8 +636,6 @@ fn listed_values_are_the_variants_and_load() {
         }),
         |c| Some(c.backend.render_gpu.clone()),
     ));
-    // A list of strings that the loader matches itself: each name is in the
-    // text and loads, and another one warns.
     {
         let form = Form::Setting("bindings");
         let block = block("disable_defaults", form);
@@ -758,10 +701,6 @@ fn listed_values_are_the_variants_and_load() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// A key whose text states a limit: a number far outside it loads as the number
-/// in the text. `upper` and `lower` are patterns with one group around the
-/// number, applied to the key's text; a limit with no pattern is not stated in a
-/// form that loads as a clamp.
 struct Clamp {
     key: &'static str,
     form: Form,
@@ -770,7 +709,6 @@ struct Clamp {
     read: fn(&Config) -> f64,
 }
 
-/// "from 0.0 to 1.0": the number after `to`, and the one after `from`.
 const RANGE_UPPER: &str = r"from -?\d+(?:\.\d+)? to (-?\d+(?:\.\d+)?)";
 const RANGE_LOWER: &str = r"from (-?\d+(?:\.\d+)?) to -?\d+(?:\.\d+)?";
 
@@ -959,15 +897,10 @@ fn limits_in_the_text_are_the_limits_the_loader_applies() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// The kinds of value an action can take after its name, in the form the
-/// reference writes them.
 struct Placeholder {
     token: &'static str,
-    /// What the token stands for. For a free one, one sample.
     names: Vec<&'static str>,
-    /// A word no action accepts for it; `""` for none.
     counter: &'static str,
-    /// Free text, such as a command or a bookmark name: there is no list.
     free: bool,
 }
 
@@ -989,7 +922,6 @@ fn free(token: &'static str, sample: &'static str) -> Placeholder {
     }
 }
 
-/// One row for each placeholder the action list uses.
 fn placeholders() -> Vec<Placeholder> {
     let (directions, _) = names!(Direction {
         Direction::Up => "up",
@@ -1021,8 +953,6 @@ fn placeholders() -> Vec<Placeholder> {
         false => "forward",
         true => "backward",
     });
-    // A changed argument type of an action stops this compiling until the
-    // placeholder it belongs to is named again.
     let _: [fn(Direction) -> Action; 10] = [
         Action::NudgeWindow,
         Action::MoveToSnap,
@@ -1041,7 +971,6 @@ fn placeholders() -> Vec<Placeholder> {
     let _ = |backward: bool| Action::CycleWindows { backward };
     vec![
         listed("<dir>", directions, "sideways"),
-        // `client` is a mode of the rule that an action cannot switch to.
         listed("<mode>", modes, "client"),
         listed("on|off|toggle", states, "maybe"),
         listed("<target>", targets, "last"),
@@ -1052,8 +981,6 @@ fn placeholders() -> Vec<Placeholder> {
     ]
 }
 
-/// One action line of the reference: the action, its argument words as
-/// written, and the text of the line.
 struct ActionLine {
     action: String,
     args: Vec<String>,
@@ -1061,8 +988,6 @@ struct ActionLine {
     line: usize,
 }
 
-/// The lines from the start of the action list to the sentence on directions,
-/// with their line numbers (from 1).
 fn action_list_lines() -> Vec<(usize, &'static str)> {
     let lines: Vec<&str> = REFERENCE.lines().collect();
     let from = lines
@@ -1107,7 +1032,6 @@ fn action_lines(problems: &mut Vec<String>) -> Vec<ActionLine> {
     found
 }
 
-/// The words a sentence lists in backticks after its lead-in.
 fn backticked_list(text: &str, lead: &str, source: &str) -> Vec<String> {
     let list = r"((?:`[a-z-]+`(?:, | and | or )?)+)";
     let found = Regex::new(&format!("{lead}{list}"))
@@ -1135,8 +1059,6 @@ fn number_word(word: &str) -> usize {
     }
 }
 
-/// The actions that take only the first few directions, and how many, from the
-/// text of a page or of the reference.
 fn few_directions(text: &str, source: &str) -> (BTreeSet<String>, usize) {
     let found = Regex::new(r"((?:`[a-z-]+`(?:, | and )?)+) take only the first (\w+)")
         .unwrap()
@@ -1151,8 +1073,6 @@ fn few_directions(text: &str, source: &str) -> (BTreeSet<String>, usize) {
 }
 
 fn placeholder<'a>(table: &'a [Placeholder], arg: &str) -> Option<&'a Placeholder> {
-    // An `a|b|c` argument belongs to the token it shares a part with, so that a
-    // reordered or shortened one is compared with the names, not called unknown.
     table.iter().find(|p| {
         p.token == arg
             || arg
@@ -1161,9 +1081,6 @@ fn placeholder<'a>(table: &'a [Placeholder], arg: &str) -> Option<&'a Placeholde
     })
 }
 
-/// What an action takes for a placeholder, and what it refuses: the names of
-/// the placeholder except its counter-value, narrowed to the first `few` of the
-/// directions for an action that takes only those.
 fn takes_and_refuses<'a>(
     p: &'a Placeholder,
     arg: &str,
@@ -1295,7 +1212,6 @@ fn action_arguments_are_what_the_actions_accept() {
                 words.extend(arg.split('|').map(str::to_string));
             }
         }
-        // Each argument takes each of its names while the others hold their first.
         for (at_arg, (p, arg)) in resolved.iter().enumerate() {
             let (takes, refused) = takes_and_refuses(p, arg, few);
             let first_of_others: Vec<String> = resolved
@@ -1382,7 +1298,6 @@ fn action_arguments_are_what_the_actions_accept() {
         }
         for arg in args.split_whitespace() {
             if placeholder(&table, arg).is_none() && !table.iter().any(|p| p.token == arg) {
-                // A word such as `focus` after `adaptive-pan` is a name of the action.
                 if arg.starts_with('<') || arg.contains('|') {
                     problems.push(format!(
                         "docs/actions.md:{number}: `{action} {arg}`: `{arg}` stands for nothing \
@@ -1460,8 +1375,6 @@ fn the_names_of_the_actions_are_the_actions() {
     }
 }
 
-/// Whether an action ends fullscreen, as this test classes it. A match with no
-/// `_`: a new action does not compile until it is classed here.
 fn ends_fullscreen_per_test(action: &Action) -> bool {
     match action {
         Action::Spawn(_)
@@ -1473,7 +1386,6 @@ fn ends_fullscreen_per_test(action: &Action) -> bool {
         | Action::SendToOutput(_)
         | Action::ToggleDecoration(_)
         | Action::Quit => false,
-        // It runs in place, and it is what ends the fullscreen.
         Action::ToggleFullscreen => true,
         Action::Exec(_)
         | Action::ExecTerminal
@@ -1508,10 +1420,6 @@ fn ends_fullscreen_per_test(action: &Action) -> bool {
     }
 }
 
-/// `docs/actions.md` lists the actions that leave fullscreen alone. That list
-/// is the actions the test classes as keeping it, which are the ones whose
-/// `ends_fullscreen()` is false. `toggle-fullscreen` is not on it: it runs in
-/// place, and it is what ends the fullscreen.
 #[test]
 fn the_actions_that_keep_fullscreen_are_the_ones_the_page_lists() {
     let page = collapsed(&prose(&read(&repo().join("docs/actions.md"))));
@@ -1560,9 +1468,6 @@ fn the_actions_that_keep_fullscreen_are_the_ones_the_page_lists() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// The tables where a config can hold a key, by their headers. Tables that
-/// take any name for a key (`[env]`, the bookmarks) are left out: every span
-/// would load there.
 fn tables() -> Vec<String> {
     let header = Regex::new(r"^(?:# )?(\[[A-Za-z0-9_.\-]+\])\s*$").unwrap();
     let mut found: Vec<String> = vec![String::new()];
@@ -1578,8 +1483,6 @@ fn tables() -> Vec<String> {
     found
 }
 
-/// Entries of arrays of tables, and a background that reads a file: a header
-/// and the fields a valid entry needs. The field a span sets itself is left out.
 const ENTRIES: &[(&str, &[(&str, &str)])] = &[
     ("[background]\n", &[("path", "\"x\"")]),
     ("[[window_rules]]\n", &[("app_id", "\"x\"")]),

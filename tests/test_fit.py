@@ -16,7 +16,6 @@ from importlib.machinery import SourceFileLoader
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 AWM = ROOT / 'bin' / 'awm'
 
-# Keep any state write inside a throwaway XDG_STATE_HOME, as the other suites do.
 os.environ['XDG_STATE_HOME'] = tempfile.mkdtemp(prefix='awm-fit-')
 
 
@@ -59,15 +58,13 @@ class FitFlight(unittest.TestCase):
         self.assertEqual(self.sent, [])
 
     def test_settle_reaims_without_focusing_again(self):
-        # A correction must never re-focus: that re-applies the activation
-        # policy (zoom back to 100%) and reintroduces the bounce.
         world = {'zoom': 1.0, 'camera': [0.0, 0.0],
                  'windows': [win(7, 500.0, 500.0)],
                  'outputs': [{'active': True, 'size': [1920, 1036], 'camera': [0.0, 0.0]}]}
 
         def fake_msg(*a):
             self.sent.append(a)
-            if a[0] == 'camera':                  # the re-aim lands
+            if a[0] == 'camera':
                 world['camera'] = [float(a[1]), float(a[2])]
                 world['outputs'][0]['camera'] = list(world['camera'])
             elif a[0] == 'zoom':
@@ -117,7 +114,7 @@ class FitTarget(unittest.TestCase):
         self.assertIsNone(self.awm.fit_target([], {'camera': [0, 0]}))
 
 
-SIDES = (0, 58, 0, 0), (0, 0, 0, 58), (70, 0, 0, 0), (0, 0, 70, 0)     # left, top, right, bottom
+SIDES = (0, 58, 0, 0), (0, 0, 0, 58), (70, 0, 0, 0), (0, 0, 70, 0)
 
 
 class CenterBesideTheBar(unittest.TestCase):
@@ -132,7 +129,7 @@ class CenterBesideTheBar(unittest.TestCase):
                 left, top = 960 - (across + w / 2) * zoom, 540 + (up - h / 2) * zoom
                 gaps = left - bar[0], top - bar[1], 1920 - bar[2] - left - w * zoom, 1080 - bar[3] - top - h * zoom
                 self.assertGreaterEqual(round(min(gaps), 3), 0, (size, bar))
-                self.assertAlmostEqual(gaps[0], gaps[2])    # the same room on both sides
+                self.assertAlmostEqual(gaps[0], gaps[2])
                 self.assertAlmostEqual(gaps[1], gaps[3])
 
     def test_only_a_window_that_filled_the_screen_is_trimmed(self):
@@ -149,7 +146,6 @@ class CenterBesideTheBar(unittest.TestCase):
             for bar in SIDES + ((0, 0, 0, 0),):
                 full = [(view[0] - b[0] - b[2], view[1] - b[1] - b[3]) for b in (was, bar)]
                 self.assertEqual(plan({'size': full[0]}, view, bar)[0] or full[0], full[1], (was, bar))
-        # What the trim alone used to leave: too narrow for the top and too low for the side.
         for bar in SIDES:
             self.assertEqual(plan({'size': (1850, 1022)}, view, bar)[0],
                              (1920 - bar[0] - bar[2], 1080 - bar[1] - bar[3]))
@@ -166,13 +162,13 @@ class DoubleTap(unittest.TestCase):
         tap = lambda wid, now, run='a': self.awm.center_tap(kept, run, wid, now)  # noqa: E731
         self.assertFalse(tap('1', 10.0))
         self.assertTrue(tap('1', 10.2))
-        self.assertFalse(tap('1', 10.4))    # the third press starts again
+        self.assertFalse(tap('1', 10.4))
         self.assertTrue(tap('1', 10.6))
         self.assertFalse(tap('1', 20.0))
         self.assertFalse(tap('1', 20.0 + self.awm.DOUBLE_TAP + .01))
-        self.assertFalse(tap('2', 20.45))   # another window
-        self.assertFalse(tap('2', 20.5, 'b'))   # the canvas was started again
-        self.assertFalse(tap('2', 1.0, 'b'))    # so was the computer
+        self.assertFalse(tap('2', 20.45))
+        self.assertFalse(tap('2', 20.5, 'b'))
+        self.assertFalse(tap('2', 1.0, 'b'))
 
     def test_a_new_run_of_the_canvas_forgets_the_old_sizes(self):
         kept = {'session': 'a', 'own': {'1': {'size': [700, 500]}}}
@@ -182,10 +178,10 @@ class DoubleTap(unittest.TestCase):
     def test_what_counts_as_big(self):
         big = lambda size, own=None: self.awm.is_big(size, (1920, 1022), own)  # noqa: E731
         self.assertTrue(big((1920, 1022)))
-        self.assertTrue(big((1912, 1004)))  # a terminal, in whole letters
+        self.assertTrue(big((1912, 1004)))
         self.assertFalse(big((1200, 1022)))
         self.assertFalse(big((800, 600)))
-        self.assertTrue(big((800, 600), [800, 600]))    # as big as this app gets
+        self.assertTrue(big((800, 600), [800, 600]))
 
 
 if __name__ == '__main__':

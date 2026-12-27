@@ -1,15 +1,3 @@
-//! `[input.trackpad] scroll_liftoff_damping`: finger scroll is capped against
-//! the sliding average of the deltas before it, and a lift parts with a
-//! deliberate fraction of that average ahead of the stop.
-//! Lifting fingers shifts the contact centroid, and some pads report that as a
-//! run of accelerating deltas; a client reads those as a fast flick and keeps
-//! scrolling after the gesture ended. Each scenario asserts what the client
-//! received, never the window that decided it.
-//!
-//! The window claims `mod+trackpad-scroll` so the scroll takes the ordinary
-//! unbound path to the app instead of panning the canvas — the cap sits on
-//! that path, and the claim is the shortest way to reach it.
-
 use smithay::backend::input::AxisSource;
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point};
@@ -26,61 +14,41 @@ use super::{
     window_by_app_id,
 };
 
-/// Super is the default `mod_key`, so it is what a `mod+…` claim needs held.
 const KEY_LEFTMETA: u32 = 125;
 
-/// Event-time spacing between the frames of one gesture, in ms — a trackpad
-/// reports at roughly this rate, and it is well inside the idle threshold that
-/// ends a gesture.
 const FRAME_MS: u32 = 4;
 
-/// Silence long enough to end a gesture: the cap treats a window older than
-/// `MOMENTUM_LAUNCH_DELAY` (50 ms) as a gesture the user already gave up on.
 const PAUSE_MS: u32 = 60;
 
-/// Drag two fingers down the trackpad by `amount` px, `FRAME_MS` after the
-/// previous frame. Timestamps are pinned throughout this file: `next_time` is
-/// a process-global counter, so two frames issued back to back can land an
-/// arbitrary distance apart once other tests run in parallel — past the idle
-/// threshold that would read as the fingers having stopped.
 fn scroll_v(f: &mut Fixture, clock: &mut u32, amount: f64) {
     *clock += FRAME_MS;
     trackpad_scroll_axes_at(f, &FakeDevice::touchpad(), (None, Some(amount)), *clock);
 }
 
-/// A sideways frame, on the horizontal axis alone — the shape libinput reports
-/// when a gesture carries no vertical motion in that event.
 fn scroll_h(f: &mut Fixture, clock: &mut u32, amount: f64) {
     *clock += FRAME_MS;
     trackpad_scroll_axes_at(f, &FakeDevice::touchpad(), (Some(amount), None), *clock);
 }
 
-/// A frame with both axes spelled out, `FRAME_MS` after the previous one.
 fn scroll_hv(f: &mut Fixture, clock: &mut u32, amount: (Option<f64>, Option<f64>)) {
     *clock += FRAME_MS;
     trackpad_scroll_axes_at(f, &FakeDevice::touchpad(), amount, *clock);
 }
 
-/// Lift both fingers, `FRAME_MS` after the previous frame.
 fn lift(f: &mut Fixture, clock: &mut u32) {
     *clock += FRAME_MS;
     trackpad_scroll_lift_at(f, &FakeDevice::touchpad(), *clock);
 }
 
-/// A gesture's own clock. Starts high enough that a `wrapping_sub` in the cap
-/// is never measuring against zero.
 fn gesture_clock() -> u32 {
     10_000
 }
 
-/// The horizontal scroll amounts the client has received so far.
 fn client_axes_h(f: &mut Fixture, id: ClientId) -> Vec<f64> {
     f.double_roundtrip(id);
     f.client(id).state.pointer_axes_h.clone()
 }
 
-/// `trackpad_scroll` reports 15 px, so the cap lands on 16.5 and the parting
-/// delta on 4.5 — both distinct from the frames themselves.
 const LIFTOFF: &str = r#"
 [input.trackpad]
 scroll_liftoff_damping = true
@@ -90,13 +58,11 @@ app_id = "app"
 pass_mouse = ["mod+trackpad-scroll", "mod+wheel-scroll"]
 "#;
 
-/// The vertical scroll amounts the client has received so far.
 fn client_axes(f: &mut Fixture, id: ClientId) -> Vec<f64> {
     f.double_roundtrip(id);
     f.client(id).state.pointer_axes.clone()
 }
 
-/// A mapped 400x300 window with the pointer resting on it and `mod` held.
 fn window_under_pointer(f: &mut Fixture) -> (ClientId, Window) {
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
@@ -116,9 +82,6 @@ fn window_under_pointer(f: &mut Fixture) -> (ClientId, Window) {
     (id, window)
 }
 
-/// A frame far faster than the gesture around it reaches the app at the cap,
-/// not at its own size: that is the parting spike a pad produces as contact
-/// breaks, and a client would read it as a flick.
 #[test]
 fn a_spike_reaches_the_client_capped_to_the_gesture_speed() {
     let mut f = Fixture::with_config(config(LIFTOFF));
@@ -137,9 +100,6 @@ fn a_spike_reaches_the_client_capped_to_the_gesture_speed() {
     );
 }
 
-/// The lift sends a delta of its own ahead of the stop — a fixed fraction of
-/// the gesture's average — so the speed the client flings from is the
-/// gesture's, not whatever the pad reported last.
 #[test]
 fn a_lift_parts_with_a_fraction_of_the_gesture_speed() {
     let mut f = Fixture::with_config(config(LIFTOFF));
@@ -158,9 +118,6 @@ fn a_lift_parts_with_a_fraction_of_the_gesture_speed() {
     );
 }
 
-/// A lift stops both axes. A frame that stops one while the other still moves
-/// is the gesture carrying on along the other: it parts with nothing, and the
-/// frames after it are still capped against the gesture so far.
 #[test]
 fn a_stop_on_one_axis_mid_gesture_is_not_a_lift() {
     let mut f = Fixture::with_config(config(LIFTOFF));
@@ -180,10 +137,6 @@ fn a_stop_on_one_axis_mid_gesture_is_not_a_lift() {
     );
 }
 
-/// The parting delta belongs to the surface the gesture scrolled. Pointer
-/// focus is re-picked on every scroll event, so a window that comes up under
-/// a resting cursor between the last delta and the lift holds the pointer at
-/// the lift, and it never saw the gesture it would be flung from.
 #[test]
 fn a_surface_that_came_under_the_pointer_gets_no_parting_delta() {
     let mut f = Fixture::with_config(config(LIFTOFF));
@@ -194,8 +147,6 @@ fn a_surface_that_came_under_the_pointer_gets_no_parting_delta() {
         scroll_v(&mut f, clock, 15.0);
     }
 
-    // Its own client, since scroll is logged per client, and the same app_id,
-    // so the same claim keeps the lift on the path to the app.
     let second_id = f.add_client();
     map_window(&mut f, second_id, "app", (400, 300));
     let second = f
@@ -232,8 +183,6 @@ fn a_surface_that_came_under_the_pointer_gets_no_parting_delta() {
     );
 }
 
-/// The cap needs a few samples to describe the gesture. Below that the frames
-/// pass as they are, so the opening of a gesture is never squashed.
 #[test]
 fn the_opening_frames_of_a_gesture_pass_uncapped() {
     let mut f = Fixture::with_config(config(LIFTOFF));
@@ -250,8 +199,6 @@ fn the_opening_frames_of_a_gesture_pass_uncapped() {
     );
 }
 
-/// A wheel has no contact to break, so neither the cap nor the parting delta
-/// applies to it even with the option on.
 #[test]
 fn a_wheel_notch_passes_untouched() {
     let mut f = Fixture::with_config(config(LIFTOFF));
@@ -266,10 +213,6 @@ fn a_wheel_notch_passes_untouched() {
     );
 }
 
-/// A pause with the fingers resting on the pad ends the gesture. libinput
-/// reports nothing while they rest, so without an idle bound the window would
-/// hold the pre-pause deltas for as long as the user cares to read the page —
-/// and the lift would hand the client a fling it deliberately gave up.
 #[test]
 fn a_pause_before_the_lift_parts_with_nothing() {
     let mut f = Fixture::with_config(config(LIFTOFF));
@@ -289,9 +232,6 @@ fn a_pause_before_the_lift_parts_with_nothing() {
     );
 }
 
-/// The same idle bound from the other side: a flick after a deliberate pause
-/// is the gesture the user means, and it must not be squashed against the slow
-/// average from before the pause.
 #[test]
 fn a_flick_after_a_pause_is_not_capped_against_it() {
     let mut f = Fixture::with_config(config(LIFTOFF));
@@ -311,10 +251,6 @@ fn a_flick_after_a_pause_is_not_capped_against_it() {
     );
 }
 
-/// A sideways spike during a vertical gesture is still a spike. The burst a pad
-/// emits as contact breaks shifts the centroid in two dimensions, so part of it
-/// lands on an axis the gesture never touched — and an axis with no samples of
-/// its own measures against the speed the fingers did have.
 #[test]
 fn a_sideways_spike_is_capped_against_the_gesture_speed() {
     let mut f = Fixture::with_config(config(LIFTOFF));
@@ -333,9 +269,6 @@ fn a_sideways_spike_is_capped_against_the_gesture_speed() {
     );
 }
 
-/// Deliberate sideways motion is not. Each axis averages over the events that
-/// actually carried it, so the vertical frames around a sideways scroll do not
-/// drag its average toward zero and cap it against almost nothing.
 #[test]
 fn a_sideways_scroll_is_not_diluted_by_the_vertical_frames_around_it() {
     let mut f = Fixture::with_config(config(LIFTOFF));
@@ -345,9 +278,6 @@ fn a_sideways_scroll_is_not_diluted_by_the_vertical_frames_around_it() {
     for _ in 0..4 {
         scroll_v(&mut f, clock, 15.0);
     }
-    // Two sideways frames of the same size as the vertical ones: ordinary
-    // motion, nothing like a spike. Counting the vertical frames as horizontal
-    // zeros would put the average at 15/5 and cap the second one at 3.3.
     scroll_h(&mut f, clock, 15.0);
     scroll_h(&mut f, clock, 15.0);
 
@@ -358,11 +288,6 @@ fn a_sideways_scroll_is_not_diluted_by_the_vertical_frames_around_it() {
     );
 }
 
-/// asciiwm's own fling is damped by the same cap. The canvas pan feeds
-/// `drift_pan`'s velocity tracker, which is what the camera coasts from after a
-/// lift, so a burst reaching it launches the canvas at a speed the fingers
-/// never had. The cap sits above the fork between forwarding a scroll and
-/// panning with it, so both halves see the same damped delta.
 #[test]
 fn the_canvas_flings_from_the_gesture_speed_not_the_burst() {
     let damped = canvas_launch_speed(true);
@@ -376,8 +301,6 @@ fn the_canvas_flings_from_the_gesture_speed_not_the_burst() {
     );
 }
 
-/// Pan the canvas with a finger scroll that ends in a spike, and report the
-/// speed the camera would coast away at.
 fn canvas_launch_speed(damping: bool) -> f64 {
     let cfg = format!(
         r#"
@@ -393,9 +316,6 @@ scroll_liftoff_damping = {damping}
         os.camera_target = None;
         os.zoom_target = None;
     });
-    // Mid-viewport, and this fixture maps no windows: empty canvas under the
-    // pointer with no modifier held, where plain `trackpad-scroll` is bound to
-    // `pan-viewport` by default.
     pointer_to(&mut f, &FakeDevice::mouse(), Point::from((960.0, 540.0)));
 
     let clock = &mut gesture_clock();
@@ -412,9 +332,6 @@ scroll_liftoff_damping = {damping}
     (v.x * v.x + v.y * v.y).sqrt()
 }
 
-/// A wheel has no contact to break, so a wheel pan says nothing about the speed
-/// of the finger scroll after it. Counted as a sample, it would fill the window
-/// early and squash the opening of a finger flick against the wheel's speed.
 #[test]
 fn a_wheel_pan_does_not_count_toward_the_cap_of_a_finger_scroll_after_it() {
     let mut f = Fixture::with_config(config(
@@ -433,8 +350,6 @@ scroll_liftoff_damping = true
         os.camera_target = None;
         os.zoom_target = None;
     });
-    // Empty canvas, where the trackpad pans by default and the wheel by the
-    // binding above.
     pointer_to(&mut f, &FakeDevice::mouse(), Point::from((960.0, 540.0)));
 
     let clock = &mut gesture_clock();

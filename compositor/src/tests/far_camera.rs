@@ -1,7 +1,3 @@
-//! A camera far past where an i32 saturates: what is derived from the camera
-//! each output was last synced at, re-anchoring pins and output membership,
-//! still follows it there, and so do pointer input and popup placement.
-
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge;
 use smithay::utils::{Logical, Point, Size};
 use wayland_client::protocol::wl_surface::WlSurface;
@@ -23,27 +19,21 @@ use super::{
 
 const FAR: f64 = 1e12;
 
-/// evdev code for left Alt, which the default `alt+left` move binding needs held.
 const KEY_LEFTALT: u32 = 56;
 
-/// The canvas location `(x, y)` past `FAR` on the x axis.
 fn far(x: f64, y: f64) -> CanvasLoc {
     CanvasLoc::rounded(Point::from((FAR + x, y)))
 }
 
-/// The canvas point `(x, y)` past `FAR` on the x axis.
 fn far_pt(x: f64, y: f64) -> Point<f64, Logical> {
     Point::from((FAR + x, y))
 }
 
-/// Put the camera `x` past `FAR` at `zoom` and sync the output to it.
 fn sync_camera_at(f: &mut Fixture, x: f64, zoom: f64) {
     park_view(f, Point::from((FAR + x, 0.0)), zoom);
     f.state().update_output_from_camera();
 }
 
-/// A 400x300 window at `(500, 200)` past `FAR`, with the camera at `FAR` on a
-/// 1920x1080 output: the window sits wholly in view.
 fn far_window(f: &mut Fixture) -> (ClientId, WlSurface) {
     f.add_output(1, (1920, 1080));
     f.skip_baseline_check();
@@ -76,8 +66,6 @@ fn a_far_camera_move_re_anchors_a_pin_only_when_its_whole_pixel_changes() {
         f.state(),
     );
     assert!(reply.is_ok(), "pin: {reply:?}");
-    // Screen x 301 sits 401.33 canvas px from the camera at zoom 0.75, so a
-    // re-anchor after a sub-pixel camera move would cross a pixel.
     assert_eq!(
         f.state().stage.pin_of(&window).unwrap().screen_pos,
         Point::<i32, Logical>::from((301, 225)),
@@ -157,7 +145,6 @@ fn at_a_far_camera_a_press_on_the_right_border_resizes_the_right_edge() {
     let window = window_by_app_id(&mut f, "far").unwrap();
     let mouse = FakeDevice::mouse();
 
-    // The window's right edge is at 900; the resize border runs 8 px past it.
     pointer_to(&mut f, &mouse, far_pt(904.0, 350.0));
     press(&mut f, &mouse, BTN_LEFT);
     assert_resize_entered(
@@ -192,9 +179,6 @@ fn at_a_far_camera_a_move_drag_moves_the_window_by_the_pointer_delta() {
     );
 }
 
-/// A popup asking to slide back on screen, on a parent whose right side hangs
-/// past the right edge of the view, with the camera at `camera_x`. Returns
-/// where the popup lands relative to its parent.
 fn slid_popup_at(camera_x: f64) -> (i32, i32) {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
@@ -226,8 +210,6 @@ fn slid_popup_at(camera_x: f64) -> (i32, i32) {
 
 #[test]
 fn at_a_far_camera_a_popup_slides_on_screen_as_it_does_near_the_origin() {
-    // Parent-relative, the view is (-1300, -200, 1920, 1080). The popup starts
-    // at (600, -50) and its right edge overshoots x = 620 by 180.
     assert_eq!(
         slid_popup_at(0.0),
         (420, -50),
@@ -236,8 +218,6 @@ fn at_a_far_camera_a_popup_slides_on_screen_as_it_does_near_the_origin() {
     assert_eq!(slid_popup_at(FAR), (420, -50));
 }
 
-/// Where a popup with no constraint adjustment lands relative to a parent at
-/// `parent`, with the camera at `camera`.
 fn popup_with_parent_at(parent: CanvasLoc, camera: Point<f64, Logical>) -> (i32, i32) {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
@@ -278,7 +258,6 @@ fn an_all_screenshot_wider_than_the_i32_range_is_refused() {
     map_window(&mut f, id, "right", (400, 300));
     let left = window_by_app_id(&mut f, "left").unwrap();
     let right = window_by_app_id(&mut f, "right").unwrap();
-    // Each inside the i32 range, 3e9 apart.
     f.state()
         .map_window(left, CanvasLoc::from((-1_500_000_000, 0)), false);
     f.state()

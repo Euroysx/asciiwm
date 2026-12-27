@@ -1,9 +1,3 @@
-//! `asciiwm msg zoom` / `asciiwm msg camera` setters: on a fullscreen output
-//! they must exit fullscreen before applying, not arm a target the per-tick
-//! fullscreen disarm silently drops, and during a flight they must land rather
-//! than be steered away by it. The disarm and the camera/zoom locks it backs up
-//! live in `src/state/viewport_animation.rs` and `src/state/viewport.rs`.
-
 use smithay::output::Output;
 
 use super::{Fixture, TICK, map_window, settle, window_by_app_id};
@@ -28,9 +22,6 @@ fn approx(got: (f64, f64), want: (f64, f64), tol: f64) -> bool {
     (got.0 - want.0).abs() < tol && (got.1 - want.1).abs() < tol
 }
 
-/// A single window fullscreened on a freshly added output, camera untouched
-/// beforehand — so entering (and later exiting) fullscreen alone never moves
-/// the output away from its baseline position.
 fn fullscreen_one_window(f: &mut Fixture) -> Output {
     let output = f.add_output(1, (1920, 1080));
     let id = f.add_client();
@@ -91,12 +82,6 @@ fn camera_set_on_fullscreen_output_exits_fullscreen_and_applies() {
     );
 }
 
-/// The ordering trap: `cmd_camera` derives its target from the zoom the view
-/// is heading to, which a fullscreen park pins at 1.0 — the exit has to run
-/// *before* that read, or the target is derived from the wrong (parked) zoom
-/// while the camera actually converges under the restored one. A
-/// pre-fullscreen zoom of 1.0 can't tell the two orderings apart (both read
-/// the same value), so this deliberately zooms out first.
 #[test]
 fn camera_set_on_fullscreen_output_uses_the_restored_zoom_not_the_parked_one() {
     let mut f = Fixture::new();
@@ -195,9 +180,6 @@ fn camera_set_without_fullscreen_still_applies() {
     assert!(approx(read_camera(&mut f), want, 1e-6));
 }
 
-/// A non-finite camera target is rejected outright — `serde_json` parses an
-/// overflowing literal like `1e999` to `inf` rather than erroring, so this is
-/// a realistic wire request, not a synthetic one.
 #[test]
 fn camera_set_rejects_a_non_finite_target() {
     let mut f = Fixture::new();
@@ -210,10 +192,6 @@ fn camera_set_rejects_a_non_finite_target() {
     );
 }
 
-/// The finiteness check has to run *above* the fullscreen exit, or a bad
-/// request tears down fullscreen on its way to being rejected. This pins the
-/// ordering: a rejected non-finite request leaves an existing fullscreen
-/// completely intact.
 #[test]
 fn camera_set_rejecting_a_non_finite_target_leaves_fullscreen_intact() {
     let mut f = Fixture::new();
@@ -232,10 +210,6 @@ fn camera_set_rejecting_a_non_finite_target_leaves_fullscreen_intact() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The script `msg zoom 0.5; msg camera X Y` lands at X Y at zoom 0.5, with or
-/// without a frame between the two. The zoom flight's every tick steers the
-/// camera by its anchor, so a camera move sent during it has to land through
-/// that anchor or the next tick drops it.
 #[test]
 fn camera_set_right_behind_a_zoom_set_lands_at_the_point_and_the_zoom() {
     for ticks_between in [0, 1] {

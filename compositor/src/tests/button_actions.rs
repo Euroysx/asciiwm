@@ -1,7 +1,3 @@
-//! A button bound to a single action runs it on the press, and the click is
-//! the compositor's: the client under the pointer sees neither the press nor
-//! the release.
-
 use asciiwm::config::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE};
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point};
@@ -14,13 +10,9 @@ use super::{
     tick_until_settled, window_by_app_id,
 };
 
-/// evdev codes, the space `key_press` reports in. Super is the default
-/// `mod_key`.
 const KEY_LEFTALT: u32 = 56;
 const KEY_LEFTMETA: u32 = 125;
 
-/// `zoom-out` rather than `zoom-in`: the fixture already rests at the maximum
-/// zoom, so only a zoom out moves the target and proves the binding ran.
 const ZOOM_OUT: &str = r#"
 [mouse.on-window]
 "mod+back" = "zoom-out"
@@ -45,8 +37,6 @@ fn center_of(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     ))
 }
 
-/// A 400x300 window on one output with the pointer resting on its center and
-/// the viewport at rest, so a zoom target can only come from the binding.
 fn window_under_pointer(f: &mut Fixture) -> (ClientId, WlSurface, Window) {
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
@@ -63,8 +53,6 @@ fn window_under_pointer(f: &mut Fixture) -> (ClientId, WlSurface, Window) {
     (id, surface, window)
 }
 
-/// Hold `modifier`, click `button`, let go of `modifier`; returns the zoom
-/// target as the press left it.
 fn modified_click(f: &mut Fixture, modifier: u32, button: u32) -> Option<f64> {
     let mouse = FakeDevice::mouse();
     key_press(f, modifier);
@@ -96,9 +84,6 @@ fn a_bound_action_runs_on_the_press_and_keeps_the_click_off_the_wire() {
     );
 }
 
-/// The fit moves the window, so the client commits the fitted size before the
-/// release: the window is back under the pointer, where a forwarded release
-/// would reach it.
 #[test]
 fn the_default_alt_middle_fit_keeps_the_click_off_the_wire() {
     let mut f = Fixture::new();
@@ -126,8 +111,6 @@ fn the_default_alt_middle_fit_keeps_the_click_off_the_wire() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// Another button's click holds the pointer and forwards what it is handed, so
-/// it must not be handed the release of a press its client never saw.
 #[test]
 fn a_bound_action_beside_another_buttons_click_keeps_its_release_off_the_wire() {
     let mut f = Fixture::with_config(config(ZOOM_OUT));
@@ -159,9 +142,6 @@ fn a_bound_action_over_a_pinned_window_keeps_the_click_off_the_wire() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// A click grab from an earlier forwarded press can still be up when a later
-/// press of the same button is swallowed. That grab forwards to the client, so
-/// the swallowed press's release must not ride it out as a lone release.
 #[test]
 fn a_swallowed_press_does_not_send_its_release_through_an_earlier_click_grab() {
     let mut f = Fixture::new();

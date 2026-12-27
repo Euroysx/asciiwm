@@ -12,7 +12,6 @@ use smithay::utils::{Physical, Rectangle, Scale, Size, Transform};
 use super::OutputRenderElements;
 use super::renderer::AsciiRenderer;
 
-/// Get or create persistent capture state for an output+protocol pair.
 fn get_capture_state<'a>(
     map: &'a mut std::collections::HashMap<String, crate::state::CaptureOutputState>,
     key: &str,
@@ -38,23 +37,10 @@ fn get_capture_state<'a>(
     cs
 }
 
-/// Minimum interval between capture frames for a `max_capture_fps` setting
-/// (0 = unlimited → `None`).
 fn capture_min_interval(max_fps: u32) -> Option<std::time::Duration> {
     (max_fps > 0).then(|| std::time::Duration::from_secs_f64(1.0 / max_fps as f64))
 }
 
-/// Run `complete` once the GPU has finished writing the capture target, where
-/// the render's fence can tell: when its exported fd becomes readable.
-///
-/// An EGL fence wait is *server-side*: `Renderer::wait` inserts it into the GL
-/// command stream and returns, so completing a capture right after it can hand
-/// the client a buffer the GPU is still filling (seen as torn rows or black
-/// bands in a stream). Without an exported fd the completion runs now: with no
-/// fence the work is already ordered, and a fence that cannot be exported has
-/// had the caller's [`wait_if_unexportable`]. A fence that is exportable but
-/// fails to export gets no wait at all, so that frame completes while the GPU
-/// may still be writing it.
 fn complete_after_sync(
     state: &mut crate::state::AsciiWm,
     sync: smithay::backend::renderer::sync::SyncPoint,
@@ -78,10 +64,6 @@ fn complete_after_sync(
     );
 }
 
-/// `Renderer::wait` on a fence [`complete_after_sync`] cannot defer to. It
-/// orders later GL work after the capture's render, blocking only where the
-/// driver cannot wait server-side, but does not tell when the client's read of
-/// the buffer is safe.
 fn wait_if_unexportable<R: AsciiRenderer>(
     renderer: &mut R,
     sync: &smithay::backend::renderer::sync::SyncPoint,
@@ -93,9 +75,6 @@ fn wait_if_unexportable<R: AsciiRenderer>(
     }
 }
 
-/// Re-dirty `output` once a rate-capped frame comes due. An output capture
-/// needs that output rendered; a toplevel capture drains from any output's
-/// pass, so the output whose pass held it back is enough.
 fn schedule_capture_retry(
     state: &mut crate::state::AsciiWm,
     delay: std::time::Duration,
@@ -112,9 +91,6 @@ fn schedule_capture_retry(
             });
 }
 
-/// Record a successful screencopy submit time for `max_capture_fps` throttling.
-/// Per-output (shared across all wlr-screencopy clients on the output), so a
-/// concurrent one-shot grab can briefly throttle a recorder — acceptable.
 fn stamp_capture_submit(
     map: &mut std::collections::HashMap<String, crate::state::CaptureOutputState>,
     key: &str,
@@ -126,24 +102,11 @@ fn stamp_capture_submit(
     }
 }
 
-/// The capture work a cross-GPU output's pass has left once its output
-/// sessions were judged ([`promote_output_captures`]), which decides what it
-/// needs of a primary-GPU renderer.
 pub struct CaptureWork {
-    /// A capture or copy of the output itself, which needs the output
-    /// recomposed on the primary GPU.
     pub output: bool,
-    /// A window capture, which needs only the renderer.
     pub toplevel: bool,
 }
 
-/// Report the capture work pending for `output`'s pass: an ext capture
-/// promoted or first, a wlr copy, or a window capture first or parked and due.
-/// When there is none, a window capture the rate cap holds back gets another
-/// pass of `output` scheduled here, since this pass then runs nothing that
-/// would. A pass with work leaves that to [`render_toplevel_captures`], which
-/// runs only when the primary renderer is available; without one, the pass
-/// captures nothing and schedules no retry.
 pub fn capture_work_pending(state: &mut crate::state::AsciiWm, output: &Output) -> CaptureWork {
     use asciiwm::protocols::image_copy_capture::PendingCaptureKind;
 
@@ -175,8 +138,6 @@ pub fn capture_work_pending(state: &mut crate::state::AsciiWm, output: &Output) 
     work
 }
 
-/// The elements an output capture renders: all the composed ones, less the
-/// cursor's when the session does not paint cursors.
 fn capture_elements<R: AsciiRenderer>(
     elements: &[OutputRenderElements<R>],
     paint_cursors: bool,
@@ -193,10 +154,6 @@ fn capture_elements<R: AsciiRenderer>(
         .collect()
 }
 
-/// Promote the parked frames of `output`'s ext-image-copy-capture sessions
-/// whose content changed since each session's frames last showed it, judged on
-/// `elements`, the output as this pass composed it. A frame left parked costs
-/// nothing until a later pass, run for another reason, judges it again.
 pub fn promote_output_captures<R: AsciiRenderer>(
     state: &mut crate::state::AsciiWm,
     output: &Output,
@@ -205,8 +162,6 @@ pub fn promote_output_captures<R: AsciiRenderer>(
     let timestamp = crate::state::monotonic_now();
     let min_interval = capture_min_interval(state.config.backend.max_capture_fps);
 
-    // `max_capture_fps` may hold a frame back from this pass; wake the loop
-    // when it comes due instead of stalling the stream until unrelated damage.
     let (due, retry) =
         state
             .image_copy_capture_state
@@ -234,7 +189,6 @@ pub fn promote_output_captures<R: AsciiRenderer>(
     }
 }
 
-/// Fulfill pending screencopy requests by rendering to offscreen textures.
 pub fn render_screencopy<R: AsciiRenderer>(
     state: &mut crate::state::AsciiWm,
     renderer: &mut R,
@@ -249,9 +203,6 @@ pub fn render_screencopy<R: AsciiRenderer>(
     let min_interval = capture_min_interval(state.config.backend.max_capture_fps);
     let capture_key = format!("sc:{}", output.name());
 
-    // Only copy_with_damage captures are rate-limited by max_capture_fps; a
-    // too-soon frame stays queued and retries on a later render. Plain one-shot
-    // copy (e.g. grim) is never throttled.
     let throttle_with_damage = min_interval.is_some_and(|iv| {
         state
             .render
@@ -261,8 +212,6 @@ pub fn render_screencopy<R: AsciiRenderer>(
             .is_some_and(|last| timestamp.saturating_sub(last) < iv)
     });
 
-    // Extract requests for this output; rate-limited copy_with_damage frames
-    // stay queued.
     let mut pending = Vec::new();
     let mut i = 0;
     while i < state.pending_screencopies.len() {
@@ -282,16 +231,11 @@ pub fn render_screencopy<R: AsciiRenderer>(
     let scale = Scale::from(output_scale);
     let transform = output.current_transform();
     let output_mode_size = output.current_mode().unwrap().size;
-    // Same predicate `compose_frame` culled the canvas on, read from the same
-    // unticked state, so the clear agrees with the elements it is clearing for.
     let opaque_clear = state.fullscreen_conceals_canvas(output);
 
     for screencopy in pending {
         let size = screencopy.buffer_size();
         let paint_cursors = screencopy.overlay_cursor();
-        // A region's top-left becomes the buffer's origin. `region_loc` is in the
-        // transformed space the elements are composed in, and the damage tracker
-        // below maps that space onto the untransformed buffer.
         let offset = screencopy.region_loc().upscale(-1);
         let use_elements: Vec<_> = elements
             .iter()
@@ -305,8 +249,6 @@ pub fn render_screencopy<R: AsciiRenderer>(
             .map(|e| RelocateRenderElement::from_element(e, offset, Relocate::Relative))
             .collect();
 
-        // Use persistent state for full-output captures (screen recording);
-        // one-shot for region captures (partial screenshots).
         let use_persistent = size == output_mode_size;
 
         if use_persistent
@@ -321,7 +263,6 @@ pub fn render_screencopy<R: AsciiRenderer>(
             ScreencopyBuffer::Dmabuf(dmabuf) => {
                 let mut dmabuf = dmabuf.clone();
                 if use_persistent {
-                    // Creates the entry whose last submit the max_capture_fps cap reads.
                     get_capture_state(
                         &mut state.render.capture_state,
                         &capture_key,
@@ -344,7 +285,7 @@ pub fn render_screencopy<R: AsciiRenderer>(
                     Ok(sync) => {
                         if let Err(e) = wait_if_unexportable(renderer, &sync) {
                             tracing::warn!("screencopy: dmabuf sync wait failed: {e:?}");
-                            continue; // screencopy Drop sends failed()
+                            continue;
                         }
                         stamp_capture_submit(
                             &mut state.render.capture_state,
@@ -415,21 +356,6 @@ pub fn render_screencopy<R: AsciiRenderer>(
     }
 }
 
-/// Render elements to an offscreen texture and download the pixels.
-/// When `capture_state` is provided, reuses the damage tracker and texture across frames
-/// for incremental rendering. Falls back to one-shot (age=0) when None.
-/// Clear color for a given fourcc — opaque black for X-prefixed (no alpha
-/// channel), transparent for A-prefixed (alpha preserved through render).
-///
-/// `opaque` forces black on an alpha format too. It stands in for the canvas
-/// the fullscreen cull removed: the part of the output a fullscreen window does
-/// not paint over is opaque black on screen (both backends clear to it), so a
-/// capture that let the transparent clear through there would hand out holes
-/// wherever the window under-fills the output or its own alpha lets the clear
-/// show. Done with the clear rather than a black element under the window on
-/// purpose — an element the window does not fully occlude leaves smithay's
-/// primary plane holding two elements instead of one, which costs every frame
-/// its direct scan-out for the sake of something no on-screen pixel needs.
 fn clear_color_for(format: Fourcc, opaque: bool) -> [f32; 4] {
     if opaque {
         return [0.0, 0.0, 0.0, 1.0];
@@ -467,12 +393,7 @@ fn render_to_offscreen<R: AsciiRenderer, E: RenderElement<R>>(
     let buffer_size = size.to_logical(1).to_buffer(1, Transform::Normal);
     let clear = clear_color_for(format, opaque_clear);
 
-    // Bind, render AND read back all through R: on a cross-GPU MultiRenderer,
-    // Offscreen/Bind allocate the texture on the scanout GPU, so a readback via
-    // the primary GlesRenderer would bind it on the wrong GL context.
-    // R's ExportMem routes copy_framebuffer/map_texture to the owning GPU.
     if let Some(cs) = capture_state {
-        // Reuse or reallocate texture when size changes
         let tex = match &mut cs.offscreen_texture {
             Some((tex, cached_size)) if *cached_size == size => tex,
             slot => {
@@ -489,8 +410,6 @@ fn render_to_offscreen<R: AsciiRenderer, E: RenderElement<R>>(
         let _ = cs
             .damage_tracker
             .render_output(renderer, &mut target, cs.age, elements, clear)?;
-        // The texture is the same buffer every frame, so after a render it is exactly
-        // one frame old; a growing age makes smithay keep and walk every frame's damage.
         cs.age = 1;
 
         Ok(renderer.copy_framebuffer(&target, Rectangle::from_size(buffer_size), format)?)
@@ -504,11 +423,6 @@ fn render_to_offscreen<R: AsciiRenderer, E: RenderElement<R>>(
     }
 }
 
-/// One-shot offscreen render of `elements` into a tightly-packed RGBA8 buffer
-/// (`image`-crate byte order). `size` is the buffer's physical pixel size;
-/// `scale` matches the scale the elements were composed at. `Abgr8888` puts
-/// bytes in R,G,B,A order with a transparent clear, so content lands on a
-/// transparent canvas.
 pub(crate) fn render_elements_to_rgba<R: AsciiRenderer>(
     renderer: &mut R,
     size: Size<i32, Physical>,
@@ -535,15 +449,6 @@ where
     Ok(bytes.to_vec())
 }
 
-/// Render elements directly into a client-provided DMA-BUF (zero CPU copies).
-///
-/// The caller passes the output transform so the buffer is filled in scanout
-/// orientation (raw mode size); the client orients it via the output transform
-/// (ext-image-copy-capture in the frame's `transform` event, wlr-screencopy
-/// out-of-band from `wl_output`).
-///
-/// The buffer is the client's and clients rotate several, so its age is
-/// unknown: a fresh damage tracker paints all of it, and never skips a frame.
 fn render_to_dmabuf<R: AsciiRenderer, E: RenderElement<R>>(
     renderer: &mut R,
     dmabuf: &mut smithay::backend::allocator::dmabuf::Dmabuf,
@@ -564,9 +469,6 @@ fn render_to_dmabuf<R: AsciiRenderer, E: RenderElement<R>>(
         .sync)
 }
 
-/// Fulfill the ext-image-copy-capture frames pending for `output`, a session's
-/// first and those [`promote_output_captures`] promoted, by rendering
-/// `elements` into the client's buffer.
 pub fn render_capture_frames<R: AsciiRenderer>(
     state: &mut crate::state::AsciiWm,
     renderer: &mut R,
@@ -577,8 +479,6 @@ pub fn render_capture_frames<R: AsciiRenderer>(
 {
     let timestamp = crate::state::monotonic_now();
 
-    // Extract captures for this output (toplevel captures are routed
-    // separately by `render_toplevel_captures`).
     let mut pending = Vec::new();
     let mut i = 0;
     while i < state.pending_captures.len() {
@@ -608,7 +508,6 @@ pub fn render_capture_frames<R: AsciiRenderer>(
         let paint_cursors = capture.paint_cursors;
         let use_elements = capture_elements(elements, paint_cursors);
 
-        // Persistent damage-tracker state only applies to full-output captures.
         let use_persistent = capture.buffer_size == output_mode_size;
 
         if use_persistent
@@ -619,7 +518,6 @@ pub fn render_capture_frames<R: AsciiRenderer>(
             cs.last_paint_cursors = paint_cursors;
         }
 
-        // Try DMA-BUF first, fall back to SHM
         let mut sync = None;
         let outcome = if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(&capture.buffer) {
             let mut dmabuf = dmabuf.clone();
@@ -725,9 +623,6 @@ pub fn render_capture_frames<R: AsciiRenderer>(
     }
 }
 
-/// What a toplevel capture of the window `surface` renders: its surface tree
-/// and popups at `scale`, with the window's geometry origin at (0,0). `None`
-/// when there is no window, or it has no size.
 fn toplevel_capture_elements<R: AsciiRenderer>(
     state: &crate::state::AsciiWm,
     renderer: &mut R,
@@ -745,11 +640,6 @@ fn toplevel_capture_elements<R: AsciiRenderer>(
         return None;
     }
 
-    // Shift surface tree so the window's geometry origin lands at (0,0)
-    // in the capture buffer. CSD-using clients (GTK, Chromium) report
-    // a non-zero geometry offset to skip invisible shadow padding.
-    // geometry() is Logical → convert to Physical via the capture scale
-    // (currently 1.0; will matter when HiDPI capture lands).
     let origin = Point::<i32, smithay::utils::Logical>::from((-geo.loc.x, -geo.loc.y))
         .to_physical_precise_round(scale);
 
@@ -766,15 +656,8 @@ fn toplevel_capture_elements<R: AsciiRenderer>(
         Kind::Unspecified,
     );
 
-    // Walk popups attached to this surface (xdg dropdown menus,
-    // tooltips, autocomplete). They aren't part of the toplevel's
-    // subsurface tree — without this, captures miss any open menu.
     let mut popup_elems: Vec<WaylandSurfaceRenderElement<R>> = Vec::new();
     for (popup, popup_offset) in smithay::desktop::PopupManager::popups_for_surface(surface) {
-        // Popup's geometry origin in capture-buffer space is `popup_offset`
-        // (popup is positioned relative to the parent's geometry origin,
-        // which we placed at (0,0)). Surface-tree origin is then
-        // `popup_offset - popup.geometry().loc` to absorb popup CSD inset.
         let popup_geo = popup.geometry();
         let popup_origin = Point::<i32, smithay::utils::Logical>::from((
             popup_offset.x - popup_geo.loc.x,
@@ -794,9 +677,6 @@ fn toplevel_capture_elements<R: AsciiRenderer>(
         ));
     }
 
-    // Wrap in OutputRenderElements (the Layer variant is a plain
-    // WaylandSurfaceRenderElement passthrough). Popups go FIRST so
-    // they sit above the surface tree in smithay's z-order.
     Some(
         popup_elems
             .into_iter()
@@ -806,22 +686,6 @@ fn toplevel_capture_elements<R: AsciiRenderer>(
     )
 }
 
-/// Fulfill ext-image-copy-capture frames whose source is a toplevel window.
-/// Renders the client surface tree at scale 1, with the window's geometry
-/// origin at (0,0) — no SSD chrome, no shadow.
-///
-/// Invoked from each output's render path, `output` being the one drawn. The
-/// first call delivers the sessions' first frames; every call judges the
-/// parked frames that are due, building the window's elements for each, and
-/// delivers those whose window changed since its session's frames last showed
-/// it. A frame the rate cap holds back gets another pass of `output` scheduled
-/// for when it comes due, since the window may not change again to ask for
-/// one.
-///
-/// Note: `paint_cursors` is silently ignored for toplevel captures —
-/// compositing the cursor onto a window-relative buffer requires intersecting
-/// the cursor position against the captured window's geometry, which isn't
-/// wired in yet. Per-window screencast clients typically don't request it.
 pub fn render_toplevel_captures<R: AsciiRenderer>(
     state: &mut crate::state::AsciiWm,
     renderer: &mut R,
@@ -870,8 +734,6 @@ pub fn render_toplevel_captures<R: AsciiRenderer>(
             continue;
         };
         let elems = toplevel_capture_elements(state, renderer, surface, scale);
-        // With no window, its absence is the change: the frame is promoted
-        // and fails below, and the failure resets the session's tracker.
         if let Some(capture) = state.image_copy_capture_state.promote_if_changed(
             frame,
             elems.as_deref().unwrap_or_default(),
@@ -894,7 +756,6 @@ pub fn render_toplevel_captures<R: AsciiRenderer>(
         };
         let elems_refs: Vec<&OutputRenderElements<R>> = elems.iter().collect();
 
-        // Try DMA-BUF first, fall back to SHM.
         let mut sync = None;
         let outcome = if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(&capture.buffer) {
             let mut dmabuf = dmabuf.clone();
@@ -904,8 +765,6 @@ pub fn render_toplevel_captures<R: AsciiRenderer>(
                 capture.buffer_size,
                 scale,
                 Transform::Normal,
-                // A window-relative buffer: nothing of the output it happens to
-                // sit on, fullscreen or not, is in it to leave holes.
                 false,
                 &elems_refs,
             ) {
@@ -925,8 +784,6 @@ pub fn render_toplevel_captures<R: AsciiRenderer>(
                 }
             }
         } else {
-            // Cache key derived from the captured surface — keeps GlesTexture +
-            // damage tracker alive across frames instead of reallocating per frame.
             let cap_key = format!("cap-tl:{:?}", surface.id());
             let cs = Some(get_capture_state(
                 &mut state.render.capture_state,
@@ -1002,15 +859,10 @@ pub fn render_toplevel_captures<R: AsciiRenderer>(
 
 #[derive(Debug)]
 enum ShmCopyError {
-    /// The buffer is not what the capture advertised.
     Constraints,
-    /// The pool couldn't be accessed, or is smaller than the buffer claims.
     Access,
 }
 
-/// Copy a tightly packed `size` capture, four bytes per texel, into a client's
-/// shm `buffer`. smithay hands over the whole pool, so each row goes to the
-/// buffer's own `offset + row * stride`.
 fn copy_to_shm(
     buffer: &WlBuffer,
     size: Size<i32, Physical>,
@@ -1030,15 +882,11 @@ fn copy_to_shm(
             return Err(ShmCopyError::Constraints);
         }
         let (offset, stride) = (data.offset as usize, data.stride as usize);
-        // smithay checks the buffer against its pool at creation, and pools
-        // only grow; checked again here because the writes below are raw.
         let end = offset + stride * (rows - 1) + row_len;
         if end > pool_len || pixels.len() < row_len * rows {
             return Err(ShmCopyError::Access);
         }
         for row in 0..rows {
-            // SAFETY: the source row lies inside `pixels` and the destination
-            // row inside the pool, both checked just above.
             unsafe {
                 std::ptr::copy_nonoverlapping(
                     pixels.as_ptr().add(row * row_len),
@@ -1052,8 +900,6 @@ fn copy_to_shm(
     .map_err(|_| ShmCopyError::Access)?
 }
 
-/// [`copy_to_shm`] for an ext-image-copy-capture frame, into either format its
-/// sessions advertise, mapped to the reason the frame then fails with.
 fn copy_capture_to_shm(
     buffer: &WlBuffer,
     size: Size<i32, Physical>,

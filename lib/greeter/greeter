@@ -1,6 +1,4 @@
 #!/bin/bash
-# What greetd shows before anybody is logged in: AsciiWm with nothing in it but awm-login.
-# Runs as a user without rights. If the graphics fail twice, a text login takes over until the next boot.
 set -uo pipefail
 PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
@@ -11,13 +9,12 @@ if read -r last n 2>/dev/null < "$state/failed" && [[ $last == "$boot" && $n =~ 
 text(){
   printf '\n%s\n%s\n\n' 'The AsciiWm login screen could not start, so this is a text login.' \
     "Its log: journalctl -b -t awm-login      Back to the old login screen: sudo $PWD/greeter.sh off"
-  exec agreety --cmd "$PWD/run text"  # $SHELL here is that of the user of greetd, often nologin
+  exec agreety --cmd "$PWD/run text"
 }
 if ((tries >= 2)) || [[ ! -d $run ]]; then text; fi
 printf '%s %s\n' "$boot" $((tries + 1)) > "$state/failed"
 
 scene=eye rgb=ff8a7a hours=24
-# One word, one colour and perhaps 12 for AM and PM, written by the owner of the PC. Anything else is not used.
 if [[ -f /var/lib/awm-login/look ]] && read -r a b c _ < /var/lib/awm-login/look && [[ $a =~ ^[a-z]{1,20}$ && $b =~ ^[0-9a-f]{6}$ ]]; then
   scene=$a rgb=$b
   if [[ $c == 12 ]]; then hours=12; fi
@@ -30,7 +27,6 @@ log(){ if command -v systemd-cat >/dev/null; then exec systemd-cat -t awm-login 
 (log ./asciiwm --backend udev --config "$PWD/config.toml" --session-file "$run/awm-login.session") &
 child=$!
 trap 'kill "$child" 2>/dev/null' TERM HUP INT
-# A screen that stays black is a failure too.
 (for _ in {1..28}; do sleep .5; [[ -e $run/awm-login.up ]] && exit; done; kill "$child") 2>/dev/null &
 watch=$!
 while [[ ! -e $run/awm-login.up ]] && kill -0 "$child" 2>/dev/null; do sleep .2; done
@@ -38,6 +34,5 @@ if [[ -e $run/awm-login.up ]]; then rm -f "$state/failed"; fi
 wait "$child"; wait "$child" 2>/dev/null
 kill "$watch" 2>/dev/null
 [[ -e $run/awm-login.ok ]] && exit 0
-# It was up and went away without a login: ended from outside, or it crashed for good.
 if [[ -e $run/awm-login.up ]]; then printf '%s %s\n' "$boot" $((tries + 1)) > "$state/failed"; fi
 exit 1

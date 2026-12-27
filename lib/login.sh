@@ -1,16 +1,12 @@
 #!/bin/bash
-# The entry on the login screen. Usage: login.sh status|add|remove INSTALL_DIR
-# It is one small file in a system folder, so adding and removing it asks for root.
-# Nothing else here does.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 what=${1:?status, add or remove} root=${2:?install directory}
-# Login screens read the first; systems with a read-only /usr use the second.
 if [[ -n ${AWM_SESSIONS_DIR:-} ]]; then dirs=("$AWM_SESSIONS_DIR")
 else dirs=(/usr/share/wayland-sessions /usr/local/share/wayland-sessions); fi
 portals=${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal/asciiwm-portals.conf
 
-ours(){ # the entry that starts this install
+ours(){
   local f
   for f in "${dirs[@]/%//asciiwm.desktop}" "${dirs[@]/%//asciiwm-$(id -un).desktop}"; do
     if [[ -f $f ]] && grep -qxF "Exec=$root/session" "$f"; then printf '%s\n' "$f"; return; fi
@@ -36,7 +32,7 @@ case $what in
     if file=$(ours); then echo "same  $file"
     else
       name=asciiwm title=AsciiWm
-      for d in "${dirs[@]}"; do  # another user of this PC may have one
+      for d in "${dirs[@]}"; do
         if [[ -e $d/asciiwm.desktop ]]; then name=asciiwm-$(id -un) title="AsciiWm ($(id -un))"; fi
       done
       tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
@@ -51,7 +47,6 @@ case $what in
       fi
       echo "write $done"
     fi
-    # Which programs answer when an app wants to share the screen or open a file.
     if [[ ! -e $portals ]]; then install -Dm644 "$here/compositor/resources/asciiwm-portals.conf" "$portals"; echo "write $portals"; fi
     if [[ -e /etc/NIXOS ]]; then echo 'NixOS lists sessions in services.displayManager.sessionPackages, so the entry has to go there.' >&2; fi ;;
   remove)

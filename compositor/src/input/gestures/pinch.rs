@@ -1,6 +1,3 @@
-//! Pinch gesture handlers — continuous zoom, threshold pinch-in/out, and
-//! client forwarding when unbound.
-
 use smithay::{
     backend::input::{
         Event, GestureBeginEvent, GestureEndEvent, GesturePinchUpdateEvent, InputBackend, InputTime,
@@ -30,8 +27,6 @@ impl AsciiWm {
         let mods = keyboard.modifier_state();
         let pointer = self.seat.get_pointer().unwrap();
         let pos = pointer.current_location();
-        // The fullscreen window fills the screen; a continuous zoom exits it
-        // eagerly below (the gesture baselines against post-exit camera/zoom).
         let context = if self.is_fullscreen() {
             BindingContext::OnWindow
         } else {
@@ -47,7 +42,6 @@ impl AsciiWm {
             ],
         );
 
-        // Check continuous Pinch trigger first
         let pinch_trigger = GestureTrigger::Pinch { fingers };
         if let Some(entry) = self.config.gesture_lookup(&mods, &pinch_trigger, context)
             && matches!(
@@ -55,13 +49,9 @@ impl AsciiWm {
                 GestureConfigEntry::Continuous(ContinuousAction::Zoom)
             )
         {
-            // Exit before baselining: the gesture zooms from the restored
-            // camera/zoom, not the locked fullscreen viewport.
             if self.is_fullscreen() {
                 self.exit_fullscreen();
             }
-            // Read before the cancel freezes the flight: a pinch begun while a
-            // key flight to native zoom is just short of it starts "at 1".
             let heading_zoom = self.landing_view().1;
             self.cancel_animations();
             self.gesture_output = self.active_output();
@@ -73,7 +63,6 @@ impl AsciiWm {
             return;
         }
 
-        // Check threshold PinchIn/PinchOut triggers
         let pin_in =
             self.config
                 .gesture_lookup(&mods, &GestureTrigger::PinchIn { fingers }, context);
@@ -101,7 +90,6 @@ impl AsciiWm {
             return;
         }
 
-        // No binding — forward to client
         self.forward_pinch_begin(fingers, time);
         self.gesture_state = Some(GestureState::PinchForward);
     }
@@ -124,8 +112,6 @@ impl AsciiWm {
                 detent,
             } => {
                 let (initial_zoom, min_zoom, mut detent) = (*initial_zoom, *min_zoom, *detent);
-                // Fullscreen locks the camera and zoom (see `set_camera_on`); the
-                // pinch just goes inert for the rest of the gesture.
                 if self.gesture_output_fullscreen() {
                     return;
                 }
@@ -134,9 +120,6 @@ impl AsciiWm {
                 let clamped = (initial_zoom * scaled).clamp(min_zoom, self.config.zoom_max);
 
                 let (cur_zoom, cur_camera) = self.gesture_camera_zoom();
-                // Each update steps from the zoom the last one left, not from
-                // `initial_zoom`: a pinch begun just short of native zoom
-                // would otherwise read the side it crossed to as stale.
                 let new_zoom = detent.apply(cur_zoom, clamped);
                 if let Some(GestureState::PinchZoom { detent: held, .. }) = &mut self.gesture_state
                 {
@@ -207,11 +190,6 @@ impl AsciiWm {
 
         match state {
             GestureState::PinchZoom { .. } => {
-                // The park pins zoom at exactly 1.0, so there is no drift left to
-                // snap — whatever this gesture zoomed to before fullscreen landed
-                // was overwritten by the park, not preserved. Skipping the write
-                // keeps the snap from reaching for a pointer position and camera
-                // that belong to the locked viewport.
                 let inert = self.gesture_output_fullscreen();
                 let (cur_zoom, cur_camera) = self.gesture_camera_zoom();
                 let snapped = canvas::snap_zoom(cur_zoom);
@@ -243,16 +221,12 @@ impl AsciiWm {
                 fired_out: false,
                 ..
             } if !cancelled => {
-                // Pinch that didn't reach threshold — no action
             }
             _ => {}
         }
         self.gesture_output = None;
     }
 
-    /// The camera a pinch to `zoom` takes from the view `from`, holding the
-    /// canvas point `pos` under the cursor's `screen_pos` as far as the camera
-    /// rule lets it, and the canvas point the cursor goes to.
     fn pinch_view(
         &self,
         pos: Point<f64, Logical>,
@@ -264,9 +238,6 @@ impl AsciiWm {
         let camera = self.gesture_output_or_active().map_or(want, |output| {
             self.hand_camera_on(&output, from, want, zoom)
         });
-        // A camera the rule moved does not hold `pos` under the cursor.
-        // Following `pos` the cursor would creep across the screen, and the
-        // next update would anchor on the crept cursor.
         let pointer = if camera == want {
             pos
         } else {

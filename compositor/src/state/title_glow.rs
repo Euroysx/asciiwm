@@ -1,6 +1,3 @@
-//! Hands the pointer to the ASCII title bars, wherever it is on the canvas, so they can glow
-//! where it is nearest. See [`crate::title_glow`].
-
 use std::time::{Duration, Instant};
 
 use smithay::reexports::wayland_server::Resource;
@@ -13,17 +10,14 @@ use asciiwm::config::TitleBarStyle;
 use super::{AsciiWm, output_logical_size, output_state};
 use crate::decorations::DecorationKey;
 
-/// A glow is soft: more pictures than this a second cannot be told apart.
 const STEP: Duration = Duration::from_millis(15);
 
-/// The point the glow is drawn at: it glides after the pointer, on the active output's screen.
 #[derive(Default)]
 pub struct GlowPointer {
     stepped: Option<Instant>,
     at: Option<Point<f64, Logical>>,
     last: Point<f64, Logical>,
     speed: f64,
-    /// Something still moves, so another step is due.
     pub alive: bool,
 }
 
@@ -86,7 +80,6 @@ impl AsciiWm {
         let name = output.name();
         let bar = f64::from(self.config.decorations.title_bar_height);
         let mut changed = false;
-        // Out of sight of the pointer's output, a bar only has to go dark.
         let mut cooled = false;
         for element in self.stage.windows() {
             let key = match element.suspended() {
@@ -99,7 +92,6 @@ impl AsciiWm {
             let Some(deco) = self.decorations.get_mut(&key) else {
                 continue;
             };
-            // A pinned window has its place on the screen, every other one on the canvas.
             let (origin, point, zoom) = match self.stage.pin_of(element) {
                 Some(site) if site.output == name => (site.screen_pos.to_f64(), at, 1.0),
                 Some(_) => {

@@ -14,17 +14,6 @@ use super::bridge::GlesBridge;
 use super::elements::{OutputRenderElements, corner_round_rect, painted_rect};
 use super::renderer::AsciiRenderer;
 
-/// Uniform declarations for background shaders. All are optional: shaders
-/// reference only what they need; undeclared uniforms get location -1 and
-/// pushes become silent no-ops (per GL spec). `u_camera` is canvas→screen
-/// offset, `u_zoom` is the canvas→screen scale, `u_time` is seconds since start,
-/// the two velocities are how fast `u_camera` and `u_zoom` change per second,
-/// and `u_canvas_rect` is the `[canvas]` rect as left, top, width, height.
-///
-/// Every element drawn with this program carries both velocities and the rect,
-/// zeros where nothing moves or nothing reads the rect: GL keeps uniform values
-/// per program, and every output's element and the canvas capture share one, so
-/// an element without them would draw whatever another pushed last.
 pub(crate) const BG_UNIFORMS: &[UniformName<'static>] = &[
     UniformName {
         name: Cow::Borrowed("u_camera"),
@@ -52,10 +41,8 @@ pub(crate) const BG_UNIFORMS: &[UniformName<'static>] = &[
     },
 ];
 
-/// Shadow shader source — soft box-shadow around SSD windows.
 const SHADOW_SHADER_SRC: &str = include_str!("../shaders/shadow.glsl");
 
-/// Uniform declarations for the shadow shader.
 pub(super) const SHADOW_UNIFORMS: &[UniformName<'static>] = &[
     UniformName {
         name: Cow::Borrowed("u_window_rect"),
@@ -85,15 +72,8 @@ pub fn compile_shadow_shader(renderer: &mut GlesRenderer) -> Option<GlesPixelPro
     }
 }
 
-/// Key that fully determines the precise shadow uniforms.
-/// `[body_x0, body_y0, body_x1, body_y1, shadow_x, shadow_y, shadow_w, shadow_h]`
-/// in post-zoom physical pixels. Comparing consecutive keys tells us whether the
-/// shadow element needs its uniforms refreshed (avoiding spurious commit bumps
-/// during fully static frames).
 pub type ShadowPhysKey = [i32; 8];
 
-/// Outer radius of the border stroke (and the shadow that grades from it):
-/// a rounded rect grows by the stroke width, a square rect stays square.
 fn outer_corner_radius(inner: f32, border_width: f32) -> f32 {
     if inner > 0.0 {
         inner + border_width
@@ -102,25 +82,6 @@ fn outer_corner_radius(inner: f32, border_width: f32) -> f32 {
     }
 }
 
-/// Compute both the uniforms and the phys key for a shadow element.
-///
-/// * `inner_logical` — the frame the ring wraps: for SSD the title-bar strip
-///   and the content, for CSD the content rect.
-/// * `border_width_logical` — the ring's width; the shadow grades from its
-///   outer edge.
-/// * `shadow_area` — logical rect of the shadow PixelShaderElement (body ± padding).
-/// * `output_scale` — the output's fractional scale.
-/// * `zoom` — current viewport zoom.
-/// * `shadow_radius` — Gaussian blur extent passed through unchanged.
-/// * `inner_radius_phys` — the ring's inner corner radius in post-zoom
-///   physical pixels.
-///
-/// The hole is the ring's outer rect and corner radius as drawn
-/// ([`ring_outer_rect`], [`ring_outer_radius`]), so no px is left blank
-/// between the ring and the shadow; the shadow's post-zoom rect
-/// comes from `upscale(zoom).to_i32_round()` (same chain as
-/// `RescaleRenderElement`). Both resolve the output-scale step before the zoom
-/// one, so this stays correct at fractional HiDPI — not just fractional zoom.
 fn shadow_uniforms_precise(
     inner_logical: Rectangle<f64, Logical>,
     border_width_logical: i32,
@@ -141,13 +102,10 @@ fn shadow_uniforms_precise(
         output_scale.x * zoom,
     );
 
-    // Shadow post-zoom: independent loc/size rounding (matches RescaleRenderElement
-    // wrapping PixelShaderElement whose inner geometry = shadow_area.to_physical_precise_round).
     let shadow_pre: Rectangle<i32, Physical> = shadow_area.to_physical_precise_round(output_scale);
     let shadow_post: Rectangle<i32, Physical> =
         shadow_pre.to_f64().upscale(zoom_scale).to_i32_round();
 
-    // Linear map: shader-logical pixels → post-zoom physical pixels.
     let phys_w = shadow_post.size.w.max(1) as f64;
     let phys_h = shadow_post.size.h.max(1) as f64;
     let logical_w = shadow_area.size.w.max(1) as f64;
@@ -155,14 +113,11 @@ fn shadow_uniforms_precise(
     let px = phys_w / logical_w;
     let py = phys_h / logical_h;
 
-    // Hole rect in shader-logical space — after interpolation the boundary
-    // rasterizes at exactly the body's physical pixel edges.
     let hole_x = (body_post.loc.x - shadow_post.loc.x) as f64 / px;
     let hole_y = (body_post.loc.y - shadow_post.loc.y) as f64 / py;
     let hole_w = body_post.size.w as f64 / px;
     let hole_h = body_post.size.h as f64 / py;
 
-    // Corner radius: from post-zoom physical back into shader-logical.
     let corner_logical = corner_radius_phys as f64 / px;
 
     let uniforms = vec![
@@ -197,9 +152,6 @@ fn shadow_uniforms_precise(
     (uniforms, key)
 }
 
-/// The rect a shadow rasterizes into: the casting body, `inner_logical` grown
-/// by the ring, inflated by the blur radius on every side. Shared by the live
-/// push and the close-fade bake so the two can't drift.
 fn shadow_area_for(
     inner_logical: Rectangle<f64, Logical>,
     border_width_logical: i32,
@@ -224,17 +176,12 @@ fn shadow_area_for(
     )
 }
 
-/// The px a ring's stroke covers, a whole number of them and at least one, so
-/// every side paints the same count at any fractional scale or zoom.
 fn stroke_px(border_width_logical: i32, total_scale: f64) -> f32 {
     ((border_width_logical as f64) * total_scale)
         .round()
         .max(1.0) as f32
 }
 
-/// The rect a border stroke rasterizes into: the inner rect plus one physical
-/// pixel of slack around the snapped stroke width (see `push_border_element`).
-/// Returns the area and the snapped stroke width in physical pixels.
 fn border_area_for(
     inner_logical: Rectangle<f64, Logical>,
     border_width_logical: i32,
@@ -255,10 +202,6 @@ fn border_area_for(
     )
 }
 
-/// A fresh, uncached shadow element in bake-local logical coords for the
-/// close-fade snapshot, plus the rect it covers. Zoom is 1 and alpha 1: the whole
-/// baked texture is scaled and faded as one piece at render time, so pre-applying
-/// either would double up.
 pub(super) fn bake_shadow_element(
     shader: &GlesPixelProgram,
     inner_logical: Rectangle<f64, Logical>,
@@ -290,8 +233,6 @@ pub(super) fn bake_shadow_element(
     )
 }
 
-/// A fresh, uncached border element in bake-local logical coords (see
-/// [`bake_shadow_element`] for why zoom and alpha are pinned at 1).
 pub(super) fn bake_border_element(
     shader: &GlesPixelProgram,
     inner_logical: Rectangle<f64, Logical>,
@@ -329,17 +270,6 @@ pub(super) fn bake_border_element(
     ))
 }
 
-/// Build (or reuse) a cached shadow `PixelShaderElement` for a window body and
-/// push it into `target` wrapped in a `RescaleRenderElement`.
-///
-/// `inner_logical` is the frame the ring wraps — the title-bar+content strip
-/// for SSD windows, or the content rect for CSD — and the shadow is cast by it
-/// grown by the ring's `border_width_logical`. The shadow rect is derived by
-/// inflating that by `SHADOW_RADIUS.ceil()` on every side.
-///
-/// Cache invalidation:
-/// * post-zoom phys key change → uniforms refreshed (geometry / scale / zoom moved)
-/// * opacity change → element reconstructed (alpha is fixed at construction time)
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_shadow_element<R: AsciiRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
@@ -372,7 +302,6 @@ pub(super) fn push_shadow_element<R: AsciiRenderer>(
         inner_r_phys,
     );
 
-    // Alpha is baked into the element at construction; rebuild on opacity change.
     if cache
         .get(&surface_id)
         .is_some_and(|(elem, _)| (elem.alpha() - opacity as f32).abs() > f32::EPSILON)
@@ -455,18 +384,8 @@ pub fn compile_border_shader(renderer: &mut GlesRenderer) -> Option<GlesPixelPro
     }
 }
 
-/// Key that fully determines border element identity & geometry, in post-zoom
-/// physical pixels: `[inner_x0, inner_y0, inner_x1, inner_y1, element_x, element_y,
-/// element_w, element_h, border_width, focused_flag, inner_radius_bits]`.
-///
-/// The radius goes in as the bits of its exact physical value rather than
-/// rounded: a frame landing flush with the usable area squares its corners
-/// without moving the ring by a pixel, and a sub-pixel change still shifts the
-/// anti-aliased arc.
 pub type BorderPhysKey = [i32; 11];
 
-/// The border's inner rect as drawn, post-zoom physical: where the ring's inner
-/// edges land for an `inner_logical` frame.
 pub(super) fn ring_inner_rect(
     inner_logical: Rectangle<f64, Logical>,
     output_scale: Scale<f64>,
@@ -478,9 +397,6 @@ pub(super) fn ring_inner_rect(
     )
 }
 
-/// The ring's outer rect as drawn, post-zoom physical: [`ring_inner_rect`]
-/// grown by the stroke's px on every side, or the inner rect itself without a
-/// ring.
 fn ring_outer_rect(
     inner_logical: Rectangle<f64, Logical>,
     border_width_logical: i32,
@@ -496,9 +412,6 @@ fn ring_outer_rect(
     rect
 }
 
-/// The ring's outer corner radius as drawn, post-zoom physical: the inner
-/// radius grown by the stroke's px (see [`outer_corner_radius`]), or the inner
-/// radius itself without a ring.
 fn ring_outer_radius(inner_radius_phys: f32, border_width_logical: i32, total_scale: f64) -> f32 {
     if border_width_logical > 0 {
         outer_corner_radius(
@@ -558,8 +471,6 @@ fn border_uniforms_precise(
             "u_outer_radius",
             outer_corner_radius(inner_r_logical as f32, border_w_logical as f32),
         ),
-        // Signed distances are shader-logical; scale them so the anti-aliasing
-        // band is one output pixel rather than one logical unit.
         Uniform::new("u_aa_scale", px as f32),
         Uniform::new(
             "u_color",
@@ -589,10 +500,6 @@ fn border_uniforms_precise(
     (uniforms, key)
 }
 
-/// Build (or reuse) a cached border `PixelShaderElement` and push it into
-/// `target` wrapped in a `RescaleRenderElement`. `inner_logical` is the
-/// content rect the border wraps; the border element extends
-/// `border_width_logical` outside it on every side.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_border_element<R: AsciiRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
@@ -615,13 +522,6 @@ pub(super) fn push_border_element<R: AsciiRenderer>(
     if border_width_logical <= 0 {
         return;
     }
-    // Snap stroke width to whole physical pixels (1px floor) so every side
-    // paints the same integer count of pixels regardless of fractional scale
-    // or zoom. Then size the element with one extra physical pixel of slack:
-    // smithay's default loc/size rounding can shift the element's physical
-    // extent by ±1 px, so without slack the stroke band falls partially
-    // outside the rasterized rect on one side and gets clipped (the cause
-    // of the 1-px-vs-2-px asymmetry).
     let (border_area, border_w_phys) =
         border_area_for(inner_logical, border_width_logical, output_scale.x * zoom);
 
@@ -708,19 +608,10 @@ pub fn compile_fill_shader(renderer: &mut GlesRenderer) -> Option<GlesPixelProgr
     }
 }
 
-/// Everything a fill element's pixels depend on: size, per-corner radii,
-/// colour, anti-aliasing scale and alpha (floats as bits).
 pub type FillKey = (Size<i32, Logical>, [u32; 4], [u8; 4], u32, u32);
 
 pub type FillCacheEntry = (PixelShaderElement, FillKey);
 
-/// The fill element cached in `slot`: a solid `color` over `size`, its corners
-/// rounded by `radii` (`(top_left, top_right, bottom_right, bottom_left)`).
-///
-/// Never changed in place (no uniform update, no resize): its area stays at the
-/// origin, so the trim would rebase an in-place change's damage onto the wrong
-/// rect. Any pixel change builds a fresh element, which is damaged whole; a move
-/// is damaged through the trimmed rect.
 pub(super) fn fill_element(
     slot: &mut Option<FillCacheEntry>,
     shader: &GlesPixelProgram,
@@ -801,8 +692,6 @@ pub fn compile_corner_clip_shader(renderer: &mut GlesRenderer) -> Option<GlesTex
     }
 }
 
-/// [`compile_corner_clip_shader`] with characters on the empty parts of the app.
-/// A program of its own, so windows without them pay nothing.
 pub fn compile_ascii_clip_shader(renderer: &mut GlesRenderer) -> Option<GlesTexProgram> {
     let src = CORNER_CLIP_SRC.replacen("//_DEFINES_", "//_DEFINES_\n#define ASCII", 1);
     let uniforms: Vec<_> = CORNER_CLIP_UNIFORMS
@@ -822,8 +711,6 @@ pub fn compile_ascii_clip_shader(renderer: &mut GlesRenderer) -> Option<GlesTexP
     }
 }
 
-/// The program an app's content is clipped with, and the ink of its characters
-/// when it is the one that draws them.
 #[derive(Clone, Debug)]
 pub(crate) struct ClipProgram {
     pub program: GlesTexProgram,
@@ -831,7 +718,6 @@ pub(crate) struct ClipProgram {
 }
 
 impl ClipProgram {
-    /// The plain clip, which draws no characters.
     pub fn plain(program: &GlesTexProgram) -> Self {
         Self {
             program: program.clone(),
@@ -839,7 +725,6 @@ impl ClipProgram {
         }
     }
 
-    /// `clip` and what else the program reads.
     pub fn uniforms(&self, mut clip: Vec<Uniform<'static>>) -> Vec<Uniform<'static>> {
         if let Some(ink) = self.ink {
             let rgba = |c: [u8; 4]| {
@@ -880,9 +765,6 @@ pub(super) fn compile_tile_bg_shader(renderer: &mut GlesRenderer) -> Option<Gles
     }
 }
 
-/// Mirror-tiling variant of [`compile_tile_bg_shader`] that folds seams into
-/// reflections. A separate program (not a uniform) keeps the wrap mode off the
-/// plain tile program shared with the gigapixel-TIFF fallback plane.
 pub(super) fn compile_tile_bg_mirror_shader(renderer: &mut GlesRenderer) -> Option<GlesTexProgram> {
     let src = format!("#define MIRROR\n{TILE_BG_SRC}");
     match renderer.compile_custom_texture_shader(&src, TILE_BG_UNIFORMS) {
@@ -906,11 +788,6 @@ pub(super) fn compile_wallpaper_bg_shader(renderer: &mut GlesRenderer) -> Option
     }
 }
 
-/// Uniforms for a user `type = "shader"` background that samples a `texture`.
-/// Same set as `BG_UNIFORMS`, plus the output and image sizes:
-/// texture shaders get neither smithay's built-in `size` nor `textureSize()`
-/// (GLSL ES 1.0), so a shader needs both passed in to map `v_coords` → canvas
-/// → texel UV. `tex`/`alpha` are provided by the texture-shader path itself.
 pub(crate) const BG_TEX_UNIFORMS: &[UniformName<'static>] = &[
     UniformName {
         name: Cow::Borrowed("u_camera"),
@@ -946,8 +823,6 @@ pub(crate) const BG_TEX_UNIFORMS: &[UniformName<'static>] = &[
     },
 ];
 
-/// Compile a user-supplied background shader as a *texture* shader so it can
-/// sample the configured image via the built-in `tex` sampler.
 pub(super) fn compile_textured_bg_shader(
     renderer: &mut GlesRenderer,
     src: &str,
@@ -969,12 +844,8 @@ mod tests {
         assert_eq!(outer_corner_radius(-1.0, 2.0), 0.0);
     }
 
-    /// f32 uniforms stray a few ten-thousandths of a px, far under the px a
-    /// mis-rounded edge is off by.
     const EDGE_SLACK: f64 = 0.01;
 
-    /// Pre-zoom logical positions: whole and quarter px, which land on
-    /// rounding ties at many scales, and anything between.
     fn position() -> impl proptest::strategy::Strategy<Value = f64> {
         use proptest::strategy::Strategy;
         proptest::prop_oneof![
@@ -993,8 +864,6 @@ mod tests {
         }
     }
 
-    /// The screen px a pixel-shader element over `area` covers, magnified by
-    /// `zoom` as `RescaleRenderElement` draws it.
     fn drawn(
         area: Rectangle<i32, Logical>,
         scale: Scale<f64>,
@@ -1006,8 +875,6 @@ mod tests {
             .to_i32_round()
     }
 
-    /// The screen edges `[left, top, right, bottom]` of a shader-logical
-    /// `(x, y, w, h)` rect in a pixel-shader element over `area`.
     fn on_screen(
         rect: [f64; 4],
         area: Rectangle<i32, Logical>,
@@ -1027,10 +894,6 @@ mod tests {
     }
 
     proptest::proptest! {
-        /// The shadow's hole is the ring's outer rect on screen, on all four
-        /// sides, and its outer corner radius, at any origin, size, ring width,
-        /// corner radius, scale and zoom; without a ring, it is the frame's own
-        /// rect and radius as the ring would wrap it.
         #[test]
         fn the_shadows_hole_is_the_rings_outer_rect_and_radius(
             x in position(),
@@ -1051,8 +914,6 @@ mod tests {
             let (shadow, _) =
                 shadow_uniforms_precise(inner, border_width, area, scale, zoom, 14.0, inner_radius);
             let hole = on_screen(uniform(&shadow, "u_window_rect"), area, scale, zoom);
-            // Radii compare in the x axis's px: both shaders lay a radius out
-            // in shader-logical units, which the x axis maps by these.
             let hole_radius = uniform(&shadow, "u_corner_radius")[0]
                 * f64::from(drawn(area, scale, zoom).size.w)
                 / f64::from(area.size.w);
@@ -1063,8 +924,6 @@ mod tests {
                     inner, area, scale, zoom, inner_radius, stroke, [0; 4], false,
                 );
                 let edges = on_screen(uniform(&border, "u_inner_rect"), area, scale, zoom);
-                // The stroke's px, the same on every side; the shader lays it
-                // out in the width's units on both axes.
                 let px = uniform(&border, "u_aa_scale")[0];
                 let width = uniform(&border, "u_border_width")[0] * px;
                 (

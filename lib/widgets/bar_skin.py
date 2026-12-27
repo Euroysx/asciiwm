@@ -16,10 +16,10 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import GLib, Gtk  # noqa: E402
 
 ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD, RULE, CHECK, RING, DATE = range(15)
-LIT, FLAT, OFF, PICTURE, HELD = 1, 2, 4, 8, 16  # flags of a panel's BUTTON
+LIT, FLAT, OFF, PICTURE, HELD = 1, 2, 4, 8, 16
 WARN = '#ff838b'
-FRAME_TIME = 1 / 62  # a 144 Hz screen gains nothing from more
-REST, MOVING = .034, .012  # seconds between looks at the pointer
+FRAME_TIME = 1 / 62
+REST, MOVING = .034, .012
 
 
 class Item(ct.Structure):
@@ -170,7 +170,7 @@ class Skin(Gtk.DrawingArea):
         self.stale, self.ticking, self.last = True, False, 0
         self.surface = self.memory = None
         self.items = b''
-        self.moving = 0  # until then, controls slide and are looked up again for every picture
+        self.moving = 0
         self.origin = lambda: (0, 0)
         self.pointer = Pointer(sock, self.wake) if sock else Near()
         self.set_draw_func(self.draw)
@@ -244,7 +244,7 @@ class Skin(Gtk.DrawingArea):
             self.surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, w*k, h*k)
             self.memory = ct.c_char.from_buffer(self.surface.get_data())
             if self.pointer.at:
-                self.step(FRAME_TIME)  # a new size starts dark: light it before it is seen
+                self.step(FRAME_TIME)
         self.surface.flush()
         self.lib.strip_paint(ct.addressof(self.memory))
         self.surface.mark_dirty()
@@ -296,7 +296,6 @@ def items_of(area, root, accent):
         while child:
             ok, b = child.compute_bounds(area) if child.get_mapped() else (False, None)
             if ok:
-                # What is scrolled away is cut off at the edge of its list.
                 x, y = max(clip[0], b.get_x()), max(clip[1], b.get_y())
                 wide = min(clip[2], b.get_x() + b.get_width()) - x
                 high = min(clip[3], b.get_y() + b.get_height()) - y
@@ -315,7 +314,6 @@ def items_of(area, root, accent):
             found.append(Item(QUIET, 0, *b, 0 if flags & PICTURE else .6))
             found.append(Item(BUTTON, flags, *b))
         elif isinstance(w, Gtk.Label):
-            # A label can be wider than its words: only those need a calm background.
             words = w.get_layout().get_pixel_size()[0] if w.get_text() else 0
             left = whole[0] + max(0, whole[2] - words) * side(w)
             if words:
@@ -325,7 +323,7 @@ def items_of(area, root, accent):
             found.append(Item(QUIET, 0, *b, .12))
             found.append(Item(BUTTON, OFF*(not w.get_sensitive()), *b))
             return
-        elif getattr(w, 'dots', False):  # a name the painter draws itself
+        elif getattr(w, 'dots', False):
             return
         elif isinstance(w, (Gtk.TextView, Gtk.DrawingArea, Gtk.Picture)):
             found.append(Item(QUIET, 0, *b, .06 if isinstance(w, Gtk.TextView) else 0))
@@ -377,7 +375,7 @@ def items_of(area, root, accent):
 
 class Sheet(Skin):
     """The skin of one card or sheet. It watches its own window: the mouse, and what changes on it."""
-    LOOK = .1  # seconds between looks for a change
+    LOOK = .1
 
     def __init__(self, lib, root, colours, word=None, sock=None):
         super().__init__(lib, sock, self.layout_items, 1/40)
@@ -411,7 +409,7 @@ class Sheet(Skin):
         return False
 
     def draw(self, a, cr, w, h):
-        self.frame = 1/28 if w * h > 900000 else 1/40  # a sheet as big as the screen costs more
+        self.frame = 1/28 if w * h > 900000 else 1/40
         super().draw(a, cr, w, h)
 
     def mouse(self, _c, x, y):

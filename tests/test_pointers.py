@@ -13,7 +13,6 @@ import pointers  # noqa: E402
 import render_config  # noqa: E402
 
 CAIRO = importlib.util.find_spec('cairo')
-# What the compositor and the toolkits ask for, by their CSS names.
 CSS = """default context-menu help pointer progress wait cell crosshair text vertical-text alias copy move no-drop
 not-allowed grab grabbing e-resize n-resize ne-resize nw-resize s-resize se-resize sw-resize w-resize ew-resize
 ns-resize nesw-resize nwse-resize col-resize row-resize all-scroll zoom-in zoom-out""".split()
@@ -75,7 +74,6 @@ class Themes(unittest.TestCase):
         self.assertEqual(len(looks), len(pointers.STYLES))
 
     def test_only_busy_shapes_move(self):
-        # A moving pointer keeps the compositor drawing, so the everyday ones must lie still.
         for path in (self.root / 'icons').glob('*/cursors/*'):
             moving = len(pointers.read(path, 32)) > 1
             self.assertEqual(moving, path.resolve().name in ('wait', 'progress'), path)

@@ -13,10 +13,6 @@ use asciiwm::canvas::{CanvasPos, REL_I32_BOUND, canvas_to_screen};
 use super::elements::OutputRenderElements;
 use super::renderer::AsciiRenderer;
 
-/// Build the cursor render element(s) for the current frame on `output`.
-/// `camera` and `zoom` are from that output; both go unused while the session
-/// is locked. `alpha` dims the pointer cursor only, not a touch drag's icon.
-/// Returns `OutputRenderElements` — either xcursor memory buffers or client surface elements.
 pub fn build_cursor_elements<R: AsciiRenderer>(
     state: &mut crate::state::AsciiWm,
     renderer: &mut R,
@@ -36,8 +32,6 @@ pub fn build_cursor_elements<R: AsciiRenderer>(
 }
 
 impl crate::state::AsciiWm {
-    /// Where a touch drag's icon goes on `output` in physical pixels; `None`
-    /// off the finger's output.
     pub(crate) fn touch_drag_icon_at(
         &self,
         output: &Output,
@@ -58,7 +52,6 @@ impl crate::state::AsciiWm {
         )
     }
 
-    /// The drag icon that follows the pointer: a pointer drag's only.
     pub(crate) fn pointer_drag_icon(&self) -> Option<&crate::state::DndIcon> {
         self.dnd_icon
             .as_ref()
@@ -66,7 +59,6 @@ impl crate::state::AsciiWm {
     }
 }
 
-/// The pointer cursor, and a pointer drag's icon at it.
 fn build_pointer_elements<R: AsciiRenderer>(
     state: &mut crate::state::AsciiWm,
     renderer: &mut R,
@@ -78,18 +70,11 @@ fn build_pointer_elements<R: AsciiRenderer>(
     if alpha <= 0.0 {
         return vec![];
     }
-    // Touch hides the pointer until the next real mouse/trackpad motion. This
-    // gate also takes the pointer off the KMS hardware-cursor plane on udev,
-    // which is fed from these same render elements; a touch drag's icon may
-    // still be on it.
     if state.cursor.hidden_by_touch {
         return vec![];
     }
     let pointer = state.seat.get_pointer().unwrap();
     let pointer_pos = pointer.current_location();
-    // For the length of a lock the stored location is already screen-space —
-    // see `SessionLockHandler::lock`. Transforming it again would offset the
-    // cursor by the camera and scale it by the zoom.
     let screen_pos = if state.session_lock.is_locked() {
         pointer_pos
     } else {
@@ -146,8 +131,6 @@ fn build_pointer_elements<R: AsciiRenderer>(
         }
     };
 
-    // Drag-and-drop icon. `offset` is the accumulated `wl_surface.attach` delta
-    // in the icon's logical pixels — apply it before scale-conversion to physical.
     if let Some(icon) = state.pointer_drag_icon()
         && let Some(pos) = element_loc(Point::from((
             physical_pos.x + icon.offset.x as f64 * scale,
@@ -160,8 +143,6 @@ fn build_pointer_elements<R: AsciiRenderer>(
     result
 }
 
-/// Past [`REL_I32_BOUND`] the pointer is on another output and draws nothing
-/// here; smithay's i32 sums with the element's size would overflow.
 fn placeable(p: Point<f64, Physical>) -> bool {
     p.x.abs() <= REL_I32_BOUND && p.y.abs() <= REL_I32_BOUND
 }
@@ -191,7 +172,6 @@ fn dnd_icon_elements<R: AsciiRenderer>(
         .collect()
 }
 
-/// Build xcursor memory buffer elements for a named cursor icon.
 fn build_xcursor_elements<R: AsciiRenderer>(
     state: &mut crate::state::AsciiWm,
     renderer: &mut R,

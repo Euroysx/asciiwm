@@ -1,5 +1,4 @@
-//! What the tests that read the README and the pages of `docs/` share.
-#![allow(dead_code)] // every test crate uses a part
+#![allow(dead_code)]
 
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
@@ -8,10 +7,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// `names!(Type { Pattern => "name", ... })` gives the docs' names for a type's
-/// variants and a function from a value to its name. Both come from one `match`,
-/// so a new variant does not compile until it is named.
-#[allow(unused_macros)] // every test crate uses a part
+#[allow(unused_macros)]
 macro_rules! names {
     ($ty:ty { $($pattern:pat => $name:literal),+ $(,)? }) => {{
         fn of(value: &$ty) -> &'static str {
@@ -43,14 +39,12 @@ pub fn docs_pages() -> Vec<PathBuf> {
     pages
 }
 
-/// `README.md` and every page of `docs/`, in that order.
 pub fn readme_and_docs() -> Vec<PathBuf> {
     let mut pages = vec![repo().join("README.md")];
     pages.extend(docs_pages());
     pages
 }
 
-/// The lines outside fenced code blocks, with their line numbers (from 0).
 fn lines_outside_fences(markdown: &str) -> Vec<(usize, &str)> {
     let mut in_fence = false;
     let mut lines = Vec::new();
@@ -64,7 +58,6 @@ fn lines_outside_fences(markdown: &str) -> Vec<(usize, &str)> {
     lines
 }
 
-/// The page without its fenced code blocks, where `#` and `](` mean other things.
 pub fn prose(markdown: &str) -> String {
     let mut out = String::new();
     for (_, line) in lines_outside_fences(markdown) {
@@ -74,15 +67,12 @@ pub fn prose(markdown: &str) -> String {
     out
 }
 
-/// A fenced code block: the word after the opening fence ("" for none), the
-/// lines between the fences, and the number of the first of them (from 1).
 pub struct Fence {
     pub lang: String,
     pub body: String,
     pub line: usize,
 }
 
-/// The fenced code blocks of a page, in order.
 pub fn fences(md: &str) -> Vec<Fence> {
     let mut fences = Vec::new();
     let mut current: Option<Fence> = None;
@@ -107,7 +97,6 @@ pub fn fences(md: &str) -> Vec<Fence> {
     fences
 }
 
-/// The body of every ```` ```toml ```` fence in a markdown document.
 pub fn toml_fences(md: &str) -> Vec<String> {
     fences(md)
         .into_iter()
@@ -116,19 +105,13 @@ pub fn toml_fences(md: &str) -> Vec<String> {
         .collect()
 }
 
-/// An inline code span with its text on one line and the number (from 1) of
-/// the line it starts on.
 pub struct Span {
     pub line: usize,
     pub text: String,
-    /// The text after it up to the next blank line, line breaks kept.
     pub after: String,
-    /// Where it is in the markdown, its ticks included.
     pub range: Range<usize>,
 }
 
-/// The inline code spans outside fenced blocks. A span may wrap over lines of
-/// a paragraph but not over a blank line.
 pub fn inline_spans(md: &str) -> Vec<Span> {
     let mut paragraphs: Vec<Vec<(usize, &str)>> = Vec::new();
     let mut previous = None;
@@ -148,8 +131,6 @@ pub fn inline_spans(md: &str) -> Vec<Span> {
         .collect();
     let mut spans = Vec::new();
     for paragraph in paragraphs {
-        // The lines of a paragraph follow each other in `md`, so the text below
-        // is a slice of it from here.
         let base = line_starts[paragraph[0].0 - 1];
         let mut text = String::new();
         let mut starts = Vec::new();
@@ -200,8 +181,6 @@ pub fn inline_spans(md: &str) -> Vec<Span> {
     spans
 }
 
-/// The rows of tables outside fences, without the `---` row, with line numbers
-/// (from 1). Cells split on an unescaped `|`; `\|` becomes `|`.
 pub fn table_rows(md: &str) -> Vec<(usize, Vec<String>)> {
     let mut rows = Vec::new();
     for (number, line) in lines_outside_fences(md) {
@@ -234,17 +213,12 @@ pub fn table_rows(md: &str) -> Vec<(usize, Vec<String>)> {
     rows
 }
 
-/// A table outside fences: its header cells, and its body rows with their line
-/// numbers (from 1).
 pub struct Table {
-    /// The line of the header row.
     pub line: usize,
     pub header: Vec<String>,
     pub rows: Vec<(usize, Vec<String>)>,
 }
 
-/// The tables of a page. A body row stands right under the row before it, or
-/// under the `---` row below the header; any other row starts a table.
 pub fn tables(md: &str) -> Vec<Table> {
     let mut tables: Vec<Table> = Vec::new();
     for (line, cells) in table_rows(md) {
@@ -263,8 +237,6 @@ pub fn tables(md: &str) -> Vec<Table> {
     tables
 }
 
-/// The text with `**` dropped and every whitespace run as one space, so a phrase
-/// is found wherever the paragraph wraps.
 pub fn collapsed(text: &str) -> String {
     text.replace("**", "")
         .split_whitespace()
@@ -272,15 +244,12 @@ pub fn collapsed(text: &str) -> String {
         .join(" ")
 }
 
-/// A generated block: what stands after `settings:` in its opening marker, the
-/// lines between the markers, and the line of the opening marker (from 1).
 pub struct Generated {
     pub names: String,
     pub body: String,
     pub line: usize,
 }
 
-/// The generated blocks of a page, the counterpart of `without_generated`.
 pub fn generated_blocks(markdown: &str) -> Vec<Generated> {
     let lines: Vec<&str> = markdown.lines().collect();
     let mut blocks = Vec::new();
@@ -291,11 +260,10 @@ pub fn generated_blocks(markdown: &str) -> Vec<Generated> {
                 open = Some(Generated {
                     names,
                     body: String::new(),
-                    line: number + 1, // `number` counts from 0, `line` from 1
+                    line: number + 1,
                 })
             }
             (Marker::Close, Some(mut block)) => {
-                // The first line after the opening marker, from 0, is `block.line`.
                 let first_inside = block.line;
                 for line in &lines[first_inside..number] {
                     block.body.push_str(line);
@@ -309,8 +277,6 @@ pub fn generated_blocks(markdown: &str) -> Vec<Generated> {
     blocks
 }
 
-/// Gives headings the anchors GitHub gives them: the slug, and `slug-1`, `slug-2`
-/// from the second use on.
 #[derive(Default)]
 pub struct Numbering(HashMap<String, usize>);
 
@@ -335,14 +301,12 @@ impl Numbering {
 }
 
 pub struct Heading {
-    /// The line the heading is on, counted from 0.
     pub line: usize,
     pub level: usize,
     pub text: String,
     pub anchor: String,
 }
 
-/// The headings of a page in order, with the anchors GitHub gives them.
 pub fn headings(markdown: &str) -> Vec<Heading> {
     let mut numbering = Numbering::default();
     let mut headings = Vec::new();
@@ -362,7 +326,6 @@ pub fn headings(markdown: &str) -> Vec<Heading> {
     headings
 }
 
-/// What a link can point at: the headings and the `<a id="...">` tags.
 pub fn anchors(markdown: &str) -> BTreeSet<String> {
     static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"<a id="([^"]+)">"#).unwrap());
     let mut anchors: BTreeSet<String> = headings(markdown).into_iter().map(|h| h.anchor).collect();
@@ -374,17 +337,11 @@ pub fn anchors(markdown: &str) -> BTreeSet<String> {
 }
 
 pub enum Marker {
-    /// `<!-- settings: a, b -->`, with the names after the colon.
     Open(String),
-    /// `<!-- /settings -->`
     Close,
-    /// A line that looks like a marker but is not written exactly so.
     Bad,
 }
 
-/// The markers of a page with their line numbers (from 0). A marker is alone on its line
-/// from column 0, with no space after it, and counts inside fenced code too:
-/// `dev/scripts/build-docs-site` doesn't tell the two apart.
 pub fn markers(markdown: &str) -> Vec<(usize, Marker)> {
     markdown
         .lines()
@@ -410,7 +367,6 @@ pub fn markers(markdown: &str) -> Vec<(usize, Marker)> {
         .collect()
 }
 
-/// The page without its generated blocks, markers included.
 pub fn without_generated(markdown: &str) -> String {
     let markers: HashMap<usize, Marker> = markers(markdown).into_iter().collect();
     let mut inside = false;
@@ -434,9 +390,6 @@ pub fn without_generated(markdown: &str) -> String {
 
 pub const REFERENCE: &str = include_str!("../../config.reference.toml");
 
-/// The reference text from a `# ## <heading>` doc heading up to the next
-/// same-level heading (or EOF). The heading is matched only at the start of a
-/// line, so a heading string can't accidentally hit a substring inside prose.
 pub fn reference_section(heading: &str) -> &'static str {
     let start = REFERENCE
         .match_indices(heading)
@@ -450,10 +403,6 @@ pub fn reference_section(heading: &str) -> &'static str {
     &body[..end]
 }
 
-/// The `# #` comment lines (prefix stripped) directly under each `# # <marker>`
-/// line in `section`, one inner `Vec` per marker occurrence. A block runs from
-/// its marker to the next blank comment (`# #`), nested `#`, or non-comment
-/// line.
 pub fn marker_blocks(section: &str, is_marker: impl Fn(&str) -> bool) -> Vec<Vec<&str>> {
     let lines: Vec<&str> = section.lines().collect();
     let mut blocks = Vec::new();
@@ -483,8 +432,6 @@ pub fn marker_blocks(section: &str, is_marker: impl Fn(&str) -> bool) -> Vec<Vec
     blocks
 }
 
-/// The `name — description` entries of a block: the lines at its shallowest
-/// indent, each with the deeper lines below it.
 pub fn entries(block: &[&str]) -> Vec<(String, String)> {
     let indent = |line: &str| line.len() - line.trim_start().len();
     let base = block.iter().map(|line| indent(line)).min().unwrap_or(0);
@@ -501,8 +448,6 @@ pub fn entries(block: &[&str]) -> Vec<(String, String)> {
     entries
 }
 
-/// The field names documented under every `# # Supported fields:` block in
-/// `section`. Multiple markers in a section are unioned.
 pub fn documented_fields(section: &str) -> BTreeSet<String> {
     marker_blocks(section, |line| line == "Supported fields:")
         .iter()

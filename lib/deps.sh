@@ -1,10 +1,7 @@
 #!/bin/bash
-# The packages AsciiWm needs, by distribution. setup.sh asks before it installs any.
-# Usage: deps.sh list | command | install [login]     (install needs root, or sudo, doas or run0)
-# With `login` it is about the login screen only: greetd, and agreety for the text login.
 set -euo pipefail
 
-manager(){ # by name first: Debian has a game called pacman
+manager(){
   local id='' like='' m
   if [[ -r /etc/os-release ]]; then
     id=$(. /etc/os-release; printf '%s' "${ID:-}"); like=$(. /etc/os-release; printf '%s' "${ID_LIKE:-}")
@@ -22,7 +19,6 @@ manager(){ # by name first: Debian has a game called pacman
   return 1
 }
 
-# Ubuntu 24.04, Linux Mint 22 and the like have no gtk4-layer-shell: lib/layer-shell.sh builds it.
 no_layer_shell(){ [[ -r /etc/os-release && $(. /etc/os-release; printf '%s' "${UBUNTU_CODENAME:-}") == noble ]]; }
 
 packages(){
@@ -62,7 +58,7 @@ packages(){
 login_packages(){
   case $1 in
     pacman) echo greetd greetd-agreety ;;
-    *) echo greetd ;; # brings agreety along
+    *) echo greetd ;;
   esac
 }
 

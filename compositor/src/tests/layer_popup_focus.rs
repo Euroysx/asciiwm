@@ -1,16 +1,3 @@
-//! On-demand layer focus versus a grabbed layer popup: `focus_layer_if_on_demand`
-//! runs on every press over a layer, and has to tell a press inside the
-//! layer's own popup apart from a press that has genuinely left it. Confusing
-//! the two used to read a popup click as "elsewhere", dropping the on-demand
-//! focus and tearing the popup's grab down under it.
-//!
-//! A shell can also switch its bar from `None` to `OnDemand` only as it opens a
-//! menu on it, after the click that would have granted on-demand focus. The
-//! popup grab grants that focus instead, or the menu closes as it opens.
-//!
-//! A bar nobody can see, behind a fullscreen window or with no buffer, may not
-//! grab at all: its menu is dismissed and the seat is left alone.
-
 use asciiwm::config::{BTN_LEFT, BTN_RIGHT};
 use smithay::utils::{Logical, Point};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
@@ -26,15 +13,8 @@ use super::{
     pointer_focus, server_surface, tick_until_settled, to_canvas, window_by_app_id,
 };
 
-/// evdev code of Super, the default `mod_key`.
 const KEY_LEFTMETA: u32 = 125;
 
-/// Map a 200×150 top layer with `OnDemand` keyboard interactivity — unanchored,
-/// so it centers on the 1920×1080 fixture output at screen (860,465)-(1060,615)
-/// — which takes on-demand focus as it maps, click it, then open a popup on
-/// it, grab it, and grow it to 200×100 so it is more than a single
-/// hit-testable pixel. Returns the layer's client and server surfaces, the
-/// popup's client surface, and the layer's screen-space top-left corner.
 fn setup_focused_layer_with_grabbed_popup(
     f: &mut Fixture,
     id: ClientId,
@@ -72,8 +52,6 @@ fn setup_focused_layer_with_grabbed_popup(
         .wl_surface()
         .clone();
 
-    // Click the layer itself first, as a real menu owner would before opening
-    // its menu. Its map gave it on-demand keyboard focus going into the grab.
     pointer_to_screen(f, device, layer_topleft + Point::from((100.0, 75.0)));
     press(f, device, BTN_LEFT);
     release(f, device, BTN_LEFT);
@@ -101,9 +79,6 @@ fn setup_focused_layer_with_grabbed_popup(
     (layer_surface, layer_root, popup_surface, layer_topleft)
 }
 
-/// A press inside the layer's own grabbed popup must not read as a click
-/// elsewhere: it must not drop the layer's on-demand focus, and must not tear
-/// the popup's grab down with it.
 #[test]
 fn press_inside_a_grabbed_layer_popup_keeps_it_open() {
     let mut f = Fixture::new();
@@ -141,11 +116,6 @@ fn press_inside_a_grabbed_layer_popup_keeps_it_open() {
     f.double_roundtrip(id);
 }
 
-/// A press genuinely outside the popup and its owning layer must still
-/// dismiss it, as before. `BTN_RIGHT` is unbound in the default config's
-/// on-canvas context (only plain `left` is), so this reaches the plain
-/// forward path and exercises the popup grab's own dismiss-on-outside-click
-/// check rather than a mouse binding that would swallow the press itself.
 #[test]
 fn press_outside_a_grabbed_layer_popup_dismisses_it() {
     let mut f = Fixture::new();
@@ -172,9 +142,6 @@ fn press_outside_a_grabbed_layer_popup_dismisses_it() {
     f.double_roundtrip(id);
 }
 
-/// While a layer's popup holds the pointer grab, an `anywhere` binding pressed
-/// over the layer leaves the press to that grab. A pan grab installed in its
-/// place would leave the menu open with nothing to dismiss it.
 #[test]
 fn an_anywhere_pan_over_a_layer_with_a_grabbed_popup_leaves_the_grab_alone() {
     let mut f = Fixture::new();
@@ -185,7 +152,6 @@ fn an_anywhere_pan_over_a_layer_with_a_grabbed_popup_leaves_the_grab_alone() {
     let (layer_surface, layer_root, popup_surface, layer_topleft) =
         setup_focused_layer_with_grabbed_popup(&mut f, id, &device);
 
-    // The layer's bottom row, below the popup.
     let popup_pos = f.client(id).popup(&popup_surface).pending_configure.pos;
     assert!(
         popup_pos.1 + 100 < 145,
@@ -221,14 +187,10 @@ fn an_anywhere_pan_over_a_layer_with_a_grabbed_popup_leaves_the_grab_alone() {
     f.double_roundtrip(id);
 }
 
-/// A `Top` bar on the output the compositor picks.
 fn map_bar(f: &mut Fixture, id: ClientId) -> wayland_client::protocol::wl_surface::WlSurface {
     map_layer_on(f, id, None, zwlr_layer_shell_v1::Layer::Top)
 }
 
-/// A 300×40 layer on `layer`, anchored to the top edge of `output` (the
-/// compositor's pick when `None`): screen (810,0)-(1110,40) on a 1920-wide
-/// output.
 fn map_layer_on(
     f: &mut Fixture,
     id: ClientId,
@@ -253,8 +215,6 @@ fn map_layer_on(
     surface
 }
 
-/// A tray menu on a bar that stays `None` the whole time: popup + grab right
-/// after a right-click. The grab must install and the popup must stay mapped.
 #[test]
 fn tray_popup_on_none_interactivity_bar_stays_open() {
     let mut f = Fixture::new();
@@ -264,7 +224,6 @@ fn tray_popup_on_none_interactivity_bar_stays_open() {
 
     let bar = map_bar(&mut f, id);
 
-    // Right-click the bar (the shell opens the menu on release).
     pointer_to_screen(&mut f, &device, Point::from((900.0, 8.0)));
     press(&mut f, &device, BTN_RIGHT);
     release(&mut f, &device, BTN_RIGHT);
@@ -294,9 +253,6 @@ fn tray_popup_on_none_interactivity_bar_stays_open() {
     f.double_roundtrip(id);
 }
 
-/// A shell's tray menu sequence: right-click with the bar at `None`, then flip
-/// the bar to `OnDemand` (so the popup can carry keyboard), then create + grab
-/// the popup.
 #[test]
 fn tray_popup_after_bar_flip_to_on_demand_stays_open() {
     let mut f = Fixture::new();
@@ -312,7 +268,6 @@ fn tray_popup_after_bar_flip_to_on_demand_stays_open() {
     release(&mut f, &device, BTN_RIGHT);
     f.double_roundtrip(id);
 
-    // The shell flips the bar to OnDemand before mapping the popup.
     let layer = f.client(id).layer(&bar);
     layer.set_configure_props(LayerConfigureProps {
         kb_interactivity: Some(zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand),
@@ -355,9 +310,6 @@ fn tray_popup_after_bar_flip_to_on_demand_stays_open() {
     f.double_roundtrip(id);
 }
 
-/// A bar left at `None` holds its tray menu with a pointer-only grab, which no
-/// focus recompute ends. Hiding the bar must end it, or a menu nobody can see
-/// keeps every other client from the pointer until the next click.
 #[test]
 fn hiding_a_bar_ends_its_tray_menus_pointer_grab() {
     let mut f = Fixture::new();
@@ -408,8 +360,6 @@ fn hiding_a_bar_ends_its_tray_menus_pointer_grab() {
     );
 }
 
-/// A bar flipped to `OnDemand` must hold on-demand keyboard focus after a
-/// click on it.
 #[test]
 fn bar_flipped_to_on_demand_gains_focus_after_flip() {
     let mut f = Fixture::new();
@@ -427,8 +377,6 @@ fn bar_flipped_to_on_demand_gains_focus_after_flip() {
     layer.commit();
     f.double_roundtrip(id);
 
-    // Move the pointer over the bar and click — an OnDemand layer gains focus
-    // on click.
     pointer_to_screen(&mut f, &device, Point::from((900.0, 8.0)));
     press(&mut f, &device, BTN_LEFT);
     release(&mut f, &device, BTN_LEFT);
@@ -448,7 +396,6 @@ fn bar_flipped_to_on_demand_gains_focus_after_flip() {
     );
 }
 
-/// The server-side surface of the one layer mapped on `output`.
 fn layer_root_on(
     output: &smithay::output::Output,
 ) -> smithay::reexports::wayland_server::protocol::wl_surface::WlSurface {
@@ -461,7 +408,6 @@ fn layer_root_on(
     map.layers().next().unwrap().wl_surface().clone()
 }
 
-/// Switch `bar`'s keyboard interactivity, as a shell does as it opens a menu.
 pub(super) fn set_interactivity(
     f: &mut Fixture,
     id: ClientId,
@@ -477,8 +423,6 @@ pub(super) fn set_interactivity(
     f.double_roundtrip(id);
 }
 
-/// Open a popup on `bar` and grab it with `serial` before its first buffer,
-/// the order a menu opens in. Returns the popup's client surface.
 fn open_grabbed_layer_popup(
     f: &mut Fixture,
     id: ClientId,
@@ -497,10 +441,6 @@ fn open_grabbed_layer_popup(
     popup_surface
 }
 
-/// Open a popup on `bar`, grabbing with `serial` before its initial commit,
-/// and stop before its first buffer. The grab is answered inside that initial
-/// commit, which recomputes no focus, so a grab wrongly accepted there stays
-/// live until a later commit. Returns the popup's client surface.
 fn request_layer_popup_grab(
     f: &mut Fixture,
     id: ClientId,
@@ -515,8 +455,6 @@ fn request_layer_popup_grab(
     popup_surface
 }
 
-/// The grab on `popup` was refused: its menu is dismissed and neither the
-/// pointer nor the keyboard is left grabbed.
 fn assert_popup_grab_refused(
     f: &mut Fixture,
     id: ClientId,
@@ -540,8 +478,6 @@ fn assert_popup_grab_refused(
     );
 }
 
-/// Map an 800×600 window and make it fullscreen on the active output. Returns
-/// its server-side surface.
 pub(super) fn fullscreen_game(
     f: &mut Fixture,
     id: ClientId,
@@ -554,8 +490,6 @@ pub(super) fn fullscreen_game(
     server_surface(&window_by_app_id(f, "game").unwrap())
 }
 
-/// Output `fullscreen` shows the fullscreen window `game`, which holds the
-/// keyboard; output `clear` shows none. `bar_client` has mapped nothing yet.
 pub(super) struct TwoOutputs {
     pub(super) f: Fixture,
     pub(super) fullscreen: smithay::output::Output,
@@ -594,10 +528,6 @@ pub(super) fn two_outputs() -> TwoOutputs {
     }
 }
 
-/// A popup grab refused for clobbering an unrelated live grab moves no focus:
-/// a bar switched to `OnDemand` must not take the keyboard for a menu that
-/// never opened, and the menu is dismissed. `open` opens it in one of the two
-/// orders a grab can arrive in.
 fn assert_a_clobbering_popup_grab_is_refused(
     open: fn(
         &mut Fixture,
@@ -606,7 +536,6 @@ fn assert_a_clobbering_popup_grab_is_refused(
         u32,
     ) -> wayland_client::protocol::wl_surface::WlSurface,
 ) {
-    // Far from the serial counter, which every test in the process advances.
     let earlier_grab_serial = u32::MAX - 1;
     let refused_grab_serial = u32::MAX;
 
@@ -624,8 +553,6 @@ fn assert_a_clobbering_popup_grab_is_refused(
         "test setup bug: the window must hold the keyboard"
     );
 
-    // A grab that has come and gone leaves its serial on the seat, so the
-    // bar's grab is checked against a previous serial no live grab holds.
     let earlier = f.client(wid).create_popup(&window);
     let earlier_surface = earlier.surface.clone();
     earlier.commit();
@@ -669,7 +596,6 @@ fn assert_a_clobbering_popup_grab_is_refused(
         "test setup bug: the flip alone must not move the keyboard"
     );
 
-    // Held on the window: a live click grab under a serial of its own.
     press(&mut f, &device, BTN_LEFT);
     assert!(
         f.state().seat.get_pointer().unwrap().is_grabbed(),
@@ -699,24 +625,17 @@ fn a_refused_popup_grab_leaves_keyboard_focus_alone() {
     assert_a_clobbering_popup_grab_is_refused(open_grabbed_layer_popup);
 }
 
-/// Refused inside the menu's initial commit, before the menu is in its bar's
-/// popup tree.
 #[test]
 fn a_popup_grab_refused_on_its_initial_commit_still_dismisses_the_menu() {
     assert_a_clobbering_popup_grab_is_refused(request_layer_popup_grab);
 }
 
-/// The root of the popup grab asciiwm holds, if any.
 fn popup_grab_root(
     f: &mut Fixture,
 ) -> Option<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface> {
     f.state().popup_grab.as_ref().map(|g| g.root.clone())
 }
 
-/// One popup grab chain per seat, and a grab that doesn't extend it is a
-/// protocol error that disconnects its client. A bar's menu opened while a
-/// window's menu holds the chain is dismissed instead, its client still
-/// connected.
 #[test]
 fn a_bar_menu_opened_over_a_windows_menu_is_dismissed_without_killing_the_bar() {
     let mut f = Fixture::new();
@@ -751,8 +670,6 @@ fn a_bar_menu_opened_over_a_windows_menu_is_dismissed_without_killing_the_bar() 
     );
 }
 
-/// The reverse order: a tray menu's pointer-only grab leaves the keyboard on
-/// the window, whose own menu then asks for a grab on another root.
 #[test]
 fn a_windows_menu_opened_over_a_tray_menu_is_dismissed_without_killing_the_app() {
     let mut f = Fixture::new();
@@ -793,8 +710,6 @@ fn a_windows_menu_opened_over_a_tray_menu_is_dismissed_without_killing_the_app()
     );
 }
 
-/// A menu open at lock time closes with its grab chain, which would otherwise
-/// outlive the lock and refuse every other root's menu after it.
 #[test]
 fn locking_the_session_closes_an_open_menu_and_ends_its_grab() {
     let mut f = Fixture::new();
@@ -832,9 +747,6 @@ fn locking_the_session_closes_an_open_menu_and_ends_its_grab() {
     );
 }
 
-/// A client swapping one bar's tray menu for another's destroys the first and
-/// grabs the second in one flush. The destroyed menu holds no live chain, so
-/// the second menu is honoured.
 #[test]
 fn a_tray_menu_swapped_for_another_bars_in_one_flush_is_honoured() {
     let mut f = Fixture::new();
@@ -873,9 +785,6 @@ fn a_tray_menu_swapped_for_another_bars_in_one_flush_is_honoured() {
     );
 }
 
-/// The swap above with menus that take the keyboard. Granting the second bar
-/// on-demand focus moves the keyboard off the first menu's root, which must
-/// not end the first menu's grab on the chain the second menu already holds.
 #[test]
 fn a_keyboard_tray_menu_swapped_for_another_bars_in_one_flush_stays_open_and_closable() {
     let mut f = Fixture::new();
@@ -938,10 +847,6 @@ fn a_keyboard_tray_menu_swapped_for_another_bars_in_one_flush_stays_open_and_clo
     );
 }
 
-/// A bar destroyed under its open tray menu leaves a chain whose root is dead
-/// but whose menu lives, until the next pointer-focus pull ends it. A window's
-/// menu asking for a grab before that pull is dismissed, its client still
-/// connected.
 #[test]
 fn a_windows_menu_opened_over_a_dead_bars_live_tray_menu_is_dismissed_without_killing_the_app() {
     use smithay::utils::IsAlive;
@@ -958,8 +863,6 @@ fn a_windows_menu_opened_over_a_dead_bars_live_tray_menu_is_dismissed_without_ki
     let bar = map_bar(&mut f, bid);
     open_grabbed_layer_popup(&mut f, bid, &bar, 1);
 
-    // Client requests only, so no pull runs between the bar's death and the
-    // window's grab.
     let layer = f.client(bid).layer(&bar);
     layer.layer_surface.destroy();
     layer.surface.destroy();
@@ -985,9 +888,6 @@ fn a_windows_menu_opened_over_a_dead_bars_live_tray_menu_is_dismissed_without_ki
     );
 }
 
-/// A fullscreen window hides the bar, so the bar may not grab for its menu,
-/// which would take the keyboard from that window at the next key press, even
-/// with the pointer parked where the bar would be.
 #[test]
 fn a_bar_hidden_behind_a_fullscreen_window_does_not_take_the_keyboard_for_its_popup() {
     let mut f = Fixture::new();
@@ -1030,9 +930,6 @@ fn a_bar_hidden_behind_a_fullscreen_window_does_not_take_the_keyboard_for_its_po
     assert_popup_grab_refused(&mut f, bid, &popup);
 }
 
-/// A hidden bar that stays at `None` would take a pointer-only grab, which
-/// nothing ends before the next click: the fullscreen window would lose the
-/// pointer to a menu nobody can see.
 #[test]
 fn a_bar_hidden_behind_a_fullscreen_window_does_not_take_the_pointer_for_its_popup() {
     let mut f = Fixture::new();
@@ -1090,8 +987,6 @@ fn a_bar_hidden_by_a_null_buffer_cannot_grab_for_its_popup() {
     layer.attach_null();
     layer.commit();
     f.double_roundtrip(bid);
-    // smithay's reset on the null commit wiped the flip: the fresh initial
-    // commit asks for `OnDemand` again, still with no buffer.
     let layer = f.client(bid).layer(&bar);
     layer.set_configure_props(LayerConfigureProps {
         size: Some((300, 40)),
@@ -1113,15 +1008,12 @@ fn a_bar_hidden_by_a_null_buffer_cannot_grab_for_its_popup() {
     );
 }
 
-/// Places a layer with the `widget` namespace on the canvas.
 const CANVAS_WIDGET: &str = r#"
 [[window_rules]]
 app_id = "widget"
 position = [0, 0]
 "#;
 
-/// Map a 200×150 layer the `widget` rule places on the canvas. Returns its
-/// client surface.
 fn map_canvas_widget(
     f: &mut Fixture,
     id: ClientId,
@@ -1185,8 +1077,6 @@ fn a_canvas_layer_hidden_by_a_null_buffer_cannot_grab_for_its_popup() {
     assert_popup_grab_refused(&mut f, id, &popup);
 }
 
-/// Whether a bar is hidden is read on the bar's own output: a fullscreen
-/// window there hides it, though the active output shows none.
 #[test]
 fn a_bar_hidden_on_its_own_output_does_not_take_the_keyboard_while_another_output_is_active() {
     let TwoOutputs {
@@ -1226,8 +1116,6 @@ fn a_bar_hidden_on_its_own_output_does_not_take_the_keyboard_while_another_outpu
         "test setup bug: the active output must show no fullscreen window"
     );
 
-    // Grabbed on the menu's buffer commit, so the menu is in its bar's popup
-    // tree when the refusal dismisses it.
     let popup = open_grabbed_layer_popup(&mut f, bar_client, &bar, 1);
 
     assert_eq!(
@@ -1238,9 +1126,6 @@ fn a_bar_hidden_on_its_own_output_does_not_take_the_keyboard_while_another_outpu
     assert_popup_grab_refused(&mut f, bar_client, &popup);
 }
 
-/// Whether a bar is hidden is read on the bar's own output: with no
-/// fullscreen window there, its menu gets the keyboard though the active
-/// output shows one.
 #[test]
 fn a_bar_visible_on_its_own_output_gets_the_keyboard_while_a_fullscreen_output_is_active() {
     let TwoOutputs {
@@ -1299,8 +1184,6 @@ fn a_bar_visible_on_its_own_output_gets_the_keyboard_while_a_fullscreen_output_i
     );
 }
 
-/// An `Overlay` layer stays above a fullscreen window, so its menu gets the
-/// keyboard there.
 #[test]
 fn an_overlay_layer_over_a_fullscreen_window_gets_the_keyboard_for_its_popup() {
     let mut f = Fixture::new();
@@ -1349,9 +1232,6 @@ fn an_overlay_layer_over_a_fullscreen_window_gets_the_keyboard_for_its_popup() {
     );
 }
 
-/// The grant does not depend on where the mouse pointer is: a menu opened by
-/// a touch tap on the bar stays open with the pointer on another client's
-/// window.
 #[test]
 fn a_tray_menu_opened_by_a_touch_tap_stays_open_while_the_pointer_rests_on_another_window() {
     let mut f = Fixture::new();
@@ -1409,11 +1289,8 @@ fn a_tray_menu_opened_by_a_touch_tap_stays_open_while_the_pointer_rests_on_anoth
     );
 }
 
-/// The grab's serial names the client's input event; the keyboard enter the
-/// grant sends takes a serial of the compositor's own.
 #[test]
 fn the_grants_keyboard_enter_carries_the_compositors_own_serial_not_the_grabs() {
-    // Far from the serial counter, which every test in the process advances.
     let grab_serial = u32::MAX - 2;
 
     let mut f = Fixture::new();
@@ -1448,9 +1325,6 @@ fn the_grants_keyboard_enter_carries_the_compositors_own_serial_not_the_grabs() 
     );
 }
 
-/// The mirror of the test below: an exclusive bar already holding the keyboard
-/// loses it to a window that goes fullscreen over it, and gets it back when
-/// the window leaves fullscreen.
 #[test]
 fn an_exclusive_bar_yields_the_keyboard_to_a_window_that_goes_fullscreen_over_it() {
     let mut f = Fixture::new();
@@ -1499,9 +1373,6 @@ fn an_exclusive_bar_yields_the_keyboard_to_a_window_that_goes_fullscreen_over_it
     );
 }
 
-/// A fullscreen window hides the Top layer on its output, so an exclusive bar
-/// there cannot take the keyboard from it: typing would go to a surface the
-/// user cannot see. The fullscreen exit uncovers the bar, and the bar takes it.
 #[test]
 fn an_exclusive_layer_hidden_under_a_fullscreen_window_takes_the_keyboard_only_once_uncovered() {
     let mut f = Fixture::new();
@@ -1543,8 +1414,6 @@ fn an_exclusive_layer_hidden_under_a_fullscreen_window_takes_the_keyboard_only_o
     );
 }
 
-/// The fullscreen window hides layers on its own output only: an exclusive
-/// bar on the other output is in plain view and takes the keyboard.
 #[test]
 fn an_exclusive_layer_on_another_output_than_the_fullscreen_window_takes_the_keyboard() {
     let TwoOutputs {
@@ -1573,8 +1442,6 @@ fn an_exclusive_layer_on_another_output_than_the_fullscreen_window_takes_the_key
     );
 }
 
-/// Overlay draws above a fullscreen window, so an exclusive Overlay layer (a
-/// lock prompt, a launcher) still takes the keyboard from it.
 #[test]
 fn an_exclusive_overlay_layer_over_a_fullscreen_window_takes_the_keyboard() {
     let mut f = Fixture::new();
@@ -1596,11 +1463,8 @@ fn an_exclusive_overlay_layer_over_a_fullscreen_window_takes_the_keyboard() {
     );
 }
 
-/// `alt+left` moves a window by default.
 const KEY_LEFTALT: u32 = 56;
 
-/// A tray menu, pointer grab only, open on a bar that never takes the
-/// keyboard. Returns the bar and the menu's client surfaces.
 fn open_tray_menu(
     f: &mut Fixture,
     id: ClientId,
@@ -1626,9 +1490,6 @@ fn open_tray_menu(
     (bar, menu)
 }
 
-/// Map a window for `id` at canvas `(600, 400)` with the camera at the canvas
-/// origin, so it spans screen (600,400)-(1000,700). Returns its client surface
-/// and the server window.
 pub(super) fn window_at_600_400(
     f: &mut Fixture,
     id: ClientId,
@@ -1663,9 +1524,6 @@ fn alt_drag(f: &mut Fixture, device: &FakeDevice, from: Point<f64, Logical>, by:
     key_release(f, KEY_LEFTALT);
 }
 
-/// A bare press on empty canvas starts a pan, which takes the pointer from an
-/// open tray menu. The menu goes with it: left open, nothing could dismiss it,
-/// and its grab chain would refuse every other root's menu.
 #[test]
 fn a_canvas_pan_dismisses_an_open_tray_menu() {
     let mut f = Fixture::new();
@@ -1763,8 +1621,6 @@ fn moving_a_window_dismisses_its_own_menu_and_returns_it_the_keyboard() {
     f.double_roundtrip(id);
 }
 
-/// Once a pan has dismissed a tray menu, nothing of its grab is left to
-/// refuse the next client's menu.
 #[test]
 fn a_windows_menu_opens_after_a_pan_dismissed_a_tray_menu() {
     let mut f = Fixture::new();
@@ -1812,17 +1668,10 @@ fn a_windows_menu_opens_after_a_pan_dismissed_a_tray_menu() {
     f.double_roundtrip(bid);
 }
 
-/// A point on the menu [`open_window_menu`] opens on the [`window_at_600_400`]
-/// window that lies over the window.
 const MENU_OVER_WINDOW: (f64, f64) = (650.0, 425.0);
-/// A point on the same menu where it overhangs bare canvas.
 const MENU_OVER_CANVAS: (f64, f64) = (540.0, 370.0);
-/// Bare canvas, clear of every window and menu these tests open.
 const OUTSIDE: (f64, f64) = (300.0, 800.0);
 
-/// Open a grabbed 200x100 menu on the window `surface`, centered on its
-/// top-left corner: on the [`window_at_600_400`] window it spans screen
-/// (500,350)-(700,450), a quarter of it over the window.
 pub(super) fn open_window_menu(
     f: &mut Fixture,
     id: ClientId,
@@ -1860,8 +1709,6 @@ pub(super) fn click_at(f: &mut Fixture, device: &FakeDevice, at: (f64, f64)) {
     release(f, device, BTN_LEFT);
 }
 
-/// Presses inside a window's menu are the menu's, over the window and where
-/// the menu overhangs bare canvas alike.
 #[test]
 fn presses_inside_a_windows_menu_keep_it_open_and_reach_its_client() {
     let mut f = Fixture::new();
@@ -1890,8 +1737,6 @@ fn presses_inside_a_windows_menu_keep_it_open_and_reach_its_client() {
     f.double_roundtrip(id);
 }
 
-/// A press on the menu's own parent window goes to that client, which decides
-/// whether its menu closes: the compositor does not dismiss it.
 #[test]
 fn a_press_on_the_menus_parent_window_leaves_the_menu_to_its_client() {
     let mut f = Fixture::new();
@@ -1960,8 +1805,6 @@ fn a_submenu_opened_by_the_pointer_stays_open_until_a_press_outside_closes_both(
     f.double_roundtrip(id);
     let submenu = open_grabbed_popup(&mut f, id, &menu, 2);
     grow_popup(&mut f, id, &submenu, (200, 100));
-    // Centered on the menu's corner (500,350), the submenu spans
-    // (400,300)-(600,400).
     pointer_to_screen(&mut f, &device, Point::from((450.0, 320.0)));
     f.double_roundtrip(id);
     assert!(
@@ -1985,7 +1828,6 @@ fn a_submenu_opened_by_the_pointer_stays_open_until_a_press_outside_closes_both(
     f.double_roundtrip(id);
 }
 
-/// A pinned window's menu lives in screen space with it.
 #[test]
 fn a_pinned_windows_menu_stays_open_for_a_press_inside_and_closes_for_one_outside() {
     let mut f = Fixture::with_config(config(
@@ -2011,8 +1853,6 @@ size = [200, 150]
         !window_and_menu.contains(Point::from(OUTSIDE)),
         "test setup bug: the outside point must miss the pinned window and its menu"
     );
-    // Left of the window, on the menu: a pick missing the menu finds canvas
-    // here, not the menu's own parent.
     let overhang = (pin.x - 50.0, pin.y + 25.0);
     assert!(
         overhang.0 >= 0.0 && overhang.1 >= 0.0,
@@ -2042,8 +1882,6 @@ fn hovering_from_a_windows_menu_onto_another_clients_window_keeps_the_menu_open(
     hover_from_a_windows_menu_onto_another_clients_window(Fixture::new());
 }
 
-/// The same with hover focus on, where the hover must not move the keyboard
-/// off the menu's window while its grab lives.
 #[test]
 fn hovering_from_a_windows_menu_with_focus_follows_mouse_keeps_the_menu_open() {
     hover_from_a_windows_menu_onto_another_clients_window(Fixture::with_config(config(

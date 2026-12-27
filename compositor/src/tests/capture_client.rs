@@ -1,9 +1,3 @@
-//! Test-client side of the two screen-capture protocols, wlr-screencopy and
-//! ext-image-copy-capture, with the ext foreign-toplevel list that names the
-//! windows an ext session can capture. The managers are bound through a
-//! registry of their own, so a scenario opts in with
-//! [`Client::bind_capture_globals`] and other clients are unaffected.
-
 use std::os::fd::AsFd as _;
 use std::os::unix::fs::FileExt as _;
 use std::sync::{Arc, Mutex};
@@ -41,35 +35,25 @@ pub struct CaptureGlobals {
     pub output_sources: Option<ExtOutputImageCaptureSourceManagerV1>,
     pub toplevel_sources: Option<ExtForeignToplevelImageCaptureSourceManagerV1>,
     pub image_copy: Option<ExtImageCopyCaptureManagerV1>,
-    /// Every window the foreign-toplevel list announced.
     pub toplevels: Vec<ExtForeignToplevelHandleV1>,
 }
 
 pub type Globals = Arc<Mutex<CaptureGlobals>>;
 
-/// The app_id a foreign-toplevel handle announced.
 type ToplevelAppId = Arc<Mutex<Option<String>>>;
 
-/// What the compositor said about one wlr frame or ext session/frame.
 #[derive(Default, Debug)]
 pub struct CaptureRecord {
-    /// wlr `buffer` as (width, height, stride), or ext `buffer_size` with a
-    /// stride of zero.
     pub shm: Option<(i32, i32, i32)>,
-    /// wlr `damage` as (x, y, width, height).
     pub damage: Option<(u32, u32, u32, u32)>,
     pub ready: bool,
-    /// The frame's timestamp: wlr `ready`, ext `presentation_time`.
     pub presented: Option<std::time::Duration>,
     pub failed: bool,
-    /// The ext frame's `failed` reason.
     pub failure_reason: Option<ext_image_copy_capture_frame_v1::FailureReason>,
 }
 
 pub type Record = Arc<Mutex<CaptureRecord>>;
 
-/// A client-allocated shm buffer for a capture to land in. `file` backs the
-/// whole pool, which can be larger than the buffer inside it.
 pub struct CaptureBuffer {
     file: std::fs::File,
     _pool: WlShmPool,
@@ -77,7 +61,6 @@ pub struct CaptureBuffer {
 }
 
 impl CaptureBuffer {
-    /// Every byte of the pool, buffer and slack alike.
     pub fn pool_bytes(&self) -> Vec<u8> {
         let len = self.file.metadata().unwrap().len() as usize;
         let mut bytes = vec![0u8; len];
@@ -87,7 +70,6 @@ impl CaptureBuffer {
 }
 
 impl Client {
-    /// Bind the capture managers. They arrive on the next roundtrip.
     pub fn bind_capture_globals(&mut self) -> Globals {
         let globals = Globals::default();
         let _registry = self.display.get_registry(&self.qh, globals.clone());
@@ -104,9 +86,6 @@ impl Client {
             .unwrap_or_else(|| panic!("no wl_output named {name}"))
     }
 
-    /// Ask for a wlr-screencopy of the whole output, or of `region` (logical
-    /// `x, y, w, h` inside it). The buffer parameters arrive on the next
-    /// roundtrip.
     pub fn wlr_capture(
         &mut self,
         globals: &Globals,
@@ -126,9 +105,6 @@ impl Client {
         (frame, record)
     }
 
-    /// A `size` buffer of `format` at `offset` into a pool of `pool_len`
-    /// bytes, its rows `stride` apart, every pool byte set to `fill` first so
-    /// a test can tell what the compositor wrote.
     pub fn capture_buffer(
         &mut self,
         format: wl_shm::Format,
@@ -149,8 +125,6 @@ impl Client {
         }
     }
 
-    /// An ext-image-copy-capture session on `output`, without cursors. Its
-    /// buffer constraints arrive on the next roundtrip.
     pub fn ext_capture_session(
         &mut self,
         globals: &Globals,
@@ -163,7 +137,6 @@ impl Client {
         )
     }
 
-    /// [`Client::ext_capture_session`] with the cursors painted in.
     pub fn ext_cursor_capture_session(
         &mut self,
         globals: &Globals,
@@ -199,9 +172,6 @@ impl Client {
         (session, record)
     }
 
-    /// An ext-image-copy-capture session on the window the foreign-toplevel
-    /// list announced with `app_id`. Its buffer constraints arrive on the next
-    /// roundtrip.
     pub fn ext_toplevel_capture_session(
         &mut self,
         globals: &Globals,
@@ -250,7 +220,6 @@ impl Client {
     }
 }
 
-/// A protocol timestamp's split seconds and nanoseconds.
 fn stamp(tv_sec_hi: u32, tv_sec_lo: u32, tv_nsec: u32) -> std::time::Duration {
     std::time::Duration::new((u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo), tv_nsec)
 }

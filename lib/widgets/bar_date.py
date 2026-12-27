@@ -19,7 +19,6 @@ def ink(code, word, scale):
     box, _ = layout.get_pixel_extents()
     if layout.get_unknown_glyphs_count() or not box.width or not box.height:
         return None
-    # Share a baseline across words, including descenders like Д and Arabic dots.
     if code in ('ru', 'ar'):
         sample = 'НД' if code == 'ru' else 'سبت أبريل'
         ref, _ = lang.drawn(cr, sample).get_pixel_extents()
@@ -33,7 +32,6 @@ def ink(code, word, scale):
     cr.move_to(1 - box.x, 1 - box.y)
     PangoCairo.layout_path(cr, layout)
     cr.clip()
-    # Leave a little ink under the letters so fine strokes and vowel marks survive.
     cr.paint_with_alpha(.24)
     cr.select_font_face('DejaVu Sans Mono', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     cr.set_font_size(5.5)
@@ -50,10 +48,9 @@ def layout(lib, text, code, scale):
     text = text.upper().replace('.', '')
     if code in ('en', 'fr'):
         text = lang.bare(text)
-    if code == 'ar':  # the bar itself stays left-to-right; keep numerals in reading order
+    if code == 'ar':
         text = ' '.join(reversed(text.split()))
     runs, x = [], 0
-    # In 月 / 日 dates the month is numeric too, and there may be no spaces at all.
     numbers = list(re.finditer(r'[0-9]+', text))
     if not numbers:
         return 0, ()

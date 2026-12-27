@@ -1,7 +1,3 @@
-// Eighth set, continued: water, fire and sand. Included after legends.h.
-
-// ---- wave: a great woodblock wave. The breaker is a ribbon between two
-// curves (its back and its hollow face), so its lines run up and over the lip.
 #define WV_N 220
 #define WV_DROPS 420
 typedef struct {
@@ -14,12 +10,12 @@ static Point wv_cubic(Point a, Point b, Point c0, Point d, float t) {
     float u = 1 - t, A = u * u * u, B = 3 * u * u * t, C = 3 * u * t * t, D = t * t * t;
     return P(A * a.x + B * b.x + C * c0.x + D * d.x, A * a.y + B * b.y + C * c0.y + D * d.y);
 }
-static float wv_sea(int row, float x) { // surface height of a swell row
+static float wv_sea(int row, float x) {
     static const float base0[] = {.24f, .50f, .72f}, amp[] = {.022f, .055f, .085f}, len[] = {5.2f, 3.1f, 2.1f}, run[] = {.5f, .85f, 1.15f};
     float t = lg_time * run[row], y = base0[row] + amp[row] * (sinf(x * len[row] - t + row * 2) + .45f * sinf(x * len[row] * 2.3f - t * 1.7f + row));
-    return y - (row ? .10f * coast * expf(-sq((x - lg_px) * 2.6f)) : 0); // the pointer pulls the water up
+    return y - (row ? .10f * coast * expf(-sq((x - lg_px) * 2.6f)) : 0);
 }
-static Ink wv_blue(float q) { // q: 0 pale .. 1 deep
+static Ink wv_blue(float q) {
     static const float c[4][3] = {{.80f, .86f, .80f}, {.33f, .56f, .70f}, {.13f, .31f, .56f}, {.055f, .13f, .31f}};
     q = sat(q) * 2.999f;
     int k = q;
@@ -50,7 +46,7 @@ static void wv_boat(float x, int row, float size) {
             if (fabsf(u) < .32f && v > rail && v < keel) {
                 float l = .80f - 3.2f * (v - rail);
                 lg_buf[j * GW + i] = (Ink){1.0f * l, .70f * l, .36f * l, .62f, v - rail < .022f ? '=' : keel - v < .02f ? '_' : 0};
-            } else if (fabsf(u) < .23f && v <= rail && v > rail - .062f) { // rowers bent over their oars
+            } else if (fabsf(u) < .23f && v <= rail && v > rail - .062f) {
                 float k = u / .058f, f = k - floorf(k) - .5f, h = (rail - v) / .062f;
                 if (fabsf(f) < .40f - .18f * h)
                     lg_buf[j * GW + i] = h > .58f ? (Ink){.22f, .15f, .12f, .8f, 'o'} : (Ink){.30f, .46f, .70f, .75f, 'n'};
@@ -66,7 +62,6 @@ static void wave(bool first) {
     bool slam = lg_flick(11, 2.2f);
     if (slam)
         wv_vel = 5.2f;
-    // Breaking: it falls fast, then the sea takes its time to rear up again.
     wv_vel += (-(wv_fall > .02f ? 1.15f : 0) - wv_vel * 1.1f) * dt * 2.2f;
     wv_fall += wv_vel * dt;
     if (wv_fall > 1)
@@ -76,7 +71,6 @@ static void wave(bool first) {
     wv_x += (lg_px - wv_x) * (1 - expf(-dt * 1.3f));
     float heave = .5f + .5f * sinf(lg_time * .62f), f = wv_fall, up = 1 - f;
 
-    // Evening sky with a graded band, and the mountain a long way off.
     float hill = .42f - lg_px * .05f;
     for (int j = 0; j < GH; j++)
         for (int i = 0; i < GW; i++) {
@@ -95,7 +89,6 @@ static void wave(bool first) {
     wv_swell(0);
     wv_boat(fmodf(lg_time * .035f + 1.2f, 2 * side + 1) - side - .5f, 0, .55f);
 
-    // Control points of the breaker. The lip reaches for the pointer.
     float bx = wv_x - .78f, reach = .10f * heave;
     float ax = bx + .10f + .24f * f, ay = mixf(-.80f + .10f * heave + .10f * lg_py, .22f, f * f);
     float tx0 = mixf(bx + .80f + reach, bx + 1.18f, f), ty0 = mixf(-.36f + .14f * heave + .14f * lg_py, .60f, f);
@@ -125,7 +118,6 @@ static void wave(bool first) {
             }
         }
     }
-    // Claws of foam along the lip: hooked fingers, each with smaller ones.
     const Ink foam = {1.0f, .97f, .86f, .92f, 0}, shade0 = {.60f, .74f, .78f, .6f, 0};
     for (int n = 0; n < 64; n++) {
         float r = rand1(n + 7), q = n < 40 ? mixf(.50f, 1, n / 39.f) : mixf(1, .74f, (n - 40) / 23.f);
@@ -134,7 +126,7 @@ static void wave(bool first) {
         float dx = c0[k + 1].x - c0[k].x, dy = c0[k + 1].y - c0[k].y, l = 1 / fmaxf(hypotf(dx, dy), 1e-5f), sgn = n < 40 ? 1 : -.55f;
         float ang = atan2f(-dx * l * sgn, dy * l * sgn), size = (.045f + .075f * r) * (.35f + .65f * sat((q - .45f) * 3)) * (.8f + .3f * f);
         ang += .35f * sinf(lg_time * 1.7f + n);
-        for (int a = 0; a < 3; a++) { // main finger and two side hooks
+        for (int a = 0; a < 3; a++) {
             float x = c0[k].x, y = c0[k].y, h = ang + (a - 1) * .75f;
             for (int e = 0; e < 11; e++) {
                 float g = e / 10.f, w = size * (.27f * (1 - g) + .03f);
@@ -145,11 +137,10 @@ static void wave(bool first) {
                     lg_put(lg_i(px), lg_j(py), z);
                 }
                 x += cosf(h) * size * .23f, y += sinf(h) * size * .23f;
-                h += (.10f + .26f * g) * (cosf(h) > -.2f || n >= 40 ? 1 : -1); // they all hook downwards
+                h += (.10f + .26f * g) * (cosf(h) > -.2f || n >= 40 ? 1 : -1);
             }
         }
     }
-    // Spray: a little from the lip always, a lot when the wave lands.
     int more = slam ? 0 : f > .55f && wv_vel > .1f ? 34 : (int)(dt * 60 + rand1(wv_new * 7 + 1)) * (f < .2f);
     for (int n = 0; n < more; n++) {
         WvDrop *d = &wv_drop[wv_new++ % WV_DROPS];
@@ -172,29 +163,27 @@ static void wave(bool first) {
             lg_put(lg_i(d->x), lg_j(d->y), (Ink){1.0f, .97f, .86f, .8f, d->life > .75f ? 'O' : d->life > .5f ? 'o' : d->life > .25f ? '*' : '.'});
     }
     wv_swell(2);
-    for (int k = 0; k < GW * GH; k++) { // a warm lantern at the pointer
+    for (int k = 0; k < GW * GH; k++) {
         float l = expf(-(sq(lg_x(k % GW) - lg_px) + sq(lg_y(k / GW) - lg_py)) * 5) * .30f;
         lg_buf[k].r *= .92f + l * 1.2f, lg_buf[k].g *= .92f + l, lg_buf[k].b *= .92f + .5f * l;
     }
     lg_show(.96f, .84f);
 }
 
-// ---- phoenix: the bird is drawn as strokes that also pour heat into a fire
-// simulation. Everything that looks like flame is that field.
 #define PX_TAIL 7
 #define PX_NODES 15
 #define PX_EMBERS 320
 static float *px_heat, *px_next;
 static Point px_pos, px_v, px_tail[PX_TAIL][PX_NODES];
 static WvDrop px_ember[PX_EMBERS];
-static float px_flap, px_dead; // px_dead: seconds since it burst; < 0 = alive
+static float px_flap, px_dead;
 static int px_new;
 static void px_fire(float x, float y, float h) {
     int i = lg_i(x), j = lg_j(y);
     if ((unsigned)i < (unsigned)GW && (unsigned)j < (unsigned)GH)
         px_heat[j * GW + i] = fmaxf(px_heat[j * GW + i], h);
 }
-static void px_quill(Point a, Point b, Point c0, float w, float heat, float glow) { // a feather
+static void px_quill(Point a, Point b, Point c0, float w, float heat, float glow) {
     int n = 2 + (int)((separation(a, b) + separation(b, c0)) * PH / CW * .55f);
     for (int s = 0; s <= n; s++) {
         float t = s / (float)n;
@@ -225,7 +214,6 @@ static void phoenix(bool first) {
                 px_tail[k][n] = P(lg_px + (k - 3) * .012f * n, lg_py + .06f * n);
         memset(px_ember, 0, sizeof px_ember);
     }
-    // A flick burns it to ash; it comes back out of its own embers.
     if (px_dead < 0 && lg_flick(24, 1.2f)) {
         px_dead = 0;
         for (int n = 0; n < 200; n++) {
@@ -240,15 +228,13 @@ static void phoenix(bool first) {
         if (px_dead > 3.1f)
             px_dead = -1, lg_rest = 0;
     }
-    // Flight: a damped spring towards a slow figure of eight round the pointer.
     float busy = px_dead >= 0 ? .25f : 1, gx0 = lg_px + .26f * sinf(lg_time * .55f), gy0 = lg_py * .72f - .10f + .13f * sinf(lg_time * 1.1f);
-    gx0 = fminf(fmaxf(gx0, -fmaxf(side - .85f, 0)), fmaxf(side - .85f, 0)); // keep both wings in view
+    gx0 = fminf(fmaxf(gx0, -fmaxf(side - .85f, 0)), fmaxf(side - .85f, 0));
     px_v.x += ((gx0 - px_pos.x) * 7 * busy - px_v.x * 3.4f) * dt, px_v.y += ((gy0 - px_pos.y) * 7 * busy - px_v.y * 3.4f) * dt;
     px_pos.x += px_v.x * dt, px_pos.y += px_v.y * dt;
     float speed = hypotf(px_v.x, px_v.y);
     px_flap += dt * (3.3f + 3.0f * sat(speed) + 2.5f * sat(-px_v.y));
 
-    // The fire moves first: up, sideways with the turbulence, and it cools.
     float lift = dt * PH / CH, cool = dt * .80f, keep = expf(-dt * 1.5f);
     for (int j = 0; j < GH; j++)
         for (int i = 0; i < GW; i++) {
@@ -262,13 +248,13 @@ static void phoenix(bool first) {
     for (int k = 0; k < GW * GH; k++)
         lg_buf[k] = SH_NONE;
     Point o = px_pos;
-    if (px_dead >= 0 && px_dead < .55f) // the shell of the blast
+    if (px_dead >= 0 && px_dead < .55f)
         for (int n = 0; n < 420; n++) {
             float a = n * tau / 420, r = px_dead * 2.0f + .05f * sinf(a * 7 + lg_time * 9);
             px_fire(o.x + cosf(a) * r, o.y + sinf(a) * r, 1.25f - 1.5f * px_dead);
             px_fire(o.x + cosf(a) * r * .9f, o.y + sinf(a) * r * .9f, 1.1f - 1.5f * px_dead);
         }
-    if (px_dead > .8f && px_dead < 2.7f) { // sparks spiral home and the heart beats
+    if (px_dead > .8f && px_dead < 2.7f) {
         float g = (px_dead - .8f) / 1.9f, r = .55f * powf(1 - g, 1.4f) + .02f;
         for (int n = 0; n < 9; n++) {
             float a = n * tau / 9 + px_dead * 5.5f;
@@ -286,14 +272,14 @@ static void phoenix(bool first) {
         float up = sinf(px_flap), late = sinf(px_flap - .75f), glow = .25f + .75f * grow;
         for (int w = -1; w <= 1; w += 2) {
             Point sh = P(.045f * w, -.07f), el = P(.28f * w, -.17f - .13f * up), wr = P(.56f * w, -.17f - .32f * up);
-            for (int k = 0; k < 13; k++) { // primaries at the wrist, secondaries along the arm
+            for (int k = 0; k < 13; k++) {
                 float t = k / 12.f, a = t < .5f ? t / .5f : 1, q = t < .5f ? 0 : (t - .5f) / .5f;
                 Point root = t < .5f ? lerp(wr, el, a) : lerp(el, sh, q);
                 float th = mixf(-.42f - .50f * up, 1.40f, powf(t, .66f)), len = mixf(.62f, .26f, powf(t, .7f)) * (.92f + .08f * cosf(k * 2.4f)), dr = .10f * (late - up) + .04f;
                 float ex = cosf(th) * w * len, ey = sinf(th) * len;
                 Point mid = P(root.x + ex * .55f, root.y + ey * .55f - .02f), end = P(root.x + ex, root.y + ey + dr * (1.2f - t) + .03f);
                 px_quill(PXP(root.x, root.y), PXP(mid.x, mid.y), PXP(end.x, end.y), .020f * sc, .80f, glow);
-                if (k % 2 == 0) // coverts
+                if (k % 2 == 0)
                     px_quill(PXP(root.x, root.y), PXP(root.x + ex * .2f, root.y + ey * .2f), PXP(root.x + ex * .42f, root.y + ey * .42f), .012f * sc, .5f, glow * 1.05f);
                 if (k < 5 && rand1(k + (int)(lg_time * 30) * 7 + w) > .80f) {
                     Point e = PXP(end.x, end.y);
@@ -302,7 +288,6 @@ static void phoenix(bool first) {
             }
             px_quill(PXP(sh.x, sh.y), PXP(el.x, el.y - .03f), PXP(wr.x, wr.y), .022f * sc, .5f, 1.15f * glow);
         }
-        // Tail: seven ropes that trail behind and end in an eye.
         for (int k = 0; k < PX_TAIL; k++) {
             float s = (k - 3) / 3.f;
             Point *n = px_tail[k];
@@ -319,7 +304,6 @@ static void phoenix(bool first) {
                 px_fire(e.x + cosf(a) * .028f * sc, e.y + sinf(a) * .036f * sc, .85f);
             lg_put(lg_i(e.x), lg_j(e.y), (Ink){.55f, 1.0f, .85f, .9f, '@'});
         }
-        // Body, neck and a crested head that looks at the pointer.
         float turn = fmaxf(-1, fminf(1, (lg_px - o.x) * 2.5f)), nod = .02f * up;
         for (float y = -.13f; y < .20f; y += .013f) {
             float w = .066f * sqrtf(fmaxf(0, 1 - sq((y - .02f) / .175f)));
@@ -333,7 +317,7 @@ static void phoenix(bool first) {
         Point head = P(.055f * turn, -.285f + nod), beak = P(head.x + .075f * (turn < 0 ? -1 : 1) * (.45f + .55f * fabsf(turn)), head.y + .022f);
         for (int e = -1; e <= 1; e++)
             px_quill(PXP(e * .020f, -.11f), PXP(-.030f * turn + e * .015f, -.20f), PXP(head.x + e * .012f, head.y), .012f * sc, .35f, 1.1f * glow);
-        for (int e = 0; e < 5; e++) { // crest
+        for (int e = 0; e < 5; e++) {
             float a = -LG_PI / 2 - turn * .5f + (e - 2) * .34f;
             px_quill(PXP(head.x, head.y - .02f), PXP(head.x + cosf(a) * .06f, head.y - .02f + sinf(a) * .06f), PXP(head.x + cosf(a) * .10f - .02f * turn, head.y - .02f + sinf(a) * .115f), .006f * sc, .5f, glow);
         }
@@ -359,7 +343,6 @@ static void phoenix(bool first) {
         if (d->life > 0 && (unsigned)i < (unsigned)GW && (unsigned)j < (unsigned)GH && lg_buf[j * GW + i].d < 0)
             lg_buf[j * GW + i] = (Ink){1.1f * sat(d->life * 1.6f), .55f * sat(d->life), .14f * d->life, .6f, d->life > .7f ? '*' : d->life > .35f ? '+' : '.'};
     }
-    // Compose: a cold valley at night, lit by the bird.
     float lit = px_dead >= 0 && px_dead < 2 ? .25f + 1.1f * expf(-px_dead * 2.5f) : .35f + .65f * grow;
     for (int j = 0; j < GH; j++)
         for (int i = 0; i < GW; i++) {
@@ -369,7 +352,7 @@ static void phoenix(bool first) {
             Ink p = inked(.022f + .05f * v, .030f + .055f * v, .085f + .11f * v, .09f + .06f * v);
             if (grain[k] > .988f && y < .3f)
                 p = (Ink){.55f, .58f, .72f, .2f, grain[k] > .996f ? '+' : '.'};
-            for (int r = 0; r < 3; r++) { // ridges, near ones catch the light
+            for (int r = 0; r < 3; r++) {
                 float t = .36f + .17f * r - (.20f - .03f * r) * noise((x + lg_px * .04f * (r + 1)) * (1.5f + r * .8f) + r * 31, 7) - .05f * noise(x * 9 + r * 11, 3);
                 if (y > t) {
                     float d = y - t, l = .55f + .20f * r, warm = glow * expf(-d * 7) * 1.7f;
@@ -378,7 +361,7 @@ static void phoenix(bool first) {
                 }
             }
             p.r += .16f * glow, p.g += .055f * glow, p.b += .020f * glow, p.d += .10f * glow;
-            if (h > .015f) { // black body, in the colours of a wood fire
+            if (h > .015f) {
                 float a = sat(h * 2.6f), q = sat(h);
                 Ink f = inked(.20f + .95f * sat(q * 1.35f), .025f + .16f * q + .66f * q * q * q, .035f + .03f * q + .26f * powf(q, 5), .14f + .80f * q);
                 p = lg_mix(p, f, a), p.ch = 0;
@@ -391,8 +374,6 @@ static void phoenix(bool first) {
     lg_show(.84f, .40f);
 }
 
-// ---- hourglass: every grain is simulated. The grid belongs to the glass, so
-// tilting or turning it only changes which way is down.
 #define HG_W 66
 #define HG_H 110
 static unsigned char hg_sand[HG_H][HG_W];
@@ -400,7 +381,7 @@ static bool hg_in[HG_H][HG_W];
 static float hg_half[HG_H], hg_ang, hg_vel, hg_debt, hg_dry;
 static int hg_turns;
 static uint32_t hg_seed;
-static float hg_wide(float y) { // half width of the glass, y in rows
+static float hg_wide(float y) {
     float v = fabsf(y - HG_H * .5f) / (HG_H * .5f), w = 1.6f + 27.5f * powf(sinf(fminf(v * 1.18f, 1) * LG_PI * .5f), 1.7f);
     return v > .84f ? w * sqrtf(1 - .62f * sq((v - .84f) / .16f)) : w;
 }
@@ -412,8 +393,7 @@ static bool hg_free(int x, int y) { return (unsigned)x < HG_W && (unsigned)y < H
 static void hg_pour(float angle) {
     static const signed char dir[8][2] = {{1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}};
     float gx0 = sinf(angle), gy0 = cosf(angle), a = atan2f(gy0, gx0) / (LG_PI / 4) + 8;
-    bool right = fabsf(gx0) < .25f ? hg_rand() < .5f : gx0 > 0; // no lean when upright
-    // Visit the lowest grains first so a column falls together.
+    bool right = fabsf(gx0) < .25f ? hg_rand() < .5f : gx0 > 0;
     for (int m = 0; m < HG_H; m++)
         for (int n = 0; n < HG_W; n++) {
             int y = gy0 > 0 ? HG_H - 1 - m : m, x = right ? HG_W - 1 - n : n;
@@ -421,13 +401,13 @@ static void hg_pour(float angle) {
             if (!s)
                 continue;
             if (abs(2 * y + 1 - HG_H) < 2 && hg_rand() < .68f)
-                continue; // the neck lets them by a few at a time
+                continue;
             int k = (int)(a + hg_rand()), t = hg_rand() < .5f ? 1 : -1;
             int turn[3] = {0, t, -t};
             for (int e = 0; e < 3; e++) {
                 const signed char *d = dir[(k + turn[e] + 8) & 7];
                 if (e && hg_rand() < .25f)
-                    continue; // a little friction: slopes settle, not shimmer
+                    continue;
                 if (hg_free(x + d[0], y + d[1])) {
                     hg_sand[y][x] = 0, hg_sand[y + d[1]][x + d[0]] = s;
                     break;
@@ -435,7 +415,7 @@ static void hg_pour(float angle) {
             }
         }
 }
-static Ink hg_colour(unsigned char s) { // strata: gold, rose, violet, teal
+static Ink hg_colour(unsigned char s) {
     static const float c[5][3] = {{1.0f, .80f, .34f}, {1.0f, .50f, .24f}, {.95f, .28f, .42f}, {.60f, .30f, .85f}, {.24f, .66f, .86f}};
     float q = (s - 1) / 254.f * 3.999f;
     int k = q;
@@ -473,10 +453,9 @@ static void hourglass(bool first) {
                     hg_sand[y][x] = 1 + (int)(fminf(sat((y - 14) / 38.f + .05f * sinf(x * .3f)), .999f) * 254);
             }
         }
-        for (int n = 0; n < 420; n++) // the still already has a pile below
+        for (int n = 0; n < 420; n++)
             hg_pour(0);
     }
-    // Which bulb is on top, and is it empty?
     int top = 0;
     bool flipped = cosf(hg_ang) < 0;
     for (int y = 0; y < HG_H / 2 - 1; y++)
@@ -492,7 +471,6 @@ static void hourglass(bool first) {
     for (hg_debt += dt * 78; hg_debt >= 1; hg_debt--)
         hg_pour(hg_ang);
 
-    // Behind it: star trails wheeling round the pole and a dial with the real time.
     float px0 = -lg_px * .05f, py0 = -lg_py * .04f;
     for (int j = 0; j < GH; j++)
         for (int i = 0; i < GW; i++) {
@@ -526,7 +504,6 @@ static void hourglass(bool first) {
             lg_line(px0 - s0 * w, py0 + c0 * w, px0 + c0 * hands[n][1] - s0 * w * .3f, py0 + s0 * hands[n][1] + c0 * w * .3f, n == 2 ? (Ink){1.1f, .30f, .20f, .8f, 0} : (Ink){.95f, .72f, .36f, .75f, 0}, 1);
     }
 
-    // The glass itself, drawn by turning each cell into its frame.
     const float U = .0158f;
     float ca = cosf(hg_ang), sa = sinf(hg_ang);
     for (int j = 0; j < GH; j++)
@@ -536,13 +513,13 @@ static void hourglass(bool first) {
                 continue;
             Ink *p = &lg_buf[j * GW + i];
             float near = expf(-(sq(x - lg_px) + sq(y - lg_py)) * 6);
-            if (ay > 55 && ax0 < (ay > 58.5f ? 38 : 34)) { // turned brass ends
+            if (ay > 55 && ax0 < (ay > 58.5f ? 38 : 34)) {
                 float l = .62f + .40f * (1 - sq((X * ca * .8f + 8) / 40)) + .7f * near - .05f * (ay - 55);
                 bool bead = ay > 57 && ay < 60;
                 *p = (Ink){.92f * l, .60f * l, .24f * l, .62f, bead ? (fmodf(X + 80, 4) < 2 ? 'O' : 'o') : 0};
                 continue;
             }
-            if (ay <= 55 && ax0 > 32.2f && ax0 < 35.6f) { // twisted posts
+            if (ay <= 55 && ax0 > 32.2f && ax0 < 35.6f) {
                 float t = sinf(Y * .55f + (X > 0 ? X : -X) * 1.1f), l = .60f + .30f * t + .7f * near;
                 *p = (Ink){.86f * l, .52f * l, .21f * l, .5f + .2f * t, t > .2f ? (sa * ca > .3f ? '\\' : '/') : 0};
                 continue;
@@ -561,11 +538,11 @@ static void hourglass(bool first) {
                 p->r *= l, p->g *= l, p->b *= l, p->d = open ? .95f : .74f;
             } else {
                 p->r = p->r * .62f + .035f, p->g = p->g * .66f + .055f, p->b = p->b * .72f + .085f, p->d *= .8f;
-                if (edge < 1.1f || gy0 == 0 || gy0 == HG_H - 1) { // wall of the glass
+                if (edge < 1.1f || gy0 == 0 || gy0 == HG_H - 1) {
                     float slope = (hg_half[MIN(gy0 + 1, HG_H - 1)] - hg_half[MAX(gy0 - 1, 0)]) * .5f * (X < 0 ? -1 : 1), dx = slope * ca - sa, dy = slope * sa + ca;
                     float l = .55f + .30f * (X * ca < 0) + 1.1f * near;
                     *p = (Ink){.55f * l, .82f * l, .95f * l, .5f, slope_glyph(dx, dy)};
-                } else if (edge > 3 && edge < 4.6f && X * ca - Y * sa < 0 && ay > 22 && ay < 46) // a long reflection
+                } else if (edge > 3 && edge < 4.6f && X * ca - Y * sa < 0 && ay > 22 && ay < 46)
                     *p = (Ink){.62f, .80f, .92f, .5f, ':'};
             }
         }

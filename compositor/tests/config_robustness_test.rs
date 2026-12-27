@@ -1,28 +1,15 @@
-//! `Config::from_toml_collect` must never panic: malformed TOML and type
-//! mismatches become `Err`, and semantically-bad values (bad regex, unknown
-//! decoration mode, out-of-range numbers) degrade to collected warnings. This
-//! mechanically pins the hot-reload promise — a bad config edit keeps the old
-//! config and never crashes the compositor (see `src/state/reload.rs`). proptest
-//! turns any panic in the parser into a test failure with a minimized input.
-
 use asciiwm::config::Config;
 use proptest::prelude::*;
 
-/// Wrap a raw body as a TOML basic string, escaping `\` and `"` so whatever the
-/// generators emit stays syntactically valid — the point is to drive the value
-/// parsers, not to fail at the TOML layer.
 fn quote(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// Printable-but-hostile string bodies: glob/regex metacharacters, unicode,
-/// empty, and deliberately malformed forms (unterminated regex group).
 fn hostile_text() -> impl Strategy<Value = String> {
     prop_oneof![
         Just(String::new()),
         prop::string::string_regex(r#"[A-Za-z0-9_*+/.^$?\\ -]{0,16}"#).unwrap(),
         Just("日本語".to_string()),
-        // A colour whose multi-byte characters straddle the hex slice offsets.
         Just("#a\u{441}\u{441}0".to_string()),
         Just("mod+shift+q".to_string()),
         Just("(unterminated".to_string()),
@@ -36,8 +23,6 @@ proptest! {
     }
 }
 
-/// Real section headers (names verified against `ConfigFile` in
-/// `src/config/toml.rs`) so generated blocks land in real handlers.
 const SECTIONS: &[&str] = &[
     "[keybindings]",
     "[mouse]",
@@ -55,8 +40,6 @@ const SECTIONS: &[&str] = &[
     "[[outputs]]",
 ];
 
-/// A mix of real field names and free identifiers, so both known and unknown
-/// keys are exercised (unknown fields must be a clean `Err`, not a panic).
 const FIELDS: &[&str] = &[
     "app_id",
     "title",
@@ -92,8 +75,6 @@ fn key() -> impl Strategy<Value = String> {
     ]
 }
 
-/// A random TOML value across all scalar and array shapes, including extremes
-/// (`i64::MIN`/`MAX`, overflowing/NaN floats) and mixed-arity arrays.
 fn value_frag() -> impl Strategy<Value = String> {
     prop_oneof![
         hostile_text().prop_map(|s| quote(&s)),
@@ -132,13 +113,7 @@ proptest! {
     }
 }
 
-// The blocks below build syntactically valid configs that reach
-// `from_raw_collect` (stage 2), where any hidden panic in the deep string
-// parsers would live: key combos, glob/regex patterns, colors, output
-// modes/transforms/positions.
 
-/// A match pattern: bare (glob/exact) or wrapped in `/…/` (regex — arbitrary
-/// inner text, so compile errors must degrade to warnings, not panic).
 fn pattern_value() -> impl Strategy<Value = String> {
     prop_oneof![
         hostile_text(),
@@ -146,7 +121,6 @@ fn pattern_value() -> impl Strategy<Value = String> {
     ]
 }
 
-/// `pass_keys` / `pass_mouse`: a bool or a list of arbitrary combo strings.
 fn pass_list_value() -> impl Strategy<Value = String> {
     prop_oneof![
         Just("true".to_string()),
@@ -158,8 +132,6 @@ fn pass_list_value() -> impl Strategy<Value = String> {
     ]
 }
 
-/// `[[outputs]]` `position`: the one slot typed as a raw `toml::Value`, so wrong
-/// arity, wrong element type, and nested tables all reach `parse_output_position`.
 fn position_value() -> impl Strategy<Value = String> {
     prop_oneof![
         Just("\"auto\"".to_string()),

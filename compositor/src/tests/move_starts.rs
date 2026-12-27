@@ -1,12 +1,3 @@
-//! Every way a move starts, through real input: which starts raise and focus
-//! what they move and which leave the stack and the keyboard alone, that only
-//! the title bar arms a click-navigate, and that a pick whose target went away
-//! starts nothing.
-//!
-//! One 1920x1080 output, the view on the canvas origin. SSD window "a" sits
-//! under window "b", which holds the keyboard; a stand-in, where there is one,
-//! sits under "b" too.
-
 use asciiwm::config::BTN_LEFT;
 use smithay::backend::input::{ButtonState, InputTime};
 use smithay::desktop::Window;
@@ -44,7 +35,6 @@ const KEY_LEFTALT: u32 = 56;
 const A_AT: (i32, i32) = (100, 200);
 const B_AT: (i32, i32) = (900, 200);
 const STAND_IN_AT: (i32, i32) = (100, 650);
-/// Below `interact_min`'s default of 0.5.
 const PICK_ZOOM: f64 = 0.3;
 
 fn pt(x: f64, y: f64) -> Point<f64, Logical> {
@@ -113,7 +103,6 @@ impl Scene {
         StageWindow::Suspended(self.f.state().find_suspended(sid).unwrap())
     }
 
-    /// A stand-in has no client to take it away with the fixture.
     fn dismiss(&mut self, element: &StageWindow) {
         if let StageWindow::Suspended(standing) = element {
             self.f.state().dismiss_suspended(standing.id);
@@ -137,9 +126,6 @@ fn body(f: &mut Fixture, element: &StageWindow) -> Point<f64, Logical> {
     top_left(f, element) + pt(100.0, 100.0)
 }
 
-/// A point on the title bar of `element`, which sits above its top edge. The
-/// view is on the canvas origin at zoom 1, so a pin's screen point is the
-/// canvas point too.
 fn bar(f: &mut Fixture, element: &StageWindow) -> Point<f64, Logical> {
     let at = top_left(f, element) + pt(100.0, -6.0);
     let on_bar = if f.state().stage.is_pinned(element) {
@@ -197,8 +183,6 @@ fn alt_press(f: &mut Fixture, at: Point<f64, Logical>) {
     press(f, &mouse(), BTN_LEFT);
 }
 
-/// A press the client itself takes, as for a move request off its own
-/// content: straight to smithay, so asciiwm neither raises nor focuses for it.
 fn client_press(f: &mut Fixture, window: &Window, at: Point<f64, Logical>) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let focus = Some((FocusTarget(server_surface(window)), pt(0.0, 0.0)));
@@ -296,9 +280,6 @@ fn a_stand_ins_title_bar_and_move_binding_raise_and_focus_it() {
     }
 }
 
-/// The press picked, raised and focused the target; the drag that promotes it
-/// leaves the keyboard where it is by then, and takes the cursor. (The grab's
-/// first motion re-inserts what it moves on top, so the stack shows nothing.)
 #[test]
 fn a_pick_drag_moves_without_raising_and_takes_the_cursor() {
     for stand_in in [false, true] {
@@ -396,8 +377,6 @@ fn a_clients_own_move_request_neither_raises_nor_focuses() {
     }
 }
 
-/// The finger's down focused "a" as any touch on content does; the request
-/// that follows leaves the keyboard where it is by then.
 #[test]
 fn a_clients_own_touch_move_request_neither_raises_nor_focuses() {
     for pinned in [false, true] {
@@ -440,8 +419,6 @@ fn a_title_bar_touch_raises_and_focuses_what_it_moves() {
     }
 }
 
-/// The fingers' down focused "a" as any touch on content does; the move the
-/// drag hands over to raises and focuses it again.
 #[test]
 fn a_touch_gesture_move_raises_and_focuses_what_it_moves() {
     for pinned in [false, true] {

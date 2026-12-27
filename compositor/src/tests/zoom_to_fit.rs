@@ -1,8 +1,3 @@
-//! `zoom-to-fit` is a camera toggle, not a mode: it saves the pre-fit camera
-//! and zoom so a second press returns there, but any deliberate move — a pan
-//! or a navigation — disarms that return and keeps the zoomed-out zoom
-//! instead of restoring the saved one.
-
 use asciiwm::config::{Action, Direction};
 use smithay::utils::{Logical, Point};
 
@@ -10,12 +5,8 @@ use crate::state::StageWindow;
 
 use super::{Fixture, PositionOfI32, TICK, map_window, settle, window_by_app_id};
 
-/// Two windows far enough apart that fitting them needs a zoom well under 1.0.
-/// Focus ends on the right-hand one, so `center-nearest` left has a target.
 fn two_spread_windows(f: &mut Fixture) {
     f.add_output(1, (1920, 1080));
-    // Moving the camera seeds a per-output blur generation that only clears on
-    // output disconnect, so it can never return to the pre-output baseline.
     f.skip_baseline_check();
     let id = f.add_client();
     map_window(f, id, "left", (400, 300));
@@ -30,7 +21,6 @@ fn two_spread_windows(f: &mut Fixture) {
     settle(f);
 }
 
-/// Fit the spread layout and settle there, returning the framing it lands on.
 fn enter_fit_view(f: &mut Fixture) -> (f64, Point<f64, Logical>) {
     f.state().execute_action(&Action::ZoomToFit);
     settle(f);
@@ -52,8 +42,6 @@ fn navigating_from_a_fit_view_keeps_the_zoomed_out_zoom() {
         .execute_action(&Action::CenterNearest(Direction::Left));
     settle(&mut f);
 
-    // Without this the zoom assert below passes vacuously: a search that finds
-    // no target is a no-op, which also leaves the zoom untouched.
     let left = window_by_app_id(&mut f, "left").expect("left window");
     assert!(
         f.state().focused_window() == Some(left),
@@ -77,8 +65,6 @@ fn navigating_disarms_the_fit_toggle() {
         .execute_action(&Action::CenterNearest(Direction::Left));
     settle(&mut f);
 
-    // The return is spent, so this press fits afresh — same bbox, so the same
-    // framing as the first fit — instead of jumping to the pre-fit viewport.
     f.state().execute_action(&Action::ZoomToFit);
     settle(&mut f);
 
@@ -117,12 +103,6 @@ fn a_second_press_returns_to_the_pre_fit_viewport() {
     );
 }
 
-/// Fitting a window straight out of fullscreen must center it like any other
-/// fit. The exit only *sends* the smaller configure, so the client is still
-/// committing viewport-sized buffers when fit runs: deriving the fit camera from
-/// live geometry then centers the viewport on the middle of a fullscreen-sized
-/// rect, parking the real window up and left of centre (its bottom-right corner
-/// near the middle of the screen).
 #[test]
 fn fitting_straight_out_of_fullscreen_centers_the_window() {
     let mut f = Fixture::new();
@@ -136,17 +116,12 @@ fn fitting_straight_out_of_fullscreen_centers_the_window() {
     f.double_roundtrip(id);
     super::adopt_last_configure(&mut f, id, &surface);
 
-    // Exit + fit back-to-back, exactly as `execute_action` does for a fit
-    // binding pressed while fullscreen.
     f.state().exit_fullscreen_on(&output);
     f.state().fit_window(&window);
     settle(&mut f);
-    // Let the client catch up to the fit configure and drain any settle.
     f.double_roundtrip(id);
     super::adopt_last_configure(&mut f, id, &surface);
     f.double_roundtrip(id);
-    // The fit's pan rides the window's freeze, so it is only armed once a window
-    // tick sees the ack release it.
     f.state().tick_window_animations(TICK);
     settle(&mut f);
 
@@ -161,15 +136,6 @@ fn fitting_straight_out_of_fullscreen_centers_the_window() {
     );
 }
 
-/// A snapped fit out of a fullscreen exit must still push both its neighbours
-/// aside. The client is still committing viewport-sized buffers when the fit
-/// runs, and cluster membership read off that live size sees a primary rect that
-/// swallows the right-hand neighbour rather than sitting a gap away from it — so
-/// nothing is adjacent, the cluster degrades to the primary alone, and both
-/// passes no-op. The left-hand neighbour rides the `TopLeft` pass, and its
-/// adjacency turns on its own far edge rather than the primary's: only the
-/// primary is mid-configure, so everything else has to be measured from what it
-/// has actually committed.
 #[test]
 fn fitting_snapped_out_of_fullscreen_still_pushes_its_neighbours() {
     let mut f = Fixture::new();
@@ -198,13 +164,9 @@ fn fitting_snapped_out_of_fullscreen_still_pushes_its_neighbours() {
     f.double_roundtrip(id);
     super::adopt_last_configure(&mut f, id, &surface);
 
-    // Exit + fit back-to-back, exactly as `execute_action` does for a fit
-    // binding pressed while fullscreen.
     f.state().exit_fullscreen_on(&output);
     f.state().fit_window_snapped(&primary);
 
-    // Borders are off by default, so the frame edges the expectations walk are
-    // the content edges.
     let loc = f.state().stage.position_of_i32(&primary).unwrap();
     let size = crate::state::configured_window_size(&primary);
     assert_eq!(
@@ -219,9 +181,6 @@ fn fitting_snapped_out_of_fullscreen_still_pushes_its_neighbours() {
     );
 }
 
-/// The mirror case: a snapped unfit out of a fullscreen exit must pull the
-/// neighbour the fit pushed aside back in, or it is left stranded at the fit's
-/// spacing.
 #[test]
 fn unfitting_snapped_out_of_fullscreen_still_pulls_the_neighbour_back() {
     let mut f = Fixture::new();

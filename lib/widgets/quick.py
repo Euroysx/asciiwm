@@ -22,7 +22,6 @@ mute_targets = {}
 
 
 def do(key):
-    # Send the action shown, even if a hardware mute key changed the device.
     desired = mute_targets.get(key)
     poll.tick(lambda: change(key, desired))
 

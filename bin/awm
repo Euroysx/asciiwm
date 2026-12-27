@@ -73,7 +73,7 @@ def _discover_env():
             try:
                 if p.is_socket() or p.is_dir():
                     out.append((p.stat().st_mtime, p.name))
-            except OSError:      # stale socket left by a dead session
+            except OSError:
                 continue
         return [n for _, n in sorted(out, reverse=newest)]
 
@@ -82,7 +82,6 @@ def _discover_env():
         if got:
             os.environ['HYPRLAND_INSTANCE_SIGNATURE'] = got[0]
     if not os.environ.get('WAYLAND_DISPLAY'):
-        # the host compositor holds the oldest live socket (wayland-1)
         got = fresh(rt.glob('wayland-[0-9]*'), newest=False)
         if got:
             os.environ['WAYLAND_DISPLAY'] = got[0]
@@ -117,7 +116,7 @@ def run(*cmd, check=True):
     try:
         return sp.run([str(c) for c in cmd], capture_output=True, text=True, timeout=20, env=env(),
                       check=check)
-    except FileNotFoundError as exc:  # no Hyprland or systemd here: report it, do not crash
+    except FileNotFoundError as exc:
         if check:
             raise
         return sp.CompletedProcess(cmd, 127, '', str(exc))
@@ -136,9 +135,6 @@ def unit(prop):
 
 
 def socket():
-    # Match the compositor peer, not a possibly rotated journal entry. A checkout
-    # that was never installed keeps awmlib.py beside bin/, so look there too
-    # instead of dying with ImportError.
     here = Path(__file__).resolve().parent
     for _p in (ROOT, here, here.parent / 'lib'):
         _p = Path(_p)
@@ -194,10 +190,7 @@ def host_bind():
     return any(b.get('modmask') == 68 and b.get('key') == 'D' for b in binds)
 
 
-# ---------------------------------------------------------------- commands
 def pointer_delta(host, origin, logical, output, reported):
-    # Screen space, not world space: window offsets and output scaling count,
-    # canvas camera position and map zoom do not.
     if any(v <= 0 for v in (*logical, *output)):
         return None
     local = tuple(x - a for x, a in zip(host, origin))
@@ -281,12 +274,10 @@ def cmd_status():
 def _fixes():
     """Repairs for the failures doctor can actually diagnose."""
     out = []
-    # 1. Hyprland's copy of the block drifted from binding.lua
     rb = ROOT / 'rollback'
     if rb.is_file() and sp.run([str(rb), '--check'], capture_output=True).returncode != 0:
         r = sp.run([str(rb), '--sync'], capture_output=True, text=True)
         out.append(('hyprland block', r.stdout.strip() or r.stderr.strip() or 'synced'))
-    # 2. background path points at a file that no longer exists
     cfg = ROOT / 'config.toml'
     if cfg.is_file():
         text = cfg.read_text()
@@ -296,7 +287,6 @@ def _fixes():
             if fallback.is_file():
                 _bg_write('shader', str(fallback)).check_returncode()
                 out.append(('background', 'path was missing, reset to ' + PRESETS[0]))
-    # 3. widgets missing while the canvas runs
     st = canvas_state()
     if st:
         have = _widget_state(st)
@@ -313,7 +303,7 @@ def cmd_doctor(fix=False):
     def check(name, fn, detail=''):
         try:
             good, note = fn()
-        except Exception as e:  # a check must never abort the run
+        except Exception as e:
             good, note = False, str(e)[:60]
         checks.append(good)
         print(f'[{OK if good else BAD}] {name:<28} {note or detail}')
@@ -424,8 +414,6 @@ def cmd_logs():
     os.execvp('journalctl', ['journalctl', '--user', '-b', '-u', name, '-f', '-o', 'cat'])
 
 
-# ---------------------------------------------------------------- as the window manager
-# Each returns once the screen is locked, except hyprlock, which stays until it is open again.
 LOCKERS = (('swaylock', '-f'), ('gtklock', '-d'), ('waylock', '-fork-on-lock'), ('hyprlock',))
 POLKIT = ('polkit-gnome/polkit-gnome-authentication-agent-1', 'polkit-gnome-authentication-agent-1',
           'polkit-kde-authentication-agent-1', 'hyprpolkitagent/hyprpolkitagent', 'hyprpolkitagent',
@@ -436,7 +424,7 @@ NOTIFIERS = ('mako', 'dunst', 'swaync', 'fnott')
 
 
 def _dl():
-    socket()  # puts awmlib on sys.path
+    socket()
     import awmlib
     return awmlib
 
@@ -515,7 +503,7 @@ def cmd_lock(argv=()):
         print('Usage: awm lock [--screen | test | set same|other|SCENE]', file=sys.stderr)
         return 2
     session = _dl().is_session()
-    if args:  # our screen on the desktop around the window, for its own shortcut or idle daemon
+    if args:
         display = os.environ.get('WAYLAND_DISPLAY')
         if not session and display and display == nested_display():
             print('This would lock only the canvas. Run it from the desktop around it.', file=sys.stderr)
@@ -547,7 +535,7 @@ def host_logout():
     """End the desktop around the canvas. Its own way out first, so nothing is left behind."""
     ways = []
     if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
-        ways += [('hyprctl', 'dispatch', 'hl.dsp.exit()'), ('hyprctl', 'dispatch', 'exit')]  # Lua config, then the older one
+        ways += [('hyprctl', 'dispatch', 'hl.dsp.exit()'), ('hyprctl', 'dispatch', 'exit')]
     if os.environ.get('SWAYSOCK'):
         ways.append(('swaymsg', 'exit'))
     if os.environ.get('NIRI_SOCKET'):
@@ -624,7 +612,7 @@ def _watch_idle():
         new = sp.Popen([str(c) for c in ('swayidle', '-w', *sleep, 'before-sleep', lock, 'lock', lock)], env=env,
                        start_new_session=True, stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
         if old:
-            time.sleep(.5)  # the new one holds sleep off before the old one lets go
+            time.sleep(.5)
             if new.poll() is not None:
                 return False
     for pid in old:
@@ -661,7 +649,7 @@ def cmd_login(argv=()):
         if not _login_look():
             print('Kept for when the login screen is on: awm login on')
         return 0
-    if args == ['look']:  # Settings, after another clock was chosen
+    if args == ['look']:
         _login_look()
         return 0
     if len(args) != 1 or args[0] not in ('status', 'on', 'off', 'update'):
@@ -674,7 +662,6 @@ def cmd_login(argv=()):
     import shutil
     root = [] if os.geteuid() == 0 else [t for t in ('sudo', 'doas', 'run0') if shutil.which(t)][:1]
     import getpass
-    # setup.sh notes what greeted people before it installed greetd, which may switch itself on.
     before = os.environ.get('AWM_LOGIN_BEFORE', '').split() if args == ['on'] else []
     rc = sp.run([*root, tool, args[0], ROOT, os.environ.get('SUDO_USER') or getpass.getuser(), *before]).returncode
     if rc == 0 and args[0] == 'on':
@@ -792,11 +779,9 @@ def _bg_write(kind, path=None, mirror=False):
         updated = original[:match.start()] + section + original[match.end():]
     else:
         updated = original.rstrip() + '\n\n' + section
-    socket()  # puts awmlib on sys.path
+    socket()
     import awmlib as dl
     updated = dl.tint_titles(updated)
-    # AsciiWm watches the config directory for a rename. Never show it a half
-    # written or invalid config and never stop a compositor to change wallpaper.
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
         candidate = Path(tmp) / 'config.toml'
         candidate.write_text(updated)
@@ -863,7 +848,7 @@ def fit_target(wins, st):
     p = _pointer_world(st)
     if p:
         under = [w for w in wins if _covers(w, p)]
-        if under:                                  # nested frames: take the one you look at
+        if under:
             return min(under, key=near)
     return min(wins, key=near)
 
@@ -896,7 +881,7 @@ def fit_settle(wid, zoom, wait=0.4, aside=(0.0, 0.0), stop=None):
     """
     for _ in range(2):
         time.sleep(wait)
-        if stop and stop():     # a newer press has the view now
+        if stop and stop():
             return
         now = canvas_state() or {}
         win = next((x for x in now.get('windows', []) if str(x.get('id')) == wid), None)
@@ -928,8 +913,6 @@ def center_plan(win, view, bar):
     from the view: left, top, right, bottom."""
     (w, h), (vw, vh), (left, top, right, bottom) = win['size'], view, bar
     wide, high = vw - left - right, vh - top - bottom
-    # A window that filled the screen gives up the strip behind the bar and stays sharp at
-    # 100%. One that is bigger than the screen on purpose keeps its size: the view backs off.
     size = wide if wide < w <= vw else w, high if high < h <= vh else h
     if outgrown((w, h), view, bar):
         size = wide, high
@@ -937,8 +920,8 @@ def center_plan(win, view, bar):
     return size if size != (w, h) else None, zoom, ((right - left) / 2 / zoom, (top - bottom) / 2 / zoom)
 
 
-DOUBLE_TAP = 0.4        # s between two taps of Alt+C that count as one double tap
-OPENED = (1200, 800)    # what a window that was always big goes back to, as in `launch`
+DOUBLE_TAP = 0.4
+OPENED = (1200, 800)
 
 
 def center_memory(change=None):
@@ -972,7 +955,7 @@ def center_session():
 
 def center_tap(kept, session, wid, now):
     """Note one press on a window. True when it is the second of a double tap."""
-    if kept.get('session') != session:      # window numbers start again with the canvas
+    if kept.get('session') != session:
         kept.clear()
         kept['session'] = session
     last = kept.get('tap') or [None, 0]
@@ -1008,8 +991,6 @@ def cmd_center(argv):
 
     def tapped(kept):
         double = center_tap(kept, session, wid, now)
-        # The first of two taps closes the gaps, so the second must not take the window for a
-        # maximized one and make it small.
         grow = gaps or double and kept.get('gaps') == wid
         kept['gaps'] = wid if gaps and not double else None
         return double, grow
@@ -1023,10 +1004,8 @@ def cmd_center(argv):
     if double:
         return center_max(win, wid, view, bar, newer, grow)
     if not any(bar) and not gaps:
-        return 0 if msg('action', 'center-window') is not None else 1  # nothing in the way
+        return 0 if msg('action', 'center-window') is not None else 1
     if win.get('mode', '').lower() == 'fit':
-        # Trimming it makes the canvas forget the size it had before it was maximized, which
-        # a second tap still needs.
         time.sleep(max(0, now + DOUBLE_TAP - time.monotonic()))
         if newer():
             return 0
@@ -1046,7 +1025,7 @@ def center_max(win, wid, view, bar, newer, grow=False):
     own = center_memory().get('own', {}).get(wid, {})
     maximized = win.get('mode', '').lower() == 'fit'
     back = maximized or not grow and is_big(win['size'], room, own.get('big'))
-    if maximized:                           # by its title bar: the canvas knows its size from before
+    if maximized:
         msg('action', 'maximize-window')
         time.sleep(0.15)
         win = next((w for w in (canvas_state() or {}).get('windows', []) if str(w['id']) == wid), win)
@@ -1055,11 +1034,10 @@ def center_max(win, wid, view, bar, newer, grow=False):
         size = own.get('size') or OPENED if back else room
         size = [min(a, b) for a, b in zip(size, room)]
         if not back:
-            # A window that was big already keeps the size it had before that.
             center_memory(lambda kept: kept.setdefault('own', {}).update({wid: own if grow else {'size': win['size']}}))
         msg('resize', '--id', wid, '%d' % size[0], '%d' % size[1])
     _, zoom, aside = center_plan({'size': size}, view, bar)
-    x, y = win['position']                  # a resize keeps the middle where it is
+    x, y = win['position']
     fit_flight(wid, (x + aside[0], y + aside[1]), zoom)
     fit_settle(wid, zoom, aside=aside, stop=newer)
     if back:
@@ -1137,7 +1115,7 @@ def cmd_scratchpad(argv):
 
     Never `msg suspend`: that closes the app and leaves a stand-in, losing a
     shell or an unsaved note. Hiding only moves the window off screen."""
-    socket()  # puts awmlib on sys.path
+    socket()
     import awmlib as dl
     st = state()
     if not st:
@@ -1155,14 +1133,12 @@ def cmd_scratchpad(argv):
     w = dl.scratch_window(name, st)
 
     def back_to_view():
-        # Focusing may pan and reset the zoom; put the view back in the same flight.
         msg('camera', str(cam[0]), str(cam[1]))
         msg('zoom', str(zoom))
 
     if w and dl.in_view(w['position'], w['size'], st):
         home = ((dl.read_json(dl.scratch_path(), {}) or {}).get(name) or {}).get('home')
         x, y = dl.tuck_spot(w, st, home)
-        # Do not leave the keyboard in a window that is no longer on screen.
         rest = [q for q in st['windows'] if q['id'] != w['id'] and not q.get('is_widget')
                 and not q.get('suspended') and dl.in_view(q['position'], q['size'], st)]
         if msg('move', '--id', str(w['id']), str(round(x)), str(round(y))) is None:
@@ -1335,10 +1311,7 @@ def change_background(argv):
 
 
 
-# ---------------------------------------------------------------- state / ipc
 def canvas_state():
-    # One resolver for every command: msg() below picks the canvas socket even
-    # when this shell's WAYLAND_DISPLAY points at the host compositor.
     return state()
 
 
@@ -1355,8 +1328,6 @@ def canvas_pid():
     except Exception:
         return 0
 
-
-# msg() is defined once, above, with the canvas socket in its environment.
 
 
 def free_spot(size, cam, zoom, taken):
@@ -1375,10 +1346,7 @@ def free_spot(size, cam, zoom, taken):
     return cx, cy, (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
 
 
-# ---------------------------------------------------------------- layout
 LAYOUT_DIR = ROOT / 'layouts'
-# app_id -> the command that starts that same app again. A category shortcut
-# (alt+e = Dolphin) would reopen the wrong program for Nautilus.
 LAUNCH_CMD = {
     'org.gnome.nautilus': 'nautilus',
     'org.gnome.texteditor': 'gnome-text-editor',
@@ -1398,7 +1366,7 @@ def _layout_path(name):
 
 
 def cmd_layout(argv):
-    socket()  # puts awmlib on sys.path
+    socket()
     import awmlib as dl
     args = argv[2:]
     action = args[0] if args else 'list'
@@ -1460,7 +1428,6 @@ def cmd_layout(argv):
         wanted = [w for w in doc['windows'] if dl.is_app(w)]
         pairs = dl.match_layout(wanted, st.get('windows', []))
         placed = []
-        # tell launch (inside the canvas) not to cascade what we are about to place
         marker = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'awm-no-cascade'
         marker.write_text('layout load\n')
         import atexit
@@ -1473,8 +1440,6 @@ def cmd_layout(argv):
             if not w:
                 before = {x['id'] for x in (canvas_state() or st).get('windows', [])}
                 token = LAUNCH_CMD.get(app.lower(), app)
-                # only the compositor can spawn into the canvas: use its exec action
-                # through a shell, and every app picks its own app_id: quote it
                 msg('action', 'exec', str(ROOT / 'launch'), shlex.quote(token))
                 deadline = time.time() + 6
                 while time.time() < deadline:
@@ -1505,7 +1470,6 @@ def cmd_layout(argv):
     return 2
 
 
-# ---------------------------------------------------------------- arrange
 def cmd_arrange(argv):
     socket()
     import awmlib as dl
@@ -1513,7 +1477,6 @@ def cmd_arrange(argv):
     if not st:
         print('canvas is not running')
         return 1
-    # Widgets (awm-clock, awm-todo, ...) belong to the UI, not the layout.
     wins = [w for w in st.get('windows', [])
             if not (w.get('app_id') or '').startswith('awm-') and not dl.hands_off(w)]
     if not wins:
@@ -1541,7 +1504,6 @@ def cmd_arrange(argv):
     return 0
 
 
-# ---------------------------------------------------------------- find
 def cmd_find(argv):
     st = canvas_state()
     if not st:
@@ -1568,7 +1530,6 @@ def cmd_find(argv):
     return 0
 
 
-# ---------------------------------------------------------------- shot
 def cmd_shot(argv):
     return sp.run([sys.executable, ROOT / 'snip.py', *argv[1:]]).returncode
 
@@ -1581,7 +1542,7 @@ def _tool(name):
 
 def cmd_sign(argv):
     """Big names on the canvas floor: `awm sign TRADING`."""
-    socket()  # puts awmlib on sys.path
+    socket()
     import awmlib as dl
     import tour
     args, items = argv[2:], dl.signs()
@@ -1633,12 +1594,10 @@ def cmd_sign(argv):
                       'color': dl.SIGN_COLOURS[(number - 1) % len(dl.SIGN_COLOURS)]})
         dl.save_signs(items)
         print('sign %d: %s' % (number, text))
-    # The compositor starts it, so it lands inside whichever side this ran on.
     msg('action', 'exec', '/usr/bin/env NO_AT_BRIDGE=1 /usr/bin/python3 %s' % (ROOT / 'widgets/sign.py'))
     return 0
 
 
-# ---------------------------------------------------------------- widgets
 WIDGETS = {'asciiwm.hud': '--hud', 'asciiwm.dock': '--dock', 'asciiwm.bar': '--bar'}
 
 
@@ -1656,7 +1615,6 @@ def _pinned():
 
 
 def _stop_widget(app, item):
-    # A layer has no window id. Pin the process before checking its identity.
     import signal
     wl = nested_display()
     if not wl:
@@ -1682,7 +1640,6 @@ def _stop_widget(app, item):
 
 def cmd_widgets(argv):
     action = argv[2] if len(argv) > 2 else 'status'
-    # Alt+I controls the pair. The picker must target just one overlay.
     targets = WIDGETS
     if len(argv) > 3:
         targets = {k: v for k, v in WIDGETS.items() if k.split('.')[-1] == argv[3]}
@@ -1713,7 +1670,6 @@ def cmd_widgets(argv):
                 continue
             msg('action', 'exec', str(ROOT / 'launch'), token)
             print('  %-10s launched' % app)
-        # wait for them to map, so a script can chain on this command
         deadline = time.monotonic() + 6
         now = have
         while time.monotonic() < deadline:
@@ -1742,7 +1698,6 @@ def cmd_widgets(argv):
 
 
 
-# ---------------------------------------------------------------- zen
 ZEN_MARK = 'awm-zen.json'
 
 
@@ -1787,7 +1742,6 @@ def cmd_zen(argv):
     return 0
 
 
-# ---------------------------------------------------------------- bench
 def _cpu_ticks(pid):
     try:
         with open('/proc/%d/stat' % pid) as f:

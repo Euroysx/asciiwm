@@ -1,8 +1,3 @@
-//! Test-client side of wlr-foreign-toplevel-management, the way a taskbar uses
-//! it: each window's handle records the `output_enter`, `output_leave` and
-//! `done` events it receives, in order. The manager and the `wl_output`s are
-//! bound through a registry of their own, in an order the scenario picks.
-
 use std::cmp::min;
 use std::sync::{Arc, Mutex};
 
@@ -23,10 +18,6 @@ pub enum HandleEvent {
     Done,
 }
 
-/// Every test client also has the `wl_output`s of its default registry, which
-/// the compositor tells the handle about too. Those events, and the `done`
-/// that closes a batch of nothing else, are not what the taskbar's own
-/// `wl_output`s got, so they are left out.
 #[derive(Default)]
 pub struct HandleLog {
     pub app_id: Option<String>,
@@ -56,7 +47,6 @@ impl HandleLog {
 
 type Handle = Arc<Mutex<HandleLog>>;
 
-/// A `wl_output` this client bound, with the registry name it was bound by.
 pub struct BoundOutput {
     pub registry_name: u32,
     pub wl_output: WlOutput,
@@ -76,7 +66,6 @@ pub struct TaskbarLog {
 pub type Taskbar = Arc<Mutex<TaskbarLog>>;
 
 impl TaskbarLog {
-    /// Every `wl_output` of the output called `name`, in the order bound.
     pub fn wl_outputs(&self, name: &str) -> Vec<WlOutput> {
         self.outputs
             .iter()
@@ -93,7 +82,6 @@ impl TaskbarLog {
             .registry_name
     }
 
-    /// The events of every handle of the window with `app_id`.
     pub fn events_of(&self, app_id: &str) -> Vec<HandleEvent> {
         let mut handles = self
             .handles
@@ -109,9 +97,6 @@ impl TaskbarLog {
 }
 
 impl Client {
-    /// Start listening for the globals. Nothing is bound until
-    /// [`Client::bind_taskbar_outputs`] and [`Client::bind_taskbar_manager`];
-    /// an output announced after the first call is bound as it arrives.
     pub fn bind_taskbar_globals(&mut self) -> Taskbar {
         let taskbar = Taskbar::default();
         let registry = self.display.get_registry(&self.qh, taskbar.clone());
@@ -143,8 +128,6 @@ impl Client {
         self.flush();
     }
 
-    /// Bind the `wl_output` global announced under `registry_name`, whether or
-    /// not the compositor still lists it.
     pub fn bind_taskbar_output_again(&mut self, taskbar: &Taskbar, registry_name: u32) {
         let mut log = taskbar.lock().unwrap();
         bind_output(&mut log, taskbar, registry_name, 4, &self.qh);

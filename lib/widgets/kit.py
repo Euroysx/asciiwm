@@ -265,7 +265,6 @@ def empty(box):
 
 
 def task(work, finish):
-    # One-off work (OCR, clipboard) must never stall the main loop or log private data.
     import threading
     import subprocess
     def run():
@@ -278,8 +277,6 @@ def task(work, finish):
 
 
 def region_image(card, finish):
-    # Pin only our own window so it is omitted from the canvas screenshot.
-    # Keep the reference card pinned; restore OCR to its original layer.
     import snip
     import tempfile
     from pathlib import Path

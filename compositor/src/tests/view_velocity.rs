@@ -1,13 +1,3 @@
-//! `u_camera_velocity` and `u_zoom_velocity`: each output's view speed, sampled
-//! once per composed frame and handed to its background shader.
-//!
-//! Frames are driven the way a backend draws them, at synthetic instants so
-//! every time step is exact; udev's loop (viewport tick, then a frame only if
-//! marked for redraw or still animating) is modelled where that matters.
-//!
-//! The pixel scenarios are `#[ignore]`d (they need Mesa's surfaceless EGL) and
-//! take [`gl::lock`] first.
-
 use std::time::{Duration, Instant};
 
 use image::RgbaImage;
@@ -27,8 +17,6 @@ const OUTPUT: (u16, u16) = (320, 200);
 const FRAME: Duration = Duration::from_millis(16);
 const MAX_FRAMES: usize = 600;
 
-/// Red with the camera's speed, full from 100 canvas px/s up, and green with
-/// the zoom's, full from 1.0 per second up: black only while both read zero.
 const GLOW_SHADER: &str = r#"
 precision highp float;
 uniform vec2 u_camera_velocity;
@@ -40,8 +28,6 @@ void main() {
 }
 "#;
 
-/// Stripes fixed to the canvas, and nothing else: the rigid camera-only shader
-/// `cache_shader` bakes.
 const CAMERA_SHADER: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -53,7 +39,6 @@ void main() {
 }
 "#;
 
-/// [`CAMERA_SHADER`] with the camera's speed in green.
 const CAMERA_AND_VELOCITY_SHADER: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -67,7 +52,6 @@ void main() {
 }
 "#;
 
-/// A texture shader: the camera's speed in red, the image's green in green.
 const TEXTURED_GLOW_SHADER: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -79,8 +63,6 @@ void main() {
 }
 "#;
 
-/// A fixture whose background is `shader`, written into `temp`, with `extra`
-/// lines added to the `[background]` table.
 fn shader_fixture(temp: &TempDir, shader: &str, extra: &str) -> Fixture {
     let path = temp.path().join("background.glsl");
     std::fs::write(&path, shader).unwrap();
@@ -97,14 +79,11 @@ fn teardown(mut f: Fixture, outputs: &[&Output]) {
     gl::uninstall(&mut f);
 }
 
-/// The background half of a frame drawn at `now`. Returns whether the frame
-/// pushed new background content.
 fn prepare(f: &mut Fixture, output: &Output, now: Instant) -> bool {
     let (_, _, pushed) = crate::render::prepare_background_frame(f.state(), output, now);
     pushed
 }
 
-/// What a backend records once a frame is on screen.
 fn record_drawn_view(f: &mut Fixture, output: &Output) {
     let (camera, zoom) = f.state().world_view(output);
     let mut os = output_state(output);
@@ -112,8 +91,6 @@ fn record_drawn_view(f: &mut Fixture, output: &Output) {
     os.last_rendered_zoom = zoom;
 }
 
-/// One composed frame of `output` at `now`. Returns whether it pushed new
-/// background content, and its elements.
 fn compose(f: &mut Fixture, output: &Output, now: Instant) -> (bool, Vec<OutputRenderElements>) {
     let pushed = prepare(f, output, now);
     let mut backend = f.state().backend.take().expect("renderer installed");
@@ -123,7 +100,6 @@ fn compose(f: &mut Fixture, output: &Output, now: Instant) -> (bool, Vec<OutputR
     (pushed, elements)
 }
 
-/// [`compose`] and read the frame back.
 fn draw(f: &mut Fixture, output: &Output, now: Instant) -> RgbaImage {
     let (_, elements) = compose(f, output, now);
     let refs: Vec<&OutputRenderElements> = elements.iter().collect();
@@ -143,9 +119,6 @@ fn draw(f: &mut Fixture, output: &Output, now: Instant) -> RgbaImage {
     .unwrap()
 }
 
-/// One pass of udev's loop: tick the viewports by `dt`, then compose `output`
-/// at the new instant if it asked for a frame. `None` when it did not, else
-/// whether the frame pushed new background content.
 fn udev_step(f: &mut Fixture, output: &Output, now: &mut Instant, dt: Duration) -> Option<bool> {
     f.state().tick_viewports(dt);
     *now += dt;
@@ -168,7 +141,6 @@ fn reads_zero(output: &Output) -> bool {
     velocity(output) == (Point::default(), 0.0)
 }
 
-/// Red and green at the centre of a frame: the camera's and the zoom's glow.
 fn glow(img: &RgbaImage) -> (u8, u8) {
     let p = img.get_pixel(img.width() / 2, img.height() / 2);
     (p[0], p[1])
@@ -180,8 +152,6 @@ fn pan_camera(f: &mut Fixture, output: &Output, dx: f64) {
         .set_camera_on(output, camera + Point::from((dx, 0.0)));
 }
 
-/// Run udev's loop until `output`'s camera and zoom flights land, the landing
-/// frame included, and return the velocity each composed frame read.
 fn fly(f: &mut Fixture, output: &Output, now: &mut Instant) -> Vec<(Point<f64, Logical>, f64)> {
     let mut readings = Vec::new();
     for _ in 0..MAX_FRAMES {
@@ -199,8 +169,6 @@ fn fly(f: &mut Fixture, output: &Output, now: &mut Instant) -> Vec<(Point<f64, L
     panic!("the flight did not land within {MAX_FRAMES} frames");
 }
 
-/// After a flight has landed: each frame the output still asks for pushes its
-/// reading, which never grows; the last pushes exactly zero, then no more frames.
 fn assert_one_zero_frame_after_landing(f: &mut Fixture, output: &Output, now: &mut Instant) {
     let mut previous = velocity(output);
     let mut frames = 0;
@@ -236,8 +204,6 @@ fn assert_one_zero_frame_after_landing(f: &mut Fixture, output: &Output, now: &m
     }
 }
 
-/// A still view reads exactly zero, and a velocity shader drawing it shows no
-/// motion anywhere, frame after frame.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_still_view_reads_zero() {
@@ -268,9 +234,6 @@ fn a_still_view_reads_zero() {
     teardown(f, &[&output]);
 }
 
-/// A shader that fails to compile falls back to the dot grid, which scrolls
-/// with the canvas and stands still with it, whatever uniforms the broken
-/// source declared.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_shader_that_fails_to_compile_falls_back_to_a_grid_that_reads_the_camera() {
@@ -310,8 +273,6 @@ fn set_refresh_hz(output: &Output, hz: u32) {
     output.change_current_state(Some(Mode { size, refresh }), None, None, None);
 }
 
-/// The camera velocity and the camera's step over the last frame, `frames`
-/// frames into a one-step pan to the right drawn at `hz`.
 fn pan_flight_at(hz: u32, frames: u32) -> (Point<f64, Logical>, Point<f64, Logical>) {
     let mut f = Fixture::new();
     let output = f.add_output(1, (1920, 1080));
@@ -339,13 +300,6 @@ fn pan_flight_at(hz: u32, frames: u32) -> (Point<f64, Logical>, Point<f64, Logic
     (velocity(&output).0, step)
 }
 
-/// A speed, not a per-frame delta: one twelfth of a second into the same pan,
-/// a 60 Hz and a 144 Hz output read the same speed although the camera steps
-/// well over twice as far per frame on the first.
-///
-/// "The same" within 5%: both average the same 50 ms of the eased flight, so
-/// only how each rate steps the flight sets them apart — about 0.3% at the
-/// default `camera_speed`.
 #[test]
 fn a_pan_flight_reads_the_same_speed_at_60_and_144_hz() {
     let (v60, step60) = pan_flight_at(60, 5);
@@ -372,13 +326,8 @@ fn a_pan_flight_reads_the_same_speed_at_60_and_144_hz() {
     );
 }
 
-/// The camera speed each frame of an output drawn at `panel_hz` reads while
-/// input pans it one step per event at `input_hz`, as a share of the true
-/// speed, once the move fills the window. `phase` shifts the first event
-/// against the frames, in eighths of an event interval.
 fn input_pan_ratios(panel_hz: u32, input_hz: u32, phase: u32) -> Vec<f64> {
     const STEP: f64 = 8.0;
-    // Past the 50 ms window.
     const FILLED: Duration = Duration::from_millis(100);
     let mut f = Fixture::new();
     let output = f.add_output(1, (1920, 1080));
@@ -406,9 +355,6 @@ fn input_pan_ratios(panel_hz: u32, input_hz: u32, phase: u32) -> Vec<f64> {
     ratios
 }
 
-/// Each frame catches a different number of input events, yet a 90 or 125 Hz
-/// device panning a 60 or 144 Hz output reads within 20% of its true speed on
-/// every frame, whatever the events' phase against the frames.
 #[test]
 fn a_pan_by_input_reads_its_speed_at_any_input_and_refresh_rate() {
     for panel_hz in [60, 144] {
@@ -428,9 +374,6 @@ fn a_pan_by_input_reads_its_speed_at_any_input_and_refresh_rate() {
     }
 }
 
-/// After a camera flight lands, the background keeps drawing while the reading
-/// eases off, once more with the reading at exactly zero, and then the output
-/// goes idle.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_landed_pan_draws_one_frame_at_zero_then_idles() {
@@ -459,7 +402,6 @@ fn a_landed_pan_draws_one_frame_at_zero_then_idles() {
     teardown(f, &[&output]);
 }
 
-/// The same for a zoom flight, whose zoom reading rises with the zoom.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_landed_zoom_draws_one_frame_at_zero_then_idles() {
@@ -494,8 +436,6 @@ fn a_landed_zoom_draws_one_frame_at_zero_then_idles() {
     teardown(f, &[&output]);
 }
 
-/// A background that reads neither velocity owes nothing once the view stops:
-/// no frame is asked for past the one that lands the flight.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_background_without_the_velocities_idles_on_landing() {
@@ -526,8 +466,6 @@ fn a_background_without_the_velocities_idles_on_landing() {
     teardown(f, &[&output]);
 }
 
-/// Whether `shader` under `cache_shader = true` is baked, `None` where there is
-/// no EGL. A shader that is not baked must render live instead.
 pub(super) fn baked(test: &str, shader: &str) -> Option<bool> {
     let renderer = gl::surfaceless_renderer(test)?;
     let temp = TempDir::new();
@@ -545,9 +483,6 @@ pub(super) fn baked(test: &str, shader: &str) -> Option<bool> {
     Some(baked)
 }
 
-/// A bake freezes the shader's output into canvas chunks, which a speed that
-/// changes every frame cannot live in, so a velocity shader renders live. The
-/// same shader without the velocity is baked.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_velocity_shader_is_never_baked() {
@@ -562,8 +497,6 @@ fn a_velocity_shader_is_never_baked() {
     assert!(control_baked, "the camera-only shader is baked");
 }
 
-/// A shader that samples a `texture` gets the velocity as well: it shows while
-/// the view moves and is gone once the view has settled.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_textured_shader_reads_the_velocity() {
@@ -618,8 +551,6 @@ fn a_textured_shader_reads_the_velocity() {
     teardown(f, &[&output]);
 }
 
-/// Each output measures its own view: panning one leaves the other reading
-/// zero, and each draws what it reads.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn two_outputs_keep_separate_samples() {
@@ -657,8 +588,6 @@ fn two_outputs_keep_separate_samples() {
     teardown(f, &[&moving, &still]);
 }
 
-/// Fulfil the captures queued on `output` with a frame composed for them, as
-/// the capture scenarios do — no background prepared, no view recorded.
 fn render_captures(f: &mut Fixture, output: &Output) {
     let mut backend = f.state().backend.take().expect("renderer installed");
     let renderer = backend.renderer();
@@ -668,17 +597,10 @@ fn render_captures(f: &mut Fixture, output: &Output) {
     f.state().backend = Some(backend);
 }
 
-/// A capture between two moving frames leaves the output's sample alone, so
-/// the next frame reads what it would have without it. The output capture
-/// shows the output's own reading; an off-screen canvas screenshot has no view
-/// in motion and draws zero, though it shares the output's shader program.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_capture_leaves_the_sample_alone() {
     let _gl = gl::lock();
-    // Well behind the real clock: a capture that sampled the view at its own
-    // instant would find a long pause since the last frame and settle the
-    // reading.
     let Some(mut now) = Instant::now().checked_sub(Duration::from_secs(5)) else {
         eprintln!("skipping capture and velocity: the clock started under 5 s ago");
         return;

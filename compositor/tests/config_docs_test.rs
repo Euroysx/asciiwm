@@ -1,16 +1,3 @@
-//! Fills the settings blocks of the pages in `docs/` from `config.reference.toml`
-//! and checks that every setting is on exactly one page. The reference is the
-//! single source of truth (see `dev/docs/reference-config-format.md`); a block is
-//! written between a `<!-- settings: input.trackpad -->` line and a
-//! `<!-- /settings -->` line, and `docs/config.md` lists every setting between
-//! `<!-- settings: all -->` and `<!-- /settings -->`.
-//!
-//! Regenerate after editing the reference or a marker:
-//!
-//! ```sh
-//! UPDATE_CONFIG_DOCS=1 cargo test --test config_docs_test
-//! ```
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -67,8 +54,6 @@ fn settings_in_docs_are_up_to_date() {
     );
 }
 
-/// Nothing generates the pages in `RETOLD`, so somebody has to look at them when
-/// the text they tell changes.
 #[test]
 fn retold_texts_have_not_changed() {
     let sections = parse(REFERENCE);
@@ -93,9 +78,6 @@ fn retold_texts_have_not_changed() {
     );
 }
 
-/// Every example in the reference must be valid, warning-free config in its section.
-/// One without a header of its own can hold several, split by blank lines, that set
-/// the same key.
 #[test]
 fn examples_in_the_reference_parse() {
     let mut checked = 0;
@@ -128,18 +110,8 @@ fn examples_in_the_reference_parse() {
     assert!(checked > 0, "found no examples");
 }
 
-/// Names in backticks on the README and the pages must exist in the reference,
-/// so a renamed or removed setting cannot linger in the prose. Checked forms:
-/// `[section]` and `[[table]]`; `section.key`; `[section] key`, also with
-/// ` = value`; `key = value`; names with an underscore (`resize_on_border`);
-/// and names with a hyphen, which must be an action, a mouse action, a trigger
-/// or a program. One-word names (`gap`, `blur`) are not checked.
 #[test]
 fn names_in_backticks_exist() {
-    /// Names in backticks that are no setting, section or action: an example
-    /// of a section heading, a field of the IPC output, a build tool, an IPC
-    /// counter and verb, a Nix package set, and dotted names of files, Nix options
-    /// and a shader input.
     const OTHER_NAMES: &[&str] = &[
         "[section]",
         "is_widget",
@@ -253,7 +225,6 @@ fn names_in_backticks_exist() {
     );
 }
 
-/// The first word of every `name — description` list line of the reference.
 fn list_words(reference: &str) -> BTreeSet<String> {
     reference
         .lines()
@@ -264,7 +235,6 @@ fn list_words(reference: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The words of the sentence that starts with `Triggers:`.
 fn triggers(reference: &str) -> BTreeSet<String> {
     let (_, after) = reference
         .split_once("Triggers:")
@@ -280,7 +250,6 @@ fn triggers(reference: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The names of the files below `dir`, without their extension.
 fn stems_below(dir: &Path, stems: &mut BTreeSet<String>) {
     for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("read {}: {e}", dir.display())) {
         let path = entry.unwrap().path();
@@ -318,7 +287,6 @@ fn block(names: &str) -> String {
     format!("<!-- settings: {names} -->\n<!-- /settings -->\n")
 }
 
-/// A page with one block for each list of names.
 fn page(title: &str, blocks: &[&str]) -> String {
     let blocks: Vec<String> = blocks.iter().map(|names| block(names)).collect();
     format!("# {title}\n\n{}", blocks.join("\n"))
@@ -838,7 +806,6 @@ fn a_line_of_no_known_form_is_named() {
     }
 }
 
-/// A combo, its action and its note.
 type Row<'a> = (&'a str, &'a str, &'a str);
 
 fn binding_lines(rows: &[Row]) -> String {
@@ -847,7 +814,6 @@ fn binding_lines(rows: &[Row]) -> String {
         .collect()
 }
 
-/// The paragraphs and table rows that a page shows for a section of these lines.
 fn shown(section: &str, lines: &str) -> Vec<String> {
     let reference = format!("[{section}]\n{lines}");
     let pages = pages(&[("a.md", page("A", &[section]))]);
@@ -1090,7 +1056,6 @@ fn the_settings_page_links_every_page_with_text_of_a_section_once() {
     );
 }
 
-/// A block of a page that is filled: the items of one section, in order.
 struct Block {
     open: usize,
     close: usize,
@@ -1100,14 +1065,11 @@ struct Block {
 }
 
 impl Block {
-    /// The block of the page that lists every setting.
     fn all(&self) -> bool {
         self.names == ["all"]
     }
 }
 
-/// Text of the reference that a page tells in its own words, with the checksum of the
-/// text that the page was last compared with.
 const RETOLD: &[(&str, &str, u32)] = &[
     ("session.text", "session.md", 0xa9ba83bd),
     ("navigation.edge_pan.text", "navigation.md", 0x6807a5dc),
@@ -1124,14 +1086,12 @@ const RETOLD: &[(&str, &str, u32)] = &[
     ("window_rules.text", "window-rules.md", 0x1078ee38),
 ];
 
-/// 32-bit FNV-1a: std promises no stable hash.
 fn checksum(text: &str) -> u32 {
     text.bytes().fold(0x811c_9dc5, |hash, byte| {
         (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
     })
 }
 
-/// Returns the pages with every block filled, or every problem found.
 fn fill(reference: &str, pages: &Pages, retold: &[(&str, &str)]) -> Result<Pages, Vec<String>> {
     let sections = parse(reference);
     let mut problems = Vec::new();
@@ -1224,7 +1184,6 @@ fn fill(reference: &str, pages: &Pages, retold: &[(&str, &str)]) -> Result<Pages
         filled.insert(page.clone(), replace_blocks(text, &blocks[page], bodies));
     }
 
-    // Where each item landed, read from the filled pages.
     let mut placed: BTreeMap<(usize, usize), (&String, String)> = BTreeMap::new();
     let mut text_at: BTreeMap<(usize, &str), String> = BTreeMap::new();
     let mut titles: BTreeMap<&str, String> = BTreeMap::new();
@@ -1328,10 +1287,6 @@ fn find_blocks(page: &str, text: &str, problems: &mut Vec<String>) -> Vec<Block>
     blocks
 }
 
-/// The items a name in a marker selects: a section id takes all of its items,
-/// `<section>.<name>` one setting, field or part of the text (`general` needs no
-/// prefix). `outputs.hot_corners` is a section and a field of another one: it is
-/// the field in a marker that `opened` with a name of that other section.
 fn resolve(sections: &[Section], name: &str, opened: Option<usize>) -> Option<(usize, Vec<usize>)> {
     let position = |id: &str| sections.iter().position(|s| s.id == id);
     let (id, item) = name.rsplit_once('.').unwrap_or(("general", name));
@@ -1349,7 +1304,6 @@ fn resolve(sections: &[Section], name: &str, opened: Option<usize>) -> Option<(u
     }
 }
 
-/// What a page has to show once: each setting, each field and each part of the text.
 fn units<'a>(section: &'a Section, items: &[usize]) -> BTreeSet<&'a str> {
     items
         .iter()
@@ -1357,10 +1311,6 @@ fn units<'a>(section: &'a Section, items: &[usize]) -> BTreeSet<&'a str> {
         .collect()
 }
 
-/// The text of the section comes first, then the label that says where the keys
-/// go, then the settings and fields. A section of text alone has its label
-/// first; the text of a section with settings, picked alone, has none, and
-/// neither do lists: nobody writes their entries below the header.
 fn render_block(sections: &[Section], block: &Block) -> String {
     let section = &sections[block.section];
     let (text, keyed): (Vec<usize>, Vec<usize>) =
@@ -1392,7 +1342,6 @@ fn label(section: &Section) -> String {
     }
 }
 
-/// The text with each block's content replaced by its body; the rest stays as it is.
 fn replace_blocks<'a>(
     text: &str,
     blocks: impl IntoIterator<Item = &'a Block>,
@@ -1411,7 +1360,6 @@ fn replace_blocks<'a>(
     out
 }
 
-/// The content of the `all` block: the settings and fields of every section.
 fn render_all(
     sections: &[Section],
     placed: &BTreeMap<(usize, usize), (&String, String)>,
@@ -1419,7 +1367,6 @@ fn render_all(
     titles: &BTreeMap<&str, String>,
 ) -> String {
     let mut out = String::new();
-    // Links to single settings of this page are out there: the ids of their former headings.
     let mut ids = Numbering::default();
     for (s, section) in sections.iter().enumerate() {
         out.push_str(&format!("## {}\n\n", section.heading));
@@ -1469,7 +1416,6 @@ fn render_all(
 }
 
 struct Item {
-    /// The key of a setting or field, or the part that a text belongs to.
     name: String,
     kind: Kind,
     markdown: String,
@@ -1479,13 +1425,10 @@ enum Kind {
     Setting {
         default: String,
     },
-    /// An entry of a `Supported fields:` list.
     Field,
-    /// Any other list that stands on its own, named after its title.
     List {
         title: String,
     },
-    /// The parts `text` and `defaults`.
     Text,
 }
 
@@ -1498,7 +1441,6 @@ impl Item {
         }
     }
 
-    /// Text of any part, named or not.
     fn is_text(&self) -> bool {
         matches!(self.kind, Kind::List { .. } | Kind::Text)
     }
@@ -1509,17 +1451,13 @@ fn markdown(items: Vec<Item>) -> String {
 }
 
 struct Section {
-    /// The TOML path: `input.keyboard`, `general` for the keys before any section.
     id: String,
     heading: String,
-    /// An array table, written `[[id]]`.
     array: bool,
     items: Vec<Item>,
-    /// The default bindings that say nothing about what they do.
     undescribed: Vec<String>,
 }
 
-/// What the prose of a comment block, the lines up to a blank one, belongs to.
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Owner {
     #[default]
@@ -1528,7 +1466,6 @@ enum Owner {
     Bindings,
 }
 
-/// A default binding. The combo is without its quotes, the note may be empty.
 struct Binding {
     combo: String,
     action: String,
@@ -1538,9 +1475,7 @@ struct Binding {
 #[derive(Default)]
 struct Parsed {
     sections: Vec<Section>,
-    /// The setting or the bindings in the comment block so far.
     owner: Owner,
-    /// The rows of a table that is still open.
     bindings: Vec<Binding>,
 }
 
@@ -1605,13 +1540,9 @@ impl Parsed {
     }
 }
 
-/// One unit of accumulated section prose.
 enum Prose {
-    /// Flowing text — wraps into a paragraph with its neighbours.
     Text(String),
-    /// Indented (preformatted) text — rendered verbatim in a code fence.
     Pre(String),
-    /// A `# #` soft separator — a paragraph break inside a prose block.
     Break,
 }
 
@@ -1628,7 +1559,6 @@ impl ProseBuf {
     fn push_break(&mut self) {
         self.0.push(Prose::Break);
     }
-    /// Render the buffered prose and clear it.
     fn take(&mut self, owner: Owner) -> Vec<Item> {
         let items = render_prose(&self.0, owner);
         self.0.clear();
@@ -1645,9 +1575,7 @@ fn render_prose(items: &[Prose], owner: Owner) -> Vec<Item> {
     let mut out = String::new();
     let mut para: Vec<&str> = Vec::new();
     let mut pre: Vec<&str> = Vec::new();
-    // The title of the list in `pre`, if its entries are not bullets.
     let mut title: Option<&str> = None;
-    // A list becomes items of its own, after the text before it.
     let mut flush_pre = |out: &mut String, pre: &mut Vec<&str>, title: &mut Option<&str>| {
         if let Some(title) = title.take() {
             parsed.push(Item::text(part, std::mem::take(out)));
@@ -1697,9 +1625,6 @@ fn flush_para(out: &mut String, para: &mut Vec<&str>) {
     }
 }
 
-/// An indented block in the reference is either actual code (commands, GLSL) or
-/// a hand-aligned `name — description` list. Code stays monospace in a fence;
-/// the lists become markdown bullets. The em-dash separator tells them apart.
 fn render_pre_block(lines: &[&str]) -> String {
     let is_list = lines
         .iter()
@@ -1730,7 +1655,6 @@ fn render_code_block(lines: &[&str]) -> String {
 
 type Line = (String, String);
 
-/// An entry of a list, with the deeper lines that have a name of their own.
 type Entry = (Line, Vec<Line>);
 
 fn parse_definition_list(lines: &[&str]) -> Vec<Entry> {
@@ -1740,8 +1664,6 @@ fn parse_definition_list(lines: &[&str]) -> Vec<Entry> {
         .map(leading_spaces)
         .min()
         .unwrap_or(0);
-    // A `name — desc` line starts an entry at the base indent and belongs to the
-    // entry above it when deeper; anything else wraps the line above it.
     let mut items: Vec<Entry> = Vec::new();
     for l in lines {
         let text = l.trim();
@@ -1786,7 +1708,6 @@ fn render_line((name, desc): &Line) -> String {
     }
 }
 
-/// The name of a list entry in backticks, if it has none of its own.
 fn code(name: &str) -> String {
     match name.contains('`') {
         true => name.to_string(),
@@ -1809,8 +1730,6 @@ fn render_field(((name, desc), deeper): &Entry) -> Item {
     }
 }
 
-/// A list as a table and a part of its own: `Gesture types (2 to 5 fingers)` is
-/// `gesture-types`.
 fn render_list(title: &str, entries: &[Entry]) -> Item {
     let short = title.split(['(', ',']).next().unwrap_or_default().trim();
     let slug = short
@@ -1858,9 +1777,6 @@ fn leading_spaces(l: &&str) -> usize {
 fn parse(reference: &str) -> Vec<Section> {
     let lines: Vec<&str> = reference.lines().collect();
 
-    // Skip the file's preamble (TOML-template grammar notes) — the docs pages have
-    // their own intro. The preamble is `# #` prose; it ends at the first heading,
-    // section, or default.
     let mut i = 0;
     while i < lines.len()
         && (lines[i].trim().is_empty()
@@ -1876,16 +1792,12 @@ fn parse(reference: &str) -> Vec<Section> {
         let line = lines[i];
 
         if line.trim().is_empty() {
-            // A blank line leaves the comment block: pending prose is standalone.
             parsed.add_prose(&mut prose);
             parsed.owner = Owner::Section;
             i += 1;
             continue;
         }
 
-        // A section header, active (`[x]`) or commented out (`# [x]` — an inert
-        // template section whose keys are all defaults, like an explicit-empty
-        // escape hatch).
         let header = line.strip_prefix("# ").unwrap_or(line);
         if header.starts_with('[') && header.ends_with(']') {
             parsed.add_prose(&mut prose);
@@ -1894,8 +1806,6 @@ fn parse(reference: &str) -> Vec<Section> {
             continue;
         }
 
-        // Such a line would be on no page, and nothing else would say so. The default
-        // above a continuation line has taken it.
         let Some(rest) = line.strip_prefix("# ") else {
             panic!(
                 "line {} of the reference has no known form: {line:?}",
@@ -1904,7 +1814,6 @@ fn parse(reference: &str) -> Vec<Section> {
         };
 
         if !rest.starts_with('#') {
-            // `# key = value  # gloss` — a default, plus any continuation lines.
             let (decl, gloss) = gloss_split(rest);
             let (key, value) = split_kv(decl);
             let mut desc = gloss.to_string();
@@ -1917,7 +1826,6 @@ fn parse(reference: &str) -> Vec<Section> {
                 i += 1;
             }
             if is_quoted(key) {
-                // A binding row. Prose directly above it starts a new table.
                 parsed.owner = Owner::Bindings;
                 parsed.add_prose(&mut prose);
                 parsed.bindings.push(Binding {
@@ -1926,8 +1834,6 @@ fn parse(reference: &str) -> Vec<Section> {
                     note: desc,
                 });
             } else {
-                // A scalar setting. Prose directly abutting it is its lead-in
-                // description (a blank line would have flushed it already).
                 let lead = markdown(prose.take(Owner::Setting));
                 parsed.add(Item {
                     name: key.to_string(),
@@ -1942,7 +1848,6 @@ fn parse(reference: &str) -> Vec<Section> {
             continue;
         }
 
-        // `# #` prose, `# ## heading`, or `# # Example:`.
         let hashes = rest.chars().take_while(|c| *c == '#').count();
         if hashes >= 2 {
             parsed.add_prose(&mut prose);
@@ -1985,7 +1890,6 @@ fn parse(reference: &str) -> Vec<Section> {
             while body.last().is_some_and(String::is_empty) {
                 body.pop();
             }
-            // A section with no `[header]` is named by the table its first example opens.
             let section = parsed.section();
             if section.id.is_empty()
                 && let Some(opened) = body.first().and_then(|l| l.strip_prefix('['))
@@ -2021,7 +1925,6 @@ fn parse(reference: &str) -> Vec<Section> {
     parsed.sections
 }
 
-/// Every name in a section stands for one thing, so that a marker can name it.
 fn check_names(section: &Section) {
     let part = |name| (name, format!("the part `{name}`"));
     let mut taken = BTreeMap::from([part("text"), part("defaults")]);
@@ -2060,7 +1963,6 @@ fn render_bookmarks(bookmarks: &[Binding]) -> String {
     out
 }
 
-/// The table of a group of bindings, and the combos of the rows without a note.
 fn render_bindings(bindings: &[Binding], section: &str) -> (String, Vec<String>) {
     let (header, pressed): (&str, fn(&str) -> String) = match section.split('.').next() {
         Some("keybindings") => ("Keys", keys),
@@ -2092,9 +1994,6 @@ fn render_bindings(bindings: &[Binding], section: &str) -> (String, Vec<String>)
     (out, undescribed)
 }
 
-/// How many of the bindings the next row of the table stands for, and its cells for
-/// their combos and actions. Those of the four arrow keys share a row, and so do
-/// those whose digit goes up by one.
 fn next_row(bindings: &[Binding], pressed: fn(&str) -> String) -> (usize, String, String) {
     let first = &bindings[0];
     let (combo, whole) = (pressed(&first.combo), format!("`{}`", first.action));
@@ -2130,7 +2029,6 @@ fn next_row(bindings: &[Binding], pressed: fn(&str) -> String) -> (usize, String
     (more + 1, combo, format!("{whole} to `{}`", last[more]))
 }
 
-/// `mod+shift+up` = `move-to-snap up` as `mod+shift`, `move-to-snap` and `up`.
 fn split_last(binding: &Binding) -> Option<(&str, &str, &str)> {
     let (modifiers, key) = binding
         .combo
@@ -2156,7 +2054,6 @@ fn keys(combo: &str) -> String {
     format!("`{}`", names.join("+"))
 }
 
-/// A combo that ends in a mouse button, a wheel or a gesture.
 fn button_or_gesture(combo: &str) -> String {
     let (modifiers, trigger) = combo.rsplit_once('+').unwrap_or(("", combo));
     let trigger = match trigger {
@@ -2187,12 +2084,10 @@ fn render_setting(key: &str, value: &str, lead: &str, desc: &str) -> String {
     out
 }
 
-/// A note of the reference as a sentence.
 fn sentence(note: &str) -> String {
     full_stop(&capital(note))
 }
 
-/// The note with a capital first, unless it starts with a value, a name or a unit.
 fn capital(note: &str) -> String {
     const AS_WRITTEN: &[&str] = &["true", "false", "asciiwm", "xwayland", "px", "mm", "ms"];
     let word = note
@@ -2224,8 +2119,6 @@ fn render_example(label: &str, body: &[String]) -> String {
     out.push_str("\n```\n\n");
     out
 }
-/// Split a `key = value  # gloss` declaration at the comment `#`, ignoring any
-/// `#` inside a double-quoted string (e.g. a `"#303030"` hex colour).
 fn gloss_split(decl: &str) -> (&str, &str) {
     let mut in_str = false;
     let mut escaped = false;

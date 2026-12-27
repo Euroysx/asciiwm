@@ -1,16 +1,3 @@
-//! The splash hand-off: a window nobody has touched since it was placed (a
-//! splash screen, for all anything can tell) is young, and while one leads its
-//! app, the app's next windows anchor where it did instead of on it. A young
-//! window that took a stand-in's slot and goes away untouched gives the slot
-//! back to the app's next window.
-//!
-//! Most anchor scenarios share one layout, at zoom 1 on a 1920×1080 output: W,
-//! another app's 400×300 window, sits at the canvas origin with the focus; the
-//! app's 800×600 splash S docks on W's right and takes the focus, and the camera
-//! lands on it. With the camera there an anchor on S picks S's far side for a
-//! 400×300 window, so docking against W tells the hand-off apart from a chain
-//! off S.
-
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -46,7 +33,6 @@ const SPLASH: (u16, u16) = (800, 600);
 const MAIN: (u16, u16) = (400, 300);
 const KEY_A: u32 = 30;
 
-/// The server window behind `surface`, one of `app_id`'s.
 fn window_of(f: &mut Fixture, app_id: &str, surface: &ClientSurface) -> Window {
     let id = surface.id().protocol_id();
     f.state()
@@ -61,13 +47,11 @@ fn window_of(f: &mut Fixture, app_id: &str, surface: &ClientSurface) -> Window {
         .expect("mapped")
 }
 
-/// Open `app_id`'s next window on client `cid`, mapped and placed.
 fn open(f: &mut Fixture, cid: ClientId, app_id: &str, size: (u16, u16)) -> (Window, ClientSurface) {
     let surface = map_window(f, cid, app_id, size);
     (window_of(f, app_id, &surface), surface)
 }
 
-/// A window of `app_id` on a client of its own, seated at `pos`.
 fn place(f: &mut Fixture, app_id: &str, size: (u16, u16), pos: (i32, i32)) -> Window {
     let cid = f.add_client();
     let (window, _) = open(f, cid, app_id, size);
@@ -76,7 +60,6 @@ fn place(f: &mut Fixture, app_id: &str, size: (u16, u16), pos: (i32, i32)) -> Wi
     window
 }
 
-/// The camera on the canvas origin and `window` focused: the user working in it.
 fn focus_at_origin(f: &mut Fixture, window: &Window) {
     park_view(f, Point::from((0.0, 0.0)), 1.0);
     f.state()
@@ -90,8 +73,6 @@ struct Launch {
     s_surface: ClientSurface,
 }
 
-/// W focused at the origin, then the app's splash S: it docks on W's right,
-/// takes the focus, and the camera lands on it.
 fn launch(f: &mut Fixture) -> Launch {
     f.add_output(1, (1920, 1080));
     let w = place(f, "w", MAIN, (0, 0));
@@ -118,7 +99,6 @@ pub(super) fn center(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     Point::from(((r.x_low + r.x_high) / 2.0, (r.y_low + r.y_high) / 2.0))
 }
 
-/// `a` docks gap-adjacent to `b` on some side.
 fn adjacent(f: &mut Fixture, a: &Window, b: &Window) -> bool {
     let (a, b) = (frame(f, a), frame(f, b));
     adjacent_side(&a, &b, f.state().config.snap_gap).is_some()
@@ -129,15 +109,12 @@ fn overlaps(f: &mut Fixture, a: &Window, b: &Window) -> bool {
     a.x_low < b.x_high && b.x_low < a.x_high && a.y_low < b.y_high && b.y_low < a.y_high
 }
 
-/// `m` chained off S on S's far side, the place an anchor on S gives it.
 fn assert_chained_off_splash(f: &mut Fixture, l: &Launch, m: &Window, why: &str) {
     let at = frame(f, m);
     assert!(adjacent(f, m, &l.s), "{why}: M docks on S (M at {at:?})");
     assert!(!adjacent(f, m, &l.w), "{why}: not against W (M at {at:?})");
 }
 
-/// Test 1. The splash S took the focus, so it is the main window's snapshot; the
-/// main window still lands against W, beside the splash.
 #[test]
 fn main_window_docks_where_the_splash_docked() {
     let mut f = Fixture::new();
@@ -156,8 +133,6 @@ fn main_window_docks_where_the_splash_docked() {
     );
 }
 
-/// Test 2. The point of test 1: once the splash closes, the main window is left
-/// against W, not floating where the splash's far side was.
 #[test]
 fn main_window_stays_against_w_once_the_splash_closes() {
     let mut f = Fixture::new();
@@ -174,8 +149,6 @@ fn main_window_stays_against_w_once_the_splash_closes() {
     );
 }
 
-/// Test 3. A splash the user acted on is a window like any other, so the next
-/// window chains off it.
 fn after_touching_the_splash(f: &mut Fixture, touch: impl FnOnce(&mut Fixture, &Launch)) {
     let l = launch(f);
     touch(f, &l);
@@ -218,8 +191,6 @@ fn a_finger_on_the_splash_touches_it() {
     });
 }
 
-/// The pinch begins and ends without spreading, so its action never fires: only
-/// the begin of a gesture bound on the window is left to count.
 #[test]
 fn an_on_window_gesture_on_the_splash_touches_it() {
     let cfg = config(
@@ -247,7 +218,6 @@ fn an_ipc_verb_on_the_splash_touches_it() {
     });
 }
 
-/// A move acts on the window, even one that leaves it where it was.
 #[test]
 fn an_ipc_move_of_the_splash_touches_it() {
     after_touching_the_splash(&mut Fixture::new(), |f, _| {
@@ -273,8 +243,6 @@ fn a_taskbar_activation_of_the_splash_touches_it() {
     });
 }
 
-/// The press is held until the pointer travels and the drag takes it, so no
-/// click reaches the app to count in its place.
 #[test]
 fn a_binding_drag_of_the_splash_touches_it() {
     let cfg = config("[mouse.on-window]\n\"right\" = \"move-window\"\n");
@@ -307,8 +275,6 @@ fn a_three_finger_tap_on_the_splash_touches_it() {
     });
 }
 
-/// What the user did only looked, or acted on the canvas: the splash stays
-/// young and the main window still lands against W.
 fn after_leaving_the_splash_young(f: &mut Fixture, look: impl FnOnce(&mut Fixture, &Launch)) {
     let l = launch(f);
     look(f, &l);
@@ -317,8 +283,6 @@ fn after_leaving_the_splash_young(f: &mut Fixture, look: impl FnOnce(&mut Fixtur
     assert!(adjacent(f, &m, &l.w), "M docks against W (M at {at:?})");
 }
 
-/// The `anywhere` pan on three fingers resolves over the window ahead of the
-/// on-window swipe up, so the pan acts on the canvas, not on the splash.
 #[test]
 fn a_pan_over_the_splash_leaves_it_young() {
     let (cfg, warnings) = Config::from_toml_collect(
@@ -340,7 +304,6 @@ fn a_pan_over_the_splash_leaves_it_young() {
     });
 }
 
-/// A bar polling the focused window's place, size or pin only reads it.
 #[test]
 fn reading_the_splash_position_leaves_it_young() {
     after_leaving_the_splash_young(&mut Fixture::new(), |f, _| {
@@ -374,7 +337,6 @@ fn reading_the_splash_pin_leaves_it_young() {
     });
 }
 
-/// Test 4. Past the grace the splash counts as the app's real window.
 #[test]
 fn a_splash_past_the_grace_anchors_like_any_window() {
     let mut f = Fixture::new();
@@ -387,8 +349,6 @@ fn a_splash_past_the_grace_anchors_like_any_window() {
     assert_chained_off_splash(&mut f, &l, &m, "an old splash anchors as today");
 }
 
-/// A record past the grace goes at the next input that looks the records up,
-/// not only at the next placement.
 #[test]
 fn an_old_record_goes_at_the_next_key_press() {
     let mut f = Fixture::new();
@@ -404,7 +364,6 @@ fn an_old_record_goes_at_the_next_key_press() {
     assert_eq!(f.counters()["young_windows"], 0);
 }
 
-/// Test 5. Only the app's own windows pass the splash by.
 #[test]
 fn another_apps_window_docks_on_a_young_splash() {
     let mut f = Fixture::new();
@@ -416,8 +375,6 @@ fn another_apps_window_docks_on_a_young_splash() {
     assert_chained_off_splash(&mut f, &l, &x, "another app's window anchors as today");
 }
 
-/// Test 6. The main window leads its app as the splash did, so a third window of
-/// the burst anchors on W too, around the two before it.
 #[test]
 fn a_third_window_of_the_burst_docks_against_w_too() {
     let mut f = Fixture::new();
@@ -438,13 +395,10 @@ fn a_third_window_of_the_burst_docks_against_w_too() {
     assert!(!overlaps(&mut f, &t, &m), "T leaves M clear (T at {at:?})");
 }
 
-/// Test 7. W panned mostly out of view no longer anchors anything, and the
-/// window the camera is on is the right neighbour: the main window docks on S.
 #[test]
 fn a_splash_whose_anchor_left_the_view_anchors_as_today() {
     let mut f = Fixture::new();
     let l = launch(&mut f);
-    // A quarter of W stays on screen, under the third auto placement needs.
     let y = f.state().camera().y;
     park_view(&mut f, Point::from((300.0, y)), 1.0);
 
@@ -453,9 +407,6 @@ fn a_splash_whose_anchor_left_the_view_anchors_as_today() {
     assert_chained_off_splash(&mut f, &l, &m, "W out of view");
 }
 
-/// Test 8. W is walled in: the splash seals its right side, three neighbours
-/// the rest. The main window goes on along W's cluster, past the splash, which
-/// is in the way but never an anchor.
 #[test]
 fn a_walled_in_anchor_hands_on_to_its_cluster_not_the_splash() {
     let mut f = Fixture::new();
@@ -483,9 +434,6 @@ fn a_walled_in_anchor_hands_on_to_its_cluster_not_the_splash() {
     assert!(!overlaps(&mut f, &m, &s), "nor over it (M at {at:?})");
 }
 
-/// Test 8b. W's cluster is W alone (its neighbours stand off by more than the
-/// gap) and the splash seals the one side left: with nowhere to go around W,
-/// the main window docks on the splash, as today, not on the centre seed.
 #[test]
 fn an_anchor_with_no_room_falls_back_to_the_splash() {
     let mut f = Fixture::new();
@@ -510,9 +458,6 @@ fn an_anchor_with_no_room_falls_back_to_the_splash() {
     assert!(!overlaps(&mut f, &m, &s), "beside it (M at {at:?})");
 }
 
-/// Test 9. The splash closes while the main window waits for its first buffer:
-/// the main window keeps the splash's anchor, so it lands against W, not
-/// against whatever lies nearest the view centre.
 #[test]
 fn a_splash_closing_first_leaves_its_anchor_behind() {
     let mut f = Fixture::new();
@@ -537,8 +482,6 @@ fn a_splash_closing_first_leaves_its_anchor_behind() {
     );
 }
 
-/// Test 10. In an app that already has a real window, a new window is no
-/// leader, so the next one chains off it as today.
 #[test]
 fn windows_of_a_running_app_chain_as_today() {
     let mut f = Fixture::new();
@@ -548,7 +491,6 @@ fn windows_of_a_running_app_chain_as_today() {
     f.state()
         .map_window(StageWindow::Client(real.clone()), (0, 0), false);
     focus_at_origin(&mut f, &real);
-    // The user types into it: the app's real window.
     key_press(&mut f, KEY_A);
     key_release(&mut f, KEY_A);
     let (first, _) = open(&mut f, app, "app", SPLASH);
@@ -567,8 +509,6 @@ fn windows_of_a_running_app_chain_as_today() {
     );
 }
 
-/// Test 11. A splash that took a stand-in's slot (its token arriving after it
-/// was placed) redirects nobody: the main window anchors beside the slot.
 #[test]
 fn a_splash_that_adopted_a_slot_anchors_beside_it() {
     let tmp = TempDir::new();
@@ -581,7 +521,6 @@ fn a_splash_that_adopted_a_slot_anchors_beside_it() {
             .insert_suspended_for_test(1, (1000, 400), Size::from((400, 300)), "app", "app");
     f.state().relaunch_suspended(sid);
     let token = f.state().pending_relaunch_token_for_test(sid).unwrap();
-    // Only the token can adopt: the splash is placed fresh first.
     f.state().expire_relaunch_fallback_for_test(sid);
     focus_at_origin(&mut f, &w);
     let app = f.add_client();
@@ -606,8 +545,6 @@ fn a_splash_that_adopted_a_slot_anchors_beside_it() {
     assert!(!adjacent(&mut f, &m, &w), "not against W (M at {at:?})");
 }
 
-/// Test 12. A splash pinned to the screen anchors nothing, as today: the main
-/// window docks on what lies nearest the view centre, not against W.
 #[test]
 fn a_pinned_splash_anchors_as_today() {
     let mut f = Fixture::new();
@@ -618,8 +555,6 @@ fn a_pinned_splash_anchors_as_today() {
     let app = f.add_client();
     let (s, _) = open(&mut f, app, "app", SPLASH);
     settle(&mut f);
-    // Pinned after its youth was recorded, and by the action itself, past the
-    // input that would count as a touch: only the anchor's own check is left.
     f.state().execute_action(&Action::TogglePinToScreen);
     assert!(
         f.state().is_pinned(&s),
@@ -638,15 +573,11 @@ fn a_pinned_splash_anchors_as_today() {
     assert!(!adjacent(&mut f, &m, &w), "not against W (M at {at:?})");
 }
 
-/// Where a stand-in's slot stands: its body position and size.
 const SLOT: (i32, i32) = (1000, 400);
 const SLOT_SIZE: (i32, i32) = (400, 300);
-/// Past a hand relaunch's match by app id, well inside its time to live.
 const PAST_THE_MATCH: Duration = Duration::from_secs(6);
 const KEY_Z: u32 = 44;
 
-/// A stand-in of `app` at [`SLOT`] holding the focus, the camera on the canvas
-/// origin.
 fn standing_slot(f: &mut Fixture, tmp: &TempDir) -> SuspendedId {
     f.add_output(1, (1920, 1080));
     inject_cache(f, tmp, &["app"]);
@@ -658,7 +589,6 @@ fn standing_slot(f: &mut Fixture, tmp: &TempDir) -> SuspendedId {
     sid
 }
 
-/// [`standing_slot`] with a relaunch by hand in flight.
 fn pending_slot(f: &mut Fixture, tmp: &TempDir) -> SuspendedId {
     let sid = standing_slot(f, tmp);
     assert!(f.state().relaunch_suspended(sid));
@@ -666,7 +596,6 @@ fn pending_slot(f: &mut Fixture, tmp: &TempDir) -> SuspendedId {
     sid
 }
 
-/// The app's splash, on a client of its own, taking the slot by app id.
 fn splash_in_slot(f: &mut Fixture, size: (u16, u16)) -> (ClientId, Window, ClientSurface) {
     let app = f.add_client();
     let (s, s_surface) = open(f, app, "app", size);
@@ -686,7 +615,6 @@ fn stand_ins(f: &mut Fixture) -> Vec<SuspendedId> {
         .collect()
 }
 
-/// The stand-in `sid` back in the slot, waiting for the app's next window.
 fn assert_slot_back(f: &mut Fixture, sid: SuspendedId) {
     let back = f.state().find_suspended(sid).expect("the slot came back");
     assert_eq!(
@@ -703,16 +631,12 @@ fn assert_slot_back(f: &mut Fixture, sid: SuspendedId) {
     );
 }
 
-/// Leave nothing for the fixture's teardown: no stand-in stays.
 fn tear_down(f: &mut Fixture) {
     for sid in stand_ins(f) {
         f.state().dismiss_suspended(sid);
     }
 }
 
-/// Test 13. The splash took the slot and goes away untouched: the same stand-in
-/// stands in the slot again, waiting, with nothing spawned, and the main window
-/// takes the slot after it. The camera stays where it was.
 #[test]
 fn a_splash_that_goes_away_untouched_gives_its_slot_back() {
     let tmp = TempDir::new();
@@ -726,8 +650,6 @@ fn a_splash_that_goes_away_untouched_gives_its_slot_back() {
         .stage
         .id_of(&StageWindow::Suspended(standin.clone()))
         .unwrap();
-    // Slow enough that only its token lets the splash in: the main window then
-    // matches by app id only on a time counted from the give-back.
     f.state().age_pending_relaunch_for_test(sid, PAST_THE_MATCH);
     let token = f.state().pending_relaunch_token_for_test(sid).unwrap();
     let view = (f.state().camera(), f.state().zoom());
@@ -779,8 +701,6 @@ fn a_splash_that_goes_away_untouched_gives_its_slot_back() {
     tear_down(&mut f);
 }
 
-/// Test 14. The main window mapped while the splash held the slot, so it stands
-/// on its own: the slot stays lost when the splash goes.
 #[test]
 fn a_main_window_placed_while_the_splash_holds_the_slot_keeps_it_lost() {
     let tmp = TempDir::new();
@@ -804,7 +724,6 @@ fn a_main_window_placed_while_the_splash_holds_the_slot_keeps_it_lost() {
     tear_down(&mut f);
 }
 
-/// The app's next window, asking for fullscreen before its first buffer.
 fn open_fullscreen(f: &mut Fixture, app: ClientId, parent: Option<&ClientSurface>) -> Window {
     let surface = begin_window(f, app, "app");
     if let Some(parent) = parent {
@@ -822,8 +741,6 @@ fn open_fullscreen(f: &mut Fixture, app: ClientId, parent: Option<&ClientSurface
     window
 }
 
-/// Test 14, fullscreen. A main window that opens fullscreen stands on its own
-/// all the same.
 #[test]
 fn a_main_window_opening_fullscreen_keeps_the_slot_lost() {
     let tmp = TempDir::new();
@@ -837,7 +754,6 @@ fn a_main_window_opening_fullscreen_keeps_the_slot_lost() {
     assert_slot_lost(&mut f, sid);
 }
 
-/// Test 14, pinned. As does one a rule pins to the screen.
 #[test]
 fn a_main_window_pinned_by_a_rule_keeps_the_slot_lost() {
     let tmp = TempDir::new();
@@ -858,9 +774,6 @@ fn a_main_window_pinned_by_a_rule_keeps_the_slot_lost() {
     assert_slot_lost(&mut f, sid);
 }
 
-/// Test 14, revealed. The main window waited hidden to adopt a stand-in the
-/// user was dragging, which was dismissed before the drag let go: shown where
-/// it was placed, it stands on its own after all.
 #[test]
 fn a_main_window_revealed_from_a_deferred_adopt_keeps_the_slot_lost() {
     let tmp = TempDir::new();
@@ -896,7 +809,6 @@ fn a_main_window_revealed_from_a_deferred_adopt_keeps_the_slot_lost() {
     assert_slot_lost(&mut f, sid);
 }
 
-/// A dialog of the app is not its main window, fullscreen or not.
 #[test]
 fn a_fullscreen_dialog_of_the_splash_leaves_the_slot_to_come_back() {
     let tmp = TempDir::new();
@@ -911,8 +823,6 @@ fn a_fullscreen_dialog_of_the_splash_leaves_the_slot_to_come_back() {
     tear_down(&mut f);
 }
 
-/// Test 15. However the user closes the splash, the close touched it, so the
-/// slot stays lost as today.
 fn close_the_splash(
     f: &mut Fixture,
     tmp: &TempDir,
@@ -962,15 +872,12 @@ fn closing_the_splash_by_its_title_bar_button_gives_no_slot_back() {
     let mut f = Fixture::new();
     let sid = close_the_splash(&mut f, &tmp, |f, s| {
         give_ssd(f, s);
-        // The close button of a 400 px wide window under a 25 px bar.
         let button = Point::from((f64::from(SLOT.0 + 400 - 20), f64::from(SLOT.1 - 12)));
         click(f, &FakeDevice::mouse(), button, BTN_LEFT);
     });
     assert_slot_lost(&mut f, sid);
 }
 
-/// `msg suspend` leaves the stand-in a suspend always leaves: a fresh one, not
-/// waiting for anything.
 #[test]
 fn suspending_the_splash_by_msg_suspend_leaves_a_stand_in_of_its_own() {
     let tmp = TempDir::new();
@@ -986,8 +893,6 @@ fn suspending_the_splash_by_msg_suspend_leaves_a_stand_in_of_its_own() {
     tear_down(&mut f);
 }
 
-/// Test 16. Under `suspend_on_close` the splash leaves no stand-in of its own:
-/// the slot it gives back is the one stand-in, waiting.
 #[test]
 fn a_slot_given_back_under_suspend_on_close_is_the_one_stand_in() {
     let tmp = TempDir::new();
@@ -1002,9 +907,6 @@ fn a_slot_given_back_under_suspend_on_close_is_the_one_stand_in() {
     tear_down(&mut f);
 }
 
-/// Test 17. Nothing comes for the slot given back: the wait, counted from the
-/// give-back, runs out as for a relaunch that never showed, and the stand-in
-/// stays for a relaunch by hand.
 #[test]
 fn a_slot_given_back_that_nothing_takes_stays_for_a_relaunch_by_hand() {
     let tmp = TempDir::new();
@@ -1036,9 +938,6 @@ fn a_slot_given_back_that_nothing_takes_stays_for_a_relaunch_by_hand() {
     tear_down(&mut f);
 }
 
-/// Test 18. The main window comes after the slot given back stopped matching by
-/// app id: it is placed fresh, and the returned stand-in goes rather than stand
-/// beside it as a placeholder.
 #[test]
 fn a_main_window_too_late_for_the_slot_given_back_dismisses_it() {
     let tmp = TempDir::new();
@@ -1064,8 +963,6 @@ fn a_main_window_too_late_for_the_slot_given_back_dismisses_it() {
     tear_down(&mut f);
 }
 
-/// Test 18, fullscreen. The same for a main window that opens fullscreen: only
-/// the match having run out keeps it from adopting the slot.
 #[test]
 fn a_main_window_opening_fullscreen_too_late_dismisses_the_slot_given_back() {
     let tmp = TempDir::new();
@@ -1081,8 +978,6 @@ fn a_main_window_opening_fullscreen_too_late_dismisses_the_slot_given_back() {
     assert_slot_lost(&mut f, sid);
 }
 
-/// A stand-in of the app the user relaunched by hand while the returned one
-/// waits is a launch of its own, which a main window placed fresh leaves be.
 #[test]
 fn a_main_window_placed_fresh_spares_a_slot_relaunched_by_hand() {
     let tmp = TempDir::new();
@@ -1096,7 +991,6 @@ fn a_main_window_placed_fresh_spares_a_slot_relaunched_by_hand() {
             .insert_suspended_for_test(101, (200, 600), Size::from((500, 350)), "app", "app");
     assert!(f.state().relaunch_suspended(by_hand));
     f.state().take_relaunch_spawns_for_test();
-    // Neither matches by app id any more, so the main window is placed fresh.
     f.state().age_pending_relaunch_for_test(sid, PAST_THE_MATCH);
     f.state().expire_relaunch_fallback_for_test(by_hand);
 
@@ -1107,9 +1001,6 @@ fn a_main_window_placed_fresh_spares_a_slot_relaunched_by_hand() {
     tear_down(&mut f);
 }
 
-/// Test 20. The splash took the oldest slot by app id, then its token moved it
-/// into its own: going away untouched, it gives back the slot it moved into,
-/// and the one it left stays lost.
 #[test]
 fn a_splash_moved_by_a_late_token_gives_back_the_slot_it_moved_into() {
     let tmp = TempDir::new();
@@ -1139,8 +1030,6 @@ fn a_splash_moved_by_a_late_token_gives_back_the_slot_it_moved_into() {
     tear_down(&mut f);
 }
 
-/// Test 22. Under `suspend_on_close` a window that goes away untouched leaves
-/// no stand-in: it may well have been a splash.
 #[test]
 fn a_young_window_going_away_untouched_leaves_no_stand_in() {
     let tmp = TempDir::new();
@@ -1155,7 +1044,6 @@ fn a_young_window_going_away_untouched_leaves_no_stand_in() {
     assert!(stand_ins(&mut f).is_empty());
 }
 
-/// Test 22, control. Touched first, it leaves a stand-in, as today.
 #[test]
 fn a_touched_window_going_away_leaves_a_stand_in() {
     let tmp = TempDir::new();
@@ -1174,9 +1062,6 @@ fn a_touched_window_going_away_leaves_a_stand_in() {
     tear_down(&mut f);
 }
 
-/// Test 23. In an app already running, the user's own next window is no
-/// leader: it neither keeps the adopter's slot from coming back nor dismisses
-/// the returned stand-in.
 #[test]
 fn a_window_opened_in_a_running_app_leaves_the_slot_given_back_alone() {
     let tmp = TempDir::new();
@@ -1211,8 +1096,6 @@ fn a_window_opened_in_a_running_app_leaves_the_slot_given_back_alone() {
     tear_down(&mut f);
 }
 
-/// Test 24. A client-decorated stand-in comes back at its body, under its bar,
-/// with nothing of the window left on its entry.
 #[test]
 fn a_client_decorated_slot_comes_back_at_its_body() {
     let tmp = TempDir::new();
@@ -1255,8 +1138,6 @@ fn a_client_decorated_slot_comes_back_at_its_body() {
     tear_down(&mut f);
 }
 
-/// Test 24, the fade. The adoption fades the stand-in out over the window that
-/// took its slot; a give-back while that runs must not draw it twice.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_give_back_during_the_adoption_fade_draws_one_stand_in() {
@@ -1299,8 +1180,6 @@ fn a_give_back_during_the_adoption_fade_draws_one_stand_in() {
     super::gl::uninstall(&mut f);
 }
 
-/// Test 25. The splash's client dies without destroying its window: the slot
-/// still comes back.
 #[test]
 fn a_splash_whose_client_dies_gives_its_slot_back() {
     let tmp = TempDir::new();
@@ -1315,8 +1194,6 @@ fn a_splash_whose_client_dies_gives_its_slot_back() {
     tear_down(&mut f);
 }
 
-/// The splash asked to be maximized, which pushed its neighbour aside: the slot
-/// comes back at its own size, and the neighbour comes home.
 #[test]
 fn a_maximized_splash_giving_its_slot_back_brings_its_neighbour_home() {
     let tmp = TempDir::new();
@@ -1358,7 +1235,6 @@ fn a_maximized_splash_giving_its_slot_back_brings_its_neighbour_home() {
     tear_down(&mut f);
 }
 
-/// Test 26, control. A splash gone fullscreen gives no slot back, as today.
 #[test]
 fn a_fullscreen_splash_gives_no_slot_back() {
     let tmp = TempDir::new();

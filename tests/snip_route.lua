@@ -1,4 +1,3 @@
--- No compositor needed: exercise both callbacks bound to the same shortcut.
 local actions, dispatched, focus = {}, {}, nil
 local function identity(v) return v end
 local function noop() end

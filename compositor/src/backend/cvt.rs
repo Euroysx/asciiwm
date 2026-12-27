@@ -1,17 +1,8 @@
-//! VESA CVT modeline synthesis via `libdisplay-info`.
-//!
-//! Standard CVT (no reduced blanking) is the only variant; reduced blanking
-//! cannot drive CRTs (porches too short for electron-beam retrace) and the
-//! EDID-listed modes already cover modern digital displays. If a future user
-//! needs CVT-R, expose it as an opt-in per-output config field.
-
 use std::iter::zip;
 
 use drm_ffi::drm_sys::drm_mode_modeinfo;
 use drm_ffi::{DRM_MODE_FLAG_NHSYNC, DRM_MODE_FLAG_PVSYNC, DRM_MODE_TYPE_USERDEF};
 
-/// Synthesize a VESA CVT modeline. Returns the raw FFI modeinfo (consumer
-/// wraps via `drm::control::Mode::from(raw)`).
 pub fn synth_cvt(w: u16, h: u16, refresh_hz: u32) -> Result<drm_mode_modeinfo, &'static str> {
     if w == 0 || h == 0 {
         return Err("CVT: width and height must be non-zero");
@@ -76,9 +67,6 @@ pub fn synth_cvt(w: u16, h: u16, refresh_hz: u32) -> Result<drm_mode_modeinfo, &
     })
 }
 
-/// Pack a mode name into the 32-byte NUL-padded array DRM expects.
-/// `c_char` is `i8` on x86_64 and `u8` on aarch64, so the byte-by-byte
-/// `as _` cast is required for portability.
 fn modeinfo_name_slice(name: &str) -> [core::ffi::c_char; 32] {
     let mut out: [core::ffi::c_char; 32] = [0; 32];
     for (dst, src) in zip(&mut out[..31], name.as_bytes()) {
@@ -93,7 +81,6 @@ mod tests {
 
     #[test]
     fn cvt_1920x1080_60_known_clock() {
-        // Cross-checked against the `cvt 1920 1080 60` reference tool.
         let m = synth_cvt(1920, 1080, 60).unwrap();
         assert_eq!(m.clock, 173_000);
         assert_eq!(m.hdisplay, 1920);
@@ -102,7 +89,6 @@ mod tests {
 
     #[test]
     fn cvt_1152x864_100_crt_scenario() {
-        // Reporter's exact bug case.
         let m = synth_cvt(1152, 864, 100).unwrap();
         assert!(
             m.clock > 130_000 && m.clock < 160_000,
@@ -139,11 +125,7 @@ mod tests {
 
     #[test]
     fn cvt_name_includes_actual_refresh() {
-        // libdisplay-info reports the achieved refresh, not the requested one,
-        // and our name encodes that for easier debugging from kernel logs.
         let m = synth_cvt(1920, 1080, 60).unwrap();
-        // c_char is u8 on aarch64 (cast flagged as redundant) but i8 on
-        // x86_64, where it's required.
         #[allow(clippy::unnecessary_cast)]
         let bytes: Vec<u8> = m.name.iter().map(|&b| b as u8).collect();
         let nul = bytes.iter().position(|&b| b == 0).expect("NUL-terminated");

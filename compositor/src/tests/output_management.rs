@@ -19,8 +19,6 @@ fn test_disable_output_unmaps_and_reassigns_pinned() {
     let mut f = Fixture::new();
     let _o0 = f.add_output(0, (1920, 1080));
     let o1 = f.add_output(1, (1920, 1080));
-    // The udev backend seeds this set on connect; the headless fixture has no
-    // backend, so seed it here to assert disable's bookkeeping for real.
     f.state().active_outputs.insert(o1.clone());
     f.state().active_outputs.insert(_o0.clone());
 
@@ -63,7 +61,6 @@ fn test_disable_output_unmaps_and_reassigns_pinned() {
         Some("HEADLESS-0")
     );
 
-    // Re-enable before fixture drop so baseline check succeeds
     let enable_req = RequestedHeadConfig {
         output_name: o1.name(),
         enabled: true,
@@ -119,7 +116,6 @@ fn test_disable_last_active_output_keeps_placeholder_and_reenables() {
     f.state().active_outputs.insert(o0.clone());
     assert_eq!(f.state().space.outputs().count(), 1);
 
-    // Zero active outputs is a supported runtime state.
     assert!(
         f.state()
             .apply_output_config(vec![head_config("HEADLESS-0", false)])
@@ -127,17 +123,14 @@ fn test_disable_last_active_output_keeps_placeholder_and_reenables() {
     assert!(f.state().disabled_outputs.contains_key("HEADLESS-0"));
     assert!(f.state().disconnected_outputs.contains("HEADLESS-0"));
     assert!(f.state().active_outputs.is_empty());
-    // IPC's state snapshot must stay usable with zero active outputs.
     let _ = crate::ipc::state_info(f.state());
     assert!(!f.state().output_globals.contains_key("HEADLESS-0"));
     assert_eq!(f.counters()["disconnected_outputs"], 1);
 
-    // The virtual placeholder keeps space, focus and routing anchored.
     assert_eq!(f.state().space.outputs().count(), 1);
     assert!(f.state().space.outputs().any(|o| o.name() == "HEADLESS-0"));
     assert!(f.state().active_output().is_some());
 
-    // Re-enable retires the placeholder and restores the head exactly once.
     assert!(
         f.state()
             .apply_output_config(vec![head_config("HEADLESS-0", true)])
@@ -156,7 +149,6 @@ fn test_disable_drops_active_outputs_bookkeeping() {
     let mut f = Fixture::new();
     let o0 = f.add_output(0, (1920, 1080));
     let o1 = f.add_output(1, (1920, 1080));
-    // The real udev backend seeds this set; the fixture has no backend.
     f.state().active_outputs.insert(o0.clone());
     f.state().active_outputs.insert(o1.clone());
     assert_eq!(f.state().active_outputs.len(), 2);
@@ -186,9 +178,6 @@ fn head_config(output_name: &str, enabled: bool) -> RequestedHeadConfig {
     }
 }
 
-/// The backend's post-Apply re-notify: a fresh atomic head state and serial.
-/// The headless test server has no render loop, so a scenario drives it where
-/// production's udev/winit loop would.
 fn broadcast(f: &mut Fixture) {
     let state = f.state();
     let outputs: HashMap<String, Output> = state
@@ -260,8 +249,6 @@ fn test_disable_all_outputs_in_one_config_leaves_a_placeholder() {
     assert_eq!(f.counters()["disconnected_outputs"], 1);
     assert!(f.state().active_output().is_some());
 
-    // Re-enabling both retires the placeholder: no name in either set, one
-    // global per head.
     assert!(f.state().apply_output_config(vec![
         head_config("HEADLESS-0", true),
         head_config("HEADLESS-1", true),
@@ -297,7 +284,6 @@ position = [2000, 0]
         f.state()
             .apply_output_config(vec![head_config("HEADLESS-1", false)])
     );
-    // A config reload while the head is off changes its configured position.
     f.state().config.output_configs[0].position = OutputPosition::Fixed(3000, 100);
 
     assert!(
@@ -384,7 +370,6 @@ fn test_apply_disable_only_output_through_protocol() {
     f.double_roundtrip(id);
     assert_eq!(f.client(id).state.output_management.serial, Some(1));
 
-    // `wlr-randr --output <only-output> --off` applies and leaves a live session.
     let conf = disable_config(&mut f, id, 1, "HEADLESS-0");
     conf.apply();
     f.double_roundtrip(id);
@@ -420,7 +405,6 @@ pub(super) fn set_enabled(f: &mut Fixture, name: &str, enabled: bool) {
     );
 }
 
-/// Copy a wlr frame into a buffer of the size it asked for.
 fn copy_frame(
     f: &mut Fixture,
     id: ClientId,
@@ -562,7 +546,6 @@ fn a_lock_surface_on_the_last_output_while_it_is_off_is_not_configured() {
 fn the_last_output_turned_off_forgets_that_its_panel_was_dark() {
     let mut f = Fixture::new();
     let output = f.add_output(0, (1920, 1080));
-    // Set by hand: a DPMS request needs the seat session the fixture lacks.
     f.state().dpms_off_outputs.insert(output.clone());
     f.state().pending_dpms.insert(output, false);
 
@@ -678,7 +661,6 @@ fn an_output_comes_back_on_at_the_scale_and_position_a_reload_gave_it_while_off(
     f.state().reload_config_from_contents(
         "[[outputs]]\nname = \"HEADLESS-1\"\nscale = 1.5\nposition = [3000, 100]\n",
     );
-    // The reload queues the backend's mode pick, which the fixture has none for.
     f.state().pending_mode_changes.clear();
     set_enabled(&mut f, "HEADLESS-1", true);
 

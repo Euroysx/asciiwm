@@ -6,7 +6,6 @@
 let
   python = python3.withPackages (p: [ p.pygobject3 p.pycairo ]);
   cargoToml = builtins.fromTOML (builtins.readFile ../compositor/Cargo.toml);
-  # Loaded by name while it runs, so the linker does not know about them.
   byName = lib.makeLibraryPath [ libGL wayland libxkbcommon libgbm ];
   programs = lib.makeBinPath [
     bash coreutils findutils gnugrep gnused diffutils gawk util-linux procps python dbus fontconfig
@@ -20,7 +19,6 @@ stdenv.mkDerivation (self: {
     src = ../.;
     filter = path: _: !(builtins.elem (baseNameOf path) [ "media" "web" ".git" "target" "result" "packaging" ".github" ]);
   };
-  # The Rust libraries, pinned by Cargo.lock and packed by the project.
   libraries = fetchurl {
     url = "https://github.com/Euroysx/asciiwm/releases/download/libraries-1/asciiwm-vendor.tar.xz";
     sha256 = "0250f82eebb0ab16c76046a3186519fd5dd909a68740d1926067383c01e1eff1";
@@ -44,7 +42,6 @@ stdenv.mkDerivation (self: {
     patchShebangs lib install.sh
   '';
 
-  # The same settings as setup.sh, which the project's tests cover.
   env = {
     CARGO_PROFILE_RELEASE_LTO = "false";
     CARGO_PROFILE_RELEASE_OPT_LEVEL = "2";
@@ -64,7 +61,6 @@ stdenv.mkDerivation (self: {
     mkdir -p $out
     cp -a stage/usr/. $out/
     share=$out/lib/asciiwm
-    # There is no /usr here. The user's folder gets these files too, with the same places in them.
     grep -rlE '/usr/bin/(python3|dbus-daemon)|libgtk4-layer-shell\.so\.0' $share --include='*' -I | while read -r f; do
       sed -i -e 's|/usr/bin/python3|${python}/bin/python3|g' -e 's|/usr/bin/dbus-daemon|${dbus}/bin/dbus-daemon|g' \
         -e 's|\([^/]\)libgtk4-layer-shell\.so\.0|\1${lib.getLib gtk4-layer-shell}/lib/libgtk4-layer-shell.so.0|g' "$f"

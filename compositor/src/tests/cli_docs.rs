@@ -1,17 +1,3 @@
-//! Generates `docs/cli.md` from the clap command tree and asserts the committed
-//! page is in sync — the CLI analogue of `tests/config_docs_test.rs`. The
-//! `asciiwm` root command and its `msg` subcommands are the single source of
-//! truth; this walks `Cli::command()` and renders deterministic markdown.
-//!
-//! Lives bin-side because `Cli` and `Msg` are private to the binary crate and a
-//! `tests/` integration test only sees the library.
-//!
-//! Regenerate after changing the CLI:
-//!
-//! ```sh
-//! UPDATE_CLI_DOCS=1 cargo test docs_cli_md_is_up_to_date
-//! ```
-
 use clap::error::ErrorKind;
 use clap::{Arg, Command, CommandFactory};
 use regex::Regex;
@@ -34,8 +20,6 @@ const INTRO: &str = "\
 
 ";
 
-/// One runnable invocation per command section, keyed by its full path. They
-/// live here rather than in the doc comments so `--help` stays terminal-shaped.
 const EXAMPLES: &[(&str, &[&str])] = &[
     ("asciiwm", &["asciiwm --backend winit --config ~/dev.toml"]),
     (
@@ -131,9 +115,6 @@ const EXAMPLES: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// Every example is checked against the real command tree. Renaming a command
-/// or adding one already fails at `examples()`, but retyping or renaming a
-/// *flag* would otherwise leave a stale invocation rendered into the docs.
 #[test]
 fn cli_doc_examples_still_parse() {
     for (section, lines) in EXAMPLES {
@@ -145,8 +126,6 @@ fn cli_doc_examples_still_parse() {
     }
 }
 
-/// Value substituted for each `<name>` before its command is parsed. A missing
-/// name fails the test: add it with a value the CLI accepts.
 const PLACEHOLDERS: &[(&str, &str)] = &[
     ("path", "/tmp/asciiwm.toml"),
     ("ID", "5"),
@@ -167,12 +146,9 @@ struct Found {
     source: Source,
     page: String,
     line: usize,
-    /// The text as written, starting at the word `asciiwm`.
     text: String,
 }
 
-/// Words after which a command stands: shell keywords, a prompt, wrappers, and
-/// the actions that run a command.
 const COMMAND_LEADS: &[&str] = &[
     "if",
     "then",
@@ -193,12 +169,6 @@ const COMMAND_LEADS: &[&str] = &[
     "spawn-locked",
 ];
 
-/// Each `asciiwm ` command in `text`, where a shell starts a command (the
-/// start, after `&&`, `||`, `;`, `|`, `(`, a backtick, an opening quote,
-/// `NAME=value` or a `COMMAND_LEADS` word). A command ends at the end of `text`,
-/// at the quote it stands in, or at an unquoted `)` or backtick; a substitution
-/// inside quotes is quoted anew. Right after an opening quote the second word
-/// must be `msg` or a flag, so `notify-send "asciiwm reloaded"` is prose.
 fn commands_in(text: &str) -> Vec<String> {
     static ASSIGNMENT: std::sync::LazyLock<Regex> =
         std::sync::LazyLock::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*=").unwrap());
@@ -244,7 +214,6 @@ fn commands_in(text: &str) -> Vec<String> {
     found
 }
 
-/// The quote that is still open at the end of `text`, if any.
 fn open_quote(text: &str) -> Option<char> {
     let mut quote: Option<char> = None;
     let mut chars = text.chars();
@@ -265,9 +234,6 @@ fn open_quote(text: &str) -> Option<char> {
     quote
 }
 
-/// Where the command at the start of `rest` ends: at the quote `open` that it
-/// stands in, else at the first `)` or backtick outside quotes. A backslash in
-/// double quotes escapes the next character.
 fn command_end(rest: &str, open: Option<char>) -> usize {
     let mut inner = None;
     let mut chars = rest.char_indices();
@@ -295,8 +261,6 @@ fn command_end(rest: &str, open: Option<char>) -> usize {
     rest.len()
 }
 
-/// Where a `#` comment starts in `line`, outside quotes. In a shell the `#` must
-/// also follow whitespace.
 fn comment_start(line: &str, shell: bool) -> Option<usize> {
     let mut quote: Option<char> = None;
     let mut previous = ' ';
@@ -317,8 +281,6 @@ fn strip_comment(line: &str) -> &str {
     &line[..comment_start(line, true).unwrap_or(line.len())]
 }
 
-/// The lines of a shell snippet with `\` continuations joined, each with the
-/// number (from 1) of the line it starts on.
 fn logical_lines(body: &str, first_line: usize) -> Vec<(usize, String)> {
     let mut joined: Vec<(usize, String)> = Vec::new();
     let mut continued = false;
@@ -339,9 +301,6 @@ fn logical_lines(body: &str, first_line: usize) -> Vec<(usize, String)> {
     joined
 }
 
-/// The strings of a parsed config that are run as commands: `autostart`
-/// entries and any `exec`, `spawn` or `spawn-locked` action string. A
-/// `title = "asciiwm settings"` in a rule is not one.
 fn command_strings(table: &toml::Table) -> Vec<String> {
     fn runs_command(value: &str) -> bool {
         let first = value.split_whitespace().next().unwrap_or("");
@@ -367,9 +326,6 @@ fn command_strings(table: &toml::Table) -> Vec<String> {
     found
 }
 
-/// The texts of a TOML block that can hold a command, with line numbers (from
-/// 1): code spans in comments and the strings the config runs. A block that
-/// does not parse is an error, since its commands cannot be read.
 fn toml_texts(text: &str) -> Result<Vec<(usize, String)>, String> {
     let comments: Vec<&str> = text
         .lines()
@@ -379,8 +335,6 @@ fn toml_texts(text: &str) -> Result<Vec<(usize, String)>, String> {
         .into_iter()
         .map(|span| (span.line, span.text))
         .collect();
-    // A reference example may be several parts that set the same key, split by
-    // blank lines.
     let mut strings = Vec::new();
     match text.parse::<toml::Table>() {
         Ok(table) => strings = command_strings(&table),
@@ -490,9 +444,6 @@ fn commands_in_docs() -> (Vec<Found>, Vec<String>) {
     (found, unreadable)
 }
 
-/// The words of a shell command up to the first `|`, `&&`, `;`, `>`, `2>` or
-/// comment, with quotes and backslashes resolved. A `<placeholder>`, also inside
-/// a word, stays whole and its `>` is not a redirect.
 fn shell_words(line: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut word = String::new();
@@ -558,15 +509,11 @@ fn shell_words(line: &str) -> Vec<String> {
     words
 }
 
-/// Where the words of a command stand in the clap tree.
 struct Walk {
-    /// The word where a subcommand, or the action after `msg action`, goes.
     verb_slot: Option<usize>,
-    /// Every word after `asciiwm` is a subcommand or a global flag.
     only_subcommands: bool,
 }
 
-/// Follows `words` down the clap tree. A flag and its value are no position.
 fn walk_words(words: &[String]) -> Walk {
     let mut root = crate::Cli::command();
     root.build();
@@ -595,7 +542,6 @@ fn walk_words(words: &[String]) -> Walk {
             };
             match arg {
                 Some(arg) => {
-                    // `--json` keeps a prefix a prefix; a flag with a value ends it.
                     walk.only_subcommands &= arg.is_global_set() && !takes_value(arg);
                     let attached =
                         word.contains('=') || (!word.starts_with("--") && word.len() > 2);
@@ -603,7 +549,6 @@ fn walk_words(words: &[String]) -> Walk {
                         i += 1;
                     }
                 }
-                // Unknown: clap says so, and what follows can't be placed.
                 None => {
                     walk.only_subcommands = false;
                     break;
@@ -630,8 +575,6 @@ fn walk_words(words: &[String]) -> Walk {
     walk
 }
 
-/// `words` with each `<name>` through `PLACEHOLDERS`; `Ok(None)` when a name
-/// stands where a subcommand or an action goes, so there is nothing to check.
 fn fill_placeholders(
     words: &[String],
     verb_slot: Option<usize>,
@@ -668,9 +611,6 @@ fn fill_placeholders(
     Ok(Some(filled))
 }
 
-/// Parses one command against the clap tree. A prefix made of subcommands only
-/// (`asciiwm msg`, `asciiwm msg action`) is valid when `--help` is what clap
-/// answers. An `action` also goes through the parser the compositor uses.
 fn check_command(words: &[String]) -> Result<(), String> {
     let matches = match crate::Cli::command().try_get_matches_from(words) {
         Ok(matches) => matches,
@@ -717,13 +657,10 @@ fn check_command(words: &[String]) -> Result<(), String> {
 }
 
 enum Outcome {
-    /// Nothing to check: a shell expansion, or a placeholder for a verb.
     Skipped,
     Checked(Result<(), String>),
 }
 
-/// Checks the words of one command. A word with `$` or a backtick is what the
-/// shell would fill in, not what the page says.
 fn check_words(words: &[String]) -> Outcome {
     if words.iter().any(|w| w.contains(['$', '`'])) {
         return Outcome::Skipped;
@@ -735,10 +672,6 @@ fn check_words(words: &[String]) -> Outcome {
     }
 }
 
-/// Every `asciiwm` command on the README, on the pages of `docs/` (not the
-/// generated `cli.md`) and in `extras/` parses against the CLI, and an action
-/// after `msg action` is one the config parser accepts. Fix the command on the
-/// page, or the CLI.
 #[test]
 fn commands_in_the_docs_parse() {
     let mut checked: Vec<(Source, usize)> = [
@@ -774,7 +707,6 @@ fn commands_in_the_docs_parse() {
         failures.len(),
         failures.join("\n")
     );
-    // floors that catch a broken extractor
     let minimum = |source| match source {
         Source::Fence => 10,
         Source::Span => 30,
@@ -999,8 +931,6 @@ fn docs_cli_md_is_up_to_date() {
 }
 
 fn render() -> String {
-    // clap only adds its auto-generated args when the command is built, and
-    // `--version` is one of them.
     let mut cmd = crate::Cli::command();
     cmd.build();
     let mut out = String::from(INTRO);
@@ -1008,9 +938,6 @@ fn render() -> String {
     format!("{}\n", out.trim_end())
 }
 
-/// Render one command, then recurse into its subcommands. `path` is the chain of
-/// ancestor names; `shown_globals` are ids of global args already listed by an
-/// ancestor (clap propagates globals to children — list each only once).
 fn render_command(out: &mut String, cmd: &Command, path: &[String], shown_globals: &[String]) {
     let full: Vec<String> = path
         .iter()
@@ -1040,8 +967,6 @@ fn render_command(out: &mut String, cmd: &Command, path: &[String], shown_global
             }
             child_globals.push(id);
         }
-        // Positionals appear in the usage line; only list them here when they
-        // carry help worth repeating.
         if arg.is_positional() && arg.get_help().is_none() {
             continue;
         }
@@ -1066,7 +991,6 @@ fn render_command(out: &mut String, cmd: &Command, path: &[String], shown_global
     }
     out.push_str("```\n\n");
 
-    // Only a long subcommand list needs an index; a handful reads fine inline.
     if subcommands(cmd).count() > 3 {
         out.push_str(&subcommand_table(cmd, &full));
     }
@@ -1076,8 +1000,6 @@ fn render_command(out: &mut String, cmd: &Command, path: &[String], shown_global
     }
 }
 
-/// The example block for one section. Missing entries are a hard error so a new
-/// command can't ship without a runnable invocation.
 fn examples(title: &str) -> &'static [&'static str] {
     EXAMPLES
         .iter()
@@ -1086,8 +1008,6 @@ fn examples(title: &str) -> &'static [&'static str] {
         .unwrap_or_else(|| panic!("add a `{title}` entry to EXAMPLES in src/tests/cli_docs.rs"))
 }
 
-/// A verb | summary | link table over `cmd`'s subcommands, for jumping into a
-/// long list of sections.
 fn subcommand_table(cmd: &Command, path: &[String]) -> String {
     let mut table = String::from("| Command | Description |\n| --- | --- |\n");
     for sub in subcommands(cmd) {
@@ -1109,19 +1029,14 @@ fn subcommand_table(cmd: &Command, path: &[String]) -> String {
     table
 }
 
-/// A command's arguments, minus clap's auto-generated `--help`.
 fn visible_args(cmd: &Command) -> impl Iterator<Item = &Arg> {
     cmd.get_arguments().filter(|a| a.get_id() != "help")
 }
 
-/// A command's real subcommands, minus clap's auto-generated `help`.
 fn subcommands(cmd: &Command) -> impl Iterator<Item = &Command> {
     cmd.get_subcommands().filter(|s| s.get_name() != "help")
 }
 
-/// `asciiwm msg move [OPTIONS] [X] [Y]` — the full path, an options marker, each
-/// positional's value token, and a subcommand slot. Globals an ancestor already
-/// listed don't earn the marker, matching where they're documented.
 fn usage_line(cmd: &Command, title: &str, shown_globals: &[String]) -> String {
     let mut s = title.to_string();
     let own_option =
@@ -1151,7 +1066,6 @@ fn value_name(arg: &Arg) -> String {
         .unwrap_or_else(|| arg.get_id().as_str().to_uppercase())
 }
 
-/// `[X]` / `<SPEC>...` for a positional, honouring required and multi-value.
 fn positional_token(arg: &Arg) -> String {
     let name = value_name(arg);
     let repeated = arg.get_num_args().is_some_and(|r| r.max_values() > 1);
@@ -1163,7 +1077,6 @@ fn positional_token(arg: &Arg) -> String {
     }
 }
 
-/// `--json`, `-o, --output <OUTPUT>`, or a positional's value token.
 fn arg_signature(arg: &Arg) -> String {
     if arg.is_positional() {
         return positional_token(arg);
@@ -1189,8 +1102,6 @@ fn takes_value(arg: &Arg) -> bool {
 }
 
 fn default_value(arg: &Arg) -> Option<String> {
-    // Building the command gives every flag an implicit `false`; only an arg
-    // that takes a value has a default worth printing.
     if !takes_value(arg) {
         return None;
     }

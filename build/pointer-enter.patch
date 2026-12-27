@@ -1,11 +1,9 @@
 --- a/src/backend/winit/mod.rs
 +++ b/src/backend/winit/mod.rs
-@@ -577,6 +577,28 @@
+@@ -577,6 +577,26 @@
                  };
                  (self.callback)(WinitEvent::Input(event));
              }
-+            // A host may only send enter, then button, when the pointer returns
-+            // from the bar or a workspace switch. Do not click the old location.
 +            WindowEvent::PointerEntered {
 +                kind: PointerKind::Mouse,
 +                position,
@@ -31,13 +29,11 @@
                  let x = position.x / size.width as f64;
 --- a/src/wayland/dmabuf/mod.rs
 +++ b/src/wayland/dmabuf/mod.rs
-@@ -713,7 +713,9 @@
+@@ -713,7 +713,7 @@
              );
  
          let formats = Arc::new(formats);
 -        let version = if default_feedback.is_some() { 6 } else { 3 };
-+        // Not 6: GTK up to 4.18 takes any version, but waits for main_device, which 6 no longer sends,
-+        // and crashes. Debian 13 has that GTK.
 +        let version = if default_feedback.is_some() { 5 } else { 3 };
  
          let known_default_feedbacks = Arc::new(Mutex::new(Vec::new()));

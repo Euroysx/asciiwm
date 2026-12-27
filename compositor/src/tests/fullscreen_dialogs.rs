@@ -1,6 +1,3 @@
-//! Windows that open while another is fullscreen: one whose parents lead to
-//! the fullscreen window shows on top of it, any other stays hidden behind it.
-
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::Point;
@@ -14,7 +11,6 @@ use super::{
 
 type ClientSurface = wayland_client::protocol::wl_surface::WlSurface;
 
-/// `app_id` mapped and fullscreen on `output`, its client caught up.
 fn fullscreen_on(
     f: &mut Fixture,
     output: &Output,

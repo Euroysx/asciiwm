@@ -1,11 +1,3 @@
-//! Slow-gated real-client conformance: spawn an actual terminal binary against
-//! the fixture's live wayland socket, drive it over the IPC wire, then kill it
-//! and assert the crash-teardown path drains back to baseline.
-//!
-//! `#[ignore]`d out of the default lane (spawns a real process against real
-//! sockets — not hermetic); run with `cargo test -- --include-ignored`. Also
-//! self-skips when neither `foot` nor `weston-terminal` is installed.
-
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -16,8 +8,6 @@ use super::Fixture;
 use super::real::{TempDir, ipc_request};
 use crate::ipc::protocol::{Request, Response, WindowSelector};
 
-/// Kill and reap the child on drop, so a mid-test panic can't orphan a
-/// still-running client (`Child::drop` alone neither kills nor waits).
 struct KillOnDrop(std::process::Child);
 
 impl Drop for KillOnDrop {
@@ -27,7 +17,6 @@ impl Drop for KillOnDrop {
     }
 }
 
-/// First of the known terminal binaries present on `PATH`, or `None`.
 fn find_client() -> Option<&'static str> {
     use std::os::unix::fs::PermissionsExt;
     let path = std::env::var_os("PATH")?;
@@ -63,8 +52,6 @@ fn real_client_over_ipc() {
     let socket_name = f.listen(temp.path());
     let ipc_path = f.start_ipc(temp.path());
 
-    // Baseline before the client exists: the crash-teardown path must return
-    // here after the child is killed.
     let baseline = f.counters();
 
     let spawn_start = Instant::now();
@@ -78,9 +65,6 @@ fn real_client_over_ipc() {
             .expect("spawn client binary"),
     );
 
-    // Cold process startup: give it a generous window to connect and have its
-    // first buffer placed. The app_id alone is not enough: it can arrive before
-    // that buffer, and a window with no placement yet refuses a move.
     f.wait_until(Duration::from_secs(15), |s| {
         s.stage.windows().any(|w| {
             w.app_id_or_class().is_some_and(|a| !a.is_empty())

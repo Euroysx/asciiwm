@@ -1,7 +1,3 @@
-//! `msg state` and its subscription events report the canvas: the
-//! `[canvas] size` mode and, when the canvas has edges, its rect as a
-//! window's frame is reported, by its centre (Y-up) and size.
-
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -20,14 +16,12 @@ fn fixture(toml: &str) -> Fixture {
     f
 }
 
-/// The `canvas` value of the `state` reply as it goes over the wire.
 fn canvas_in_state_reply(toml: &str) -> Value {
     let mut f = fixture(toml);
     let reply = dispatch(Request::State, f.state());
     serde_json::to_value(&reply).unwrap()["Ok"]["State"]["canvas"].clone()
 }
 
-/// The first event a new subscriber is sent, parsed.
 fn first_event(f: &mut Fixture, ipc: &Path) -> Value {
     let mut stream = UnixStream::connect(ipc).expect("connect ipc socket");
     let mut request = serde_json::to_vec(&Request::Subscribe).unwrap();
@@ -53,7 +47,6 @@ fn first_event(f: &mut Fixture, ipc: &Path) -> Value {
         }
     }
     drop(reader);
-    // Let the server see the subscriber go before the fixture's leak check.
     f.pump(2);
     serde_json::from_str(lines[1].trim_end()).expect("parse the event")
 }
@@ -85,8 +78,6 @@ fn a_fixed_size_reports_its_rect_centred_on_the_origin() {
     }
 }
 
-/// With no window the box is the monitor round home; a window far out moves
-/// it, and so does `msg move`.
 #[test]
 fn the_windows_mode_reports_the_box_and_it_follows_a_move() {
     let mut f = fixture("[canvas]\nsize = \"windows\"\n");
@@ -127,8 +118,6 @@ fn the_windows_mode_reports_the_box_and_it_follows_a_move() {
     );
 }
 
-/// The anchor, written Y-up at (3000, -2000), and home at the origin hold the
-/// box: 3000x2000 from home down and right, its centre (1500, 1000) Y-down.
 #[test]
 fn the_windows_mode_reports_a_box_holding_the_anchors() {
     assert_eq!(
@@ -153,8 +142,6 @@ fn a_subscription_event_carries_the_canvas() {
     );
 }
 
-/// A subscriber that has read its acknowledgement and first snapshot, with the
-/// state writer's baseline caught up, so what it reads next a change pushed.
 fn subscribed(f: &mut Fixture, ipc: &Path) -> BufReader<UnixStream> {
     let mut stream = UnixStream::connect(ipc).expect("connect ipc socket");
     let mut request = serde_json::to_vec(&Request::Subscribe).unwrap();
@@ -185,7 +172,6 @@ fn subscribed(f: &mut Fixture, ipc: &Path) -> BufReader<UnixStream> {
     reader
 }
 
-/// The events one pass of the state writer past its throttle pushes, parsed.
 fn events_after_a_write(f: &mut Fixture, reader: &mut BufReader<UnixStream>) -> Vec<Value> {
     f.state().state_file.last_write = Instant::now() - Duration::from_secs(1);
     f.state().write_state_file_if_dirty();
@@ -209,7 +195,6 @@ fn a_reload_that_changes_only_the_size_reaches_subscribers_and_one_that_changes_
     let temp = TempDir::new();
     let toml = "[canvas]\nsize = [4000, 3000]\n";
     let mut f = fixture(toml);
-    // The writer's camera baseline outlives the scenario by design.
     f.skip_baseline_check();
     let ipc = f.start_ipc(temp.path());
     let mut subscriber = subscribed(&mut f, &ipc);
@@ -227,8 +212,6 @@ fn a_reload_that_changes_only_the_size_reaches_subscribers_and_one_that_changes_
     assert_eq!(resized[0]["State"]["canvas"]["size"], json!([5000, 3000]));
 }
 
-/// A bar's exclusive zone growing from 30 to 60 shrinks the minimum the box
-/// round home is grown to, with nothing else changing.
 #[test]
 fn under_the_windows_box_a_bar_changing_the_minimum_reaches_subscribers() {
     use wayland_protocols_wlr::layer_shell::v1::client::{

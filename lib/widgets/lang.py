@@ -18,14 +18,14 @@ import awmlib as dl
 
 LANGUAGES = {'en': 'English', 'fr': 'Français', 'ru': 'Русский', 'ar': 'العربية', 'zh': '中文', 'ja': '日本語'}
 SHORT = {'en': 'EN', 'fr': 'FR', 'ru': 'RU', 'ar': 'ع', 'zh': '中', 'ja': '日'}
-SCRIPTS = {'zh': 'zh-cn', 'ja': 'ja', 'ar': 'ar'}  # Chinese and Japanese share characters but not their shapes
+SCRIPTS = {'zh': 'zh-cn', 'ja': 'ja', 'ar': 'ar'}
 HOLE = re.compile(r'\{([#@]?)(\d)\}')
 BREAK = re.compile(r'(\s+·\s+|\n+|\s{3,})')
 LETTER = re.compile(r'[^\W\d_]')
 
 now = 'en'
 exact, folded, shapes, dates, cache = {}, {}, [], {}, {}
-gtk = None  # filled by follow()
+gtk = None
 callers = []
 
 
@@ -47,7 +47,6 @@ def chosen():
     return code if isinstance(code, str) and code in LANGUAGES else 'en'
 
 
-# ---------------------------------------------------------------- finding a text
 def shape(key):
     """A pattern for a key with holes, and how it opens each of them."""
     kinds, out, at = {}, '', 0
@@ -66,13 +65,13 @@ def load(code):
         try:
             module = importlib.import_module('lang_' + code)
             words, dates = {'[ {@0} ]': '[ {@0} ]', **module.WORDS}, module.DATES
-        except ImportError:  # an incomplete install still shows its words
+        except ImportError:
             code = 'en'
     now = code
     for store in (exact, folded, cache):
         store.clear()
     shapes.clear()
-    if words and getattr(dl, 'mod_name', lambda: 'Alt')() != 'Alt':  # texts name the key that works here
+    if words and getattr(dl, 'mod_name', lambda: 'Alt')() != 'Alt':
         words = {**words, **{dl.keys(k): dl.keys(v) for k, v in words.items() if 'Alt' in k}}
     for key, text in words.items():
         if HOLE.search(key):
@@ -80,7 +79,7 @@ def load(code):
         else:
             exact[key] = text
             folded.setdefault(key.casefold(), text)
-    shapes.sort(key=lambda s: -s[3])  # the one that says most comes first
+    shapes.sort(key=lambda s: -s[3])
 
 
 def look(text):
@@ -100,7 +99,7 @@ def look(text):
                 return (look(part) or part) if kinds.get(hole[2]) == '@' else part
             return HOLE.sub(fill, into)
     got = folded.get(text.casefold())
-    if got:  # the same words with other capitals
+    if got:
         return got.upper() if text.isupper() else (got[:1].upper() if text[:1].isupper() else got[:1].lower()) + got[1:]
     parts = BREAK.split(text)
     if len(parts) > 1:
@@ -165,7 +164,6 @@ def bare(text):
     return ''.join(c for c in unicodedata.normalize('NFKD', text) if not unicodedata.combining(c))
 
 
-# ---------------------------------------------------------------- GTK
 def script(code):
     """What a label needs so that its characters get the shapes and the size of this language."""
     from gi.repository import Pango
@@ -173,7 +171,7 @@ def script(code):
     if code in SCRIPTS:
         attrs.insert(Pango.attr_language_new(Pango.Language.from_string(SCRIPTS[code])))
     if code == 'ar':
-        attrs.insert(Pango.attr_scale_new(1.12))  # its letters are small for their size
+        attrs.insert(Pango.attr_scale_new(1.12))
     return attrs
 
 
@@ -233,7 +231,7 @@ def again(widget):
         if text:
             put(widget, slot, getattr(text, 'source', text))
     if entry or isinstance(widget, gtk['Closed']) or isinstance(widget, gtk['Button']) and gtk['read', True](widget) is not None:
-        return  # what is inside belongs to GTK or to the user
+        return
     if isinstance(widget, gtk['DrawingArea']):
         widget.queue_draw()
     child = widget.get_first_child()
@@ -286,13 +284,12 @@ def follow(mirror=True, watch=True):
     Label.set_label = lambda w, text: set_label(w, text) if w.get_use_markup() else put(w, 'label', text)
     Label.set_markup = lambda w, text: put(w, 'markup', text)
     Button.set_label = lambda w, text: put(w, 'label', text)
-    # Cards compare the label of a button with the word they gave it.
     Button.get_label = lambda w: str(getattr(w.__dict__.get('said', {}).get('label'), 'source',
                                              w.__dict__.get('said', {}).get('label')) or '') or read_button(w)
     Widget.set_tooltip_text = lambda w, text: put(w, 'tooltip_text', text)
     Entry.set_placeholder_text = lambda w, text: put(w, 'placeholder_text', text)
 
-    fixed = Gtk.Scale, Gtk.ProgressBar, Gtk.LevelBar, Gtk.Switch  # the painter fills these from the left
+    fixed = Gtk.Scale, Gtk.ProgressBar, Gtk.LevelBar, Gtk.Switch
 
     def between(cls):
         plain = cls.__init__
@@ -321,7 +318,6 @@ def follow(mirror=True, watch=True):
         gtk['watch'].connect('changed', look_again)
 
 
-# ---------------------------------------------------------------- text drawn by hand
 def drawn(cr, text):
     """A Pango layout in the font the context has now: its simple text calls know neither Arabic nor Chinese."""
     import gi

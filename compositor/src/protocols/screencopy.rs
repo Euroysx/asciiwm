@@ -79,7 +79,6 @@ impl ScreencopyManagerState {
         self.cleanup_queues();
     }
 
-    /// Iterate all queues, draining pending screencopies for the given output.
     pub fn take_pending_for_output(&mut self, output: &Output) -> Vec<Screencopy> {
         let mut result = Vec::new();
         for queue in self.queues.values_mut() {
@@ -96,7 +95,6 @@ impl ScreencopyManagerState {
         result
     }
 
-    /// Returns true if any queue has pending screencopies for the given output.
     pub fn has_pending(&self, output: &Output) -> bool {
         self.queues
             .values()
@@ -108,8 +106,6 @@ impl ScreencopyManagerState {
             .retain(|manager, queue| manager.is_alive() || !queue.is_empty());
     }
 }
-
-// --- GlobalDispatch: handle client bind ---
 
 impl<D> GlobalDispatch<ZwlrScreencopyManagerV1, ScreencopyManagerGlobalData, D>
     for ScreencopyManagerState
@@ -139,8 +135,6 @@ where
         (global_data.filter)(&client)
     }
 }
-
-// --- Dispatch for manager requests (capture_output, capture_output_region, destroy) ---
 
 impl<D> Dispatch<ZwlrScreencopyManagerV1, (), D> for ScreencopyManagerState
 where
@@ -249,7 +243,6 @@ where
             },
         );
 
-        // Advertise SHM buffer format
         frame.buffer(
             Format::Xrgb8888,
             buffer_size.w as u32,
@@ -289,27 +282,15 @@ where
     }
 }
 
-// --- Handler trait ---
-
 pub trait ScreencopyHandler {
     fn frame(&mut self, screencopy: Screencopy);
     fn screencopy_state(&mut self) -> &mut ScreencopyManagerState;
 
-    /// Whether this protocol may hand `output`'s frames a DMA-BUF.
-    ///
-    /// Captures are rendered on the primary render device, so a DMA-BUF that
-    /// lives on any other device has to be written through a foreign-device
-    /// PRIME mapping. Mesa's Intel driver does not survive that path (it aborts
-    /// in execbuf/fence code and takes the compositor with it), so such outputs
-    /// are served over SHM only. `ext-image-copy-capture` advertises the render
-    /// device up front, so its clients are unaffected.
     fn dmabuf_capture_allowed(&self, output: &Output) -> bool {
         let _ = output;
         true
     }
 }
-
-// --- Delegate macro ---
 
 #[allow(missing_docs)]
 #[macro_export]
@@ -329,8 +310,6 @@ macro_rules! delegate_screencopy {
     };
 }
 
-// --- Frame info + state ---
-
 #[derive(Clone)]
 pub struct ScreencopyFrameInfo {
     output: Output,
@@ -348,8 +327,6 @@ pub enum ScreencopyFrameState {
         copied: Arc<AtomicBool>,
     },
 }
-
-// --- Dispatch for frame requests (copy, copy_with_damage, destroy) ---
 
 impl<D> Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameState, D> for ScreencopyManagerState
 where
@@ -395,7 +372,6 @@ where
 
         let size = info.buffer_size;
 
-        // Try DMA-BUF first, fall back to SHM
         let sc_buffer = if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(&buffer) {
             if !info.dmabuf_allowed {
                 frame.post_error(
@@ -444,7 +420,6 @@ where
             with_damage,
         });
 
-        // Remove from pending_frames now that copy was requested
         let sc_state = state.screencopy_state();
         let queue = sc_state.queues.get_mut(manager).unwrap();
         queue.pending_frames.remove(frame);
@@ -476,14 +451,10 @@ where
     }
 }
 
-// --- Screencopy buffer ---
-
 pub enum ScreencopyBuffer {
     Dmabuf(smithay::backend::allocator::dmabuf::Dmabuf),
     Shm(WlBuffer),
 }
-
-// --- Screencopy frame ---
 
 pub struct Screencopy {
     info: ScreencopyFrameInfo,
@@ -514,8 +485,6 @@ impl Screencopy {
         &self.info.output
     }
 
-    /// The captured region's top-left in the output's transformed physical
-    /// space, where its elements are composed; `(0, 0)` for a whole output.
     pub fn region_loc(&self) -> Point<i32, Physical> {
         self.info.region_loc
     }
@@ -524,8 +493,6 @@ impl Screencopy {
         self.info.overlay_cursor
     }
 
-    /// True for `copy_with_damage`: the client only wants a frame once the
-    /// output actually changes, so wait for real damage instead of forcing one.
     pub fn with_damage(&self) -> bool {
         self.with_damage
     }

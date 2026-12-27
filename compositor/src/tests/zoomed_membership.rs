@@ -1,9 +1,3 @@
-//! Window output membership follows what each output's view shows: zoomed out,
-//! the view enters windows past the rect its logical size covers; magnified,
-//! it leaves those past its own edge. A window's scale goes to the output that
-//! draws most of it in screen pixels, and a pin is judged on screen, where it
-//! is drawn.
-
 use smithay::output::Output;
 use smithay::utils::Point;
 use wayland_client::protocol::wl_surface::WlSurface;
@@ -14,8 +8,6 @@ use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, Response};
 use crate::state::output_state;
 
-/// Put `output`'s view at `camera` and `zoom` with nothing in flight. The
-/// membership pass reads the view synced by `update_output_from_camera`.
 pub(super) fn view(output: &Output, camera: (f64, f64), zoom: f64) {
     let mut os = output_state(output);
     os.camera = Point::from(camera);
@@ -40,14 +32,10 @@ pub(super) fn outputs(f: &mut Fixture, id: ClientId, surface: &WlSurface) -> Vec
     names
 }
 
-/// At 100% each view is the output's logical size from its camera. On two
-/// outputs side by side, a window across the seam is entered on both and told
-/// the scale of the one holding more of it.
 #[test]
 fn at_full_zoom_a_window_across_two_outputs_enters_both_and_takes_the_scale_of_the_larger_share() {
     let mut f = Fixture::new();
     let coarse = f.add_output_scaled(1, (1920, 1080), 1.0);
-    // 1440 x 900 logical, from x = 1920 on: flush with the coarse output.
     let fine = f.add_output_scaled(2, (2880, 1800), 2.0);
     view(&coarse, (0.0, 0.0), 1.0);
     view(&fine, (1920.0, 0.0), 1.0);
@@ -56,9 +44,7 @@ fn at_full_zoom_a_window_across_two_outputs_enters_both_and_takes_the_scale_of_t
     let left = map_window(&mut f, id, "left", (400, 300));
     let right = map_window(&mut f, id, "right", (400, 300));
 
-    // 220 px of it on the coarse output, 180 on the fine one.
     place(&mut f, "left", (1700, 100));
-    // 120 px of it on the coarse output, 280 on the fine one.
     place(&mut f, "right", (1800, 500));
     f.double_roundtrip(id);
     f.client(id).get_fractional_scale(&left);
@@ -79,14 +65,10 @@ fn at_full_zoom_a_window_across_two_outputs_enters_both_and_takes_the_scale_of_t
     );
 }
 
-/// Zoomed out to 50%, the view shows twice the canvas its logical size
-/// covers. A window in that far part is entered, and told the scale of the
-/// output showing it.
 #[test]
 fn a_window_in_the_far_part_of_a_zoomed_out_view_is_entered_and_told_its_scale() {
     let mut f = Fixture::new();
     let coarse = f.add_output_scaled(1, (1920, 1080), 1.0);
-    // 1440 x 900 logical.
     let fine = f.add_output_scaled(2, (2880, 1800), 2.0);
     view(&coarse, (0.0, 0.0), 1.0);
     view(&fine, (100_000.0, 0.0), 1.0);
@@ -104,9 +86,6 @@ fn a_window_in_the_far_part_of_a_zoomed_out_view_is_entered_and_told_its_scale()
         "test setup bug: the window opens on the coarse output alone"
     );
 
-    // 2000..2400 x 1200..1500: past the coarse output's right edge, and past
-    // the 1440 x 900 the fine output's logical size covers, inside the
-    // 2880 x 1800 its view shows at 50%.
     place(&mut f, "app", (2000, 1200));
     view(&fine, (0.0, 0.0), 0.5);
     f.state().update_output_from_camera();
@@ -123,9 +102,6 @@ fn a_window_in_the_far_part_of_a_zoomed_out_view_is_entered_and_told_its_scale()
     assert_eq!(f.client(id).preferred_scales_for(&surface), [120, 240]);
 }
 
-/// Magnified to 200%, the view shows a quarter of the canvas its logical size
-/// covers. A window past the view's edge but inside that rect is left; one in
-/// view stays entered.
 #[test]
 fn a_window_past_the_edge_of_a_magnified_view_is_left() {
     let mut f = Fixture::with_config(config("[zoom]\nmax = 2\n"));
@@ -134,8 +110,6 @@ fn a_window_past_the_edge_of_a_magnified_view_is_left() {
     let near = map_window(&mut f, id, "near", (400, 300));
     let away = map_window(&mut f, id, "away", (400, 300));
     place(&mut f, "near", (100, 100));
-    // 1200..1600 x 600..900: inside the 1920 x 1080 the logical size covers,
-    // past the 960 x 540 the view shows at 200%.
     place(&mut f, "away", (1200, 600));
     view(&output, (0.0, 0.0), 1.0);
     f.state().update_output_from_camera();
@@ -158,15 +132,10 @@ fn a_window_past_the_edge_of_a_magnified_view_is_left() {
     );
 }
 
-/// One output zoomed out to an overview shows the whole window as a
-/// thumbnail; the other shows 60% of it at full size, far more screen pixels.
-/// The window is told the second one's scale, though the overview's is the
-/// sharper.
 #[test]
 fn an_overview_does_not_win_a_window_from_the_output_showing_most_of_it_at_full_size() {
     let mut f = Fixture::new();
     let coarse = f.add_output_scaled(1, (1920, 1080), 1.0);
-    // 1440 x 900 logical.
     let fine = f.add_output_scaled(2, (2880, 1800), 2.0);
     view(&coarse, (100_000.0, 0.0), 1.0);
     view(&fine, (0.0, 0.0), 1.0);
@@ -186,9 +155,6 @@ fn an_overview_does_not_win_a_window_from_the_output_showing_most_of_it_at_full_
         "test setup bug: the window opens on the fine output alone"
     );
 
-    // The fine output's view at 25% holds the whole window, 1000 x 500 canvas
-    // px drawn as 250 x 125. The coarse output's at 100% holds x 400..1000 of
-    // it: 600 x 500.
     view(&fine, (-100.0, -100.0), 0.25);
     view(&coarse, (400.0, -100.0), 1.0);
     f.state().update_output_from_camera();
@@ -201,10 +167,6 @@ fn an_overview_does_not_win_a_window_from_the_output_showing_most_of_it_at_full_
     assert_eq!(f.client(id).preferred_scales_for(&surface), [240, 120]);
 }
 
-/// A pin is drawn at its screen site at zoom 1 whatever the view's zoom.
-/// Wholly on its output, it stays entered at 50% and at 200%, and so does a
-/// popup in its right-hand part, which the view's canvas rect at 200% would
-/// cut off.
 #[test]
 fn a_pin_on_its_output_stays_entered_with_its_popup_at_any_zoom() {
     let mut f = Fixture::with_config(config("[zoom]\nmax = 2\n"));
@@ -222,8 +184,6 @@ fn a_pin_on_its_output_stays_entered_with_its_popup_at_any_zoom() {
         "test setup bug: the pin site"
     );
 
-    // At 200% the pin sits at canvas x 700 and the 960 px wide view ends 260
-    // px into it, short of the popup.
     let popup = map_popup_with(
         &mut f,
         id,
@@ -256,14 +216,10 @@ fn a_pin_on_its_output_stays_entered_with_its_popup_at_any_zoom() {
     f.double_roundtrip(id);
 }
 
-/// A user's zoom out, flown to its landing with no hand sync of the view:
-/// the window in the far part of the output's view is entered, and the client
-/// is told that output's scale, not the active output's guess.
 #[test]
 fn msg_zoom_out_enters_a_window_in_the_far_part_of_the_view_and_tells_it_the_scale() {
     let mut f = Fixture::new();
     let coarse = f.add_output_scaled(1, (1920, 1080), 1.0);
-    // 1440 x 900 logical.
     let fine = f.add_output_scaled(2, (2880, 1800), 2.0);
     view(&coarse, (100_000.0, 0.0), 1.0);
     view(&fine, (0.0, 0.0), 1.0);
@@ -271,8 +227,6 @@ fn msg_zoom_out_enters_a_window_in_the_far_part_of_the_view_and_tells_it_the_sca
     f.state().focused_output = Some(coarse.clone());
     let id = f.add_client();
     let surface = map_window(&mut f, id, "app", (400, 300));
-    // Past the 1440 x 900 the fine view shows at 100%, inside what it shows
-    // at 50%.
     place(&mut f, "app", (1500, 900));
     f.client(id).get_fractional_scale(&surface);
     f.double_roundtrip(id);
@@ -316,8 +270,6 @@ fn msg_zoom_out_enters_a_window_in_the_far_part_of_the_view_and_tells_it_the_sca
     assert_eq!(f.client(id).preferred_scales_for(&surface), [120, 240]);
 }
 
-/// The camera stays where it is and only the zoom changes: the view alone
-/// shows more canvas, and the window out of view at 100% is entered.
 #[test]
 fn zooming_out_without_moving_the_camera_enters_a_window_that_was_out_of_view() {
     let mut f = Fixture::new();
@@ -348,13 +300,9 @@ fn zooming_out_without_moving_the_camera_enters_a_window_that_was_out_of_view() 
     );
 }
 
-/// Equal screen-pixel weight goes to the larger output scale, whichever
-/// output registered first. The coarse output shows the whole 400 x 300 window
-/// at 100% (120000 px); the fine one, at 200%, a quarter of it (30000 x 4).
 #[test]
 fn equal_screen_pixels_at_different_zooms_go_to_the_larger_scale() {
     let mut f = Fixture::with_config(config("[zoom]\nmax = 2\n"));
-    // 1440 x 900 logical.
     let fine = f.add_output_scaled(1, (2880, 1800), 2.0);
     let coarse = f.add_output_scaled(2, (1920, 1080), 1.0);
     view(&coarse, (0.0, 0.0), 1.0);
@@ -375,7 +323,6 @@ fn equal_screen_pixels_at_different_zooms_go_to_the_larger_scale() {
         "test setup bug: the window opens on the coarse output alone"
     );
 
-    // The fine view's top-left corner on the window's centre.
     view(&fine, (300.0, 250.0), 2.0);
     f.state().update_output_from_camera();
     f.double_roundtrip(id);
@@ -387,8 +334,6 @@ fn equal_screen_pixels_at_different_zooms_go_to_the_larger_scale() {
     assert_eq!(f.client(id).preferred_scales_for(&surface), [120, 240]);
 }
 
-/// Magnified until no view shows it, the window is left on its output and
-/// keeps the scale it had: no output is left to tell it one for.
 #[test]
 fn a_window_magnified_out_of_the_only_view_is_left_and_keeps_its_scale() {
     let mut f = Fixture::with_config(config("[zoom]\nmax = 2\n"));
@@ -397,7 +342,6 @@ fn a_window_magnified_out_of_the_only_view_is_left_and_keeps_its_scale() {
     f.state().update_output_from_camera();
     let id = f.add_client();
     let surface = map_window(&mut f, id, "app", (400, 300));
-    // The 1920 x 1200 logical view shows it at 100%, the 960 x 600 one does not.
     place(&mut f, "app", (1200, 700));
     f.client(id).get_fractional_scale(&surface);
     f.double_roundtrip(id);
@@ -421,8 +365,6 @@ fn a_window_magnified_out_of_the_only_view_is_left_and_keeps_its_scale() {
     assert_eq!(f.client(id).preferred_scales_for(&surface), [180]);
 }
 
-/// The surfaces of a window are entered where the window is: a subsurface in
-/// the far part of a zoomed-out view comes with it.
 #[test]
 fn a_subsurface_of_a_window_in_the_far_part_of_a_zoomed_out_view_is_entered_too() {
     let mut f = Fixture::new();
@@ -447,8 +389,6 @@ fn a_subsurface_of_a_window_in_the_far_part_of_a_zoomed_out_view_is_entered_too(
     f.state().update_output_from_camera();
     f.double_roundtrip(id);
 
-    // The subsurface was born after the window's first enter, so it hears
-    // only this one.
     let mut reentered = opened_then_left;
     reentered.push((output.name(), true));
     assert_eq!(
@@ -457,8 +397,6 @@ fn a_subsurface_of_a_window_in_the_far_part_of_a_zoomed_out_view_is_entered_too(
     );
 }
 
-/// A pin belongs to its home output alone, though a second output's view
-/// covers the canvas point its site maps to.
 #[test]
 fn a_pin_is_not_entered_on_a_second_output_whose_view_covers_its_canvas_point() {
     let mut f = Fixture::new();
@@ -492,8 +430,6 @@ fn a_pin_is_not_entered_on_a_second_output_whose_view_covers_its_canvas_point() 
     assert_eq!(events(&mut f, id, &surface), [(home.name(), true)]);
 }
 
-/// Entering and leaving fullscreen on an output zoomed out beforehand: the
-/// window is entered once and never left and re-entered on the way.
 #[test]
 fn fullscreen_on_a_zoomed_out_output_keeps_its_one_enter_across_entry_and_exit() {
     let mut f = Fixture::new();
@@ -503,8 +439,6 @@ fn fullscreen_on_a_zoomed_out_output_keeps_its_one_enter_across_entry_and_exit()
     f.state().update_output_from_camera();
     let id = f.add_client();
     let surface = map_window(&mut f, id, "app", (400, 300));
-    // Past the 1920 x 1080 the output's logical size covers: only the zoomed
-    // out view shows it.
     place(&mut f, "app", (2000, 1200));
     f.double_roundtrip(id);
     assert_eq!(

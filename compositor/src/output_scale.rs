@@ -1,7 +1,3 @@
-//! The scale an output takes when its config gives none, from the panel's
-//! physical size and the pixel size of the mode it shows.
-
-/// Sizes some panels report in place of their size: their aspect ratio.
 const ASPECT_RATIO_SIZES: [(i32, i32); 6] = [
     (16, 9),
     (16, 10),
@@ -11,23 +7,14 @@ const ASPECT_RATIO_SIZES: [(i32, i32); 6] = [
     (1600, 1000),
 ];
 
-/// Below this diagonal a panel is a laptop's or a phone's, seen from closer,
-/// so it is made denser.
 const SMALL_PANEL_INCHES: f64 = 20.0;
 const SMALL_PANEL_DPI: f64 = 135.0;
 const LARGE_PANEL_DPI: f64 = 110.0;
 
-/// The automatic scale is a multiple of this.
 pub const SCALE_STEP: f64 = 0.25;
 
-/// The fewest logical pixels a scale may leave an output with.
 const MIN_LOGICAL_AREA: f64 = 800.0 * 480.0;
 
-/// The scale for a panel `size_mm` large showing `resolution` pixels: of the
-/// quarter steps from 1 to 4 that leave at least 800x480 logical pixels, the
-/// one nearest the scale that brings the panel to its target density. 1 for a
-/// panel whose size is unknown or only an aspect ratio. Every result is exact
-/// in the steps of the fractional-scale protocol and of `wl_fixed`.
 pub fn guess_scale(size_mm: (i32, i32), resolution: (i32, i32)) -> f64 {
     if size_mm.0 <= 0 || size_mm.1 <= 0 || ASPECT_RATIO_SIZES.contains(&size_mm) {
         return 1.0;
@@ -44,8 +31,6 @@ pub fn guess_scale(size_mm: (i32, i32), resolution: (i32, i32)) -> f64 {
     let dpi = (w_px * w_px + h_px * h_px).sqrt() / diag_in;
     let perfect = dpi / target_dpi;
 
-    // Nearest as a scale, not as the density it gives, which would lean to the
-    // larger scale near a step. `min_by` keeps the first of a tie, the smaller.
     (4..=16)
         .map(|quarters| f64::from(quarters) * SCALE_STEP)
         .filter(|scale| (w_px / scale).round() * (h_px / scale).round() >= MIN_LOGICAL_AREA)
@@ -53,7 +38,6 @@ pub fn guess_scale(size_mm: (i32, i32), resolution: (i32, i32)) -> f64 {
         .unwrap_or(1.0)
 }
 
-/// An output's rectangle in layout space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LayoutRect {
     pub x: i32,
@@ -63,8 +47,6 @@ pub struct LayoutRect {
 }
 
 impl LayoutRect {
-    /// Overlapping, or sharing an edge of positive length. A shared corner is
-    /// not enough: the pointer cannot cross it.
     fn touches(&self, other: &LayoutRect) -> bool {
         let across_x = (self.x + self.w).min(other.x + other.w) - self.x.max(other.x);
         let across_y = (self.y + self.h).min(other.y + other.h) - self.y.max(other.y);
@@ -72,9 +54,6 @@ impl LayoutRect {
     }
 }
 
-/// An enabled output as the gap search sees it: where it is now, and where its
-/// edges would be had its automatic scale been 1 (the same as `now` for an
-/// output whose scale is not automatic).
 #[derive(Debug, Clone, Copy)]
 pub struct OutputRects<'a> {
     pub name: &'a str,
@@ -82,9 +61,6 @@ pub struct OutputRects<'a> {
     pub at_one: LayoutRect,
 }
 
-/// The first pair, by output name, that touches at scale 1 but is in different
-/// connected groups now, as (the one the automatic scale moved the edge of,
-/// the other). A third output that still joins the two means no pair.
 pub fn scale_gap<'a>(outputs: &[OutputRects<'a>]) -> Option<(&'a str, &'a str)> {
     let mut outputs = outputs.to_vec();
     outputs.sort_by_key(|o| o.name);
@@ -151,7 +127,6 @@ mod tests {
 
     #[test]
     fn a_size_that_is_only_an_aspect_ratio_gives_1() {
-        // Each of these would get 2.25 if read as a size.
         let cases = [
             ((16, 9), (1920, 1080)),
             ((16, 10), (1920, 1200)),
@@ -176,7 +151,6 @@ mod tests {
 
     #[test]
     fn no_scale_leaves_fewer_than_800x480_logical_pixels() {
-        // A phone whose density calls for 2.1: 2 and 1.75 would leave too few.
         assert_eq!(guess_scale((65, 129), (720, 1440)), 1.5);
     }
 
@@ -187,7 +161,6 @@ mod tests {
 
     #[test]
     fn an_exact_tie_goes_to_the_smaller_scale() {
-        // A 100in diagonal at 123.75 dpi: 1.125, halfway between 1 and 1.25.
         assert_eq!(guess_scale((1524, 2032), (7425, 9900)), 1.0);
     }
 
@@ -204,7 +177,6 @@ mod tests {
         OutputRects { name, now, at_one }
     }
 
-    /// `b` is a panel shown at 1.25 whose edge moved from 1920 to 1536.
     fn pair_with_b_at(
         b_now: LayoutRect,
         b_at_one: LayoutRect,
@@ -253,7 +225,6 @@ mod tests {
             output("B", rect(2000, 0, 1536, 960), rect(1920, 0, 1920, 1200)),
             output("C", c, c),
         ];
-        // C reaches A but not B: still a gap. Widen C to reach B as well.
         assert_eq!(scale_gap(&outputs), Some(("B", "A")));
         let bridge = rect(0, 960, 4000, 500);
         let outputs = [outputs[0], outputs[1], output("C", bridge, bridge)];
@@ -262,7 +233,6 @@ mod tests {
 
     #[test]
     fn with_both_scales_automatic_the_one_whose_edge_moved_is_named() {
-        // Two 4K panels at 1.5; DP-1 is fixed where HDMI-A-1 ends at scale 1.
         let outputs = [
             output("DP-1", rect(3840, 0, 2560, 1440), rect(3840, 0, 3840, 2160)),
             output("HDMI-A-1", rect(0, 0, 2560, 1440), rect(0, 0, 3840, 2160)),

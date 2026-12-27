@@ -1,31 +1,25 @@
-// ---- python: a Burmese python from above that hunts the pointer over moonlit leaf litter.
-// The head leaves a path and every joint of the body lies on that path at its own arc length,
-// so nothing slides sideways. Only the raised neck is free: it turns the head and it strikes.
-// Drawn on a grid of 2x3 samples per cell; the glyph is the one whose ink fits the samples best.
-#define python_N 330    // joints, snout to tail tip
-#define python_LONG 2.7f // body length in units; all sizes are in units of python_u px
+#define python_N 330
+#define python_LONG 2.7f
 #define python_FAT .055f
 #define python_HEAD .170f
-#define python_TS 1500 // skin texture, along and across
+#define python_TS 1500
 #define python_TV 48
 #define python_COLS 2
 #define python_ROWS 3
 typedef struct {
-    float s, v; // body: arc length px, -1..1 across; head: 0..1 from the snout, -1..1 across
-    int kind;   // 0 ground, 1 body, 2 head, 3 lower jaw
+    float s, v;
+    int kind;
 } python_hit;
 static Point python_path[python_N + 2], python_at[python_N];
-static float python_ca[python_N], python_sa[python_N], python_dir[python_N], python_rad[python_N], python_mid[python_N]; // heading, radius, height of the axis
+static float python_ca[python_N], python_sa[python_N], python_dir[python_N], python_rad[python_N], python_mid[python_N];
 static float python_u, python_gap, python_rem, python_ang, python_course, python_way, python_v, python_amp;
 static float python_look, python_rel, python_wish, python_shy, python_grip, python_fold, python_bend[3], python_still, python_turned, python_side, python_hit_t, python_w, python_gape, python_lick;
 static Point python_prey, python_pull, python_head, python_mouse, python_ref, python_mid0;
-static int python_mode; // 0 hunting, 1 coiling round the pointer, 2 settled
+static int python_mode;
 static float *python_z, (*python_ground)[3], (*python_skin)[3], python_ink[NG][python_COLS * python_ROWS], python_full[NG];
 static python_hit *python_q;
 static char *python_leaf;
-// Half width along the body, fraction of the thickest part (python_FAT), by s / length.
 static const float python_girth[][2] = {{0, .50f}, {.055f, .47f}, {.09f, .53f}, {.15f, .72f}, {.24f, .89f}, {.36f, .98f}, {.50f, 1}, {.62f, .96f}, {.74f, .80f}, {.83f, .60f}, {.88f, .44f}, {.94f, .25f}, {.98f, .12f}, {1, .05f}};
-// Half width of the head in head lengths: blunt snout, eyes at .31, jaw angle at .80, neck.
 static const float python_skull[][2] = {{0, .045f}, {.02f, .088f}, {.07f, .122f}, {.18f, .152f}, {.31f, .185f}, {.48f, .225f}, {.66f, .274f}, {.80f, .292f}, {.90f, .262f}, {1, .205f}, {1.12f, .165f}};
 #define python_TAB(t, x) python_tab(t, sizeof t / sizeof *t, x)
 static float python_tab(const float (*t)[2], int n, float x) {
@@ -42,7 +36,6 @@ static float python_wrap(float a) { return a - tau * roundf(a / tau); }
 static float python_clip(float a, float m) { return fmaxf(-m, fminf(m, a)); }
 static void python_mix(float *c, float r, float g, float b, float t) { c[0] = mixf(c[0], r, t), c[1] = mixf(c[1], g, t), c[2] = mixf(c[2], b, t); }
 
-// Saddles with dark rims on golden tan, smaller flank blotches between them, pale belly edge.
 static void python_dye(void) {
     const float P0 = 1 / 26.f;
     for (int i = 0; i < python_TS; i++)
@@ -75,7 +68,6 @@ static void python_dye(void) {
             python_mix(c, .47f, .315f, .150f, step3(.44f, .10f, f) * (pick > .45f) * .7f);
         }
 }
-// Fallen leaves, painted once: colour per sample, then the best glyph per cell.
 static void python_litter(void) {
     int w = GW * python_COLS, h = GH * python_ROWS;
     const float sx = CW / (float)python_COLS, sy = CH / (float)python_ROWS;
@@ -107,7 +99,6 @@ static void python_litter(void) {
             }
     }
 }
-// Glyph and gain for six samples: ink where the samples are bright.
 static char python_glyph(const float *lum, float dense, float rough, float *gain) {
     float top = 1e-4f, want[python_COLS * python_ROWS], best = 1e9f;
     for (int k = 0; k < python_COLS * python_ROWS; k++)
@@ -150,12 +141,12 @@ static void python_steer(float dt, Point goal) {
         dx = python_mid0.x - python_head.x, dy = python_mid0.y - python_head.y;
         python_side = cosf(python_course) * dy - sinf(python_course) * dx > 0 ? 1 : -1;
     }
-    if (python_mode) { // an inward spiral, one body width per turn
+    if (python_mode) {
         const float whole = 2.60f * u;
         float ex = (python_head.x - python_mid0.x) / 1.12f, ey = python_head.y - python_mid0.y, a = atan2f(ey, ex), r = hypotf(ex, ey);
         float ring = u * mixf(.285f, .150f, sat(python_turned / whole)) * (1 + .10f * sinf(2 * a + 1) + .07f * sinf(3 * a + python_turned / u));
         to = a + python_side * (tau / 4 + python_clip((r - ring) / (.16f * u), 1.25f));
-        want = python_mode == 2 ? .30f * u * fmaxf(0, sinf(lg_time * .4f) - .8f) : .46f * u * fminf(1, (whole - python_turned) / (.4f * u) + .06f), amp = .10f; // later it only shifts now and then
+        want = python_mode == 2 ? .30f * u * fmaxf(0, sinf(lg_time * .4f) - .8f) : .46f * u * fminf(1, (whole - python_turned) / (.4f * u) + .06f), amp = .10f;
         python_turned += python_v * dt;
         if (python_mode == 1 && python_turned > whole - .02f * u)
             python_mode = separation(python_mid0, goal) > .12f * u ? 0 : 2, python_still = python_mode ? python_still : -1e9f;
@@ -173,7 +164,6 @@ static void python_steer(float dt, Point goal) {
     python_ang += python_clip(python_wrap(python_course + python_amp * sinf(python_way / u * tau / .74f) - python_ang), python_v / (python_mode ? .090f * u : .108f * u) * dt);
     python_advance(python_ang, python_v * dt);
 }
-// Lays the free neck from its root to the snout with three bends added; returns the snout.
 static Point python_chain(const float *base, const float *c, int reach, int skull, Point p) {
     for (int k = reach - 1; k >= 0; k--) {
         float x = (k - skull) / (float)(reach - skull), a = base[k];
@@ -184,7 +174,6 @@ static Point python_chain(const float *base, const float *c, int reach, int skul
     }
     return p;
 }
-// Puts the joints on the path, then bends the free neck: gaze, S-shaped wind-up, strike.
 static void python_pose(float t, float dt) {
     const float u = python_u, gap = python_gap, f = 1 - python_rem / gap;
     const int neck = (int)(.48f * u / gap), reach = (int)(.95f * u / gap), skull = (int)(python_HEAD * u / gap);
@@ -203,20 +192,18 @@ static void python_pose(float t, float dt) {
     if (fabsf(rel) > 3.6f)
         rel = python_wrap(rel);
     rel = python_clip(rel, 2.3f) - python_rel;
-    python_rel = rel = python_rel + python_clip(rel, (fabsf(rel) > .9f ? 4 : 10) * dt); // to the other side it swings, it never flips
+    python_rel = rel = python_rel + python_clip(rel, (fabsf(rel) > .9f ? 4 : 10) * dt);
     python_fold += python_clip(python_side - python_fold, 2.5f * dt);
     float gaze = python_dir[0] + rel, base[python_N];
     for (int k = 0; k < reach; k++)
         base[k] = python_dir[k] + (gaze - python_dir[k]) * step3(neck, skull, k) + (k > skull && k < neck ? python_shy * python_fold * sinf(tau * (k - skull) / (neck - skull)) : 0);
-    // The strike moves the snout along its own track and three smooth bends of the neck follow it,
-    // solved from the last frame on, so the neck keeps its length and never jumps.
     const Point root = python_at[reach];
     static const float none[3] = {0};
     if (python_hit_t >= 0) {
         float T = python_hit_t, back = .20f * u * step3(.02f, .40f, T) * step3(.60f, .49f, T) * python_grip, go = step3(.49f, .62f, T) * step3(1.60f, .85f, T) * python_grip, l;
         Point n = python_chain(base, none, reach, skull, root), to = python_prey;
         l = hypotf(to.x - root.x, to.y - root.y) / (.95f * reach * gap);
-        if (l > 1) // no further than the neck is long
+        if (l > 1)
             to = lerp(root, to, 1 / l);
         to = P(n.x + (to.x - n.x) * go + python_pull.x * back, n.y + (to.y - n.y) * go + python_pull.y * back);
         const float was[3] = {python_bend[0], python_bend[1], python_bend[2]};
@@ -235,7 +222,7 @@ static void python_pose(float t, float dt) {
             for (int q = 0; q < 3; q++)
                 next[q] = python_clip(was[q] + python_clip(python_bend[q] + python_clip(J[q].x * fx + J[q].y * fy, .15f) - was[q], 8 * dt), 2.2f);
             if (separation(python_chain(base, next, reach, skull, root), to) >= far)
-                break; // as near as it gets
+                break;
             memcpy(python_bend, next, sizeof next);
         }
     }
@@ -243,13 +230,12 @@ static void python_pose(float t, float dt) {
         for (int q = 0; q < 3; q++)
             python_bend[q] *= expf(-dt * 3.5f);
     python_chain(base, python_bend, reach, skull, root);
-    for (int k = python_N * 88 / 100; k < python_N; k++) { // the tail tip never lies quite still
+    for (int k = python_N * 88 / 100; k < python_N; k++) {
         float x = (k - python_N * .88f) / (python_N * .12f), o = .016f * u * x * x * sinf(t * .8f - x * 2);
         python_at[k].x -= sinf(python_dir[k]) * o, python_at[k].y += cosf(python_dir[k]) * o;
     }
     for (int k = 0; k < python_N; k++)
         python_ca[k] = cosf(python_dir[k]), python_sa[k] = sinf(python_dir[k]);
-    // Later parts of the path lie on top of older ones, as round bodies would.
     for (int k = python_N - 1; k >= 0; k--) {
         float r = k < skull ? .038f * u : python_rad[k], c = .8f * r;
         for (int j = k + (int)(.16f * u / gap); j < python_N; j += 2) {
@@ -283,7 +269,7 @@ static void python_lay(void) {
         for (int j = j0; j <= j1; j++) {
 
             float y = (j + .5f) * sy - a.y, from = i0, to = i1;
-            if (fabsf(dx) > .2f * l) { // only the slab next to this piece, with room for the bend
+            if (fabsf(dx) > .2f * l) {
                 float p0 = (-.35f * r * l - y * dy) / dx, p1 = ((l + .35f * r) * l - y * dy) / dx;
                 from = fmaxf(from, (fminf(p0, p1) + a.x) / sx - 1), to = fminf(to, (fmaxf(p0, p1) + a.x) / sx + 1);
             } else if (y * dy < -.55f * r * l || y * dy > (l + .55f * r) * l)
@@ -297,7 +283,6 @@ static void python_lay(void) {
             }
         }
     }
-    // The head: the open mouth tips the skull back, so it looks shorter and shows the lower jaw.
     float hl = python_HEAD * u, a = python_dir[0], ca = cosf(a), sa = sinf(a), z0 = python_mid[0], shrink = 1 - .30f * python_gape;
     Point c = python_at[(int)(hl / python_gap)];
     int i0 = MAX(0, (int)((c.x - hl * 1.3f) / sx)), i1 = MIN(w - 1, (int)((c.x + hl * 1.3f) / sx)), j0 = MAX(0, (int)((c.y - hl * 1.3f) / sy)), j1 = MIN(h - 1, (int)((c.y + hl * 1.3f) / sy));
@@ -318,14 +303,13 @@ static float python_tall(float x, float y) {
     int i = (int)(x * python_COLS / CW), j = (int)(y * python_ROWS / CH);
     return x < 0 || y < 0 || i >= GW * python_COLS || j >= GH * python_ROWS ? 0 : python_z[j * GW * python_COLS + i];
 }
-// How much of the moon is hidden from a point at height z, from the height map.
 static float python_shade(float x, float y, float z) {
     float dark = 0, far = python_u * .0195f;
     for (int k = 1; k <= 6; k++)
         dark = fmaxf(dark, sat((python_tall(x - .58f * far * k, y - .81f * far * k) - z - far * k * .95f) / (far * (1 + .22f * k))));
     return dark;
 }
-static void python_face(float t, float q, float *c, float *gloss) { // t from the snout, q -1..1 across
+static void python_face(float t, float q, float *c, float *gloss) {
     float a = fabsf(q), arrow = mixf(.30f, .60f, step3(.05f, .85f, t)) * (1 - .25f * step3(.80f, .95f, t)), hl = python_HEAD * python_u, wide = python_TAB(python_skull, t);
     c[0] = .88f, c[1] = .70f, c[2] = .38f;
     float band = step3(.70f, .76f, a) * step3(.98f, .90f, a);
@@ -333,13 +317,13 @@ static void python_face(float t, float q, float *c, float *gloss) { // t from th
     float in = arrow - a;
     python_mix(c, .055f, .033f, .022f, step3(-.03f, .03f, in));
     python_mix(c, .20f, .125f, .070f, step3(.08f, .18f, in));
-    python_mix(c, .72f, .48f, .22f, step3(.09f, .03f, a) * step3(.50f, .70f, t) * .55f); // pale line inside the arrow
+    python_mix(c, .72f, .48f, .22f, step3(.09f, .03f, a) * step3(.50f, .70f, t) * .55f);
     float dx = (t - .055f) * hl, dy = (a * wide - .055f) * hl;
-    python_mix(c, .03f, .02f, .02f, sat(1.6f - hypotf(dx, dy) / (.016f * hl))); // nostril
+    python_mix(c, .03f, .02f, .02f, sat(1.6f - hypotf(dx, dy) / (.016f * hl)));
     for (int k = 0; k < 3; k++)
-        python_mix(c, .05f, .02f, .02f, .9f * sat(1.7f - hypotf((t - .055f - .065f * k) * hl, (a - .93f) * wide * hl) / (.013f * hl))); // heat pits
+        python_mix(c, .05f, .02f, .02f, .9f * sat(1.7f - hypotf((t - .055f - .065f * k) * hl, (a - .93f) * wide * hl) / (.013f * hl)));
     dx = (t - .315f) * hl, dy = (a * wide - .135f) * hl;
-    float ball = fmaxf(.056f * hl, 10.5f), e = hypotf(dx, dy) / ball; // never smaller than a few glyphs
+    float ball = fmaxf(.056f * hl, 10.5f), e = hypotf(dx, dy) / ball;
     if (e < 1.5f) {
         python_mix(c, .02f, .015f, .01f, step3(1.5f, 1.3f, e));
         python_mix(c, 1.5f, .92f, .20f, step3(1.05f, .85f, e) * (.056f * hl > 14));
@@ -359,7 +343,6 @@ static void python_light(int i, int j, float shadow, float *c) {
         float turn0 = asinf(python_clip(v, 1)) / (tau / 4), l = sat(q.s / (python_LONG * u));
         const float *skin = python_skin[MIN(python_TS - 1, (int)(l * python_TS)) * python_TV + MIN(python_TV - 1, (int)((turn0 * .5f + .5f) * python_TV))];
         c[0] = skin[0], c[1] = skin[1], c[2] = skin[2];
-        // Diamond scales in oblique rows, one lattice for the whole skin.
         float p = q.s / (.0225f * u), w = turn0 * 4, g = p + w, h = p - w, ig = floorf(g), ih = floorf(h), own = lattice((int)ig, (int)ih);
         g -= ig + .5f, h -= ih + .5f;
         float seam = step3(.30f, .50f, fmaxf(fabsf(g), fabsf(h))), small = step3(.25f, .6f, python_rad[k] / (python_FAT * u));
@@ -372,7 +355,7 @@ static void python_light(int i, int j, float shadow, float *c) {
         n = (V3){sinf(a) * e + cosf(a) * tip, -cosf(a) * e + sinf(a) * tip, .75f};
         if (q.kind == 2)
             python_face(q.s, v, c, &gloss), lift = .94f + .16f * noise(q.s * 26, v * 7 + 9);
-        else { // pink lining, dark throat, pale gum with small teeth
+        else {
             float rim = fmaxf(fabsf(v), 1 - q.s * 9);
             c[0] = .95f, c[1] = .52f, c[2] = .48f;
             python_mix(c, .35f, .08f, .09f, step3(.12f, .42f, q.s) * step3(.75f, .35f, fabsf(v)));
@@ -385,8 +368,8 @@ static void python_light(int i, int j, float shadow, float *c) {
     float moon = 1.12f * sat(-n.x * .50f - n.y * .66f + n.z * .56f) * (1 - .80f * shadow), half0 = sat(-n.x * .23f - n.y * .31f + n.z * .92f), h2 = sq(sq(half0)), shine = sq(h2 * h2) * h2 * (1 - .8f * shadow) * gloss;
     float dx = mx - x, dy = my - y, dz = u * .16f - z * .5f, r = sqrtf(dx * dx + dy * dy + dz * dz), lure = r > u * .8f ? 0 : .60f * expf(-sq(r / (.36f * u))) * sat((n.x * dx + n.y * dy + n.z * dz) / r * .8f + .2f);
     float sky = .07f + .13f * n.z * n.z, R = (sky + 1.18f * moon) * .93f + lure * 1.05f, G = (sky * 1.04f + 1.18f * moon) * .97f + lure * .86f, B = (sky * 1.35f + 1.18f * moon) * 1.08f + lure * .55f;
-    R *= 2.0f / (1 + .50f * R), G *= 2.0f / (1 + .50f * G), B *= 1.86f / (1 + .50f * B); // keep the pale scales from burning out
-    float film = v * 4.2f + q.s / u * 5, veil = sq(h2) * h2 * .11f * (1 - .7f * shadow) * gloss; // thin-film colours, only in the sheen
+    R *= 2.0f / (1 + .50f * R), G *= 2.0f / (1 + .50f * G), B *= 1.86f / (1 + .50f * B);
+    float film = v * 4.2f + q.s / u * 5, veil = sq(h2) * h2 * .11f * (1 - .7f * shadow) * gloss;
     float c0 = 0, c1 = 0;
     if (veil > .004f)
         c0 = cosf(film), c1 = sinf(film);
@@ -412,13 +395,13 @@ static void python_start(void) {
             float t = 0;
             int c0 = k % python_COLS, r0 = k / python_COLS * 4;
             for (int y = 0; y < 4; y++)
-                for (int x = 0; x < 4; x++) // the middle column counts half for each side
+                for (int x = 0; x < 4; x++)
                     t += font[g][r0 + y][c0 * 3 + x] * (x == (c0 ? 0 : 3) ? .5f : 1);
             python_ink[g][k] = t / (14 * 255), python_full[g] += t / (14 * 255 * 6);
         }
         char ch = g + 32;
         if (!strchr(" .:-=+x7$#%&8@M/\\|',\"^_", ch))
-            python_full[g] = -1; // no words in the skin
+            python_full[g] = -1;
     }
     python_u = fminf(PH, PW * .70f), python_gap = python_LONG * python_u / (python_N - 1);
     python_litter();
@@ -433,12 +416,11 @@ static void python_start(void) {
             for (int q = 0; q < 6; q++)
                 low = fminf(low, lum[q]), high = fmaxf(high, lum[q]);
             python_leaf[k] = python_glyph(lum, dense, grain[k], &gain);
-            if (low > .55f * high) // flat: plain grain, the shaped glyphs are for veins and rims
+            if (low > .55f * high)
                 python_leaf[k] = shade(dense * 1.3f, grain[k]), gain = 1 / (.172f + .828f * fmaxf(.05f, python_full[python_leaf[k] - 32]));
             field[1][k] = c[0], field[2][k] = c[1], field[3][k] = c[2], field[4][k] = gain;
-            field[5][k] = step3(.40f, .68f, fbm(i * CW / (python_u * .30f) + 5, j * CH / (python_u * .30f) + 2)); // moonlight through the crowns
+            field[5][k] = step3(.40f, .68f, fbm(i * CW / (python_u * .30f) + 5, j * CH / (python_u * .30f) + 2));
         }
-    // Let it travel here first, so that the first picture shows a living pose.
     float flip = mx > PW * .5f ? 0 : 1;
     static const Point stops[] = {{.03f, .30f}, {.15f, .84f}, {.34f, .18f}, {.50f, .84f}};
 #define STOP(k) P(PW * fabsf(flip - stops[k].x), PH * stops[k].y)
@@ -467,16 +449,16 @@ static void python(bool first) {
     if (python_hit_t < 0 && lg_flick(45, 2.2f))
         python_wish = 2.5f;
     python_wish -= dt;
-    if (python_wish > 0 && python_hit_t < 0 && python_v < .6f * u && python_still > .12f && hypotf(mx - python_at[0].x, my - python_at[0].y) < .42f * u) { // only within reach
+    if (python_wish > 0 && python_hit_t < 0 && python_v < .6f * u && python_still > .12f && hypotf(mx - python_at[0].x, my - python_at[0].y) < .42f * u) {
         float dx = python_at[0].x - mx, dy = python_at[0].y - my, l = hypotf(dx, dy);
-        python_pull = l > .05f * u ? P(dx / l, dy / l) : P(-cosf(python_dir[0]), -sinf(python_dir[0])); // away from the prey, for the whole wind-up
+        python_pull = l > .05f * u ? P(dx / l, dy / l) : P(-cosf(python_dir[0]), -sinf(python_dir[0]));
         python_hit_t = 0, python_wish = 0, python_grip = 1, python_prey = P(mx, my);
     }
     int steps = MAX(1, (int)ceilf(dt / .02f));
     for (int q = 0; q < steps && dt > 0; q++) {
         float d = dt / steps, T = python_hit_t;
-        if (T >= 0) { // draw back into an S, strike, hold, withdraw
-            if (separation(P(mx, my), python_prey) > .22f * u) // the prey got away: let go and hunt on
+        if (T >= 0) {
+            if (separation(P(mx, my), python_prey) > .22f * u)
                 python_grip = fmaxf(0, python_grip - 3 * d);
             else if (T < .45f)
                 python_prey = lerp(python_prey, P(mx, my), 1 - expf(-d * 9));
@@ -492,11 +474,11 @@ static void python(bool first) {
         if (hypotf(mx - c.x, my - c.y) > .03f * u)
             python_look += python_clip(turn0 * (1 - expf(-d * 13)), 8.5f * d);
         if (python_hit_t < 0)
-            python_shy = python_retreat(python_shy, d); // folds the neck to keep its distance
+            python_shy = python_retreat(python_shy, d);
     }
     python_pose(t, dt);
     python_lay();
-    float box[4] = {1e9f, 1e9f, -1e9f, -1e9f}; // the only place with shadows
+    float box[4] = {1e9f, 1e9f, -1e9f, -1e9f};
     for (int k = 0; k < python_N; k += 3)
         box[0] = fminf(box[0], python_at[k].x - .15f * u), box[1] = fminf(box[1], python_at[k].y - .15f * u), box[2] = fmaxf(box[2], python_at[k].x + .22f * u), box[3] = fmaxf(box[3], python_at[k].y + .24f * u);
     for (int j = 0, k = 0; j < GH; j++)
@@ -526,7 +508,7 @@ static void python(bool first) {
                 int a = i * 2 + q % 2, b = j * 3 + q / 2;
                 float z = python_z[b * w + a];
                 if (z > 0) {
-                    if (hidden < 0 || fabsf(z - level) > .012f * u) // one look at the moon serves the whole cell unless an edge runs through it
+                    if (hidden < 0 || fabsf(z - level) > .012f * u)
                         hidden = python_shade((a + .5f) * 3.5f, (b + .5f) * 4, z), level = z;
                     python_light(a, b, hidden, p);
                 }
@@ -534,14 +516,13 @@ static void python(bool first) {
                 float weigh = lum[q] + .02f;
                 c[0] += p[0] * weigh, c[1] += p[1] * weigh, c[2] += p[2] * weigh, sum += weigh, bright += lum[q] / 6;
             }
-            float even = bright / fmaxf(1e-4f, c[0] / sum * .4f + c[1] / sum * .5f + c[2] / sum * .1f) / sum; // hue of the bright samples, mean light
+            float even = bright / fmaxf(1e-4f, c[0] / sum * .4f + c[1] / sum * .5f + c[2] / sum * .1f) / sum;
             c[0] *= even, c[1] *= even, c[2] *= even;
             char ch = python_glyph(lum, .46f + .26f * sat(bright * 2.2f), grain[k], &gain);
             c[0] *= gain, c[1] *= gain, c[2] *= gain;
             tone(c, c + 1, c + 2);
             cell(i, j, ch, c[0], c[1], c[2]);
         }
-    // Forked tongue: out, a few waves, in again; quicker when the prey is close.
     float close = sat(1 - hypotf(mx - python_at[0].x, my - python_at[0].y) / (.6f * u));
     python_lick += dt / mixf(2.3f, 1.35f, close);
     python_lick -= floorf(python_lick);
@@ -555,14 +536,14 @@ static void python(bool first) {
     }
     float hl = python_HEAD * u, fore = hl * (1 - .30f * python_gape) * (1 - .315f), out0 = .120f * hl * (1 + .1f * python_gape);
     Point c0 = python_at[(int)(hl / python_gap)];
-    for (int e = -1; e <= 1 && .056f * hl < 14; e += 2) { // too few samples for a pupil here: one glyph with a dark middle is the eye
+    for (int e = -1; e <= 1 && .056f * hl < 14; e += 2) {
         float ex = c0.x + python_ca[0] * fore - python_sa[0] * out0 * e, ey = c0.y + python_sa[0] * fore + python_ca[0] * out0 * e;
         int i = (int)floorf(ex / CW), j = (int)floorf(ey / CH);
         for (int b = -1; b <= 1; b++)
             if ((unsigned)(i + b) < (unsigned)GW && (unsigned)j < (unsigned)GH)
                 cell(i + b, j, b ? ' ' : '0', b ? .03f : 1, b ? .02f : .80f, b ? .015f : .22f);
     }
-    int i = (int)(mx / CW), j = (int)(my / CH); // the lure: one firefly
+    int i = (int)(mx / CW), j = (int)(my / CH);
     if ((unsigned)i < (unsigned)GW && (unsigned)j < (unsigned)GH)
         cell(i, j, '*', 1, .92f, .55f + .1f * sinf(t * 2));
 }

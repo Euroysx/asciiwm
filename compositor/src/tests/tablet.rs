@@ -1,15 +1,3 @@
-//! Graphics-tablet (`wp_tablet_manager_v2`) input. A pen drives the seat
-//! pointer — cursor, hover focus, hot corners, click-to-focus and the grabs
-//! all run off it, so server-side decorations and legacy apps keep working —
-//! but the client under the pen gets one stream of input: tablet-v2 plus
-//! `wl_pointer` enter and leave when it has the tool bound, the emulated
-//! `wl_pointer` otherwise. Most of what follows asserts on pointer-side
-//! bookkeeping rather than tablet-v2 wire traffic.
-//!
-//! The per-device output resolver is shared with touch
-//! (`AsciiWm::touch_output_for_device`); the fake reports no libinput device,
-//! so resolution falls through to the config override or the first output.
-
 use smithay::input::pointer::CursorImageStatus;
 use smithay::input::tablet::{TabletSeatHandler, TabletSeatTrait};
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
@@ -38,10 +26,8 @@ use super::{
     map_window, pointer_focus, server_surface, to_canvas, window_by_app_id,
 };
 
-/// evdev code of the left Super key, the default `mod_key`.
 const KEY_LEFTMETA: u32 = 125;
 
-/// A registered pen in proximity — the state every scenario below starts from.
 fn pen_in_proximity(f: &mut Fixture, at: Point<f64, Logical>) -> FakeDevice {
     let device = FakeDevice::tablet();
     tablet_added(f, &device);
@@ -53,9 +39,6 @@ fn pen_in_proximity(f: &mut Fixture, at: Point<f64, Logical>) -> FakeDevice {
 fn pen_motion_moves_the_pointer() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
-    // Pinned so the expected canvas point is hand-computed rather than run back
-    // through the inverse of the mapping under test: at zoom 1 a screen point
-    // lands on `screen + camera`.
     f.state().set_camera(Point::from((-100.0, -50.0)));
     let device = FakeDevice::tablet();
     tablet_added(&mut f, &device);
@@ -78,12 +61,8 @@ fn pen_motion_still_drives_the_pointer_before_the_tablet_registers() {
     let device = FakeDevice::tablet();
     let at = Point::from((40.0, -20.0));
 
-    // No `tablet_added`, so the tablet-v2 half of the handler finds no tablet
-    // to forward to.
     pen_to(&mut f, &device, at);
 
-    // The pointer half runs first and unconditionally, so a missed registration
-    // degrades to pointer-only input rather than to a dead pen.
     assert_eq!(
         f.state().seat.get_pointer().unwrap().current_location(),
         at,
@@ -137,9 +116,6 @@ fn pen_motion_records_what_it_delivered() {
         .pointer_focus_under_pick(screen, at)
         .expect("the window must be under the pen, or this scenario tests nothing");
 
-    // `refresh_pointer_focus` skips a resync when the delivery it would make
-    // matches this record, so a pen that moves the pointer without writing it
-    // leaves a later resync comparing against a delivery that never happened.
     assert_eq!(
         f.state().last_pointer_delivery,
         Some((focus, origin, at - origin)),
@@ -168,8 +144,6 @@ fn pen_motion_takes_over_the_output_it_maps_to() {
     let device = pen_in_proximity(&mut f, at);
     pen_to(&mut f, &device, at);
 
-    // A device pinned to one output makes that output active, or everything
-    // reading `active_output()` afterwards acts on the wrong monitor.
     assert_eq!(
         f.state().focused_output.as_ref(),
         Some(&out2),
@@ -193,8 +167,6 @@ fn pen_motion_checks_hot_corners() {
     tablet_added(&mut f, &device);
     let output = f.state().active_output().expect("an output");
 
-    // Raw screen space: a corner is a screen-space zone, and which canvas point
-    // lands on it depends on the camera.
     let corner = Point::from((2.0, 2.0));
     pen_proximity_in_screen(&mut f, &device, corner);
     pen_to_screen_with(&mut f, &device, corner, FakeTabletAxes::default());
@@ -230,17 +202,12 @@ fn pen_motion_respects_pick_mode() {
     pen_to(&mut f, &device, at);
     f.roundtrip(id);
 
-    // Below `interact_min` a canvas window takes no pointer input — clicks pick
-    // or move it instead — and a pen drives the seat pointer like any mouse.
     assert!(
         super::pointer_focus(&mut f).is_none(),
         "in pick mode a pen must not hand the window pointer focus, or its \
          clicks reach the client while a mouse's would pick the window"
     );
 
-    // Positive control: the same pen over the same window above the threshold
-    // must reach it, or the assertion above would also pass on a pen that
-    // simply never found the window.
     f.state().set_zoom(0.8);
     pen_to(&mut f, &device, at);
     f.roundtrip(id);
@@ -270,10 +237,6 @@ fn pen_proximity_takes_over_the_output_it_maps_to() {
     tablet_added(&mut f, &device);
     pen_proximity_in(&mut f, &device, Point::from((0.0, 0.0)));
 
-    // Proximity resolves focus through the same cascade as motion, and that
-    // cascade reads `active_output()` — so entering proximity has to claim the
-    // output too, or the pen hit-tests its coordinates against another
-    // monitor's layers and pins before it has moved once.
     assert_eq!(
         f.state().focused_output.as_ref(),
         Some(&out2),
@@ -287,7 +250,6 @@ fn a_tip_without_a_registered_tool_still_clicks() {
     f.add_output(1, (1920, 1080));
     let device = FakeDevice::tablet();
 
-    // No `tablet_added`, so the seat has no tool to send `tip_down` to.
     pen_tip_down(&mut f, &device);
 
     assert!(
@@ -375,9 +337,6 @@ fn a_tablet_plugged_in_while_locked_still_registers() {
     let device = FakeDevice::tablet();
     tablet_added(&mut f, &device);
 
-    // Registration is bookkeeping, not input delivery. Dropping it with the
-    // rest of the locked event stream would leave the tablet dead after unlock
-    // until it was physically replugged.
     assert_eq!(
         f.state().seat.tablet_seat().count_tablets(),
         1,
@@ -385,9 +344,6 @@ fn a_tablet_plugged_in_while_locked_still_registers() {
     );
 }
 
-/// A stroke as a client that speaks no tablet protocol sees it: the tip goes
-/// down, the pen moves, the tip lifts. Every motion in between has to reach
-/// the client's `wl_pointer`, or a drawing app draws a dot where a line was.
 #[test]
 fn a_pen_stroke_delivers_every_motion_to_a_pointer_only_client() {
     let mut f = Fixture::new();
@@ -435,14 +391,6 @@ fn a_pen_stroke_delivers_every_motion_to_a_pointer_only_client() {
     );
 }
 
-/// A mapped window on a client that also speaks tablet-v2, with the window's
-/// canvas origin for turning pen positions into the surface-local ones the
-/// client should see. Round-trips so the compositor has processed the tablet
-/// seat request before any pen event runs.
-///
-/// The window maps under the fixture's parked pointer and is seated on
-/// `wl_pointer` as by a mouse; that delivery is cleared so what remains is
-/// the pen's alone.
 fn tablet_client_with_window(
     f: &mut Fixture,
 ) -> (
@@ -460,9 +408,6 @@ fn tablet_client_with_window(
     (id, surface, origin)
 }
 
-/// [`tablet_client_with_window`] with a [`PointerLog`] on its client, cleared
-/// of the enter the log's own pointer got on creation, so it holds only what
-/// the scenario sends the client on `wl_pointer`.
 fn tablet_client_with_window_and_log(
     f: &mut Fixture,
 ) -> (ClientId, WlSurface, Point<f64, Logical>, PointerLog) {
@@ -473,13 +418,10 @@ fn tablet_client_with_window_and_log(
     (id, surface, origin, log)
 }
 
-/// Every event the log holds, frames aside.
 fn logged_events(log: &PointerLog) -> Vec<PointerLogEvent> {
     log.frames().into_iter().flatten().collect()
 }
 
-/// A repeat `DeviceAdded` for a known tablet (a session resume, a libinput
-/// re-enumeration) must not read to clients as an unplug and a replug.
 #[test]
 fn a_repeated_device_add_does_not_replace_a_known_tablet() {
     let mut f = Fixture::new();
@@ -506,15 +448,12 @@ fn a_repeated_device_add_does_not_replace_a_known_tablet() {
     );
 }
 
-/// Eight pen positions along a diagonal from `start`.
 fn stroke_from(start: Point<f64, Logical>) -> Vec<Point<f64, Logical>> {
     (1..=8)
         .map(|i| start + Point::from((i as f64 * 20.0, i as f64 * 10.0)))
         .collect()
 }
 
-/// The motion a tablet client should see for a pen at canvas `at` over a
-/// window whose origin is `origin`.
 fn motion_at(at: Point<f64, Logical>, origin: Point<f64, Logical>) -> TabletToolEvent {
     TabletToolEvent::Motion {
         x: at.x - origin.x,
@@ -522,8 +461,6 @@ fn motion_at(at: Point<f64, Logical>, origin: Point<f64, Logical>) -> TabletTool
     }
 }
 
-/// Everything the tool sent after its `done`: type and capabilities have to
-/// finish before a client may act on the tool, so its stream starts there.
 fn after_done(events: Vec<TabletToolEvent>) -> Vec<TabletToolEvent> {
     let done = events
         .iter()
@@ -534,9 +471,6 @@ fn after_done(events: Vec<TabletToolEvent>) -> Vec<TabletToolEvent> {
     events[done + 1..].to_vec()
 }
 
-/// The stream cut into frames: the protocol makes everything before a `frame`
-/// one hardware event, so a stroke reads as one group per pen event. Panics
-/// on a trailing group no frame closed — a client never acts on one.
 fn frames(events: &[TabletToolEvent]) -> Vec<Vec<TabletToolEvent>> {
     let mut groups: Vec<Vec<TabletToolEvent>> = events
         .split(|e| *e == TabletToolEvent::Frame)
@@ -550,10 +484,6 @@ fn frames(events: &[TabletToolEvent]) -> Vec<Vec<TabletToolEvent>> {
     groups
 }
 
-/// [`frames`] with the final frame — the tip lifting — returned separately.
-/// The grab that held the stroke to one surface re-checks focus as it lifts,
-/// which can put a motion at the pen's resting position beside the `up`, so
-/// the lift is checked for its `up` and the stroke frames exactly.
 fn stroke_and_lift(
     events: &[TabletToolEvent],
 ) -> (Vec<Vec<TabletToolEvent>>, Vec<TabletToolEvent>) {
@@ -562,10 +492,6 @@ fn stroke_and_lift(
     (frames, lift)
 }
 
-/// The same stroke as a tablet-aware client sees it over `wp_tablet_v2`,
-/// which is what a browser-engine drawing app consumes. Every pen event has to
-/// arrive as its own frame at the pen's surface-local position: a motion that
-/// never comes, or two sharing a frame, is a stroke reduced to dots.
 #[test]
 fn a_pen_stroke_reaches_a_tablet_client_as_a_continuous_sequence() {
     let mut f = Fixture::new();
@@ -606,10 +532,6 @@ fn a_pen_stroke_reaches_a_tablet_client_as_a_continuous_sequence() {
     );
 }
 
-/// A client with the tool bound takes the pen on tablet-v2, and `wl_pointer`
-/// carries only its enter and leave. Fed the emulated pointer as well, a
-/// drawing app reads the tip as a second press at the same spot and restarts
-/// the stroke, so every stroke is a dot.
 #[test]
 fn a_tablet_client_gets_the_stroke_on_tablet_v2_and_no_wl_pointer_motion_or_buttons() {
     let mut f = Fixture::new();
@@ -627,7 +549,6 @@ fn a_tablet_client_gets_the_stroke_on_tablet_v2_and_no_wl_pointer_motion_or_butt
     pen_tip_up(&mut f, &device);
     f.double_roundtrip(id);
 
-    // The stroke is what lies between the tip going down and lifting.
     let events = f.client(id).drain_tablet_tool_events();
     let tablet_motions: Vec<(f64, f64)> = events
         .iter()
@@ -656,9 +577,6 @@ fn a_tablet_client_gets_the_stroke_on_tablet_v2_and_no_wl_pointer_motion_or_butt
     );
 }
 
-/// The pull re-picks focus at the cursor every iteration and every frame. The
-/// client under the pen holds `wl_pointer` focus, and a re-pick of the same
-/// focus must not send it a motion the pen's mute dropped from the stroke.
 #[test]
 fn the_pull_sends_a_tablet_client_under_the_pen_nothing_on_wl_pointer() {
     let mut f = Fixture::new();
@@ -690,10 +608,6 @@ fn the_pull_sends_a_tablet_client_under_the_pen_nothing_on_wl_pointer() {
     );
 }
 
-/// A pen and a mouse share the seat pointer; whichever moved it last owns it.
-/// A mouse motion after a pen hover reaches the client as a plain motion, with
-/// no new enter, and the pen's next motion takes the pointer back with no
-/// leave: the client stays seated throughout.
 #[test]
 fn mouse_motion_after_a_pen_hover_hands_wl_pointer_back() {
     let mut f = Fixture::new();
@@ -735,9 +649,6 @@ fn mouse_motion_after_a_pen_hover_hands_wl_pointer_back() {
     );
 }
 
-/// Muting `wl_pointer` changes what the client receives, not what the
-/// compositor does with the tip: it still runs through the button path, so a
-/// tap on an unfocused window raises and focuses it like a click would.
 #[test]
 fn a_pen_tip_on_a_tablet_client_still_raises_and_focuses_it() {
     let mut f = Fixture::new();
@@ -776,10 +687,6 @@ fn a_pen_tip_on_a_tablet_client_still_raises_and_focuses_it() {
     );
 }
 
-/// A grabbed popup on the tablet client's window, covering the pen's spot:
-/// tapped once for a serial, then the popup opened, grabbed and grown past
-/// its single-pixel input region. The default positioner centres it on the
-/// parent's origin.
 fn tablet_client_popup_under_pen(
     f: &mut Fixture,
     id: ClientId,
@@ -807,9 +714,6 @@ fn tablet_client_popup_under_pen(
     popup_surface
 }
 
-/// A pen tap on a tablet client's own menu must leave it standing, whatever
-/// `wl_pointer` delivery the pen mutes: the popup grab's click-outside check
-/// reads focus, and a menu a pen cannot tap is no menu.
 #[test]
 fn a_pen_tap_on_a_tablet_clients_own_popup_leaves_it_standing() {
     let mut f = Fixture::new();
@@ -844,8 +748,6 @@ fn a_pen_tap_on_a_tablet_clients_own_popup_leaves_it_standing() {
     );
 }
 
-/// The counterpart: a pen tap beside the menu is a click outside, and the
-/// menu goes.
 #[test]
 fn a_pen_tap_outside_a_tablet_clients_popup_dismisses_it() {
     let mut f = Fixture::new();
@@ -857,7 +759,6 @@ fn a_pen_tap_outside_a_tablet_clients_popup_dismisses_it() {
     pen_to(&mut f, &device, at);
     let popup_surface = tablet_client_popup_under_pen(&mut f, id, &surface, &device);
 
-    // Right of the 800-wide window: bare canvas.
     pen_to(&mut f, &device, origin + Point::from((900.0, 100.0)));
     pen_tip_down(&mut f, &device);
     pen_tip_up(&mut f, &device);
@@ -870,9 +771,6 @@ fn a_pen_tap_outside_a_tablet_clients_popup_dismisses_it() {
     );
 }
 
-/// Hover the pen over the tablet client and have that client hide the tool
-/// cursor, as a drawing canvas does — what its `set_cursor` on the tool
-/// arrives as.
 fn pen_over_tablet_client_hiding_the_cursor(
     f: &mut Fixture,
     id: ClientId,
@@ -892,10 +790,6 @@ fn pen_over_tablet_client_hiding_the_cursor(
     device
 }
 
-/// smithay drops a client's cursor on the `wl_pointer` leave, which the pen's
-/// client may not get (the re-seat after proximity-out is skipped under a
-/// grab). The image its tool set has to go when the tool leaves it, or the
-/// cursor stays hidden over the bare canvas.
 #[test]
 fn the_tool_cursor_is_dropped_when_the_pen_moves_off_a_tablet_client() {
     let mut f = Fixture::new();
@@ -903,7 +797,6 @@ fn the_tool_cursor_is_dropped_when_the_pen_moves_off_a_tablet_client() {
     let (id, _surface, origin) = tablet_client_with_window(&mut f);
     let device = pen_over_tablet_client_hiding_the_cursor(&mut f, id, origin);
 
-    // Right of the 800-wide window: bare canvas.
     pen_to(&mut f, &device, origin + Point::from((900.0, 100.0)));
     f.double_roundtrip(id);
 
@@ -930,8 +823,6 @@ fn the_tool_cursor_is_dropped_when_the_pen_leaves_proximity() {
     );
 }
 
-/// A pen resting over a window keeps the tool on it through the lock, so the
-/// window can still ask for a tool cursor; the lock screen keeps its own.
 #[test]
 fn a_tool_cursor_set_while_locked_is_ignored() {
     let mut f = Fixture::new();
@@ -953,9 +844,6 @@ fn a_tool_cursor_set_while_locked_is_ignored() {
     );
 }
 
-/// A press over a layer grants an on-demand layer keyboard focus. A pen tap
-/// on a bar whose client has the tool bound must grant it too, or a pen can
-/// never type into a bar's search box.
 #[test]
 fn a_pen_tap_still_grants_an_on_demand_layer_keyboard_focus() {
     let mut f = Fixture::new();
@@ -978,7 +866,6 @@ fn a_pen_tap_still_grants_an_on_demand_layer_keyboard_focus() {
     layer.attach_new_buffer();
     layer.ack_last_and_commit();
     f.double_roundtrip(id);
-    // Drop the claim the layer took as it mapped, so the tap is what grants it.
     f.state()
         .set_window_focus(None, SERIAL_COUNTER.next_serial());
     assert!(
@@ -986,7 +873,6 @@ fn a_pen_tap_still_grants_an_on_demand_layer_keyboard_focus() {
         "precondition: the layer holds no focus until pressed"
     );
 
-    // Unanchored, so the layer centres on the output.
     let device = FakeDevice::tablet();
     tablet_added(&mut f, &device);
     let on_bar = Point::from((960.0, 540.0));
@@ -1015,9 +901,6 @@ fn a_pen_tap_still_grants_an_on_demand_layer_keyboard_focus() {
     );
 }
 
-/// A drawing app reads pressure per motion, so a motion whose pressure change
-/// went missing draws at the previous width — or at none. Each pen event with
-/// a pressure change has to reach the client as one frame carrying both.
 #[test]
 fn a_pen_stroke_with_pressure_reports_pressure_per_motion() {
     let mut f = Fixture::new();
@@ -1032,8 +915,6 @@ fn a_pen_stroke_with_pressure_reports_pressure_per_motion() {
 
     pen_tip_down(&mut f, &device);
     let stroke = stroke_from(start);
-    // Eighths are exact in binary, so the wire value below is not a rounding
-    // question.
     let pressures: Vec<f64> = (1..=8).map(|i| f64::from(i) / 8.0).collect();
     for (at, pressure) in stroke.iter().zip(&pressures) {
         pen_to_with(
@@ -1053,7 +934,6 @@ fn a_pen_stroke_with_pressure_reports_pressure_per_motion() {
     let mut expected = vec![vec![TabletToolEvent::Down]];
     expected.extend(stroke.iter().zip(&pressures).map(|(at, pressure)| {
         vec![
-            // The protocol normalises pressure to 0..=65535.
             TabletToolEvent::Pressure((pressure * 65535.0) as u32),
             motion_at(*at, origin),
         ]
@@ -1070,8 +950,6 @@ fn a_pen_stroke_with_pressure_reports_pressure_per_motion() {
     );
 }
 
-/// Some drawing apps only end a stroke on a zero pressure, and the tip's `up`
-/// carries none, so the lift has to say it before the `up`.
 #[test]
 fn a_pen_lift_reaches_a_tablet_client_as_zero_pressure_and_then_up() {
     let mut f = Fixture::new();
@@ -1099,10 +977,6 @@ fn a_pen_lift_reaches_a_tablet_client_as_zero_pressure_and_then_up() {
     );
 }
 
-/// A client owning both surfaces the pen crosses sees the two moves in one
-/// stream, so the old surface's `frame` has to close its `proximity_out` before
-/// the new surface's `proximity_in` opens: sharing one frame, the two read as
-/// a single hardware event.
 #[test]
 fn a_pen_crossing_between_two_windows_of_a_client_closes_the_first_frame_before_proximity_in() {
     let mut f = Fixture::new();
@@ -1153,10 +1027,6 @@ fn a_pen_crossing_between_two_windows_of_a_client_closes_the_first_frame_before_
     );
 }
 
-/// A client that asks for the tablet seat while the pen is already over its
-/// window must be told so, or it waits for a proximity_in that only comes
-/// after the pen leaves and returns — every event until then lands on a tool
-/// it believes is out of proximity.
 #[test]
 fn a_tablet_client_binding_late_still_gets_proximity() {
     let mut f = Fixture::new();
@@ -1188,10 +1058,6 @@ fn a_tablet_client_binding_late_still_gets_proximity() {
     );
 }
 
-/// A second tablet-aware client with a window clear of `pen_at`, for scenarios
-/// where the pen's client and the one acting on the seat differ. The window
-/// maps centred over the first client's, which a tip there raises above it, so
-/// it is moved out to the right.
 fn another_tablet_client_with_window(
     f: &mut Fixture,
     app_id: &str,
@@ -1219,8 +1085,6 @@ fn another_tablet_client_with_window(
     (id, surface, origin)
 }
 
-/// A pen with its tip down on the tablet client's window, and the serial its
-/// `down` carried.
 fn pen_tip_down_on_tablet_client(
     f: &mut Fixture,
     id: ClientId,
@@ -1237,9 +1101,6 @@ fn pen_tip_down_on_tablet_client(
     (device, serial)
 }
 
-/// A tablet client gets no `wl_pointer` button for the tip, so its move
-/// request has no pointer press to match. Its pen `down` serial has to be
-/// proof enough, or a CSD title bar cannot be dragged with a pen.
 #[test]
 fn a_tablet_client_can_start_a_move_from_its_pen_tip() {
     let mut f = Fixture::new();
@@ -1260,8 +1121,6 @@ fn a_tablet_client_can_start_a_move_from_its_pen_tip() {
         "the window must follow the pen while its tip is down"
     );
 
-    // The move belongs to the stroke: once the tip lifts the pen is just
-    // hovering, and a window that kept following it would be unplaceable.
     pen_tip_up(&mut f, &device);
     let released = f.state().stage.position_of_i32(&window).unwrap();
     pen_to(&mut f, &device, at + Point::from((200.0, 120.0)));
@@ -1273,7 +1132,6 @@ fn a_tablet_client_can_start_a_move_from_its_pen_tip() {
     );
 }
 
-/// Same gap as the move, for a resize.
 #[test]
 fn a_tablet_client_can_start_a_resize_from_its_pen_tip() {
     let mut f = Fixture::new();
@@ -1303,8 +1161,6 @@ fn a_tablet_client_can_start_a_resize_from_its_pen_tip() {
     );
 }
 
-/// A serial is proof of a press only for the client it was sent to, or any
-/// client could move its own window off someone else's pen stroke.
 #[test]
 fn another_client_cannot_start_a_move_from_the_pens_serial() {
     let mut f = Fixture::new();
@@ -1327,10 +1183,6 @@ fn another_client_cannot_start_a_move_from_the_pens_serial() {
     );
 }
 
-/// smithay accepts a drag only when the seat pointer's grab carries the cited
-/// serial, and a tablet client has only its tip's to cite. The drop target is
-/// what lies under the pen, which muting tablet clients on `wl_pointer` must
-/// not hide, or nothing can be dropped onto one.
 #[test]
 fn a_pen_can_drag_and_drop_between_tablet_clients() {
     let mut f = Fixture::new();
@@ -1365,9 +1217,6 @@ fn a_pen_can_drag_and_drop_between_tablet_clients() {
     );
 }
 
-/// A scroll-pan slides windows under a cursor the pen still owns. The tablet
-/// client found there may be entered, but every scroll event after it must
-/// stay off `wl_pointer`, or each one reads as a mouse move and scroll.
 #[test]
 fn a_scroll_pan_sends_the_tablet_client_under_the_pen_no_motion_or_axis() {
     let mut f = Fixture::new();
@@ -1410,9 +1259,6 @@ fn a_scroll_pan_sends_the_tablet_client_under_the_pen_no_motion_or_axis() {
     );
 }
 
-/// A client with no tablet seat gets the pen as a pointer and sets its cursor
-/// on `wl_pointer`. The pen leaving proximity is not the pointer leaving that
-/// client, so resetting the cursor there would override what the app asked for.
 #[test]
 fn proximity_out_keeps_a_pointer_only_clients_cursor() {
     let mut f = Fixture::new();
@@ -1443,9 +1289,6 @@ fn proximity_out_keeps_a_pointer_only_clients_cursor() {
     );
 }
 
-/// A mouse motion puts the client back on `wl_pointer`, but the pen's next tip
-/// still belongs to tablet-v2 alone, or the emulated left button reaches the
-/// client beside the tablet `down` and a drawing app restarts its stroke.
 #[test]
 fn a_tip_after_a_mouse_motion_stays_off_wl_pointer() {
     let mut f = Fixture::new();
@@ -1479,10 +1322,6 @@ fn a_tip_after_a_mouse_motion_stays_off_wl_pointer() {
     );
 }
 
-/// A press a compositor binding consumes still reaches a tablet client as the
-/// tool's `down`. That serial must not let the client swap the binding's grab
-/// for a move of its own: Super and a pen drag on a window pan the canvas, as
-/// they do with a mouse, whatever the client asks for under the tip.
 #[test]
 fn a_tablet_client_cannot_turn_a_bound_pen_drag_into_a_move() {
     let mut f = Fixture::new();
@@ -1511,8 +1350,6 @@ fn a_tablet_client_cannot_turn_a_bound_pen_drag_into_a_move() {
     );
 }
 
-/// The drag counterpart: smithay starts a drag for any pointer grab holding
-/// the cited serial, so a binding's grab must not hold the tip's.
 #[test]
 fn a_tablet_client_cannot_turn_a_bound_pen_drag_into_a_drag_and_drop() {
     let mut f = Fixture::new();
@@ -1536,16 +1373,12 @@ fn a_tablet_client_cannot_turn_a_bound_pen_drag_into_a_drag_and_drop() {
     );
 }
 
-/// Super and a pen drag on a bar pan the canvas while the bar stays put on
-/// screen. The bar's client must get the pen's spot on the bar, not one shifted
-/// by the camera move the same motion made.
 #[test]
 fn a_pen_pan_over_a_tablet_clients_bar_reports_the_pens_spot_on_the_bar() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     let bar = f.add_client();
     f.client(bar).get_tablet_seat();
-    // Unanchored, so it centres on the output.
     map_top_layer(&mut f, bar, "bar", (400, 300), None);
     let bar_origin: Point<f64, Logical> = Point::from((760.0, 390.0));
     let device = FakeDevice::tablet();
@@ -1579,11 +1412,6 @@ fn a_pen_pan_over_a_tablet_clients_bar_reports_the_pens_spot_on_the_bar() {
     );
 }
 
-/// A tip with no pen motion since the mouse moved presses where the mouse
-/// left the pointer, on whatever client is there, while the tool's `down`
-/// goes to the client under the pen. That press must not carry the tip's
-/// serial, or the pen's client could cite it to turn the other client's click
-/// into a drag of its own.
 #[test]
 fn a_tip_pressing_on_another_client_does_not_lend_it_the_tips_serial() {
     let mut f = Fixture::new();
@@ -1627,10 +1455,6 @@ fn a_tip_pressing_on_another_client_does_not_lend_it_the_tips_serial() {
     );
 }
 
-/// A tip pressed with a bare drag binding under it is held back, and another
-/// button's press delivers it as a click wherever the pointer is then. Once
-/// the mouse has moved the pointer off the pen, that click lands on whatever
-/// client is under the mouse and must not carry the tip's serial either.
 #[test]
 fn a_held_tip_replayed_under_the_mouse_does_not_lend_the_tips_serial() {
     let mut f = Fixture::with_config(config("[mouse.on-window]\n\"left\" = \"move-window\"\n"));
@@ -1638,10 +1462,6 @@ fn a_held_tip_replayed_under_the_mouse_does_not_lend_the_tips_serial() {
     let (id, surface, _) = tablet_client_with_window(&mut f);
     f.client(id).get_data_device();
     f.double_roundtrip(id);
-    // A layer centred on the output, so its left edge sits at screen x 760,
-    // with no resize band around it, and the pen three pixels left of it on
-    // the tablet client's window: a nudge inside the click slop takes the
-    // mouse onto the layer.
     let bar = f.add_client();
     map_top_layer(&mut f, bar, "bar", (400, 300), None);
     let at = to_canvas(&mut f, Point::from((757.0, 540.0)));
@@ -1680,9 +1500,6 @@ fn a_held_tip_replayed_under_the_mouse_does_not_lend_the_tips_serial() {
     );
 }
 
-/// A pen arriving over a client the mouse already seated must not take it off
-/// `wl_pointer`: a leave there is what makes some drawing apps lose the
-/// pointer until they get an enter again, and their strokes with it.
 #[test]
 fn a_pen_arriving_over_the_client_the_mouse_seated_sends_it_no_leave() {
     let mut f = Fixture::new();
@@ -1719,11 +1536,6 @@ fn a_pen_arriving_over_the_client_the_mouse_seated_sends_it_no_leave() {
     );
 }
 
-/// Some clients drop their pointer focus when the pen leaves proximity, and
-/// only an enter restores it. The re-seat sends one at the pointer's spot, the
-/// pen's last, and in a frame of its own: a leave and an enter sharing a frame
-/// read as one event. A motion at the same spot follows, which some toolkits
-/// need to re-enter the widget under the pointer.
 #[test]
 fn proximity_out_re_seats_the_tablet_client_in_separate_frames() {
     let mut f = Fixture::new();
@@ -1755,9 +1567,6 @@ fn proximity_out_re_seats_the_tablet_client_in_separate_frames() {
     );
 }
 
-/// A pen lying still near the tablet drops out of proximity and back in
-/// without moving. Whatever the client did on the proximity-out, it has to end
-/// the cycle seated on `wl_pointer`.
 #[test]
 fn a_still_pen_cycle_leaves_the_tablet_client_entered() {
     let mut f = Fixture::new();
@@ -1788,9 +1597,6 @@ fn a_still_pen_cycle_leaves_the_tablet_client_entered() {
     );
 }
 
-/// The mute follows the pen, not the button: a press made while the mouse
-/// owned the pointer reached the client, so its release must too, or the
-/// client is left with a button it believes is held.
 #[test]
 fn a_mouse_release_after_the_pen_took_the_pointer_still_reaches_the_client() {
     let mut f = Fixture::new();
@@ -1827,9 +1633,6 @@ fn a_mouse_release_after_the_pen_took_the_pointer_still_reaches_the_client() {
     assert_eq!(log.unframed(), Vec::new(), "and neither is left unframed");
 }
 
-/// A click grab holds the re-seat off at proximity-out, and the client's last
-/// position is the stale one the mouse left. The pull after the grab ends must
-/// still send the pen's last spot.
 #[test]
 fn a_re_seat_a_click_grab_held_off_still_sends_the_pens_last_spot_afterwards() {
     let mut f = Fixture::new();
@@ -1861,8 +1664,6 @@ fn a_re_seat_a_click_grab_held_off_still_sends_the_pens_last_spot_afterwards() {
     );
 }
 
-/// A Super and tip pan under a hovering pen takes the pointer off the client
-/// that takes the tool; once it ends the client is entered again.
 #[test]
 fn a_pen_pan_ends_with_the_tablet_client_entered_on_wl_pointer() {
     let mut f = Fixture::new();
@@ -1894,9 +1695,6 @@ fn a_pen_pan_ends_with_the_tablet_client_entered_on_wl_pointer() {
     );
 }
 
-/// A frame closes what the client was sent since the last one. One sent for
-/// nothing is a spurious input event to a toolkit that treats every frame as
-/// an input event of its own.
 #[test]
 fn a_tablet_client_never_gets_an_empty_wl_pointer_frame() {
     let mut f = Fixture::new();
@@ -1926,16 +1724,11 @@ fn a_tablet_client_never_gets_an_empty_wl_pointer_frame() {
     );
 }
 
-/// The pen's arrival enters the client with a fresh serial, and the client may
-/// answer it with `set_cursor` (a drawing canvas hides the cursor). That
-/// answer is accepted only for the latest enter, so the serial has to be the
-/// one the pen's enter carried.
 #[test]
 fn set_cursor_on_the_enter_the_pens_arrival_sent_is_accepted() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     let (id, _surface, origin) = tablet_client_with_window(&mut f);
-    // Bare canvas right of the 800-wide window, so the pen's arrival is an enter.
     pointer_to(
         &mut f,
         &FakeDevice::mouse(),
@@ -1969,15 +1762,11 @@ fn set_cursor_on_the_enter_the_pens_arrival_sent_is_accepted() {
     );
 }
 
-/// The enter a pen brings to a tablet client is the one `wl_pointer` event it
-/// gets while the pen owns the pointer, and a client acts on nothing until a
-/// frame closes it.
 #[test]
 fn the_enter_the_pens_arrival_sends_is_framed() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     let (id, _surface, origin, log) = tablet_client_with_window_and_log(&mut f);
-    // Bare canvas right of the 800-wide window, so the pen's arrival is an enter.
     pointer_to(
         &mut f,
         &FakeDevice::mouse(),
@@ -2003,9 +1792,6 @@ fn the_enter_the_pens_arrival_sends_is_framed() {
     );
 }
 
-/// A stroke that starts on the toplevel and crosses a popup of the same client
-/// stays on the surface it started on: the click grab pins `wl_pointer` focus
-/// for the whole stroke, so the client sees no leave or enter mid-line.
 #[test]
 fn a_stroke_across_an_ungrabbed_popup_of_the_tablet_client_changes_no_focus() {
     let mut f = Fixture::new();
@@ -2021,7 +1807,6 @@ fn a_stroke_across_an_ungrabbed_popup_of_the_tablet_client_changes_no_focus() {
         "precondition: the popup holds no grab, or this scenario tests nothing"
     );
 
-    // The default positioner centres the popup on the parent's origin.
     let on_toplevel = origin + Point::from((300.0, 300.0));
     let on_popup = origin + Point::from((10.0, 10.0));
     let device = pen_in_proximity(&mut f, on_toplevel);
@@ -2049,10 +1834,6 @@ fn a_stroke_across_an_ungrabbed_popup_of_the_tablet_client_changes_no_focus() {
     );
 }
 
-/// A menu the tablet client opened is under the pen when the pen leaves
-/// proximity. The re-seat must run through the live popup grab, or the client
-/// that dropped its pointer focus on proximity-out never gets it back inside
-/// its own menu.
 #[test]
 fn proximity_out_over_the_tablet_clients_own_menu_re_seats_it() {
     let mut f = Fixture::new();
@@ -2084,7 +1865,6 @@ fn proximity_out_over_the_tablet_clients_own_menu_re_seats_it() {
         log.frames(),
         vec![
             vec![PointerLogEvent::Leave],
-            // The default positioner centres the popup on the parent's origin.
             vec![PointerLogEvent::Enter { x: 110.0, y: 60.0 }],
             vec![PointerLogEvent::Motion { x: 110.0, y: 60.0 }],
         ],
@@ -2096,9 +1876,6 @@ fn proximity_out_over_the_tablet_clients_own_menu_re_seats_it() {
     );
 }
 
-/// A scroll over a tablet client the pen owns is not the pen's: it must not
-/// reach `wl_pointer` as an axis, or a drawing app that reads the wheel as a
-/// zoom gets one for every touchpad swipe near the tablet.
 #[test]
 fn an_unbound_scroll_over_a_tablet_client_under_the_pen_reaches_it_as_nothing() {
     let mut f = Fixture::new();
@@ -2121,10 +1898,6 @@ fn an_unbound_scroll_over_a_tablet_client_under_the_pen_reaches_it_as_nothing() 
     );
 }
 
-/// A window nudged under a resting pen gets a pull that re-sends the pointer.
-/// With the zero relative motion armed by an earlier mouse, that pull would
-/// carry a relative motion too, which is as unwelcome to the pen's client as
-/// the motion it rides on.
 #[test]
 fn a_nudge_under_a_resting_pen_sends_the_tablet_client_no_motion_with_the_zero_armed() {
     let mut f = Fixture::new();
@@ -2160,15 +1933,12 @@ fn a_nudge_under_a_resting_pen_sends_the_tablet_client_no_motion_with_the_zero_a
     );
 }
 
-/// A bar whose client has the tool bound takes the pen's stroke on tablet-v2.
-/// The same stroke must stay off its `wl_pointer`, as on a window.
 #[test]
 fn a_pen_stroke_on_a_tablet_clients_bar_sends_it_no_wl_pointer_motion_or_button() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     let bar = f.add_client();
     f.client(bar).get_tablet_seat();
-    // Unanchored, so it centres on the output.
     map_top_layer(&mut f, bar, "bar", (400, 300), None);
     let log = f.client(bar).relative_pointer_log();
     let device = FakeDevice::tablet();
@@ -2198,9 +1968,6 @@ fn a_pen_stroke_on_a_tablet_clients_bar_sends_it_no_wl_pointer_motion_or_button(
     );
 }
 
-/// A client asking to lock or confine the pointer while the pen hovers it has
-/// no pointer motion to constrain: the pen's absolute path ignores a
-/// constraint, so one armed there would only strand the pen's pulls.
 #[test]
 fn a_lock_requested_under_a_hovering_pen_does_not_activate() {
     let mut f = Fixture::new();
@@ -2261,9 +2028,6 @@ fn a_confine_requested_under_a_hovering_pen_does_not_activate() {
     );
 }
 
-/// A game holding a mouse-armed lock must not lose it to a pen lying near the
-/// tablet: the re-seat's leave would drop the lock, so a pen coming and going
-/// without a stroke leaves the lock and the client alone.
 #[test]
 fn a_pen_coming_and_going_leaves_a_mouse_armed_lock_alone() {
     let mut f = Fixture::new();

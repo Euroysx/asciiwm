@@ -1,6 +1,3 @@
-//! Config hot-reload behavior: a bad edit must never take down the session,
-//! a good edit applies live.
-
 use std::fs::{self, File};
 use std::io::Write as _;
 use std::os::unix::fs::symlink;
@@ -28,7 +25,6 @@ fn bad_toml_keeps_old_config_and_raises_error() {
 fn unknown_field_is_a_hard_error() {
     let mut f = Fixture::with_config(config("[navigation]\ndrift = 0.25\n"));
 
-    // Valid TOML, but `deny_unknown_fields` rejects the misspelled key.
     f.state()
         .reload_config_from_contents("[navigation]\nanimation_speeed = 0.5\n");
 
@@ -53,8 +49,6 @@ fn good_reload_applies_and_clears_error() {
 fn soft_warnings_surface_without_rejecting() {
     let mut f = Fixture::with_config(config(""));
 
-    // `drift` above its range clamps to 1.0 with a warning: the value still
-    // applies, but the warning surfaces in the error bar.
     f.state()
         .reload_config_from_contents("[navigation]\ndrift = 5.0\n");
 
@@ -62,8 +56,6 @@ fn soft_warnings_surface_without_rejecting() {
     assert!(f.state().errors.contains_key(&ErrorSource::Config));
 }
 
-/// A TOML string can carry a NUL, which no xkb name holds and which panics
-/// inside xkbcommon's wrapper. At startup it takes the invalid-layout fallback.
 #[test]
 fn a_nul_in_the_layout_at_startup_falls_back_to_us() {
     let mut f = Fixture::with_config(config("[input.keyboard]\nlayout = \"de\\u0000\"\n"));
@@ -91,15 +83,11 @@ fn reload_invalidates_suspended_label_cache() {
     let sid = f
         .state()
         .insert_suspended_for_test(1, (100, 100), Size::from((300, 200)), "s", "S");
-    // Simulate a prior render having cached a label raster for this
-    // size/scale, which bakes decorations config (font, colour) into pixels.
     {
         let s = f.state().find_suspended(sid).unwrap();
         s.chrome.borrow_mut().label_key = Some((300, 200, 1, false, true));
     }
 
-    // A decorations-affecting reload resets the cached key so the centered
-    // label re-rasters, like every other decoration.
     f.state()
         .reload_config_from_contents("[decorations]\nfont_size = 16\n");
     {
@@ -111,7 +99,6 @@ fn reload_invalidates_suspended_label_cache() {
         );
     }
 
-    // The headless fixture has no backend to drain a queued mode intent.
     f.state().pending_mode_changes.clear();
     f.state().dismiss_suspended(sid);
 }
@@ -121,9 +108,6 @@ fn reload_to_preferred_mode_queues_intent() {
     let mut f = Fixture::with_config(config(""));
     f.add_output(1, (1920, 1080));
 
-    // The state layer can't tell whether the current mode already is the
-    // preferred one (no EDID knowledge), so a "preferred" rule always queues;
-    // the backend resolves and skips the modeset when it's a no-op.
     f.state().reload_config_from_contents(
         r#"
 [[outputs]]
@@ -137,8 +121,6 @@ mode = "preferred"
         Some(&ModeIntent::Preferred)
     );
 
-    // Only the udev render loop drains this queue; the headless fixture has no
-    // backend, so drain it by hand to leave teardown at the leak baseline.
     f.state().pending_mode_changes.clear();
 }
 
@@ -147,9 +129,6 @@ fn reload_to_max_mode_via_wildcard_queues_intent() {
     let mut f = Fixture::with_config(config(""));
     f.add_output(1, (1920, 1080));
 
-    // A wildcard entry applies to any output without an exact-name entry; like
-    // "preferred", "max" needs the connector's mode list to resolve, so the
-    // state layer queues it unconditionally for the backend to resolve.
     f.state().reload_config_from_contents(
         r#"
 [[outputs]]
@@ -163,8 +142,6 @@ mode = "max"
         Some(&ModeIntent::Max)
     );
 
-    // Only the udev render loop drains this queue; the headless fixture has no
-    // backend, so drain it by hand to leave teardown at the leak baseline.
     f.state().pending_mode_changes.clear();
 }
 
@@ -173,8 +150,6 @@ fn reload_to_matching_explicit_mode_queues_nothing() {
     let mut f = Fixture::with_config(config(""));
     f.add_output(1, (1920, 1080));
 
-    // An explicit rule matching the current mode is change-detected in the
-    // state layer, so no intent is queued.
     f.state().reload_config_from_contents(
         r#"
 [[outputs]]
@@ -186,9 +161,6 @@ mode = "1920x1080"
     assert!(f.state().pending_mode_changes.is_empty());
 }
 
-/// Carried on an exact-name entry rather than a wildcard because a wildcard
-/// can't hold a fixed position (it falls back to "auto"), and a fixed position
-/// is what makes the position leg observable.
 const OUTPUT_RULE_ALL_FIELDS: &str = r#"
 [[outputs]]
 name = "HEADLESS-1"
@@ -222,13 +194,9 @@ fn reload_applies_mode_scale_and_transform_when_the_config_owns_them() {
         Point::from((500, 300))
     );
 
-    // Only the udev render loop drains this queue; the headless fixture has no
-    // backend, so drain it by hand to leave teardown at the leak baseline.
     f.state().pending_mode_changes.clear();
 }
 
-/// TOML takes `inf` as a float. Applied, it scales the output to 0x0, and the
-/// next pointer motion clamps into an output with no pixels to clamp to.
 #[test]
 fn reload_rejects_an_infinite_output_scale_and_the_pointer_still_moves() {
     use super::input_backend::{FakeDevice, pointer_relative_motion};
@@ -243,8 +211,6 @@ fn reload_rejects_an_infinite_output_scale_and_the_pointer_still_moves() {
     assert_eq!(output.current_scale().fractional_scale(), 1.0);
     assert!(f.state().errors.contains_key(&ErrorSource::Config));
 
-    // Only the udev render loop drains this queue; the headless fixture has no
-    // backend, so drain it by hand to leave teardown at the leak baseline.
     f.state().pending_mode_changes.clear();
 }
 
@@ -268,7 +234,6 @@ fn a_zoom_in_after_reloading_a_zero_zoom_step_keeps_the_view_finite() {
         "camera {camera:?}"
     );
 
-    // Only the udev render loop drains this queue.
     f.state().pending_mode_changes.clear();
 }
 
@@ -277,8 +242,6 @@ fn reload_leaves_mode_scale_and_transform_alone_when_the_backend_owns_them() {
     use smithay::utils::{Point, Transform};
     let mut f = Fixture::with_config(config(""));
     let output = f.add_output(1, (1920, 1080));
-    // What the nested output carries from init: mode and scale from the host
-    // window, transform from the renderer's Y-flip compensation.
     crate::state::output_state(&output).backend_owned_mode = true;
 
     f.state()
@@ -312,11 +275,8 @@ fn reload_rules_affect_new_windows_not_existing() {
     let id = f.add_client();
 
     let existing = map_window(&mut f, id, "later", (400, 300));
-    // Drain the mapping configures so we only observe post-reload traffic.
     let _ = f.client(id).window(&existing).format_recent_configures();
 
-    // A rule matches only on a window's first commit, so adding one on reload
-    // must not reconfigure the already-mapped window to the rule size.
     f.state().reload_config_from_contents(
         r#"
 [[window_rules]]
@@ -324,14 +284,9 @@ app_id = "later"
 size = [640, 480]
 "#,
     );
-    // Reload queues a preferred-mode intent for the connected output; only the
-    // udev render loop drains that queue, so clear it to keep teardown at
-    // the leak baseline.
     f.state().pending_mode_changes.clear();
     f.double_roundtrip(id);
 
-    // Re-commit the existing surface so even a rule application deferred to
-    // the next commit would surface before the absence assertion.
     f.client(id).window(&existing).commit();
     f.roundtrip(id);
 
@@ -341,7 +296,6 @@ size = [640, 480]
         "reload must not re-force the rule size on an existing window, got:\n{existing_configures}"
     );
 
-    // A window mapped after the reload with the same app_id does get the rule.
     let fresh = map_window(&mut f, id, "later", (400, 300));
     let fresh_configures = f.client(id).window(&fresh).format_recent_configures();
     assert!(
@@ -350,8 +304,6 @@ size = [640, 480]
     );
 }
 
-/// The KDE manager announces `default_mode` only on bind, so a reload must reach
-/// the clients that bind after it and can't reach the ones already bound.
 #[test]
 fn reload_kde_default_mode_reaches_new_binds_not_existing() {
     let mut f = Fixture::with_config(config("[decorations]\ndefault_mode = \"client\"\n"));
@@ -371,7 +323,6 @@ fn reload_kde_default_mode_reaches_new_binds_not_existing() {
 #[test]
 fn reload_keeps_the_displays_children_are_pointed_at() {
     let mut f = Fixture::new();
-    // Set at startup outside the config, so the rebuilt child env lacks them.
     f.state().set_session_env("wayland-7");
     f.state()
         .config
@@ -389,9 +340,6 @@ fn reload_keeps_the_displays_children_are_pointed_at() {
     assert_eq!(env.get("DISPLAY").map(String::as_str), Some(":3"));
 }
 
-/// Runs on `drift = 0.25` and watches `path`. Tests save values of another
-/// length, so a reload never depends on the mtime alone; the ones that test
-/// the mtime set it.
 fn watching(path: &Path) -> Fixture {
     let mut f = Fixture::with_config(config("[navigation]\ndrift = 0.25\n"));
     f.state().watch_config(path.to_owned());
@@ -414,8 +362,6 @@ fn pump_for(f: &mut Fixture, time: Duration) {
     pump_until(f, time, |_| false);
 }
 
-/// Waits a few seconds at most: a CLOSE_WRITE comes late while a child another
-/// test forked still holds the file.
 #[track_caller]
 fn assert_applies(f: &mut Fixture, drift: f64, what: &str) {
     pump_until(f, Duration::from_secs(5), |f| {
@@ -524,7 +470,6 @@ fn a_new_config_still_open_and_half_written_keeps_the_running_one_until_closed()
 
     let mut file = File::create(&path).unwrap();
     file.write_all(b"[navigation]\ndrift = 0.75\n").unwrap();
-    // An editor's swap file, written meanwhile.
     fs::write(folder.path().join(".config.toml.swp"), "x").unwrap();
     pump_for(&mut f, Duration::from_millis(100));
     assert_eq!(
@@ -637,7 +582,6 @@ fn a_save_that_leaves_the_mtime_as_it_was_applies() {
 
     let mut file = File::create(&path).unwrap();
     file.write_all(b"[navigation]\ndrift = 0.125\n").unwrap();
-    // Before 6.13 the kernel moves file times once per timer tick.
     file.set_modified(mtime).unwrap();
     drop(file);
 
@@ -654,7 +598,6 @@ fn a_save_of_the_same_size_applies() {
 
     let mut file = File::create(&path).unwrap();
     file.write_all(b"[navigation]\ndrift = 0.75\n").unwrap();
-    // Moved on whatever the kernel's timestamp granularity.
     file.set_modified(mtime + Duration::from_secs(1)).unwrap();
     drop(file);
 
@@ -670,7 +613,6 @@ fn a_linked_sibling_made_anew_and_still_empty_keeps_the_running_config_until_wri
     symlink("laptop.toml", &path).unwrap();
     let mut f = watching(&path);
 
-    // How vim and emacs save: the old file aside, a new one written.
     fs::rename(&target, folder.path().join("laptop.toml~")).unwrap();
     let mut file = File::create(&target).unwrap();
     pump_for(&mut f, Duration::from_millis(100));
@@ -685,8 +627,6 @@ fn a_linked_sibling_made_anew_and_still_empty_keeps_the_running_config_until_wri
     assert_applies(&mut f, 0.125, "the written config");
 }
 
-/// How Qt's QSaveFile saves a new file: written without a name, linked in,
-/// then closed. Pumps while it is linked in and still open.
 fn save_unnamed_then_link(f: &mut Fixture, path: &Path, drift: &str) {
     use smithay::reexports::rustix::fs::{AtFlags, CWD, Mode, OFlags, linkat, open};
     use std::os::fd::AsRawFd;
@@ -751,7 +691,6 @@ fn a_linked_folder_put_in_place_of_a_removed_one_applies_and_so_do_edits_in_it()
     let mut f = watching(&folder.join("config.toml"));
 
     fs::remove_dir_all(&folder).unwrap();
-    // Lets the watch see the folder go before another takes its place.
     pump_for(&mut f, Duration::from_millis(50));
     symlink(&dotfiles, &folder).unwrap();
     assert_applies(&mut f, 0.75, "the config in the linked folder");
@@ -770,7 +709,6 @@ fn a_folder_made_in_place_of_one_renamed_away_applies() {
     let mut f = watching(&path);
 
     fs::rename(&folder, base.path().join("asciiwm.bak")).unwrap();
-    // Lets the watch see the folder go before another takes its place.
     pump_for(&mut f, Duration::from_millis(50));
     fs::create_dir(&folder).unwrap();
     save(&path, "0.75");

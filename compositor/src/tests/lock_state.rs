@@ -1,6 +1,3 @@
-//! The Caps Lock and Num Lock state is reported in the `state` reply, pushed
-//! to subscribers when it changes, and written to the state file.
-
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -14,7 +11,6 @@ use super::{Fixture, config};
 use crate::ipc::dispatch;
 use crate::ipc::protocol::Request;
 
-/// evdev codes, the space `key_press` reports in.
 const KEY_Z: u32 = 44;
 const KEY_CAPSLOCK: u32 = 58;
 const KEY_NUMLOCK: u32 = 69;
@@ -25,7 +21,6 @@ fn fixture(toml: &str) -> Fixture {
     f
 }
 
-/// `(caps_lock, num_lock)` of the `state` reply as it goes over the wire.
 fn locks_in_state_reply(f: &mut Fixture) -> (Value, Value) {
     let reply = dispatch(Request::State, f.state());
     let state = &serde_json::to_value(&reply).unwrap()["Ok"]["State"];
@@ -37,13 +32,11 @@ fn tap(f: &mut Fixture, keycode: u32) {
     key_release(f, keycode);
 }
 
-/// Let the writer's 100 ms file throttle elapse, then run its tick.
 fn tick(f: &mut Fixture) {
     std::thread::sleep(Duration::from_millis(110));
     f.state().write_state_file_if_dirty();
 }
 
-/// Lines readable on `stream` right now, without waiting for more.
 fn lines_ready(stream: &mut UnixStream) -> Vec<String> {
     stream.set_nonblocking(true).unwrap();
     let mut bytes = Vec::new();
@@ -63,7 +56,6 @@ fn lines_ready(stream: &mut UnixStream) -> Vec<String> {
         .collect()
 }
 
-/// Connect a subscriber and drain its acknowledgement and initial snapshot.
 fn subscribe_and_drain(f: &mut Fixture, ipc: &Path) -> UnixStream {
     let mut subscriber = UnixStream::connect(ipc).expect("connect ipc socket");
     let mut line = serde_json::to_vec(&Request::Subscribe).unwrap();
@@ -81,21 +73,17 @@ fn subscribe_and_drain(f: &mut Fixture, ipc: &Path) -> UnixStream {
     subscriber
 }
 
-/// A subscriber that has drained its snapshot, after the writer has settled on
-/// the start-up state and the layout name, so any line it reads next was pushed by a change.
 fn subscribed(toml: &str, socket_dir: &TempDir) -> (Fixture, UnixStream) {
     let mut f = fixture(toml);
     f.skip_baseline_check();
     let ipc = f.start_ipc(socket_dir.path());
     let mut subscriber = subscribe_and_drain(&mut f, &ipc);
-    // The first physical key reports the layout name, which is not under test.
     tap(&mut f, KEY_Z);
     tick(&mut f);
     lines_ready(&mut subscriber);
     (f, subscriber)
 }
 
-/// `(caps_lock, num_lock)` of each event the subscriber was pushed.
 fn pushed_locks(subscriber: &mut UnixStream) -> Vec<(Value, Value)> {
     lines_ready(subscriber)
         .iter()

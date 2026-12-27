@@ -1,10 +1,3 @@
-//! `[snap] outer_gap`: fill measures the inset from the usable area to a
-//! window's title bar / content edge, not to its visual frame — the border
-//! lies outside that inset, off screen at `outer_gap = 0`. Fit ignores it: a
-//! fitted window's content covers the usable area edge to edge, its border
-//! hanging off screen. An `[[outputs]]` entry's own `outer_gap` replaces it on
-//! that monitor.
-
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size};
@@ -17,11 +10,6 @@ use super::{
     map_window, settle, tick_until_settled, window_by_app_id,
 };
 
-/// Fit `window`, deliver the configure, ack it at the size the compositor
-/// asked for, and settle the resulting camera/zoom animation — the shape
-/// `configure_sequences.rs::fit_and_settle` drives, needed here because
-/// `window.geometry().size` only reflects the fit's target size once the
-/// client has acked it.
 fn fit_and_adopt(
     f: &mut Fixture,
     window: &Window,
@@ -36,8 +24,6 @@ fn fit_and_adopt(
     settle(f);
 }
 
-/// `window`'s content rect (no chrome) in screen space, at the active
-/// output's current camera and zoom.
 fn content_screen_rect(f: &mut Fixture, window: &Window) -> Rectangle<f64, Logical> {
     let loc = f.state().stage.position_of_i32(window).unwrap();
     let size = window.geometry().size;
@@ -52,8 +38,6 @@ fn content_screen_rect(f: &mut Fixture, window: &Window) -> Rectangle<f64, Logic
     )
 }
 
-/// `window`'s visual frame (border + SSD title bar + content) in screen
-/// space, as `focus_placement.rs::screen_edges`.
 fn frame_screen_rect(f: &mut Fixture, window: &Window) -> Rectangle<f64, Logical> {
     let elem = StageWindow::Client(window.clone());
     let rect = f.state().visual_frame_rect(&elem).unwrap();
@@ -82,8 +66,6 @@ fn assert_rect_eq(actual: Rectangle<f64, Logical>, expected: Rectangle<i32, Logi
     );
 }
 
-/// A fit lands the content edge exactly on the usable area and hangs the
-/// border off the far side of it, rather than inside, whatever `outer_gap`.
 #[test]
 fn fit_with_a_border_lands_content_on_the_usable_area_whatever_the_outer_gap() {
     let mut f = Fixture::with_config(config(
@@ -120,8 +102,6 @@ fn fit_with_a_border_lands_content_on_the_usable_area_whatever_the_outer_gap() {
     );
 }
 
-/// With no border, a fit collapses frame and content onto the usable area
-/// alike, whatever `outer_gap`.
 #[test]
 fn fit_with_no_border_lands_frame_and_content_flush_whatever_the_outer_gap() {
     let mut f = Fixture::with_config(config("[snap]\nouter_gap = 20.0\n"));
@@ -146,9 +126,6 @@ fn fit_with_no_border_lands_frame_and_content_flush_whatever_the_outer_gap() {
     );
 }
 
-/// A cluster fit grows the window edge to edge, its border hanging past the
-/// usable area, and pushes its neighbour along to stay docked to that frame,
-/// whatever `outer_gap`.
 #[test]
 fn a_cluster_fit_covers_the_usable_area_whatever_the_outer_gap() {
     let mut f = Fixture::with_config(config(
@@ -195,9 +172,6 @@ fn a_cluster_fit_covers_the_usable_area_whatever_the_outer_gap() {
     );
 }
 
-/// A panel's exclusive zone shrinks the usable area fit reads from, not the
-/// bare output rect: the content edge tracks that shrunk area, landing at the
-/// panel's own bottom edge, whatever `outer_gap`.
 #[test]
 fn fit_respects_a_panels_exclusive_zone_not_the_bare_output_rect() {
     let mut f = Fixture::with_config(config("[snap]\nouter_gap = 20.0\n"));
@@ -226,8 +200,6 @@ fn fit_respects_a_panels_exclusive_zone_not_the_bare_output_rect() {
     );
 }
 
-/// At `outer_gap = 0` a lone window's fill lands its content on the usable
-/// area — the same rect a fit grows to.
 #[test]
 fn fill_on_a_lone_window_lands_content_on_the_usable_area() {
     let mut f = Fixture::with_config(config(
@@ -242,8 +214,6 @@ fn fill_on_a_lone_window_lands_content_on_the_usable_area() {
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
 
-    // Fill silently no-ops once the window has fallen off the active
-    // viewport, so map and fill immediately, before any camera move.
     let surface = map_window(&mut f, id, "a", (800, 600));
     let window = window_by_app_id(&mut f, "a").unwrap();
 
@@ -261,8 +231,6 @@ fn fill_on_a_lone_window_lands_content_on_the_usable_area() {
     );
 }
 
-/// A lone window's fill stops the default 12px `outer_gap` in from the usable
-/// area on every side.
 #[test]
 fn fill_on_a_lone_window_stops_the_default_12_px_in() {
     let mut f = Fixture::new();
@@ -274,8 +242,6 @@ fn fill_on_a_lone_window_stops_the_default_12_px_in() {
     );
     let id = f.add_client();
 
-    // Fill no-ops on a window off the active viewport, so fill before any
-    // camera move.
     let surface = map_window(&mut f, id, "a", (800, 600));
     let window = window_by_app_id(&mut f, "a").unwrap();
 
@@ -297,9 +263,6 @@ fn fill_on_a_lone_window_stops_the_default_12_px_in() {
     );
 }
 
-/// An odd content height (no SSD bar to balance it) can leave the pre-round
-/// camera on a half-pixel value; it must still land on a whole pixel, with
-/// the content edge exactly on `usable.loc`.
 #[test]
 fn fit_rounds_the_camera_to_a_whole_pixel_even_with_an_odd_height_window() {
     let mut f = Fixture::new();
@@ -331,11 +294,6 @@ const OUTPUT_2_GAP: f64 = 40.0;
 const SNAP_GAP: f64 = 20.0;
 const BORDER: f64 = 4.0;
 
-/// Two 1920x1080 outputs: `HEADLESS-1` with its own `outer_gap` of 8,
-/// `HEADLESS-2` with 40, `[snap]` saying 20 for anything else; every window has
-/// a 4 px border. The returned output is the active one, at the canvas origin
-/// and zoom 1, while the other is panned far away so a window near the origin
-/// is on the active output alone.
 fn two_outputs_active_on(n: u8) -> (Fixture, Output) {
     let mut f = Fixture::with_config(config(
         r#"
@@ -366,8 +324,6 @@ fn two_outputs_active_on(n: u8) -> (Fixture, Output) {
     (f, output)
 }
 
-/// Back to the canvas origin at zoom 1 with nothing in flight: mapping a
-/// window can arm a camera flight of its own.
 fn park_at_origin(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.camera = Point::from((0.0, 0.0));
@@ -420,15 +376,11 @@ fn fill_stops_at_the_first_outputs_outer_gap() {
     fill_lands_content_at_the_outputs_margin(1, OUTPUT_1_GAP);
 }
 
-/// The second output's gap, not the first's or `[snap]`'s; the border sits
-/// outside the margin.
 #[test]
 fn fill_stops_at_the_second_outputs_outer_gap() {
     fill_lands_content_at_the_outputs_margin(2, OUTPUT_2_GAP);
 }
 
-/// Fill stops at the margin of the output showing the window, not the active
-/// one's.
 #[test]
 fn fill_on_a_window_only_the_inactive_output_shows_stops_at_that_outputs_margin() {
     let (mut f, active) = two_outputs_active_on(1);
@@ -487,7 +439,6 @@ fn left_placement_parks_frame_at_the_outputs_inset(n: u8, gap: f64) {
     assert_eq!(frame.loc.x, usable.loc.x as f64 + gap - BORDER);
 }
 
-/// The frame parks at the output's `outer_gap` less the border.
 #[test]
 fn left_placement_parks_at_the_first_outputs_inset() {
     left_placement_parks_frame_at_the_outputs_inset(1, OUTPUT_1_GAP);
@@ -525,7 +476,6 @@ fn resize_to_snap_stops_at_the_second_outputs_margin() {
 fn focus_nearest_reveals_at_the_outputs_margin(n: u8, gap: f64) {
     let (mut f, _) = two_outputs_active_on(n);
     let id = f.add_client();
-    // One snap gap between the frames, borders included, makes them a cluster.
     let (a, _) = window_on_canvas(&mut f, id, "a", (1400, 100), (300, 200));
     let (b, _) = window_on_canvas(&mut f, id, "b", (1720, 100), (300, 200));
     park_at_origin(&mut f);
@@ -554,7 +504,6 @@ fn focus_nearest_reveals_at_the_second_outputs_margin() {
     focus_nearest_reveals_at_the_outputs_margin(2, OUTPUT_2_GAP);
 }
 
-/// An output with no `[[outputs]]` entry of its own takes `[snap] outer_gap`.
 #[test]
 fn an_output_without_an_entry_fills_at_the_snap_outer_gap() {
     let mut f = Fixture::with_config(config(

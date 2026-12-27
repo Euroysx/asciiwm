@@ -1,13 +1,7 @@
-//! Keyboard-focus delivery timing: focus must never reach a surface before
-//! its first buffer, closing a window hands focus down the MRU chain, a
-//! launcher layer hands focus back to the window when it tears down, and a
-//! mapping widget leaves the keyboard where it is.
-
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
 use super::{Fixture, config, keyboard_focus, server_surface, window_by_app_id};
 
-/// Map one toplevel with a buffer and settle. Returns the client surface.
 fn map_window(
     f: &mut Fixture,
     id: super::client::ClientId,
@@ -82,8 +76,6 @@ fn focus_after_close_walks_the_mru() {
     assert_eq!(keyboard_focus(&mut f), Some(server_surface(&win_a)));
 }
 
-/// A dismissed launcher destroys its layer-shell role while the `wl_surface` is
-/// still alive and mapped; the focus recompute must not re-pick it.
 #[test]
 fn exclusive_layer_teardown_returns_focus_to_the_window() {
     let mut f = Fixture::new();
@@ -118,7 +110,6 @@ fn exclusive_layer_teardown_returns_focus_to_the_window() {
         "an exclusive layer must own focus while it is mapped"
     );
 
-    // Teardown order a real launcher uses: layer-shell role first, wl_surface after.
     f.client(id).layer(&ls).layer_surface.destroy();
     f.double_roundtrip(id);
     assert_eq!(
@@ -158,7 +149,6 @@ widget = true
     f.client(id).window(&b).destroy();
     f.double_roundtrip(id);
 
-    // Focus falls through to the other normal window, never the widget.
     assert_eq!(keyboard_focus(&mut f), Some(server_surface(&win_a)));
     assert!(!f.state().stage.focus_history().iter().any(|w| w == &widget));
 }
@@ -173,8 +163,6 @@ app_id = "pinned"
 pinned_to_screen = true
 "#;
 
-/// The focus history skips pinned windows, so the most recent window in it is
-/// not the one holding the keyboard.
 #[test]
 fn a_mapping_widget_leaves_the_keyboard_on_a_pinned_window() {
     let mut f = Fixture::with_config(config(WIDGET_AND_PINNED));
@@ -194,8 +182,6 @@ fn a_mapping_widget_leaves_the_keyboard_on_a_pinned_window() {
     assert_eq!(keyboard_focus(&mut f), Some(server_surface(&pinned)));
 }
 
-/// The focus history skips modal dialogs too, so the parent is the most recent
-/// window in it.
 #[test]
 fn a_mapping_widget_leaves_the_keyboard_on_a_modal_dialog() {
     let mut f = Fixture::with_config(config(WIDGET_AND_PINNED));
@@ -273,9 +259,6 @@ fn a_mapping_widget_leaves_an_on_demand_layer_its_keyboard() {
     assert_eq!(keyboard_focus(&mut f), Some(layer_root));
 }
 
-/// The test hands the window the keyboard directly, standing in for whatever
-/// route focused it before its widget rule matched. A widget can't keep the
-/// keyboard: the rule's first application passes it back.
 #[test]
 fn a_widget_holding_the_keyboard_when_its_rule_matches_hands_it_back() {
     let mut f = Fixture::with_config(config(WIDGET_AND_PINNED));

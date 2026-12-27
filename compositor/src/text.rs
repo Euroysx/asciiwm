@@ -1,15 +1,3 @@
-//! SSD title bar text: shaping, measurement, and tail-ellipsis truncation,
-//! plus rasterization onto a CPU pixel buffer via cosmic-text.
-//!
-//! The system font scan is slow, so the shared `FontSystem` is warmed once on a
-//! background thread at startup (see `warm_fonts`) rather than lazily on the
-//! render thread, where it would freeze the event loop. `SwashCache` stays
-//! thread-local — it's only ever touched while rasterizing.
-//!
-//! With no fonts installed — a hermetic build sandbox, or a minimal system —
-//! every function here degrades to empty output instead of panicking, so the
-//! SSD simply renders a textless title bar.
-
 use std::cell::RefCell;
 use std::sync::{Mutex, OnceLock};
 
@@ -19,36 +7,19 @@ use cosmic_text::{
 
 use crate::config::FontWeight;
 
-// `FontSystem::new()` scans every system font face (~1s in release per
-// cosmic-text's docs); done lazily on first use it froze the single-threaded
-// event loop the instant a title bar rendered. Warmed on a background thread
-// instead (see `warm_fonts`); until it lands, text functions degrade to empty
-// output.
 static FONT_SYSTEM: OnceLock<Mutex<FontSystem>> = OnceLock::new();
 
 thread_local! {
-    // Only ever touched on the render thread, during rasterization.
     static SWASH_CACHE: RefCell<SwashCache> = RefCell::new(SwashCache::new());
 }
 
-/// Ellipsis appended to truncated titles.
 const ELLIPSIS: char = '…';
 
-// Callbacks awaiting the scan. Guarding on scan *started* (a non-empty queue)
-// rather than on `FONT_SYSTEM` being set matters: the scan takes ~1s, and a
-// caller arriving during it must not spawn a redundant scan thread (the
-// multi-instance test harness hit a stampede of them).
 static PENDING_ON_LOADED: Mutex<Vec<Box<dyn FnOnce() + Send>>> = Mutex::new(Vec::new());
 
-/// Start scanning system fonts on a background thread. Idempotent; call once at
-/// startup to keep the scan cost off the event-loop thread. `on_loaded` runs on
-/// the worker thread once fonts are available (hence `Send`).
 pub fn warm_fonts(on_loaded: impl FnOnce() + Send + 'static) {
     {
         let mut pending = PENDING_ON_LOADED.lock().unwrap();
-        // The scan thread publishes FONT_SYSTEM *before* draining the queue
-        // under this same lock, so a callback pushed while it is unset is
-        // always drained, and one pushed after can't be — run it inline.
         if FONT_SYSTEM.get().is_some() {
             drop(pending);
             on_loaded();
@@ -71,7 +42,6 @@ pub fn warm_fonts(on_loaded: impl FnOnce() + Send + 'static) {
         });
     if let Err(err) = spawned {
         tracing::warn!("failed to spawn font-warm thread: {err}");
-        // The queued callbacks would otherwise never fire.
         let callbacks = std::mem::take(&mut *PENDING_ON_LOADED.lock().unwrap());
         for callback in callbacks {
             callback();
@@ -79,14 +49,10 @@ pub fn warm_fonts(on_loaded: impl FnOnce() + Send + 'static) {
     }
 }
 
-/// Whether the background font scan has finished. Cheap enough to poll every
-/// frame so a textless title bar re-renders with text once the scan lands.
 pub fn fonts_ready() -> bool {
     FONT_SYSTEM.get().is_some()
 }
 
-/// Run `f` with the shared `FontSystem`, or `None` if the background scan hasn't
-/// finished — callers degrade to empty output rather than block.
 fn with_font_system<R>(f: impl FnOnce(&mut FontSystem) -> R) -> Option<R> {
     let mut fs = FONT_SYSTEM
         .get()?
@@ -95,18 +61,10 @@ fn with_font_system<R>(f: impl FnOnce(&mut FontSystem) -> R) -> Option<R> {
     Some(f(&mut fs))
 }
 
-/// Whether the font database holds at least one font. False until the scan
-/// finishes, and on systems with no fonts installed (hermetic build sandboxes);
-/// shaping in that state panics ("no default font found") deep inside
-/// cosmic-text, so the public functions below short-circuit instead.
 fn fonts_available() -> bool {
     with_font_system(|fs| fs.db().faces().next().is_some()).unwrap_or(false)
 }
 
-/// Map the generic CSS family names to cosmic-text's generic `Family` variants
-/// (which resolve via fontconfig aliases); any other string is a concrete face
-/// name. `Family::Name("monospace")` would NOT resolve — it looks for a face
-/// literally named "monospace" and silently falls back to the default font.
 fn family_of(name: &str) -> Family<'_> {
     match name {
         "monospace" => Family::Monospace,
@@ -132,7 +90,6 @@ fn weight_of(weight: FontWeight) -> Weight {
     }
 }
 
-/// Shape `text` as a single unwrapped line.
 fn shape_line(
     fs: &mut FontSystem,
     text: &str,
@@ -142,7 +99,6 @@ fn shape_line(
 ) -> Buffer {
     let mut buffer = Buffer::new(fs, Metrics::new(size, size * 1.25));
     buffer.set_wrap(fs, Wrap::None);
-    // No width constraint → never wraps; generous height fits the single line.
     buffer.set_size(fs, None, Some(size * 4.0));
     let attrs = Attrs::new()
         .family(family_of(font))
@@ -152,7 +108,6 @@ fn shape_line(
     buffer
 }
 
-/// Pixel width of `text` shaped at `size`. `0` for empty text.
 pub fn measure(text: &str, font: &str, size: f32, weight: FontWeight) -> i32 {
     if text.is_empty() || !fonts_available() {
         return 0;
@@ -167,9 +122,6 @@ pub fn measure(text: &str, font: &str, size: f32, weight: FontWeight) -> i32 {
     .unwrap_or(0)
 }
 
-/// Fit `text` into `max_width` pixels, tail-truncating with an ellipsis if it
-/// overflows. Returns the (possibly truncated) string and its pixel width, or
-/// an empty string when not even the ellipsis fits.
 pub fn fit_text(
     text: &str,
     font: &str,
@@ -190,8 +142,6 @@ pub fn fit_text(
         return (String::new(), 0);
     }
 
-    // Largest character prefix whose `prefix + …` still fits. `lo` always fits
-    // (a zero-char prefix is just the ellipsis), `hi` never fits.
     let chars: Vec<char> = text.chars().collect();
     let (mut lo, mut hi) = (0usize, chars.len());
     while lo + 1 < hi {
@@ -208,8 +158,6 @@ pub fn fit_text(
     (result, width)
 }
 
-/// Alpha-composite `text` onto an `Abgr8888` pixel buffer, vertically centered
-/// within `buf_h`. `origin_x` is the left pen position in buffer pixels.
 #[allow(clippy::too_many_arguments)]
 pub fn rasterize_into(
     pixels: &mut [u8],
@@ -231,7 +179,6 @@ pub fn rasterize_into(
     with_font_system(|fs| {
         SWASH_CACHE.with_borrow_mut(|cache| {
             let mut buffer = shape_line(fs, text, font, size, weight);
-            // Center the line vertically using its actual glyph metrics.
             let (ascent, descent) = buffer
                 .line_layout(fs, 0)
                 .and_then(|lines| lines.first())
@@ -274,15 +221,12 @@ mod tests {
 
     const FONT: &str = "sans-serif";
 
-    /// Load fonts synchronously: tests have no background warm thread to await.
     fn ensure_fonts() {
         let _ = FONT_SYSTEM.set(Mutex::new(FontSystem::new()));
     }
 
     #[test]
     fn measure_nonempty_is_positive() {
-        // Skipped where no fonts exist (hermetic build sandboxes): there is
-        // nothing to shape against, and the functions degrade to empty output.
         ensure_fonts();
         if !fonts_available() {
             return;

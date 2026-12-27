@@ -1,6 +1,4 @@
 #!/bin/bash
-# For people who make packages: put a built AsciiWm into a package folder.
-# Usage: stage.sh DESTDIR COMPOSITOR     (nothing outside DESTDIR is written)
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 dest=${1:?package folder} binary=${2:?built compositor}
@@ -17,7 +15,7 @@ done
 chmod 755 "$share/lib/packaged.sh"
 for name in asciiwm awm awmw awmfetch; do ln -sfn ../lib/asciiwm/lib/packaged.sh "$dest/usr/bin/$name"; done
 install -Dm644 "$here/compositor/resources/asciiwm-portals.conf" "$dest/usr/share/xdg-desktop-portal/asciiwm-portals.conf"
-entry(){ # entry FILE EXEC [more lines]
+entry(){
   install -d "$(dirname "$1")"
   printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=AsciiWm' \
     'Comment=An infinite canvas, drawn in characters' "Exec=$2" "${@:3}" > "$1"

@@ -150,7 +150,6 @@ class Map:
             self.loop.quit()
         return False
 
-    # ------------------------------------------------------------ geometry
     def world(self):
         st = self.st
         ws = [w for w in st.get('windows', []) if w.get('position') and w.get('size')]
@@ -169,7 +168,6 @@ class Map:
         y0, y1 = min(ys) - 40, max(ys) + 40
         return (x0, y0, x1, y1), ws
 
-    # ------------------------------------------------------------ characters
     def places(self):
         """Every window and the view, in this map's pixels."""
         st = self.st or {}
@@ -216,7 +214,7 @@ class Map:
             cr.move_to(x, y)
             lang.show_text(cr, text)
         wins = self.hits
-        if lang.now != 'en':  # the skin has no letters for it
+        if lang.now != 'en':
             say(lang.t('MAP'), 16, 25, HEAD, 15)
         say(lang.t(f'{dl.zoom(st) * 100:.0f}%  {len(wins)} open'), w - 46, 23, DIM, right=True)
         say('[x]', w - 14, 23, DIM, 11, right=True)
@@ -235,7 +233,6 @@ class Map:
             hint = hint[:-1]
         say(hint, 14, h - 11, DIM)
 
-    # ------------------------------------------------------------ drawing
     def draw(self, area, cr, w, h):
         if self.skin:
             self.words(cr, w, h)
@@ -264,7 +261,6 @@ class Map:
         cr.move_to(w - 42 - lang.advance(cr, txt), 22)
         lang.show_text(cr, txt)
 
-        # close
         cr.set_font_size(13)
         cx, cy, cw, ch = self.close_rect
         cr.set_source_rgba(*cairo_rgba('#93a2bd', 0.95))
@@ -273,7 +269,6 @@ class Map:
                    cy + ch / 2 + ext.height / 2 - 2)
         cr.show_text('×')
 
-        # map background
         mx, my, mw, mh = self.map_rect
         rounded_rect(cr, mx, my, mw, mh, 10)
         cr.set_source_rgba(*cairo_rgba('#0a101a', 0.80))
@@ -287,7 +282,6 @@ class Map:
         self.transform = t
         self.hits = []
 
-        # faint origin cross
         ox, oy = dl.world_to_map(0, 0, t)
         if mx <= ox <= mx + mw and my <= oy <= my + mh:
             cr.set_source_rgba(*cairo_rgba('#3b4d68', 0.55))
@@ -328,7 +322,6 @@ class Map:
                 cr.move_to(sx + 3, sy + min(sh - 4, 11))
                 lang.show_text(cr, short(win.get('app_id') or '?', max(4, int(sw / 5.6))))
 
-        # viewport rectangle
         cxw, cyw = dl.camera(st)
         vw, vh = dl.viewport(st)
         z = dl.zoom(st)
@@ -341,7 +334,6 @@ class Map:
         cr.stroke()
         cr.set_dash([], 0)
 
-        # footer
         cr.set_font_size(8.5)
         cr.set_source_rgba(*cairo_rgba(DIM, 1))
         hint = lang.t('click: focus/jump   right: fit   scroll: zoom')
@@ -352,7 +344,6 @@ class Map:
         cr.move_to(14, h - 10)
         lang.show_text(cr, hint)
 
-    # ------------------------------------------------------------ input
     def to_world(self, x, y):
         return dl.map_to_world(x, y, self.transform)
 

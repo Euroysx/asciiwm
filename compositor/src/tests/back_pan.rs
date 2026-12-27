@@ -1,7 +1,3 @@
-//! A bare drag binding over a window, its chrome or a layer surface holds its
-//! press back: a drag past the slop starts the binding from the press point,
-//! and a click reaches the app as though nothing were bound. Modifier
-//! bindings, empty canvas, and presses no drag could serve act at once.
 use super::client::{ClientId, LayerConfigureProps, TabletToolEvent};
 use super::input_backend::{
     FakeDevice, FakeInput, FakeTabletAxes, button_event, key_press, key_release,
@@ -27,12 +23,9 @@ use smithay::wayland::session_lock::SessionLockHandler;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::KeyboardInteractivity;
 
-/// `wl_pointer.button_state` on the wire, as the client records it.
 const PRESSED: u32 = 1;
 const RELEASED: u32 = 0;
 
-/// evdev codes, the space `key_press` reports in. Super is the default
-/// `mod_key`.
 const KEY_LEFTCTRL: u32 = 29;
 const KEY_LEFTALT: u32 = 56;
 const KEY_F1: u32 = 59;
@@ -53,7 +46,6 @@ const MIDDLE_MOVES: &str = r#"
 "middle" = "move-window"
 "#;
 
-/// Where the pointer rests on the "browser" window, in canvas coordinates.
 const ON_BROWSER: (f64, f64) = (100.0, 70.0);
 
 fn fixture(enabled: bool, zoom: f64) -> (Fixture, ClientId) {
@@ -61,8 +53,6 @@ fn fixture(enabled: bool, zoom: f64) -> (Fixture, ClientId) {
     (f, id)
 }
 
-/// Map a 400x300 window for a client of its own with its geometry origin at
-/// canvas `at`, raised and focused.
 fn window_at(f: &mut Fixture, app_id: &str, at: (i32, i32)) -> (ClientId, Window) {
     let id = f.add_client();
     map_window(f, id, app_id, (400, 300));
@@ -72,7 +62,6 @@ fn window_at(f: &mut Fixture, app_id: &str, at: (i32, i32)) -> (ClientId, Window
     (id, window)
 }
 
-/// Camera on the canvas origin at `zoom`, with no flight left to move it.
 fn hold_view(f: &mut Fixture, zoom: f64) {
     f.state().with_output_state(|os| {
         os.camera = Point::from((0.0, 0.0));
@@ -82,8 +71,6 @@ fn hold_view(f: &mut Fixture, zoom: f64) {
     });
 }
 
-/// One output, a 400x300 "browser" window at the canvas origin under a still
-/// camera at `zoom`, and the pointer resting on it with the button log empty.
 fn browser(toml: &str, zoom: f64) -> (Fixture, ClientId, Window) {
     let mut f = Fixture::with_config(config(toml));
     f.add_output(1, (1920, 1080));
@@ -205,9 +192,6 @@ fn releasing_back_before_another_button_does_not_send_orphan_releases() {
     assert!(!f.state().seat.get_pointer().unwrap().is_grabbed());
 }
 
-/// The pan's grab ends once smithay sees no button down, and Back never
-/// reached it, so lifting another button can end the pan while Back is still
-/// held. Back's release then finds no grab, and the window never saw its press.
 #[test]
 fn a_back_drag_ended_by_another_buttons_release_sends_no_back_release() {
     let (mut f, id) = fixture(true, 1.0);
@@ -222,8 +206,6 @@ fn a_back_drag_ended_by_another_buttons_release_sends_no_back_release() {
     assert!(!grabbed(&mut f));
 }
 
-/// A bare-left pan on empty canvas replaces the Back pan; with the pointer
-/// back on the window by the time Back lifts, the client still sees no release.
 #[test]
 fn a_left_pan_replacing_a_back_pan_leaves_no_back_release_for_the_client() {
     let (mut f, id, _) = browser(BACK_PANS, 1.0);
@@ -247,7 +229,7 @@ fn modified_back_click_keeps_normal_client_handling() {
     let (mut f, id) = fixture(true, 1.0);
     let mouse = FakeDevice::mouse();
     pointer_to(&mut f, &mouse, Point::from((200., 150.)));
-    key_press(&mut f, 56); // Alt
+    key_press(&mut f, 56);
     press(&mut f, &mouse, 275);
     f.double_roundtrip(id);
     assert_eq!(f.client(id).state.pointer_buttons, vec![(275, 1)]);
@@ -259,7 +241,6 @@ fn modified_back_click_keeps_normal_client_handling() {
     assert_eq!(f.client(id).state.pointer_buttons, vec![(275, 1), (275, 0)]);
 }
 
-/// `forward` names both codes a mouse may report its forward button under.
 #[test]
 fn forward_drag_pans_with_either_code() {
     for button in [BTN_EXTRA, BTN_FORWARD] {
@@ -289,8 +270,6 @@ fn forward_click_reaches_the_client_with_either_code() {
     }
 }
 
-/// The replayed click runs the unbound path, so a window behind another one
-/// comes up and takes the keyboard, as it does under a plain click.
 #[test]
 fn a_held_back_click_raises_and_focuses_a_background_window() {
     let (mut f, id, browser) = browser(BACK_PANS, 1.0);
@@ -317,8 +296,6 @@ fn a_held_back_click_raises_and_focuses_a_background_window() {
     );
 }
 
-/// The grab starts from the press point, so the slop the pointer crossed
-/// before it started still moves the window.
 #[test]
 fn a_bare_move_drag_moves_the_window_the_whole_distance() {
     let (mut f, id, window) = browser(MIDDLE_MOVES, 1.0);
@@ -339,7 +316,6 @@ fn a_held_resize_drags_the_edge_it_was_pressed_on_after_the_camera_moves() {
     pointer_to(&mut f, &FakeDevice::mouse(), Point::from((10.0, 10.0)));
 
     press(&mut f, &FakeDevice::mouse(), BTN_MIDDLE);
-    // Through this camera the press point lands in the window's middle cell.
     f.state()
         .with_output_state(|os| os.camera = Point::from((150.0, 120.0)));
     pointer_to_screen(&mut f, &FakeDevice::mouse(), Point::from((30.0, 10.0)));
@@ -384,8 +360,6 @@ fn a_bare_drag_bindings_click_reaches_the_client() {
     }
 }
 
-/// Past the slop each drag action installs the grab it would have on the
-/// press, and the client never hears the button.
 #[test]
 fn a_bare_drag_binding_starts_its_grab_past_the_slop() {
     type GrabIs = fn(&mut Fixture) -> bool;
@@ -410,7 +384,6 @@ fn a_bare_drag_binding_starts_its_grab_past_the_slop() {
     }
 }
 
-/// Over empty canvas a bare drag binding has no click to leave to anyone.
 #[test]
 fn a_back_press_on_empty_canvas_pans_at_once() {
     let (mut f, _, _) = browser(BACK_PANS, 1.0);
@@ -422,8 +395,6 @@ fn a_back_press_on_empty_canvas_pans_at_once() {
     release(&mut f, &FakeDevice::mouse(), BTN_SIDE);
 }
 
-/// Another button already down makes a bare drag binding over a window count
-/// as unbound, but not over empty canvas, where it still pans on the press.
 #[test]
 fn a_back_press_on_empty_canvas_pans_at_once_with_another_button_down() {
     let (mut f, _, _) = browser(BACK_PANS, 1.0);
@@ -437,8 +408,6 @@ fn a_back_press_on_empty_canvas_pans_at_once_with_another_button_down() {
     release(&mut f, &FakeDevice::mouse(), BTN_RIGHT);
 }
 
-/// The default `alt+left` move is not held back: its grab is up before the
-/// pointer moves.
 #[test]
 fn a_modifier_drag_binding_grabs_on_the_press() {
     let (mut f, _, _) = browser("", 1.0);
@@ -451,8 +420,6 @@ fn a_modifier_drag_binding_grabs_on_the_press() {
     key_release(&mut f, KEY_LEFTALT);
 }
 
-/// A 400x300 layer centred on the output, owned by a client of its own, with
-/// the pointer resting on it.
 fn layer_under_pointer(f: &mut Fixture) -> ClientId {
     let id = f.add_client();
     map_top_layer(f, id, "widget", (400, 300), None);
@@ -464,7 +431,6 @@ fn layer_under_pointer(f: &mut Fixture) -> ClientId {
     id
 }
 
-/// The replay takes the layer branch, so a Back click lands on the layer.
 #[test]
 fn a_back_click_over_a_layer_reaches_it() {
     let (mut f, _, _) = browser(BACK_PANS, 1.0);
@@ -497,8 +463,6 @@ fn a_back_click_on_a_fullscreen_window_reaches_it_and_keeps_it_fullscreen() {
     let output = f.state().active_output().unwrap();
     f.state().enter_fullscreen(&window, Some(output));
     f.double_roundtrip(id);
-    // The client never commits the fullscreen size, so aim at the window
-    // where it still is.
     let centre = window_pos(&mut f, &window).to_f64() + Point::from((200.0, 150.0));
     pointer_to(&mut f, &FakeDevice::mouse(), centre);
     f.client(id).state.pointer_buttons.clear();
@@ -541,7 +505,6 @@ fn a_window_claiming_back_gets_the_press_at_once() {
     }
 }
 
-/// A locked pointer cannot drag, and a late press would break hold-to-act.
 #[test]
 fn a_back_press_under_a_pointer_lock_reaches_the_client_at_once() {
     let (mut f, id, _) = browser(BACK_PANS, 1.0);
@@ -559,7 +522,6 @@ fn a_back_press_under_a_pointer_lock_reaches_the_client_at_once() {
     release(&mut f, &FakeDevice::mouse(), BTN_SIDE);
 }
 
-/// A menu holding the pointer routes the press itself, so it is never held.
 #[test]
 fn a_back_press_into_an_open_menu_reaches_it_at_once() {
     let (mut f, id, _) = browser(BACK_PANS, 1.0);
@@ -580,8 +542,6 @@ fn a_back_press_into_an_open_menu_reaches_it_at_once() {
     assert_eq!(client_buttons(&mut f, id), vec![(BTN_SIDE, PRESSED)]);
 }
 
-/// A button that ran an action is still down and owns no grab; a bare drag
-/// binding pressed beside it counts as unbound all the same.
 #[test]
 fn a_back_press_beside_a_held_action_button_reaches_the_client_at_once() {
     const ACTION_ON_RIGHT: &str = r#"
@@ -602,8 +562,6 @@ fn a_back_press_beside_a_held_action_button_reaches_the_client_at_once() {
     assert_eq!(client_buttons(&mut f, id), vec![(BTN_SIDE, PRESSED)]);
 }
 
-/// Pick mode: zoomed out past `interact_min` (default 0.5), with a second
-/// window holding the keyboard so a click's focus change shows.
 fn pick_mode(toml: &str) -> (Fixture, ClientId, Window) {
     let (mut f, id, browser) = browser(toml, 0.3);
     window_at(&mut f, "other", (1000, 0));
@@ -613,7 +571,6 @@ fn pick_mode(toml: &str) -> (Fixture, ClientId, Window) {
     (f, id, browser)
 }
 
-/// Panning while zoomed out is what a Back drag is for.
 #[test]
 fn a_back_drag_over_a_window_pans_in_pick_mode() {
     for toml in [BACK_PANS, BACK_ADAPTIVE_PANS] {
@@ -628,8 +585,6 @@ fn a_back_drag_over_a_window_pans_in_pick_mode() {
     }
 }
 
-/// A pick target takes no pointer input, so the click is the compositor's:
-/// it focuses the window and neither half of it goes anywhere.
 #[test]
 fn a_back_click_over_a_window_in_pick_mode_focuses_it_and_sends_nothing() {
     let (mut f, id, window) = pick_mode(BACK_PANS);
@@ -644,15 +599,12 @@ fn a_back_click_over_a_window_in_pick_mode_focuses_it_and_sends_nothing() {
     );
 }
 
-/// Left keeps its pick meaning in pick mode even with a bare viewport drag
-/// bound to it.
 const LEFT_AND_BACK_PAN: &str = r#"
 [mouse.anywhere]
 "left" = "pan-viewport"
 "back" = "pan-viewport"
 "#;
 
-/// A left click on a pick target still centres it at full zoom.
 #[test]
 fn a_left_click_still_picks_in_pick_mode() {
     let (mut f, _, _) = pick_mode(LEFT_AND_BACK_PAN);
@@ -667,8 +619,6 @@ fn a_left_drag_still_moves_the_window_in_pick_mode() {
     let (mut f, _, window) = pick_mode(LEFT_AND_BACK_PAN);
 
     press(&mut f, &FakeDevice::mouse(), BTN_LEFT);
-    // A pick's move starts where the drag left the slop, so only the second
-    // motion moves the window.
     nudge(&mut f, 20.0);
     nudge(&mut f, 20.0);
     release(&mut f, &FakeDevice::mouse(), BTN_LEFT);
@@ -677,7 +627,6 @@ fn a_left_drag_still_moves_the_window_in_pick_mode() {
     assert_eq!(f.state().camera(), Point::from((0.0, 0.0)));
 }
 
-/// A 400x300 stand-in at canvas (600, 400), with the pointer resting on `at`.
 fn stand_in(toml: &str, at: (f64, f64)) -> (Fixture, crate::state::SuspendedId) {
     let (mut f, _, _) = browser(toml, 1.0);
     let sid = f
@@ -688,8 +637,6 @@ fn stand_in(toml: &str, at: (f64, f64)) -> (Fixture, crate::state::SuspendedId) 
     (f, sid)
 }
 
-/// A stand-in swallows a bare non-left press, save a viewport drag, which
-/// pans over it.
 #[test]
 fn a_back_drag_over_a_stand_in_pans() {
     for toml in [BACK_PANS, BACK_ADAPTIVE_PANS] {
@@ -715,13 +662,9 @@ fn a_left_press_on_a_stand_ins_bar_still_grabs_it_at_once() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A stand-in's close button takes the press, and the window the dismissal
-/// uncovers under the pointer must not get the release of it.
 #[test]
 fn closing_a_stand_in_over_a_window_sends_that_window_no_release() {
     let (mut f, id, _) = browser("", 1.0);
-    // 400x200 over the browser's lower part: the bar's close button covers
-    // x in [367, 392), y in [75, 100), on the browser's content.
     let sid = f
         .state()
         .insert_suspended_for_test(1, (0, 100), Size::from((400, 200)), "s", "S");
@@ -760,7 +703,6 @@ fn a_release_carried_off_a_server_close_button_reaches_no_window() {
     let (other_id, _) = window_at(&mut f, "other", (700, 200));
     hold_view(&mut f, 1.0);
     let bar = f.state().config.decorations.title_bar_height as f64;
-    // The close button sits 8 px in from the right edge of the bar.
     let close = Point::from((100.0 + 400.0 - 20.0, 200.0 - bar / 2.0));
     assert!(
         matches!(
@@ -784,8 +726,6 @@ fn a_release_carried_off_a_server_close_button_reaches_no_window() {
     );
 }
 
-/// A press held back when the session locks is dropped, so the release lost
-/// to the lock screen leaves nothing to deliver or drag afterwards.
 #[test]
 fn a_back_release_lost_to_the_session_lock_delivers_nothing_later() {
     let (mut f, id, _) = browser(BACK_PANS, 1.0);
@@ -804,8 +744,6 @@ fn a_back_release_lost_to_the_session_lock_delivers_nothing_later() {
     assert_eq!(f.state().camera(), Point::from((0.0, 0.0)));
 }
 
-/// The client never saw the press, so a Back still held through a lock and
-/// an unlock neither drags afterwards nor sends its release.
 #[test]
 fn a_back_press_held_through_a_session_lock_is_dropped() {
     let (mut f, id, _) = browser(BACK_PANS, 1.0);
@@ -824,9 +762,6 @@ fn a_back_press_held_through_a_session_lock_is_dropped() {
     assert_eq!(f.state().camera(), Point::from((0.0, 0.0)));
 }
 
-/// A release lost on some path leaves its button's entry behind. A fresh press
-/// of the button means the entry is stale, so it must not take the release of
-/// an ordinary click and leave that click's grab stuck.
 #[test]
 fn a_stale_unsent_entry_leaves_the_next_click_whole() {
     let (mut f, id, _) = browser("", 1.0);
@@ -841,8 +776,6 @@ fn a_stale_unsent_entry_leaves_the_next_click_whole() {
     assert!(!grabbed(&mut f), "the click's grab ended with its release");
 }
 
-/// Likewise a stale swallow, which would keep a click's release out of the
-/// grab another button's click holds.
 #[test]
 fn a_stale_swallow_leaves_a_click_under_another_buttons_click_whole() {
     let (mut f, id, _) = browser("", 1.0);
@@ -864,8 +797,6 @@ fn a_stale_swallow_leaves_a_click_under_another_buttons_click_whole() {
     assert!(!grabbed(&mut f));
 }
 
-/// The title bar is the compositor's: a bare left move binding does not hold
-/// its press back.
 #[test]
 fn the_title_bar_moves_on_the_press_under_a_bare_left_move_binding() {
     let (mut f, id, window) = browser("[mouse.on-window]\n\"left\" = \"move-window\"\n", 1.0);
@@ -887,9 +818,6 @@ fn the_title_bar_moves_on_the_press_under_a_bare_left_move_binding() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// What the press resolved to is kept: a modifier going down during the
-/// hold neither turns the click into the modifier's binding nor stops the
-/// drag.
 const ALT_BACK_ZOOMS: &str = r#"
 [mouse.anywhere]
 "back" = "pan-viewport"
@@ -927,7 +855,6 @@ fn a_modifier_pressed_during_the_hold_leaves_the_drag_alone() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// `widget` as a rule writes it: nailed to the canvas, or movable by hand.
 const FIXED: &str = "true";
 const MOVABLE: &str = "\"movable\"";
 
@@ -936,21 +863,16 @@ const MIDDLE_PANS: &str = r#"
 "middle" = "pan-viewport"
 "#;
 
-/// `toml` with the "browser" window a widget of `kind`.
 fn as_widget(toml: &str, kind: &str) -> String {
     format!("{toml}\n[[window_rules]]\napp_id = \"browser\"\nwidget = {kind}\n")
 }
 
-/// A rule pinning `app_id`'s 400x300 window to the screen as a widget of
-/// `kind`.
 fn pinned_widget_rule(app_id: &str, kind: &str) -> String {
     format!(
         "[[window_rules]]\napp_id = \"{app_id}\"\npinned_to_screen = true\nsize = [400, 300]\nwidget = {kind}\n"
     )
 }
 
-/// A move or resize binding has nothing to drag over a fixed widget, so its
-/// press takes the unbound path at once, and the drag leaves the widget put.
 #[test]
 fn a_bare_move_or_resize_press_on_a_fixed_widget_reaches_it_at_once() {
     for action in ["move-window", "resize-window"] {
@@ -997,7 +919,6 @@ fn a_bare_move_or_resize_click_on_a_movable_widget_reaches_it() {
     }
 }
 
-/// A movable widget's drag moves it from the press point, as a window's does.
 #[test]
 fn a_bare_move_drag_on_a_movable_widget_moves_it_the_whole_distance() {
     let (mut f, id, window) = browser(&as_widget(MIDDLE_MOVES, MOVABLE), 1.0);
@@ -1012,8 +933,6 @@ fn a_bare_move_drag_on_a_movable_widget_moves_it_the_whole_distance() {
     assert!(!grabbed(&mut f));
 }
 
-/// A pan needs no window to move, so over a widget of either kind it holds
-/// its press, and a click reaches the widget whole.
 #[test]
 fn a_bare_pan_click_on_a_widget_reaches_it() {
     for kind in [FIXED, MOVABLE] {
@@ -1096,8 +1015,6 @@ fn a_bare_move_press_on_a_fixed_pinned_widget_reaches_it_and_leaves_the_pin_put(
     assert_eq!(f.state().stage.pin_of(&window).unwrap().screen_pos, before);
 }
 
-/// A pan needs no pin to move, so over a pinned widget of either kind a click
-/// reaches the widget whole.
 #[test]
 fn a_bare_pan_click_on_a_pinned_widget_reaches_it() {
     for kind in [FIXED, MOVABLE] {
@@ -1155,8 +1072,6 @@ fn a_modifier_pan_on_a_fixed_pinned_widget_pans_at_once() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// A bare left pan on a pin drawn over a canvas window's title bar is the
-/// pin's: the bar behind it neither drags that window nor takes the click.
 #[test]
 fn a_bare_left_pan_on_a_pin_over_a_title_bar_stays_with_the_pin() {
     let bindings = "[mouse.on-window]\n\"left\" = \"pan-viewport\"\n";
@@ -1214,10 +1129,6 @@ fn a_bare_left_pan_on_a_pin_over_a_title_bar_stays_with_the_pin() {
     }
 }
 
-/// The "browser" fullscreen under a bare middle move, with a "pin" window of
-/// another client pinned as a widget of `kind` where fullscreen ends. The
-/// pointer rests on the pin's drawn site, over the browser's restored rect.
-/// Returns both clients, then the browser and the pin.
 fn fullscreen_over_a_pinned_widget(kind: &str) -> (Fixture, [ClientId; 2], Window, Window) {
     let toml = format!("{MIDDLE_MOVES}\n{}", pinned_widget_rule("pin", kind));
     let (mut f, id, browser) = browser(&toml, 1.0);
@@ -1250,9 +1161,6 @@ fn fullscreen_over_a_pinned_widget(kind: &str) -> (Fixture, [ClientId; 2], Windo
     (f, [id, pin_id], browser, pin)
 }
 
-/// A drag leaving fullscreen resolves its move on the restored view, where a
-/// movable pinned widget is drawn at the press point: the pin moves the
-/// whole distance, not the window under it.
 #[test]
 fn a_move_drag_leaving_fullscreen_over_a_movable_pinned_widget_moves_the_pin() {
     let (mut f, clients, browser, pin) = fullscreen_over_a_pinned_widget(MOVABLE);
@@ -1279,7 +1187,6 @@ fn a_move_drag_leaving_fullscreen_over_a_movable_pinned_widget_moves_the_pin() {
     }
 }
 
-/// A fixed one leaves that drag nothing to move.
 #[test]
 fn a_move_drag_leaving_fullscreen_over_a_fixed_pinned_widget_moves_nothing() {
     let (mut f, clients, browser, pin) = fullscreen_over_a_pinned_widget(FIXED);
@@ -1306,8 +1213,6 @@ fn a_move_drag_leaving_fullscreen_over_a_fixed_pinned_widget_moves_nothing() {
     }
 }
 
-/// Below `interact_min` a widget is no pick target, so a bare pan's click
-/// reaches it as at full zoom.
 #[test]
 fn a_bare_pan_click_on_a_widget_reaches_it_in_pick_mode() {
     const MIDDLE_PANS_ANYWHERE: &str = "[mouse.anywhere]\n\"middle\" = \"pan-viewport\"\n";
@@ -1330,8 +1235,6 @@ fn a_bare_pan_click_on_a_widget_reaches_it_in_pick_mode() {
     }
 }
 
-/// Map and click a 200x150 layer centred on the output that takes the keyboard
-/// on demand, and return the keyboard's holder: the layer.
 fn focus_an_on_demand_layer(f: &mut Fixture) -> Option<WlSurface> {
     let id = f.add_client();
     let created = f.client(id).create_layer(None, Layer::Top, "widget");
@@ -1365,10 +1268,6 @@ fn focus_an_on_demand_layer(f: &mut Fixture) -> Option<WlSurface> {
     focus
 }
 
-/// The window a held move binding resolved to closes during the hold: the
-/// drag has nothing to start and focuses nothing in the dead window's name,
-/// and the window now under the pointer gets no release for a press it never
-/// saw.
 #[test]
 fn a_window_closed_during_the_hold_starts_no_drag_and_gets_no_release() {
     let mut f = Fixture::with_config(config(MIDDLE_MOVES));
@@ -1376,7 +1275,6 @@ fn a_window_closed_during_the_hold_starts_no_drag_and_gets_no_release() {
     let (under_id, under) = window_at(&mut f, "under", (0, 0));
     let (doomed_id, _) = window_at(&mut f, "doomed", (0, 0));
     hold_view(&mut f, 1.0);
-    // Window focus off the doomed window, whose close hands it on by itself.
     let serial = SERIAL_COUNTER.next_serial();
     f.state()
         .set_window_focus(Some(FocusTarget(server_surface(&under))), serial);
@@ -1398,8 +1296,6 @@ fn a_window_closed_during_the_hold_starts_no_drag_and_gets_no_release() {
     assert_eq!(keyboard_focus(&mut f), keyboard);
 }
 
-/// A second button bound bare goes down while Back is held: Back's click is
-/// delivered first, and the second press counts as unbound beside it.
 #[test]
 fn a_second_bare_drag_press_keeps_both_click_pairs_in_order() {
     const BOTH_BOUND: &str = r#"
@@ -1429,8 +1325,6 @@ fn a_second_bare_drag_press_keeps_both_click_pairs_in_order() {
     assert_eq!(window_pos(&mut f, &window), Point::from((0, 0)));
 }
 
-/// Two outputs side by side, the "browser" window under the pointer on the
-/// first and a "neighbour" window covering the top-left of the second's view.
 fn two_outputs() -> (Fixture, ClientId, ClientId) {
     let mut f = Fixture::with_config(config(BACK_PANS));
     f.add_output(1, (1920, 1080));
@@ -1459,8 +1353,6 @@ fn cross_to_neighbour(f: &mut Fixture, neighbour_id: ClientId) {
     f.client(neighbour_id).state.pointer_buttons.clear();
 }
 
-/// A held press does not follow the pointer to another output: its drag does
-/// not start there, and its click reaches neither window.
 #[test]
 fn a_back_click_ending_on_another_output_reaches_no_window() {
     let (mut f, id, neighbour_id) = two_outputs();
@@ -1474,8 +1366,6 @@ fn a_back_click_ending_on_another_output_reaches_no_window() {
     assert_eq!(client_buttons(&mut f, neighbour_id), Vec::new());
 }
 
-/// The dropped press's release must go nowhere even though the neighbour's
-/// own click holds the pointer by then and would forward it.
 #[test]
 fn a_dropped_back_press_sends_no_release_through_another_buttons_click() {
     let (mut f, id, neighbour_id) = two_outputs();
@@ -1493,16 +1383,12 @@ fn a_dropped_back_press_sends_no_release_through_another_buttons_click() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// Ctrl+Alt+F1, which xkb turns into XF86Switch_VT_1. No release follows for
-/// any of the three.
 fn switch_vt(f: &mut Fixture) {
     key_press(f, KEY_LEFTCTRL);
     key_press(f, KEY_LEFTALT);
     key_press(f, KEY_F1);
 }
 
-/// The releases of buttons still down at a VT switch arrive after the switch
-/// reset held input, and a held-back press's release still has to go nowhere.
 #[test]
 fn a_back_press_held_across_a_vt_switch_sends_no_release() {
     let (mut f, id, _) = browser(BACK_PANS, 1.0);
@@ -1514,7 +1400,6 @@ fn a_back_press_held_across_a_vt_switch_sends_no_release() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// Likewise for a held-back press already dropped before the switch.
 #[test]
 fn a_dropped_back_press_sends_no_release_after_a_vt_switch() {
     let (mut f, id, neighbour_id) = two_outputs();
@@ -1542,9 +1427,6 @@ fn removed(device: &FakeDevice) -> InputEvent<FakeInput> {
     }
 }
 
-/// A VT switch the compositor did not start revokes the mouse: libinput posts
-/// the release of the button still down ahead of the mouse's removal. No one
-/// lifted it, so nothing goes out, and nothing is left to spoil the next click.
 #[test]
 fn a_back_release_drained_with_its_mouses_removal_sends_nothing_and_the_next_click_is_whole() {
     let (mut f, id, _) = browser(BACK_PANS, 1.0);
@@ -1591,8 +1473,6 @@ fn a_back_release_with_motion_before_its_mouses_removal_neither_clicks_nor_drags
     assert_eq!(f.state().camera(), Point::from((0.0, 0.0)));
 }
 
-/// The press is held only partway through the drain, so the release is
-/// judged when it is reached.
 #[test]
 fn a_whole_back_click_drained_with_its_mouses_removal_sends_nothing() {
     let (mut f, id, _) = browser(BACK_PANS, 1.0);
@@ -1667,8 +1547,6 @@ fn a_back_drag_released_with_its_mouses_removal_ends_and_sends_nothing() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// Only a removal still to come counts: a mouse replugged and then clicked
-/// within one drain clicks whole.
 #[test]
 fn a_back_click_after_its_mouses_replug_in_the_same_drain_reaches_the_client() {
     let (mut f, id, _) = browser(BACK_PANS, 1.0);
@@ -1692,8 +1570,6 @@ fn a_back_click_after_its_mouses_replug_in_the_same_drain_reaches_the_client() {
     );
 }
 
-/// Only the held button's own release counts: another button lifting as its
-/// device goes leaves Back held, to click when it lifts.
 #[test]
 fn another_buttons_release_drained_with_its_devices_removal_leaves_the_back_click_whole() {
     let (mut f, id, _) = browser(BACK_PANS, 1.0);
@@ -1716,8 +1592,6 @@ fn another_buttons_release_drained_with_its_devices_removal_leaves_the_back_clic
     assert_eq!(back, vec![(BTN_SIDE, PRESSED), (BTN_SIDE, RELEASED)]);
 }
 
-/// Middle pastes. A plain mouse's middle click waits for no swipe, so flushing
-/// that buffer must find nothing either.
 #[test]
 fn a_middle_release_drained_with_its_mouses_removal_pastes_nothing() {
     let (mut f, id, _) = browser(MIDDLE_PANS, 1.0);
@@ -1736,8 +1610,6 @@ fn a_middle_release_drained_with_its_mouses_removal_pastes_nothing() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// A client going fullscreen during the hold leaves it again on the drag,
-/// which then pans from the restored camera.
 #[test]
 fn a_window_going_fullscreen_during_the_hold_leaves_it_on_the_drag() {
     let (mut f, id, window) = browser(BACK_PANS, 1.0);
@@ -1756,9 +1628,6 @@ fn a_window_going_fullscreen_during_the_hold_leaves_it_on_the_drag() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// A pointer lock taken during the hold turns the drag off, as it would have
-/// at the press; the release still delivers the click. Reached by absolute
-/// motion, which a lock does not stop at the door.
 #[test]
 fn a_pointer_lock_taken_during_the_hold_stops_the_drag() {
     let (mut f, id, _) = browser(BACK_PANS, 1.0);
@@ -1782,9 +1651,6 @@ fn a_pointer_lock_taken_during_the_hold_stops_the_drag() {
     );
 }
 
-/// A trackpad move takes the pointer during the hold: the mouse drag does not
-/// replace it, and the Back release neither delivers a click under it nor
-/// ends it.
 #[test]
 fn a_gesture_move_taking_the_pointer_during_the_hold_keeps_it() {
     let (mut f, id, _) = browser(BACK_PANS, 1.0);
@@ -1803,9 +1669,6 @@ fn a_gesture_move_taking_the_pointer_during_the_hold_keeps_it() {
     end_grab(&mut f);
 }
 
-/// A trackpad's middle click may be the tap before a three-finger swipe. With
-/// a bare middle drag binding it is still held back, and its click replays
-/// into that buffer, so it ends as a paste once the buffer gives up waiting.
 #[test]
 fn a_touchpad_middle_tap_on_a_bare_middle_binding_still_pastes() {
     let (mut f, id, _) = browser(MIDDLE_MOVES, 1.0);
@@ -1818,7 +1681,6 @@ fn a_touchpad_middle_tap_on_a_bare_middle_binding_still_pastes() {
         Vec::new(),
         "the tap waits for a swipe"
     );
-    // What the buffer's timer runs once no swipe came.
     f.state().flush_pending_middle_click();
 
     assert_eq!(
@@ -1834,12 +1696,10 @@ pinned_to_screen = true
 size = [400, 300]
 "#;
 
-/// The "browser" window pinned to the screen, with the pointer resting on it.
 fn pinned(binding: &str) -> (Fixture, ClientId, Window) {
     pinned_by(binding, PIN_BROWSER)
 }
 
-/// [`pinned`], with `rule` pinning the window.
 fn pinned_by(binding: &str, rule: &str) -> (Fixture, ClientId, Window) {
     pinned_with(
         &format!("[mouse.on-window]\n\"middle\" = \"{binding}\"\n"),
@@ -1847,7 +1707,6 @@ fn pinned_by(binding: &str, rule: &str) -> (Fixture, ClientId, Window) {
     )
 }
 
-/// [`pinned_by`], with `bindings` as the whole binding TOML.
 fn pinned_with(bindings: &str, rule: &str) -> (Fixture, ClientId, Window) {
     let toml = format!("{bindings}{rule}");
     let mut f = Fixture::with_config(config(&toml));
@@ -1867,7 +1726,6 @@ fn pinned_with(bindings: &str, rule: &str) -> (Fixture, ClientId, Window) {
     (f, id, window)
 }
 
-/// A pinned window's own move and resize arms hold the press back too.
 #[test]
 fn a_bare_drag_bindings_click_on_a_pinned_window_reaches_it() {
     for action in ["move-window", "resize-window"] {
@@ -1883,7 +1741,6 @@ fn a_bare_drag_bindings_click_on_a_pinned_window_reaches_it() {
     }
 }
 
-/// The pinned move starts from the press point as the canvas one does.
 #[test]
 fn a_bare_move_drag_on_a_pinned_window_moves_the_pin_the_whole_distance() {
     let (mut f, id, window) = pinned("move-window");
@@ -1901,9 +1758,6 @@ fn a_bare_move_drag_on_a_pinned_window_moves_the_pin_the_whole_distance() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// A pin dropped during the hold leaves the screen-space move nothing to
-/// move: no grab starts, the window is neither raised nor focused for a drag
-/// that never happens, and its release goes nowhere.
 #[test]
 fn a_window_unpinned_during_the_hold_starts_no_drag_and_takes_no_focus() {
     let (mut f, id, window) = pinned("move-window");
@@ -1922,8 +1776,6 @@ fn a_window_unpinned_during_the_hold_starts_no_drag_and_takes_no_focus() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// A pin taken during the hold puts the window in screen space, where a
-/// canvas move would fight the pin.
 #[test]
 fn a_window_pinned_during_the_hold_starts_no_canvas_drag() {
     let (mut f, id, window) = browser(MIDDLE_MOVES, 1.0);
@@ -1940,13 +1792,8 @@ fn a_window_pinned_during_the_hold_starts_no_canvas_drag() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// Where the pointer rests on the fullscreen "browser" window, in screen
-/// coordinates. The client never commits the fullscreen size, so the window
-/// keeps its 400x300 at the camera origin.
 const ON_FULLSCREEN: (f64, f64) = (100.0, 75.0);
 
-/// `browser` with the window fullscreen and the pointer resting on it.
-/// Fullscreen parks the view at zoom 1; its exit restores `zoom`.
 fn fullscreen_browser(toml: &str, zoom: f64) -> (Fixture, ClientId, Window) {
     let (mut f, id, window) = browser(toml, zoom);
     let output = f.state().active_output().unwrap();
@@ -1957,8 +1804,6 @@ fn fullscreen_browser(toml: &str, zoom: f64) -> (Fixture, ClientId, Window) {
     (f, id, window)
 }
 
-/// The pan runs from the view the drag restored, zoomed out to 0.5, where
-/// the 20 px travelled are 40 canvas units, not from the parked one at zoom 1.
 #[test]
 fn a_back_drag_on_a_fullscreen_window_leaves_it_and_pans_the_restored_view() {
     let (mut f, id, _) = fullscreen_browser(BACK_PANS, 0.5);
@@ -1972,8 +1817,6 @@ fn a_back_drag_on_a_fullscreen_window_leaves_it_and_pans_the_restored_view() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// Likewise when the drag arrives as absolute motion, which has a handler of
-/// its own.
 #[test]
 fn a_back_drag_by_absolute_motion_on_a_fullscreen_window_pans_the_restored_view() {
     let (mut f, id, _) = fullscreen_browser(BACK_PANS, 0.5);
@@ -1987,9 +1830,6 @@ fn a_back_drag_by_absolute_motion_on_a_fullscreen_window_pans_the_restored_view(
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// A pen drags a fullscreen window's view like a mouse, and the tablet stream
-/// reads the pen through the restored zoom-0.5 view, not the parked one, as
-/// it stood before this motion's own pan.
 #[test]
 fn a_pen_drag_on_a_fullscreen_window_reports_the_pen_in_the_restored_view() {
     let (mut f, id, _) = fullscreen_browser("[mouse.anywhere]\n\"left\" = \"pan-viewport\"\n", 0.5);
@@ -2036,8 +1876,6 @@ fn a_bare_move_drag_on_a_fullscreen_window_leaves_it_and_moves_the_window() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// A modifier binding is no click of the app's, so over a fullscreen window
-/// it leaves fullscreen on the press and its drag starts at once.
 #[test]
 fn a_mod_back_press_on_a_fullscreen_window_leaves_it_and_pans_at_once() {
     let (mut f, id, _) =
@@ -2066,8 +1904,6 @@ fn a_fullscreen_window_claiming_back_gets_the_press_at_once() {
     release(&mut f, &FakeDevice::mouse(), BTN_SIDE);
 }
 
-/// A game locks the pointer in fullscreen, where a late press would break its
-/// hold-to-act as anywhere else.
 #[test]
 fn a_back_press_on_a_locked_fullscreen_window_reaches_it_at_once() {
     let (mut f, id, _) = fullscreen_browser(BACK_PANS, 1.0);
@@ -2086,9 +1922,6 @@ fn a_back_press_on_a_locked_fullscreen_window_reaches_it_at_once() {
     release(&mut f, &FakeDevice::mouse(), BTN_SIDE);
 }
 
-/// A 400x300 Overlay layer, the one layer drawn over a fullscreen window,
-/// centred on the output and owned by a client of its own, with the pointer
-/// resting on it.
 fn overlay_under_pointer(f: &mut Fixture) -> ClientId {
     let id = f.add_client();
     let created = f.client(id).create_layer(None, Layer::Overlay, "osd");
@@ -2142,8 +1975,6 @@ fn a_back_drag_on_an_overlay_over_a_fullscreen_window_leaves_it_and_pans() {
     assert_eq!(client_buttons(&mut f, overlay), Vec::new());
 }
 
-/// The exit pins a window pinned before it went fullscreen again, so the
-/// drag moves the pin, not the canvas window drawn under it.
 #[test]
 fn a_move_drag_on_a_fullscreen_window_pinned_before_moves_the_pin() {
     let (mut f, id, window) = browser(MIDDLE_MOVES, 1.0);
@@ -2172,9 +2003,6 @@ fn a_move_drag_on_a_fullscreen_window_pinned_before_moves_the_pin() {
     assert_eq!(client_buttons(&mut f, under_id), Vec::new());
 }
 
-/// The fullscreen window a bare move pressed on closes during the hold, which
-/// restores the view. The drag must not take the window the restored canvas
-/// shows under the press point, which was never pressed on.
 #[test]
 fn a_fullscreen_window_closed_during_the_hold_starts_no_drag() {
     let (mut f, id, window) = browser(MIDDLE_MOVES, 1.0);
@@ -2203,9 +2031,6 @@ fn a_fullscreen_window_closed_during_the_hold_starts_no_drag() {
     assert_eq!(client_buttons(&mut f, id), Vec::new());
 }
 
-/// A pan held from a fullscreen window is no press on empty canvas, so it
-/// never clears the keyboard focus. The output's edge can stop a drag past
-/// the slop inside the pan's own click distance, where such a press would.
 #[test]
 fn a_back_drag_off_a_fullscreen_window_stopped_by_the_output_edge_keeps_its_focus() {
     let (mut f, id, window) = fullscreen_browser(BACK_PANS, 1.0);
@@ -2220,8 +2045,6 @@ fn a_back_drag_off_a_fullscreen_window_stopped_by_the_output_edge_keeps_its_focu
     );
 
     press(&mut f, &FakeDevice::mouse(), BTN_SIDE);
-    // 5.1 px out, past the slop; the pan stops at the last pixel column,
-    // 4.5 px out.
     pointer_to_screen(&mut f, &FakeDevice::mouse(), Point::from((1919.6, 75.0)));
     assert!(grab_is::<PanGrab>(&mut f), "precondition: the drag started");
     release(&mut f, &FakeDevice::mouse(), BTN_SIDE);

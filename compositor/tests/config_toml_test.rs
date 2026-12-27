@@ -8,8 +8,6 @@ use smithay::backend::input::AxisSource;
 use smithay::input::keyboard::{Keysym, ModifiersState, keysyms};
 use smithay::utils::Point;
 
-// ── Modifier helpers ─────────────────────────────────────────────────────
-
 fn mods(alt: bool, ctrl: bool, shift: bool, logo: bool) -> ModifiersState {
     ModifiersState {
         alt,
@@ -28,12 +26,9 @@ fn alt() -> ModifiersState {
     mods(true, false, false, false)
 }
 
-// ── TOML round-trip integration tests ─────────────────────────────────────
-
 #[test]
 fn empty_toml_produces_defaults() {
     let config = Config::from_toml("").unwrap();
-    // mod_key defaults to Super
     let result = config.lookup(&logo(), Keysym::from(keysyms::KEY_q));
     assert!(
         matches!(result, Some(Action::CloseWindow)),
@@ -44,13 +39,11 @@ fn empty_toml_produces_defaults() {
 #[test]
 fn toml_mod_key_alt_switches_all_bindings() {
     let config = Config::from_toml("mod_key = \"alt\"").unwrap();
-    // Alt+q should now work (not Super+q)
     let result = config.lookup(&alt(), Keysym::from(keysyms::KEY_q));
     assert!(
         matches!(result, Some(Action::CloseWindow)),
         "mod_key=alt should bind Alt+q to CloseWindow"
     );
-    // Super+q should NOT be bound
     let result = config.lookup(&logo(), Keysym::from(keysyms::KEY_q));
     assert!(
         result.is_none(),
@@ -70,7 +63,6 @@ fn toml_keybinding_override() {
         matches!(result, Some(Action::Exec(s)) if s == "alacritty"),
         "user binding Mod+x should resolve to exec alacritty"
     );
-    // Default bindings should still be present
     let result = config.lookup(&logo(), Keysym::from(keysyms::KEY_q));
     assert!(
         matches!(result, Some(Action::CloseWindow)),
@@ -90,7 +82,6 @@ fn toml_keybinding_unbind_with_none() {
         result.is_none(),
         "Mod+q should be unbound after setting to none"
     );
-    // Other bindings should still work
     let result = config.lookup(&logo(), Keysym::from(keysyms::KEY_c));
     assert!(
         matches!(result, Some(Action::CenterWindow)),
@@ -154,7 +145,6 @@ fn toml_gesture_context_priority() {
         "3-finger-swipe" = "pan-viewport"
     "#;
     let config = Config::from_toml(toml).unwrap();
-    // on-window should override anywhere
     let entry = config.gesture_lookup(
         &ModifiersState::default(),
         &GestureTrigger::Swipe { fingers: 3 },
@@ -167,7 +157,6 @@ fn toml_gesture_context_priority() {
         ),
         "on-window should take priority over anywhere"
     );
-    // on-canvas should fall back to anywhere
     let entry = config.gesture_lookup(
         &ModifiersState::default(),
         &GestureTrigger::Swipe { fingers: 3 },
@@ -228,8 +217,6 @@ fn toml_touch_thresholds_can_be_overridden() {
     );
 }
 
-/// The whole point of the separate `[touch]` knobs: a trackpad tune must not
-/// silently retune the touchscreen (their swipe units differ), and vice versa.
 #[test]
 fn toml_touch_thresholds_are_independent_of_gesture_thresholds() {
     let toml = r#"
@@ -276,10 +263,6 @@ fn toml_touch_thresholds_reject_negatives_with_a_warning() {
     );
 }
 
-/// `swipe_threshold` is a divisor, not a floored knob: the recognizer rates a
-/// swipe's travel as a fraction of it and weighs that against the pinch scales,
-/// so 0 would read as infinite swipe progress and starve the pinch rather than
-/// hair-trigger the swipe. It falls back to the default instead.
 #[test]
 fn toml_non_positive_touch_swipe_threshold_falls_back_to_the_default() {
     for value in ["0.0", "-5.0"] {
@@ -293,8 +276,6 @@ fn toml_non_positive_touch_swipe_threshold_falls_back_to_the_default() {
     }
 }
 
-/// The timings are integers, so a negative one must still correct-and-warn like
-/// every other numeric key rather than failing the whole file to parse.
 #[test]
 fn toml_touch_timings_reject_negatives_with_a_warning() {
     let toml = r#"
@@ -312,8 +293,6 @@ fn toml_touch_timings_reject_negatives_with_a_warning() {
     );
 }
 
-/// Each device entry resolves into a pattern + connector name, and a device
-/// that two entries match takes the earlier entry's output.
 #[test]
 fn toml_touch_device_entries_parse_and_first_match_wins() {
     let toml = r#"
@@ -359,8 +338,6 @@ fn toml_touch_device_entries_parse_and_first_match_wins() {
     );
 }
 
-/// An entry with `map_to_output = "none"` opts that device out of the global
-/// pin while the global keeps answering for every other touchscreen.
 #[test]
 fn toml_touch_device_none_normalizes_to_auto_detect() {
     let toml = r#"
@@ -378,7 +355,6 @@ fn toml_touch_device_none_normalizes_to_auto_detect() {
     assert!(warnings.is_empty(), "got {warnings:?}");
     assert_eq!(config.touch.map_to_output.as_deref(), Some("DP-1"));
 
-    // A glob without `*` is an exact match, like window rules.
     let matched = config
         .touch
         .device_mapping_for("external panel")
@@ -398,9 +374,6 @@ fn toml_touch_device_none_normalizes_to_auto_detect() {
     );
 }
 
-/// A nameless entry can never match anything; keeping it would silently do
-/// nothing, so it is dropped with a warning instead — like a window rule with
-/// no criteria.
 #[test]
 fn toml_touch_device_entry_without_name_warns_and_is_dropped() {
     let toml = r#"
@@ -422,8 +395,6 @@ fn toml_touch_device_entry_without_name_warns_and_is_dropped() {
     );
 }
 
-/// A typoed field inside a device entry must fail loudly (deny_unknown_fields),
-/// like every other config table.
 #[test]
 fn toml_touch_device_entry_rejects_unknown_fields() {
     let toml = r#"
@@ -436,8 +407,6 @@ fn toml_touch_device_entry_rejects_unknown_fields() {
         "a misspelled field in a device entry must be a parse error"
     );
 }
-
-// ── [bindings] disable_defaults ──────────────────────────────────────────
 
 #[test]
 fn toml_disable_defaults_keys_clears_default_keybindings_only() {
@@ -649,9 +618,6 @@ fn toml_scalar_overrides() {
 
 #[test]
 fn toml_navigation_friction_is_migration_error_not_fatal() {
-    // `friction` was renamed to `drift`, but deny_unknown_fields would otherwise
-    // make a stale value fail the whole parse — it must degrade to a migration
-    // message instead.
     let toml = r#"
         [navigation]
         friction = 0.94
@@ -677,10 +643,6 @@ fn toml_navigation_friction_is_migration_error_not_fatal() {
 
 #[test]
 fn toml_navigation_animation_speed_is_migration_error_not_fatal() {
-    // `[navigation] animation_speed` was renamed to `camera_speed`, but
-    // deny_unknown_fields would otherwise make a stale value fail the whole
-    // parse — it must degrade to a migration message instead. The value is
-    // discarded (not carried over): window effects are tuned separately.
     let toml = r#"
         [navigation]
         animation_speed = 0.8
@@ -706,9 +668,6 @@ fn toml_navigation_animation_speed_is_migration_error_not_fatal() {
 
 #[test]
 fn toml_snap_renamed_keys_are_migration_errors_not_fatal() {
-    // `same_edge`/`edge_center` were renamed to `corners`/`centers`, but
-    // deny_unknown_fields would otherwise make a stale value fail the whole
-    // parse — each must degrade to a migration message instead.
     let toml = r#"
         [snap]
         same_edge = true
@@ -1007,7 +966,6 @@ fn toml_home_defaults_to_the_origin_without_warning() {
     assert!(warnings.is_empty(), "got {warnings:?}");
 }
 
-/// Written Y-up, as bookmarks and anchors are; the camera limit itself loads.
 #[test]
 fn toml_home_takes_a_y_up_canvas_point() {
     let cam = CAMERA_LIMIT;
@@ -1022,8 +980,6 @@ fn toml_home_takes_a_y_up_canvas_point() {
     }
 }
 
-/// What a bookmark does with the same value: a warning, and the value is not
-/// used. Home stays the origin and the rest of the section loads.
 #[test]
 fn toml_home_non_finite_or_past_the_camera_limit_warns_and_stays_the_origin() {
     let past = CAMERA_LIMIT + 1.0;
@@ -1050,9 +1006,6 @@ fn toml_home_non_finite_or_past_the_camera_limit_warns_and_stays_the_origin() {
     }
 }
 
-/// One number, or anything but numbers, fails the parse, for home as for a
-/// bookmark. Three numbers load as their first two, as a bookmark's do: the
-/// TOML reader stops after the two it was asked for.
 #[test]
 fn toml_home_of_another_shape_parses_as_a_bookmark_does() {
     for value in ["[1]", "[\"a\", \"b\"]", "\"origin\"", "true"] {
@@ -1144,7 +1097,6 @@ fn toml_canvas_size_zero_negative_non_finite_or_unknown_warns_and_stays_infinite
     }
 }
 
-/// As for `[zoom] min`, three numbers included.
 #[test]
 fn toml_canvas_size_of_another_type_fails_the_parse() {
     for value in [
@@ -1166,8 +1118,6 @@ fn home_and_canvas_toml(home: &str, size: &str) -> (Config, Vec<String>) {
     .unwrap()
 }
 
-/// Kept as written: navigation is never held to the canvas. A canvas of
-/// 5 x 3 reaches x -2 to 3 and, Y-up, y -2 to 1: its odd row lies below.
 #[test]
 fn toml_home_outside_a_fixed_canvas_is_kept_with_one_notice() {
     for (home, size, expected) in [
@@ -1214,7 +1164,6 @@ fn toml_canvas_void_and_outline_default_to_black_and_a_gray_line() {
     assert!(warnings.is_empty(), "got {warnings:?}");
 }
 
-/// Read whatever the size, and dormant without a warning while it is infinite.
 #[test]
 fn toml_canvas_void_and_outline_keys_are_read_without_warning() {
     for size in ["", "size = \"infinite\"\n", "size = [4000, 3000]\n"] {
@@ -1237,8 +1186,6 @@ fn toml_canvas_void_and_outline_keys_are_read_without_warning() {
     }
 }
 
-/// The two tables share a parser, and each warning names the table it came
-/// from.
 #[test]
 fn toml_outline_warnings_name_their_own_table() {
     for (section, other) in [
@@ -1284,13 +1231,11 @@ fn toml_resize_on_border_can_be_disabled() {
     assert!(!config.resize_on_border);
 }
 
-/// `[session] restore_windows` from `toml`, and the warnings the load raised.
 fn session_restore_windows(toml: &str) -> (RestoreWindows, Vec<String>) {
     let (config, warnings) = Config::from_toml_collect(toml).unwrap();
     (config.session.restore_windows, warnings)
 }
 
-/// The bool forms keep their meaning, without a warning.
 #[test]
 fn toml_session_restore_windows_bools_parse_warning_free() {
     assert_eq!(
@@ -1303,7 +1248,6 @@ fn toml_session_restore_windows_bools_parse_warning_free() {
     );
 }
 
-/// `"relaunch"` names the mode that relaunches restored windows at session start.
 #[test]
 fn toml_session_restore_windows_named_relaunch_parses_to_relaunch() {
     assert_eq!(
@@ -1312,8 +1256,6 @@ fn toml_session_restore_windows_named_relaunch_parses_to_relaunch() {
     );
 }
 
-/// A misspelled mode warns once and keeps the default, so a typo never costs
-/// the restored windows.
 #[test]
 fn toml_session_restore_windows_unknown_name_warns_and_keeps_stand_ins() {
     let (mode, warnings) = session_restore_windows("[session]\nrestore_windows = \"launch\"\n");
@@ -1341,7 +1283,6 @@ fn toml_invalid_keybinding_is_skipped() {
         "Mod+c" = "center-window"
     "#;
     let config = Config::from_toml(toml).unwrap();
-    // Valid binding should still work
     let result = config.lookup(&logo(), Keysym::from(keysyms::KEY_c));
     assert!(matches!(result, Some(Action::CenterWindow)));
 }
@@ -1354,10 +1295,8 @@ fn toml_invalid_action_is_skipped() {
         "Mod+c" = "center-window"
     "#;
     let config = Config::from_toml(toml).unwrap();
-    // The invalid action binding should be skipped
     let result = config.lookup(&logo(), Keysym::from(keysyms::KEY_y));
     assert!(result.is_none());
-    // Valid binding should still work
     let result = config.lookup(&logo(), Keysym::from(keysyms::KEY_c));
     assert!(matches!(result, Some(Action::CenterWindow)));
 }
@@ -1374,7 +1313,6 @@ fn toml_deny_unknown_fields() {
 
 #[test]
 fn cycle_hold_modifier_follows_forward_binding() {
-    // Default Alt+Tab cycling → the hold modifier (released to commit) is Alt.
     let config = Config::from_toml("").unwrap();
     assert_eq!(
         config.cycle_hold,
@@ -1384,9 +1322,6 @@ fn cycle_hold_modifier_follows_forward_binding() {
         }
     );
 
-    // Rebinding cycle-windows forward moves the hold modifier with it — any
-    // modifier works now, not just alt/ctrl. (Unbind the default so there's a
-    // single forward binding.)
     let toml = r#"
         [keybindings]
         "alt+tab" = "none"
@@ -1548,7 +1483,6 @@ fn toml_gesture_anywhere_only_not_on_window() {
         "3-finger-swipe" = "pan-viewport"
     "#;
     let config = Config::from_toml(toml).unwrap();
-    // Query with Anywhere context — should return the anywhere binding, not on-window
     let entry = config.gesture_lookup(
         &ModifiersState::default(),
         &GestureTrigger::Swipe { fingers: 3 },
@@ -1619,7 +1553,6 @@ fn toml_app_background_is_read_for_all_windows_and_for_one() {
     "##;
     let config = Config::from_toml(toml).unwrap();
     let ink = effective_ascii_ink(None, &config.decorations, false).unwrap();
-    // Whichever is the lighter goes on dark apps.
     assert_eq!((ink.light[0], ink.dark[0], ink.strength), (0xff, 0x10, 0.5));
     assert_eq!(effective_ascii_ink(None, &config.decorations, true), None);
     let rule = AppliedWindowRule::from(&config.window_rules[0]);
@@ -1754,7 +1687,6 @@ fn with_mod_key_alt_a_binding_naming_mod_and_alt_is_skipped_with_a_warning() {
     assert!(warnings[0].contains("mod+alt+shift+q"), "{warnings:?}");
 }
 
-/// The error bar names the first warning, so a reload must not shuffle them.
 #[test]
 fn skipped_bindings_are_warned_about_once_each_and_in_one_order() {
     let toml = r#"
@@ -1841,7 +1773,6 @@ fn nested_a_combo_naming_mod_and_alt_changes_no_table() {
     assert!(warnings.is_empty(), "{warnings:?}");
 }
 
-/// The order a table's entries come out of the TOML differs from load to load.
 #[test]
 fn two_spellings_of_one_combo_resolve_the_same_way_on_every_load() {
     use asciiwm::config::BTN_MIDDLE;

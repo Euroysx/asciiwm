@@ -1,18 +1,13 @@
 #!/bin/bash
-# The login screen of this computer. Usage: greeter.sh status|before|names|on|off|update [INSTALL_DIR [USER [UNIT...]]]
-# INSTALL_DIR is needed for on and update; on, off and update need root. `before` lists what greets
-# people now and `names` says it in words. After `on`, UNITs are what `off` brings back, for when
-# installing greetd has changed something already. `on` keeps the login screen you have installed and notes which one it
-# was; `off` brings it back. Nothing that runs now is stopped: both count from the next start.
 set -euo pipefail
 what=${1:?status, before, names, on, off or update} root=${2:-} owner=${3:-}
-PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin  # Debian keeps greetd there
+PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin
 lib=/usr/local/lib/awm-login keep=/var/lib/awm-login unit=awm-login.service
 units=/etc/systemd/system pam=/etc/pam.d/awm-login
 here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 die(){ printf '%s\n' "$*" >&2; exit 1; }
 
-current(){ # the login screens that start with the computer
+current(){
   local link
   command -v systemctl >/dev/null || return 0
   if link=$(readlink "$units/display-manager.service" 2>/dev/null); then basename "$link"; fi
@@ -33,15 +28,15 @@ esac
 [[ ! -e /etc/NIXOS ]] || die 'NixOS sets its login screen in the configuration of the system: services.greetd or services.displayManager.'
 command -v systemctl >/dev/null || die 'The login screen needs systemd for now.'
 
-bring_back(){ # the login screen from before
+bring_back(){
   local u link
-  if [[ -s $keep/link ]]; then # first: another one that is switched on must not take its place
+  if [[ -s $keep/link ]]; then
     link=$(<"$keep/link")
     if [[ -f $link ]]; then ln -sfn "$link" "$units/display-manager.service"; fi
   fi
   if [[ -s $keep/before ]]; then while read -r u; do systemctl enable "$u" || true; done < "$keep/before"; fi
 }
-copy(){ # a new file beside the old one, then swapped: the old one may be running
+copy(){
   install -D -o root -g root -m "$3" "$1" "$2.new"; mv -f "$2.new" "$2"
 }
 files(){
@@ -51,8 +46,7 @@ files(){
   copy "$root/asciiwm" "$lib/asciiwm" 755
   copy "$root/awm-login" "$lib/awm-login" 755
   for bin in greeter run begin greeter.sh; do copy "$here/$bin" "$lib/$bin" 755; done
-  # Your keyboard, screens and pointer; none of your programs or shortcuts.
-  tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT  # not local: the trap runs after this function
+  tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
   sed "s|__LIB__|$lib|" "$here/config.toml" > "$tmp/plain"
   awk '/^[[:space:]]*\[/{on = /^[[:space:]]*\[\[?(input|cursor|output)[].]/} on' "$root/config.toml" > "$tmp/yours"
   { cat "$tmp/plain"; echo; cat "$tmp/yours"; } > "$tmp/config"
@@ -76,7 +70,7 @@ case $what in
     for u in greeter _greetd greetd; do if id "$u" >/dev/null 2>&1; then user=$u; break; fi; done
     [[ -n $user ]] || die 'greetd has no user of its own here (greeter, _greetd or greetd).'
     files
-    { # the rules of greetd; your key rings open with the same password
+    {
       cat "$base"
       for m in 'pam_gnome_keyring.so' 'pam_kwallet5.so'; do
         if ! grep -q "$m" "$base" && { compgen -G "/usr/lib*/security/$m" || compgen -G "/usr/lib/*/security/$m"; } >/dev/null; then
@@ -104,7 +98,6 @@ END
 Description=AsciiWm login screen
 After=systemd-user-sessions.service plymouth-quit-wait.service getty@tty1.service
 Conflicts=getty@tty1.service
-# If even greetd fails, there is a plain login.
 OnFailure=getty@tty1.service
 StartLimitIntervalSec=60
 StartLimitBurst=6
@@ -125,7 +118,6 @@ END
     now=$(others) old=$now
     if (($# > 3)); then old=$(printf '%s\n' "${@:4}"); fi
     if [[ -n $old ]]; then printf '%s\n' "$old" > "$keep/before"; fi
-    # Debian and Ubuntu start GDM through this link alone, which `systemctl enable` cannot make again.
     link=$(readlink "$units/display-manager.service" 2>/dev/null || true)
     if [[ $link != */$unit ]]; then
       rm -f "$keep/link"
@@ -134,7 +126,7 @@ END
     systemctl daemon-reload
     for u in $now; do systemctl disable "$u"; done
     if [[ -L $units/display-manager.service ]]; then rm -f "$units/display-manager.service"; fi
-    if ! systemctl enable "$unit"; then # never leave the computer without one
+    if ! systemctl enable "$unit"; then
       bring_back
       die 'It could not be switched on. The login screen from before is back.'
     fi

@@ -45,7 +45,6 @@ def call(bus, name, path, interface, method, args=None, done=None, reply=None):
 
 
 def address(service, sender=''):
-    # AppIndicators give just their path; Qt typically gives just a bus name.
     name, _, suffix = service.partition('/')
     name = name or sender
     path = '/' + suffix if '/' in service else '/StatusNotifierItem'
@@ -190,8 +189,6 @@ class Item:
         def get(key, kind='s'):
             v = props.lookup_value(key, GLib.VariantType.new(kind))
             return v.unpack() if v is not None else None
-        # The bar already has Wi-Fi and Bluetooth controls. Keep these applets
-        # registered for other hosts, but out of our tray and its overflow count.
         item_id = get('Id')
         if item_id in ('nm-applet', 'blueman'):
             if self.ready:
@@ -202,7 +199,6 @@ class Item:
         self.menu = get('Menu', 'o')
         self.only_menu = get('ItemIsMenu', 'b')
         title = get('Title') or item_id or self.name
-        # Electron often supplies an implementation ID instead of a title.
         app, marker, number = title.rpartition('_status_icon_')
         if app and marker and number.isdecimal():
             title = app[:1].upper() + app[1:]
@@ -234,7 +230,6 @@ class Item:
             self.popup.popdown()
             return
         pop = self.popup = Gtk.Popover(position=self.tray.position, has_arrow=False)
-        # A delayed hover tip would otherwise cover the first menu action.
         self.button.set_tooltip_text(None)
         pop.set_parent(self.button)
         pop.connect('closed', self.closed)
@@ -248,8 +243,6 @@ class Item:
         pop.unparent()
 
     def page(self, pop, path, trail):
-        # Query one level at a time, including lazy submenus. Only the app
-        # decides what Quit means; never signal a process by name or PID.
         def layout(reply):
             if not self.sub or self.popup is not pop:
                 return
@@ -321,7 +314,6 @@ class Tray:
         Gio.bus_own_name_on_connection(self.bus, self.host, flags, self.start, None)
 
     def start(self, bus, _name):
-        # Queue, never replace an existing watcher. Take over if it goes away.
         Gio.bus_own_name_on_connection(bus, WATCHER, Gio.BusNameOwnerFlags.NONE, self.acquired, None)
         bus.signal_subscribe(WATCHER, WATCHER, None, PATH, None, Gio.DBusSignalFlags.NONE, self.signal)
         Gio.bus_watch_name_on_connection(bus, WATCHER, Gio.BusNameWatcherFlags.NONE, self.found, self.lost)

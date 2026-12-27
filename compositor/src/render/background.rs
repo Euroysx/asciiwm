@@ -18,41 +18,20 @@ use super::shaders::{
     compile_wallpaper_bg_shader,
 };
 
-/// The start of the error bar's message when the plain live path (no `texture`,
-/// no `cache_shader`) can't compile a shader; the compiler's message follows.
-/// The textured and cached paths word theirs differently.
 pub(crate) const SHADER_COMPILE_ERROR: &str = "background shader: compile error: ";
 
-/// The per-output canvas background, one variant per background mode. Owns its
-/// opaque-region policy (via [`bg_opaque_regions`]) so construction and the
-/// per-frame [`BackgroundElement::update`] derive opacity the same way — a
-/// `resize` can never silently flip the element back to opaque.
 pub struct BackgroundElement {
     kind: BgKind,
-    /// Composite with alpha so whatever sits below shows through. Sourced from
-    /// the image's alpha channel (textures) or `transparent_shader` (shaders).
     transparent: bool,
-    /// The view velocity this element last pushed; `None` until its first push.
-    /// Per element, not per output: a re-created element starts at zero
-    /// whatever the output's reading is.
     pushed_velocity: Option<(Point<f64, Logical>, f64)>,
-    /// The canvas rect this element last pushed; `None` until its first push.
     pushed_canvas_rect: Option<[f32; 4]>,
-    /// The canvas period of the shader's camera use, where it is known; see
-    /// [`shader_camera`].
     camera_period: Option<Size<f64, Logical>>,
 }
 
-/// `DOT_SPACING` in `dot_grid.glsl`, whose only use of the camera is
-/// `mod(u_camera, DOT_SPACING)`.
 const DOT_GRID_PERIOD: f64 = 80.0;
 
-/// Every whole number up to this magnitude is exact in f32.
 const F32_WHOLE_LIMIT: f64 = 16_777_216.0;
 
-/// The camera period of the background shader compiled from `source`, where
-/// the compositor knows it: the built-in dot grid's, matched by its text with
-/// the two colour constants blanked, so a recoloured copy keeps its period.
 pub(super) fn shader_camera_period(source: &str) -> Option<Size<f64, Logical>> {
     (without_dot_grid_colors(source) == without_dot_grid_colors(asciiwm::config::DEFAULT_SHADER))
         .then(|| Size::from((DOT_GRID_PERIOD, DOT_GRID_PERIOD)))
@@ -75,29 +54,17 @@ fn without_dot_grid_colors(source: &str) -> String {
         .join("\n")
 }
 
-/// The camera period of an image tiled at `w`x`h` canvas px: twice the image,
-/// which covers `tile_bg.glsl`'s plain tiling and its mirrored 2x2 block alike.
 pub(super) fn tile_camera_period(w: f64, h: f64) -> Size<f64, Logical> {
     Size::from((2.0 * w, 2.0 * h))
 }
 
-/// The `u_camera` a background shader gets for `camera`, or for a chunk's or a
-/// capture tile's canvas origin. Up to [`F32_WHOLE_LIMIT`] on an axis it is
-/// the raw value, exact for every whole camera. Past it, where f32 no longer
-/// holds every whole pixel, a shader whose `period` is known gets the camera
-/// reduced modulo the period in f64, so its pattern keeps its phase against
-/// the windows at any distance; any other shader gets the raw value and
-/// coarsens.
 pub(super) fn shader_camera(
     camera: Point<f64, Logical>,
     period: Option<Size<f64, Logical>>,
 ) -> (f32, f32) {
     let axis = |v: f64, period: Option<f64>| match period {
         Some(p) if v.abs() > F32_WHOLE_LIMIT => {
-            // `+ 0.0` turns a negative multiple's -0 into 0.
             let r = (v.rem_euclid(p) + 0.0) as f32;
-            // A remainder a hair under the period rounds up to it in f32; 0 is
-            // the same phase, and keeps the upload inside one period.
             if r >= p as f32 { 0.0 } else { r }
         }
         _ => v as f32,
@@ -108,18 +75,12 @@ pub(super) fn shader_camera(
     )
 }
 
-/// The `u_canvas_rect` a background shader gets for `bounds`: left, top, width
-/// and height in canvas px, in the space of `u_camera`; all zero on an
-/// infinite canvas.
 pub(super) fn shader_canvas_rect(bounds: Option<CanvasBounds>) -> [f32; 4] {
     bounds.map_or([0.0; 4], |b| {
         [b.left, b.top, b.right - b.left, b.bottom - b.top].map(|v| v as f32)
     })
 }
 
-/// The `u_canvas_rect` the live background gets: the canvas's while its shader
-/// reads it, zeros otherwise, so any other shader never pays for the box round
-/// the windows.
 pub(super) fn background_canvas_rect(state: &crate::state::AsciiWm) -> [f32; 4] {
     if state.render.background_uses_canvas {
         shader_canvas_rect(state.canvas_bounds())
@@ -129,22 +90,13 @@ pub(super) fn background_canvas_rect(state: &crate::state::AsciiWm) -> [f32; 4] 
 }
 
 enum BgKind {
-    /// `type = "none"`. A sentinel that emits nothing — present (rather than an
-    /// empty `cached_bg`) so the lazy per-frame re-init doesn't keep re-firing.
     None,
-    /// Procedural `PixelShaderElement` — dot grid or a `type = "shader"` source.
     Shader(PixelShaderElement),
-    /// Image tiled across the canvas (`tile_bg.glsl`), scrolls with the camera.
     Tile(TileShaderElement),
-    /// Single image cover-fit to the viewport (`wallpaper_bg.glsl`), fixed.
     Wallpaper(TileShaderElement),
-    /// `type = "shader"` sampling a bound `texture` (`compile_textured_bg_shader`).
     TexturedShader(TileShaderElement),
 }
 
-/// Opaque regions for a background covering `area`: the whole area unless it
-/// composites with alpha. Single source of truth shared by element construction
-/// and the per-frame resize, so the two can't disagree.
 fn bg_opaque_regions(
     transparent: bool,
     area: Rectangle<i32, Logical>,
@@ -152,10 +104,6 @@ fn bg_opaque_regions(
     if transparent { None } else { Some(vec![area]) }
 }
 
-/// Texel sub-rect of a `tex_w`×`tex_h` wallpaper to sample so it fills the
-/// output while preserving aspect (GNOME "zoom" / CSS `cover`): the largest
-/// centered crop whose aspect matches the output. Stretching this sub-rect
-/// across the whole output is uniform in both axes, so nothing distorts.
 fn wallpaper_cover_src(
     tex_w: i32,
     tex_h: i32,
@@ -165,9 +113,9 @@ fn wallpaper_cover_src(
     let th = tex_h.max(1) as f64;
     let output_aspect = output_size.w.max(1) as f64 / output_size.h.max(1) as f64;
     let (sub_w, sub_h) = if tw / th > output_aspect {
-        (th * output_aspect, th) // image relatively wider: crop the sides
+        (th * output_aspect, th)
     } else {
-        (tw, tw / output_aspect) // image relatively taller: crop top/bottom
+        (tw, tw / output_aspect)
     };
     Rectangle::new(
         Point::from(((tw - sub_w) / 2.0, (th - sub_h) / 2.0)),
@@ -175,7 +123,6 @@ fn wallpaper_cover_src(
     )
 }
 
-/// Per-frame viewport inputs for [`BackgroundElement::update`].
 struct BgFrame {
     canvas_area: Rectangle<i32, Logical>,
     output_size: Size<i32, Logical>,
@@ -199,13 +146,10 @@ impl BgFrame {
 }
 
 impl BackgroundElement {
-    /// True for the camera-scrolling tiled image, whose uniforms move on every
-    /// camera/zoom change — the winit backend forces a full redraw for it.
     pub fn is_tile(&self) -> bool {
         matches!(self.kind, BgKind::Tile(_))
     }
 
-    /// The render element for this frame, z-ordered as the canvas background.
     pub fn render_element<R: super::renderer::AsciiRenderer>(
         &self,
         zoom: f64,
@@ -216,18 +160,13 @@ impl BackgroundElement {
             BgKind::Shader(e) => OutputRenderElements::Background(GlesBridge(
                 RescaleRenderElement::from_element(e.clone(), origin, zoom),
             )),
-            // Tile and textured-shader share the canvas-sized, zoom-rescaled path.
             BgKind::Tile(e) | BgKind::TexturedShader(e) => OutputRenderElements::TileBg(
                 RescaleRenderElement::from_element(e.clone(), origin, zoom),
             ),
-            // Viewport-fixed: already in output coords, no zoom rescale.
             BgKind::Wallpaper(e) => OutputRenderElements::WallpaperBg(e.clone()),
         })
     }
 
-    /// Resize to the current viewport and refresh the uniforms each mode
-    /// consumes. Opacity is re-derived from `self.transparent` every frame, so
-    /// it survives the resize regardless of what the previous frame set.
     fn update(&mut self, f: &BgFrame) {
         let transparent = self.transparent;
         let camera = shader_camera(f.camera, self.camera_period);
@@ -251,8 +190,6 @@ impl BackgroundElement {
             BgKind::Tile(e) => {
                 let resized =
                     e.resize(f.canvas_area, bg_opaque_regions(transparent, f.canvas_area));
-                // `u_output_size` is the area's size, which an output change
-                // moves with the camera and zoom still.
                 if f.camera_moved || f.zoom_changed || resized {
                     e.update_uniforms(vec![
                         Uniform::new("u_camera", camera),
@@ -262,20 +199,11 @@ impl BackgroundElement {
                 }
             }
             BgKind::Wallpaper(e) => {
-                // Viewport-fixed: size to the output (not the canvas), and never
-                // push uniforms. A stable CommitCounter across pans/zooms is the
-                // whole point of wallpaper mode being cheaper than tile mode —
-                // blur and elements above don't get damaged for background reasons.
-                // The cover crop (`set_src`) and `resize` both no-op unless the
-                // output actually changes size, so panning/zooming stays free.
                 let output_area = Rectangle::from_size(f.output_size);
                 e.resize(output_area, bg_opaque_regions(transparent, output_area));
                 e.set_src(wallpaper_cover_src(e.tex_w, e.tex_h, f.output_size));
             }
             BgKind::TexturedShader(e) => {
-                // Scrolls/zooms like the plain shader bg. `u_output_size` co-varies
-                // with zoom (= output / zoom), so also refresh on zoom_changed even
-                // when the shader reads no camera/zoom/time uniform.
                 let resized =
                     e.resize(f.canvas_area, bg_opaque_regions(transparent, f.canvas_area));
                 if f.uniforms_stale || f.zoom_changed || resized {
@@ -297,15 +225,6 @@ impl BackgroundElement {
     }
 }
 
-/// Update the cached background element for the current camera/zoom.
-/// Returns (camera_moved, zoom_changed, animated) for the caller's damage
-/// logic. `animated` reports whether this call advanced the animation or
-/// pushed a new view velocity or canvas rect. Callers can't re-check
-/// `background_animation_due` afterwards: the stamp below has already consumed
-/// the tick.
-///
-/// Reads `output`'s view velocity but never samples it: this also runs for a
-/// re-created element mid-frame, which must not count as a frame of its own.
 pub fn update_background_element(
     state: &mut crate::state::AsciiWm,
     output: &Output,
@@ -322,12 +241,6 @@ pub fn update_background_element(
     let canvas_h = (output_size.h as f64 / cur_zoom).ceil() as i32;
     let canvas_area = Rectangle::from_size((canvas_w, canvas_h).into());
 
-    // Only push uniforms the shader actually consumes — update_uniforms bumps
-    // the element's CommitCounter, which would damage the full-screen bg every
-    // frame and force re-composition of every element above (blur especially).
-    // Animated shaders advance only when their fps budget allows; between
-    // ticks the CommitCounter stays put and the compositor reuses the last
-    // composited result instead of re-evaluating the shader every frame.
     let animate_due = state.background_animation_due(&output_name);
     if animate_due {
         state
@@ -342,18 +255,12 @@ pub fn update_background_element(
             os.view_velocity.zoom_velocity(),
         )
     };
-    // Judged against what this element last pushed, not the previous frame's
-    // reading: each frame of a falling reading pushes it, the frame that
-    // settles pushes its zeros, and an element re-created mid-pan picks up the
-    // reading at once.
     let velocity_stale = state.render.background_uses_velocity
         && state
             .render
             .cached_bg
             .get(&output_name)
             .is_some_and(|bg| bg.pushed_velocity != Some((camera_velocity, zoom_velocity)));
-    // The windows' box moves with a window under a still view, so the rect is
-    // judged against what this element last pushed too.
     let canvas_rect = background_canvas_rect(state);
     let canvas_stale = state.render.background_uses_canvas
         && state
@@ -392,10 +299,6 @@ pub fn update_background_element(
     )
 }
 
-/// The background half of a composed screen frame: sample `output`'s view
-/// velocity at the view this frame draws, then [`update_background_element`]
-/// against the view the previous frame drew. Once per composed frame and from
-/// nowhere else — a capture must never move an output's sample.
 pub fn prepare_background_frame(
     state: &mut crate::state::AsciiWm,
     output: &Output,
@@ -415,23 +318,12 @@ pub fn prepare_background_frame(
     update_background_element(state, output, camera, zoom, last_camera, last_zoom)
 }
 
-/// Compile background shader and/or load tile/wallpaper image.
-/// Called at startup and on config reload (lazy re-init).
-/// On failure, falls back to `DEFAULT_SHADER` — never leaves background uninitialized.
 pub fn init_background(
     state: &mut crate::state::AsciiWm,
     renderer: &mut GlesRenderer,
     initial_size: Size<i32, Logical>,
     output_name: &str,
 ) {
-    // Don't reset the background_uses_*/is_animated flags here: on a
-    // second-monitor cache hit the shader branch reuses the cached compiled
-    // shader and skips re-derivation, so a reset would freeze animated /
-    // stall pan-driven shaders on the new output. Each init branch is
-    // responsible for setting the flags on its own success path.
-    // `None` means this output reused a cached compiled shader and reached no
-    // fresh verdict, so the error set by the output that first compiled it must
-    // be left untouched (a second-monitor cache hit must not clear it).
     let outcome: Option<Result<(), String>> =
         match state.config.background.kind.clone() {
             BackgroundKind::Tile(path) if is_tiff_path(&path) => Some(
@@ -453,8 +345,6 @@ pub fn init_background(
                 &path,
                 TextureBgMode::Wallpaper,
             ),
-            // Textured shaders render live — the chunk-bake path can't sample a
-            // runtime texture.
             BackgroundKind::Shader {
                 path,
                 texture: Some(texture),
@@ -484,9 +374,6 @@ pub fn init_background(
     }
 }
 
-/// `type = "none"`: cache a [`BgKind::None`] sentinel so the lazy re-init stops
-/// re-firing. Reset shader-mode flags so a prior animated bg stops forcing
-/// per-frame redraws.
 fn init_none_bg(state: &mut crate::state::AsciiWm, output_name: &str) {
     state.render.background_is_animated = false;
     state.render.background_uses_camera = false;
@@ -527,8 +414,6 @@ fn tile_chunks_or_shader_fallback(
     }
 }
 
-/// Tiles load lazily — first ~5-10 frames after init/reload render blank
-/// until the budget fills the visible set (no coarser-LOD fallback cold).
 fn init_tile_chunks_bg(
     state: &mut crate::state::AsciiWm,
     renderer: &mut GlesRenderer,
@@ -547,8 +432,6 @@ fn init_tile_chunks_bg(
                 .map_err(|e| format!("tile bg '{path}': chunk_bg shader compile: {e}"))?,
         );
     }
-    // Fallback plane reuses `tile_bg.glsl` (shared with single-texture tile
-    // mode) so wrap is shader-driven instead of one element per `(kx, ky)`.
     if state.render.tile_shader.is_none() {
         state.render.tile_shader = compile_tile_bg_shader(renderer);
     }
@@ -570,9 +453,6 @@ fn init_tile_chunks_bg(
         budget_bytes,
     )
     .map_err(|e| format!("tile bg '{path}': {e}"))?;
-    // Chunked path manages its own elements + uniforms; clear shader-mode
-    // flags so a previously-animated shader bg doesn't keep forcing the
-    // background-damage path.
     state.render.background_is_animated = false;
     state.render.background_uses_camera = false;
     state.render.background_uses_zoom = false;
@@ -586,16 +466,11 @@ fn init_tile_chunks_bg(
 }
 
 enum ShaderBakeOutcome {
-    /// Eligible and the cache was built for this output.
     Baked,
-    /// Not a rigid `u_camera`-only shader — caller renders it live.
     Ineligible,
-    /// Eligible but reading/compiling failed — caller renders live + reports.
     Failed(String),
 }
 
-/// `cache_shader` dispatch for a `Shader` background. Failed and ineligible
-/// both fall through to `init_shader_bg` so the screen is never blank.
 fn shader_chunks_or_live(
     state: &mut crate::state::AsciiWm,
     renderer: &mut GlesRenderer,
@@ -625,11 +500,6 @@ fn try_init_shader_chunks(
         Ok(s) => s,
         Err(e) => return ShaderBakeOutcome::Failed(format!("background shader '{path}': {e}")),
     };
-    // Eligible = rigid function of canvas: u_camera present, no u_time/u_zoom,
-    // no velocity and no canvas rect. A no-u_camera shader is screen-fixed
-    // (already cheap); baking it into canvas chunks would make it wrongly
-    // scroll. Parallax isn't detectable here (only declarations are read) and
-    // is a documented user footgun — see config docs.
     let uses_camera = references_uniform(&src, "vec2", "u_camera");
     let animated = references_uniform(&src, "float", "u_time");
     let uses_zoom = references_uniform(&src, "float", "u_zoom");
@@ -676,8 +546,6 @@ fn try_init_shader_chunks(
         .unwrap_or(1.0);
 
     let budget_bytes = state.config.background.cache_budget_mb as u64 * 1024 * 1024;
-    // Chunked path manages its own elements + uniforms; clear shader-mode flags
-    // so a prior animated/pan shader doesn't keep forcing the bg-damage path.
     state.render.background_is_animated = false;
     state.render.background_uses_camera = false;
     state.render.background_uses_zoom = false;
@@ -696,9 +564,6 @@ fn try_init_shader_chunks(
     ShaderBakeOutcome::Baked
 }
 
-/// Try the configured image; on failure fall back to the default shader but
-/// report the image error (the image is what the user asked for). Always
-/// returns a verdict (the image is loaded fresh per call, never cached).
 fn texture_or_shader_fallback(
     state: &mut crate::state::AsciiWm,
     renderer: &mut GlesRenderer,
@@ -722,8 +587,6 @@ enum TextureBgMode {
     Wallpaper,
 }
 
-/// `Ok` on success. On failure the caller falls back to shader mode; the error
-/// string is surfaced on the error bar.
 fn try_init_texture_bg(
     state: &mut crate::state::AsciiWm,
     renderer: &mut GlesRenderer,
@@ -732,7 +595,6 @@ fn try_init_texture_bg(
     path: &str,
     mode: TextureBgMode,
 ) -> Result<(), String> {
-    // The `image` crate is built PNG/JPEG-only; TIFF is handled solely in tile mode.
     if matches!(mode, TextureBgMode::Wallpaper) && is_tiff_path(path) {
         return Err(format!(
             "wallpaper '{path}': TIFF isn't supported in wallpaper mode (PNG/JPEG only) \
@@ -774,8 +636,6 @@ fn try_init_texture_bg(
                 (initial_size.w as f32, initial_size.h as f32),
             ),
         ],
-        // Wallpaper shader has no camera/zoom/time uniforms; aspect-preserving
-        // cover-fit is applied per-frame via `set_src`, not a uniform.
         TextureBgMode::Wallpaper => vec![],
     };
     let transparent = has_transparency;
@@ -807,9 +667,6 @@ fn try_init_texture_bg(
             camera_period,
         },
     );
-    // Clear stale flags from a prior shader-mode bg — otherwise they'd
-    // force every-frame redraws or push uniforms into a texture program
-    // that doesn't declare them.
     state.render.background_is_animated = false;
     state.render.background_uses_camera = false;
     state.render.background_uses_zoom = false;
@@ -818,10 +675,6 @@ fn try_init_texture_bg(
     Ok(())
 }
 
-/// Compile a user shader as a texture shader and bind the configured image so
-/// it can sample `tex`. On any failure (shader read/compile or image load) fall
-/// back to the dot grid — not the user's source, which samples an unbound `tex`
-/// and would just draw black.
 fn textured_shader_or_fallback(
     state: &mut crate::state::AsciiWm,
     renderer: &mut GlesRenderer,
@@ -839,8 +692,6 @@ fn textured_shader_or_fallback(
     }
 }
 
-/// Compiled per output (no shared program slot), so it always returns a fresh
-/// verdict — never the cache-hit `None` (see the top of [`init_background`]).
 fn try_init_textured_shader_bg(
     state: &mut crate::state::AsciiWm,
     renderer: &mut GlesRenderer,
@@ -870,8 +721,6 @@ fn try_init_textured_shader_bg(
         Uniform::new("u_zoom_velocity", 0.0f32),
         Uniform::new("u_canvas_rect", [0.0f32; 4]),
     ];
-    // A shader's output alpha (not the texture's) decides transparency, and a
-    // shader is un-inspectable — so an explicit flag, not autodetect.
     let transparent = state.config.background.transparent_shader;
     let elem = TileShaderElement::new(
         shader,
@@ -903,8 +752,6 @@ fn try_init_textured_shader_bg(
     Ok(())
 }
 
-/// Returns `(texture, width, height, has_transparency)`. `has_transparency`
-/// drops the opaque fast path so sub-255-alpha pixels blend over the layer below.
 fn load_image_to_texture(
     renderer: &mut GlesRenderer,
     path: &str,
@@ -939,17 +786,12 @@ fn load_image_to_texture(
     }
 }
 
-/// `None` on a cache hit (no fresh verdict — the prior compile's error state
-/// stands); otherwise `Ok`/`Err` for a user shader that read+compiled or
-/// failed. The built-in default shader always yields `Ok`.
 fn init_shader_bg(
     state: &mut crate::state::AsciiWm,
     renderer: &mut GlesRenderer,
     initial_size: Size<i32, Logical>,
     output_name: &str,
 ) -> Option<Result<(), String>> {
-    // Reuse cached shader if already compiled (avoids redundant GPU work
-    // when multiple outputs each need a background element).
     let mut outcome: Option<Result<(), String>> = None;
     let shader = if let Some(ref cached) = state.render.background_shader {
         cached.clone()
@@ -967,8 +809,6 @@ fn init_shader_bg(
             _ => asciiwm::config::DEFAULT_SHADER.to_string(),
         };
 
-        // The flags describe the shader that draws, which after a compile
-        // error is the dot grid, not the broken source.
         let (compiled, drawn_source) =
             match renderer.compile_custom_pixel_shader(&shader_source, BG_UNIFORMS) {
                 Ok(s) => (s, shader_source.as_str()),
@@ -1026,11 +866,6 @@ fn init_shader_bg(
     outcome
 }
 
-/// Dispatch a `type = "shader"` background with no `texture`. If the source
-/// samples `tex`, the user meant to configure a `texture` but didn't — that
-/// would render black, so report it and fall back to the dot grid instead of
-/// silently compiling a tex-sampling shader with no texture bound. Otherwise
-/// take the normal cached/live shader path.
 fn shader_no_texture_dispatch(
     state: &mut crate::state::AsciiWm,
     renderer: &mut GlesRenderer,
@@ -1047,8 +882,6 @@ fn shader_no_texture_dispatch(
              add a `texture` path under [background]"
         )));
     }
-    // The chunk-bake cache bakes the shader into opaque canvas textures, which
-    // can't carry transparency — so `transparent_shader` forces the live path.
     if state.config.background.cache_shader && !state.config.background.transparent_shader {
         shader_chunks_or_live(state, renderer, initial_size, output_name, path)
     } else {
@@ -1056,9 +889,6 @@ fn shader_no_texture_dispatch(
     }
 }
 
-/// Render the built-in dot grid, ignoring the configured shader source — the
-/// fallback when a `texture` shader can't be honored. Mirrors the cross-output
-/// shader caching in [`init_shader_bg`].
 fn init_default_shader_bg(
     state: &mut crate::state::AsciiWm,
     renderer: &mut GlesRenderer,
@@ -1112,23 +942,11 @@ fn init_default_shader_bg(
     );
 }
 
-/// True if `src` declares either view-velocity uniform.
 fn references_velocity(src: &str) -> bool {
     references_uniform(src, "vec2", "u_camera_velocity")
         || references_uniform(src, "float", "u_zoom_velocity")
 }
 
-/// True if `src` declares `uniform [precision] <type> <name>`, alone or in a
-/// declarator list, with any whitespace between the tokens. Drives the
-/// per-uniform damage gating in `update_background_element`.
-///
-/// Every whole-word `uniform` is tried, since the word also turns up in
-/// comments ahead of the real declarations. Comments and preprocessor lines
-/// are not skipped, so a declaration there still counts. For most names that
-/// costs some redraws, but a commented-out `u_camera` makes a shader that
-/// ignores the camera eligible for chunk baking, where it scrolls with the
-/// canvas, and a commented-out `sampler2D tex` refuses a shader that has no
-/// `texture` set.
 pub(crate) fn references_uniform(src: &str, type_: &str, name: &str) -> bool {
     src.match_indices("uniform").any(|(at, word)| {
         let rest = &src[at + word.len()..];
@@ -1138,10 +956,6 @@ pub(crate) fn references_uniform(src: &str, type_: &str, name: &str) -> bool {
     })
 }
 
-/// Whether the tokens after one `uniform` declare `name` of type `type_`: an
-/// optional precision qualifier, the type, then declarators up to `;`, each a
-/// name with an optional array suffix. Matched by the whole name: `u_camera`
-/// is a prefix of `u_camera_velocity`.
 fn declares<'a>(mut tokens: impl Iterator<Item = &'a str>, type_: &str, name: &str) -> bool {
     let mut ty = tokens.next();
     if matches!(ty, Some("lowp" | "mediump" | "highp")) {
@@ -1156,9 +970,6 @@ fn declares<'a>(mut tokens: impl Iterator<Item = &'a str>, type_: &str, name: &s
         }
         let mut next = tokens.next();
         if next == Some("[") {
-            // A size left open ends with its declaration, or where the next
-            // one starts; unbounded, a run of open ones would each rescan the
-            // rest of the source.
             if tokens
                 .by_ref()
                 .find(|&t| matches!(t, "]" | ";" | "uniform"))
@@ -1174,8 +985,6 @@ fn declares<'a>(mut tokens: impl Iterator<Item = &'a str>, type_: &str, name: &s
     }
 }
 
-/// GLSL source as identifier tokens and single punctuation characters, with
-/// the whitespace between them dropped.
 fn glsl_tokens(src: &str) -> impl Iterator<Item = &str> {
     let mut rest = src;
     std::iter::from_fn(move || {
@@ -1213,7 +1022,6 @@ mod tests {
 
     #[test]
     fn cover_wide_image_crops_sides_keeps_full_height() {
-        // 2:1 image on a 16:9 output → crop left/right, keep full height, centered.
         let src = wallpaper_cover_src(2000, 1000, out(1920, 1080));
         assert!((src.size.h - 1000.0).abs() < 1e-9);
         assert!(src.size.w < 2000.0);
@@ -1223,7 +1031,6 @@ mod tests {
 
     #[test]
     fn cover_tall_image_crops_top_bottom_keeps_full_width() {
-        // 1:1 image on a 16:9 output → crop top/bottom, keep full width, centered.
         let src = wallpaper_cover_src(1000, 1000, out(1920, 1080));
         assert!((src.size.w - 1000.0).abs() < 1e-9);
         assert!(src.size.h < 1000.0);
@@ -1354,8 +1161,6 @@ mod tests {
         ));
     }
 
-    /// The word `uniform` turns up in a header comment, ahead of the
-    /// declarations the shader really makes.
     #[test]
     fn a_shader_with_uniform_in_a_comment_declares_its_uniforms() {
         let src = "// `tex` is the image; no alpha uniform is needed.\n\
@@ -1383,7 +1188,6 @@ mod tests {
         ));
     }
 
-    /// `float b[3], u_time;` after the broken declaration is a plain global.
     #[test]
     fn an_array_size_left_open_ends_with_its_declaration() {
         let src = "uniform float a[2;\nfloat b[3], u_time;";
@@ -1416,9 +1220,6 @@ mod tests {
             references_velocity(&src);
         }
 
-        /// Sources built from the parser's own tokens, multi-byte text mixed
-        /// in, reach the declarator and array arms far more often than
-        /// arbitrary strings do.
         #[test]
         fn token_soup_reads_without_panicking(
             parts in proptest::collection::vec(
@@ -1443,7 +1244,6 @@ mod tests {
         shader_camera(Point::from((camera_x, 0.0)), period).0
     }
 
-    /// Up to the f32 whole-number limit the upload is the raw camera.
     #[test]
     fn a_camera_within_the_f32_whole_range_uploads_raw() {
         for v in [
@@ -1463,10 +1263,6 @@ mod tests {
         }
     }
 
-    /// Past it the upload is the camera's phase in the period, on both sides
-    /// of the origin, up to where f64 holds every whole pixel: the camera minus
-    /// the upload is a whole number of periods, exactly. Fractional phases are
-    /// checked where f64 still holds them.
     #[test]
     fn a_far_camera_uploads_its_exact_phase_in_the_period() {
         let cases = [
@@ -1479,7 +1275,6 @@ mod tests {
         ];
         for (base, phases) in cases {
             for sign in [1.0, -1.0] {
-                // A whole number of periods past the base, outward.
                 let start = (sign * base / DOT_GRID_PERIOD).round() * DOT_GRID_PERIOD
                     + sign * 3.0 * DOT_GRID_PERIOD;
                 for &phase in phases {
@@ -1493,8 +1288,6 @@ mod tests {
         }
     }
 
-    /// A whole number of periods out, either side of the origin, is the phase
-    /// of the origin itself: +0, never the period or -0.
     #[test]
     fn a_far_multiple_of_the_period_uploads_zero() {
         for v in [
@@ -1507,8 +1300,6 @@ mod tests {
         }
     }
 
-    /// A remainder a hair under the period rounds to the period in f32; it is
-    /// sent as the 0 it is in phase with.
     #[test]
     fn a_remainder_rounding_up_to_the_period_uploads_zero() {
         let v = 80.0 * 419_431.0 - 2f64.powi(-25);
@@ -1517,7 +1308,6 @@ mod tests {
         assert_eq!(upload_x(v, dot()).to_bits(), 0.0f32.to_bits());
     }
 
-    /// The two axes are reduced each by its own period.
     #[test]
     fn each_axis_is_reduced_by_its_own_period() {
         let period = Some(tile_camera_period(37.0, 23.0));
@@ -1525,8 +1315,6 @@ mod tests {
         assert_eq!(shader_camera(camera, period), (29.0, 17.0));
     }
 
-    /// A shader whose period the compositor does not know gets the raw camera
-    /// at any distance.
     #[test]
     fn without_a_period_the_upload_is_raw_at_any_distance() {
         for v in [37.0, 3e12 + 37.0, -1e17, 1e24] {
@@ -1542,9 +1330,6 @@ mod tests {
         }
     }
 
-    /// The hand-over at the f32 limit keeps the phase: a whole camera just
-    /// under it (raw) and one just over it (reduced) in the same phase land on
-    /// the same position in the pattern.
     #[test]
     fn the_hand_over_at_the_f32_limit_keeps_the_phase() {
         let under = 16_777_157.0;
@@ -1555,9 +1340,6 @@ mod tests {
         assert_eq!(upload_x(over, dot()), 37.0);
     }
 
-    /// The dot grid's period here is the one its source repeats with: the
-    /// spacing constant matches, and the camera reaches the pattern only
-    /// through `mod(u_camera, DOT_SPACING)`.
     #[test]
     fn the_dot_grid_period_is_its_glsl_spacing() {
         let src = asciiwm::config::DEFAULT_SHADER;
@@ -1575,8 +1357,6 @@ mod tests {
         assert_eq!(shader_camera_period(src), dot());
     }
 
-    /// Twice the tile size is a period of both tile shaders: the camera reaches
-    /// the pattern only through `mod` by the tile size or by twice it.
     #[test]
     fn twice_the_tile_size_is_a_period_of_the_tile_shader() {
         let src = include_str!("../shaders/tile_bg.glsl");
@@ -1619,8 +1399,6 @@ mod tests {
 
     #[test]
     fn cover_sampled_rect_matches_output_aspect() {
-        // The sampled sub-rect must share the output's aspect so stretching it
-        // across the full output is distortion-free.
         let src = wallpaper_cover_src(1234, 5678, out(1920, 1080));
         let sampled_aspect = src.size.w / src.size.h;
         assert!((sampled_aspect - 1920.0 / 1080.0).abs() < 1e-6);

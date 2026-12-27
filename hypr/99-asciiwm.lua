@@ -1,15 +1,12 @@
 
 -- BEGIN asciiwm (nested canvas)
 hl.workspace_rule({ workspace = "special:asciiwm-canvas", gaps_out = 0, gaps_in = 0 })
--- float: a tiled canvas would split the screen with any window that lands on
--- this workspace.
 hl.window_rule({ match = { class = "^io[.]github[.]euroysx[.]AsciiWm$" },
     workspace = "special:asciiwm-canvas silent", float = true,
     size = { "(monitor_w)", "(monitor_h-44)" }, move = { "0", "44" },
     border_size = 0, rounding = 0 })
 hl.bind("CTRL + SUPER + D", hl.dsp.exec_cmd("$HOME/.local/bin/awm-toggle"),
     {description = "AsciiWm: Toggle infinite canvas"})
--- Only route shortcuts while the dedicated AsciiWm window is active.
 do
     local function onCanvas()
         local w = hl.get_active_window()
@@ -22,8 +19,6 @@ do
             if onCanvas() then hl.dispatch(inside) else hl.dispatch(original) end
         end, { description = label, release = release or false })
     end
-    -- Keep both Quickshell's normal action and its fallback outside AsciiWm.
-    -- The host picker cannot see the nested clipboard or its output geometry.
     local snipKey = 'SUPER + SHIFT + S'
     local snip = hl.dsp.exec_cmd('$HOME/.local/share/asciiwm-hypr/awm snip')
     local region = hl.dsp.global('quickshell:regionScreenshot')

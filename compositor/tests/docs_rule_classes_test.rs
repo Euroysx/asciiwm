@@ -1,17 +1,3 @@
-//! The classes `docs/window-rules.md` sorts the window-rule fields into, probed
-//! against the rule merging: two rules that match one window, and what
-//! `resolve_window_rules` makes of them.
-//!
-//! The three classes are found by their lead words (`LEADS`), the only frozen
-//! wording. Their field names are the code spans of the sentence that holds the
-//! lead words, so a re-wrap or a reordering passes. Together the classes hold
-//! every field of the reference's `Supported fields:` list under `Window rules`
-//! except the match keys, which the reference names in its sentence "A rule needs
-//! `app_id` or `title`".
-//!
-//! Not checked: the table of fields that count on a layer surface; its logic is
-//! in the bin's render code.
-
 use std::collections::BTreeSet;
 use std::fmt::Debug;
 
@@ -26,11 +12,8 @@ const RULES_HEADING: &str = "# ## Window rules";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Class {
-    /// Of two rules the later value is the result.
     LaterWins,
-    /// Turned on by one rule, it stays on whatever another rule says.
     StaysOn,
-    /// The lists of the rules are one list.
     Added,
 }
 
@@ -40,9 +23,6 @@ const LEADS: [(Class, &str); 3] = [
     (Class::Added, "added together"),
 ];
 
-/// One row per documented rule field, except the match keys: two TOML values
-/// and a reader of the resolved field. The values are a later-wins pair, an on
-/// value and an off value, or two lists with nothing in common, by class.
 struct Row {
     field: &'static str,
     first: &'static str,
@@ -110,7 +90,6 @@ fn rows() -> Vec<Row> {
     ]
 }
 
-/// The code spans of `text` that look like a field name, without `true` and `false`.
 fn spans(text: &str) -> Vec<String> {
     let span = Regex::new(r"`([a-z][a-z_]*)`").unwrap();
     span.captures_iter(text)
@@ -119,8 +98,6 @@ fn spans(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The rule fields among the spans of a class sentence of `source`. Any other
-/// name there is a field the code dropped, or a typo.
 fn class_fields(
     text: &str,
     source: &str,
@@ -138,8 +115,6 @@ fn class_fields(
     names
 }
 
-/// What the lead words' sentence of the page names, by class. A unit with the
-/// words but no field in their sentence is ordinary prose and does not count.
 fn page_classes(
     page: &str,
     fields: &BTreeSet<String>,
@@ -188,8 +163,6 @@ fn page_classes(
         .collect()
 }
 
-/// The fields the reference's sentence on several rules puts in "stay on" and
-/// in "added together", in either order of the two clauses.
 fn reference_classes(
     fields: &BTreeSet<String>,
     keys: &BTreeSet<String>,
@@ -224,7 +197,6 @@ fn reference_classes(
     )
 }
 
-/// The fields a rule matches on, as the reference names them.
 fn match_keys() -> BTreeSet<String> {
     let section = collapsed(&reference_section(RULES_HEADING).replace("# #", ""));
     let sentence = Regex::new(r"A rule needs ([^.]*)\.").unwrap();
@@ -309,8 +281,6 @@ fn probe(row: &Row, class: Class) -> Result<(), String> {
     }
 }
 
-/// The three classes of the page cover the documented fields minus the match
-/// keys, and every field behaves in the class the page gives it.
 #[test]
 fn window_rule_classes_on_the_page_match_the_rule_merging() {
     let documented = documented_fields(reference_section(RULES_HEADING));

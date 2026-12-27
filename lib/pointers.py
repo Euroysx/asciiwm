@@ -15,9 +15,8 @@ import tempfile
 FACE = 'DejaVu Sans Mono'
 PREFIX = 'asciiwm-'
 SIZES = (24, 32, 48, 64)
-MARK = '.asciiwm-pointers'  # only folders with this file are ever replaced
+MARK = '.asciiwm-pointers'
 
-# ---- shapes: rows of characters and the cell that points (column, row; .5 is its middle)
 ARROWS = {
     'arrow': (['#', '##', '###', '####', '#####', '###', '# ##', '  ##'], (0, 0)),
     'outline': (['|\\', '| \\', '|  \\', '|   \\', '|  __\\', '|/\\ \\', '   \\_\\'], (0, 0)),
@@ -48,7 +47,7 @@ ARROWS = {
     'gem': ([' ##### ', '##%#%##', ' ##%## ', '  ###  ', '   #   '], (3.5, 5)),
     'rose': ([' ## ', '#@@#', '#@##', ' ## ', ' =  ', ' == ', ' =  '], (2, 0)),
 }
-FULL = {'arrow', 'matrix', 'fade'}  # filled, whatever their characters are
+FULL = {'arrow', 'matrix', 'fade'}
 HAND = ([' _', '|#|', '|#|__', '|#####', '|#####', ' \\###/'], (1.5, 0))
 SHAPES = {
     'pointer': HAND,
@@ -69,9 +68,8 @@ SHAPES = {
     'zoom-in': ([' ___ ', '/ + \\', '\\___/', '    \\\\'], (2.5, 1.5)),
     'zoom-out': ([' ___ ', '/ - \\', '\\___/', '    \\\\'], (2.5, 1.5)),
 }
-BADGES = {'help': '?', 'copy': '+', 'alias': '@', 'context-menu': '='}  # beside the style's own arrow
+BADGES = {'help': '?', 'copy': '+', 'alias': '@', 'context-menu': '='}
 SPIN = '|/-\\'
-# Characters of a style's own arrow with a colour of their own.
 TINTS = {
     'sword': {'*': '#ffd166', '=': '#c98a5a'}, 'wand': {'*': '#ffe27a'}, 'pencil': {'@': '#9aa6c4', '%': '#f3d9b0', '=': '#ff8fa3'},
     'plane': {'%': '#7d9cc8'}, 'target': {'+': '#ffffff'}, 'rocket': {'o': '#6fd3ff', '*': '#ff9a3c'},
@@ -82,7 +80,6 @@ TINTS = {
     'fish': {'o': '#ffffff'}, 'ghost': {'o': '#3a4a86'}, 'skull': {'o': '#ff5a5a', '=': '#a9b0bd'},
 }
 
-# Every other name programs ask for: the CSS names a shape covers, then the old X11 ones.
 NAMES = {
     'default': 'left_ptr arrow top_left_arrow left-arrow',
     'pointer': 'hand hand1 hand2 pointing_hand',
@@ -97,7 +94,6 @@ NAMES = {
     'col-resize': 'split_h', 'row-resize': 'split_v',
 }
 
-# style -> (name on the button, what it is, colour, lit colour)
 STYLES = {
     'arrow': ('Arrow', 'Solid, with a lit edge and a shaded side', '#8fe3d6', '#ffffff'),
     'outline': ('Outline', 'Only the lines of an arrow', '#edf2ff', '#ffffff'),
@@ -140,7 +136,6 @@ def frames(style, shape):
     if shape == 'default':
         return [(rows, hot, 0)]
     if shape in BADGES or shape == 'progress':
-        # A sign to the right of the arrow, level with its upper half.
         wide = max(map(len, rows)) + 1
         signs = SPIN if shape == 'progress' else BADGES[shape]
         return [([r.ljust(wide) + s if i == 1 else r for i, r in enumerate(rows)], hot, 120 if len(signs) > 1 else 0)
@@ -154,7 +149,7 @@ def draw(rows, hot, size, colour, lit, full=False, tints={}):
     """(width, height, hot x, hot y, pixels) of one picture. `full`: every character gets a body.
     `tints`: characters with a colour of their own."""
     import cairo
-    ch = size * .205  # an arrow of eight rows is a little taller than the size it goes by
+    ch = size * .205
     cw = ch * .74
     edge = max(1.0, size / 22)
     pad = edge + 1
@@ -177,7 +172,6 @@ def draw(rows, hot, size, colour, lit, full=False, tints={}):
     def blocks(grow, dx=0.0, dy=0.0):
         for c, r in solid:
             cr.rectangle(pad + c*cw - grow + dx, pad + r*ch - grow + dy, cw + 2*grow, ch + 2*grow)
-    # Shadow and rim first: a pointer has to be seen on white pages and black walls alike.
     base, top = rgb(colour), rgb(lit)
     cr.set_source_rgba(.02, .03, .06, .92)
     for d in (0, edge * .7):
@@ -186,7 +180,6 @@ def draw(rows, hot, size, colour, lit, full=False, tints={}):
         cr.stroke()
         blocks(edge * .8, d, d)
         cr.fill()
-    # A dim body behind the characters keeps the outline whole at small sizes.
     for c, r, s in cells:
         if (c, r) in solid:
             cr.set_source_rgb(*(v * .42 for v in rgb(tints.get(s, colour))))
@@ -199,7 +192,7 @@ def draw(rows, hot, size, colour, lit, full=False, tints={}):
         cr.move_to(pad + c*cw + (cw - e.x_advance)/2, pad + r*ch + ch*.86)
         cr.text_path(s)
         cr.fill_preserve()
-        cr.set_line_width(0 if (c, r) in solid else size / 40)  # lone lines need more weight
+        cr.set_line_width(0 if (c, r) in solid else size / 40)
         cr.stroke()
     img.flush()
     stride, data = img.get_stride(), bytes(img.get_data())
@@ -207,7 +200,6 @@ def draw(rows, hot, size, colour, lit, full=False, tints={}):
             b''.join(data[y*stride:y*stride + w*4] for y in range(h)))
 
 
-# ---- XCursor files
 IMAGE = 0xfffd0002
 
 
@@ -248,7 +240,7 @@ def write(folder):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     for style, (name, about, colour, lit) in STYLES.items():
-        own = ('default', 'progress', *BADGES)  # shapes made of the style's own arrow
+        own = ('default', 'progress', *BADGES)
         target = folder / (PREFIX + style)
         if target.exists() and not (target / MARK).is_file():
             raise SystemExit(f'{target} is not ours; left alone')
@@ -269,7 +261,6 @@ def write(folder):
             new.rename(target)
 
 
-# ---- what is installed
 def search_path(root=None):
     """Where themes are looked for, ours first. The same places the compositor uses."""
     given = os.environ.get('XCURSOR_PATH')

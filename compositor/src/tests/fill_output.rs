@@ -1,7 +1,3 @@
-//! `fill-window` measures against the cursor's display whenever any part of the
-//! window is in view there, and otherwise against the display that shows the
-//! window. Views overlap by default, so registration order must not decide it.
-
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, Size};
@@ -16,8 +12,6 @@ use super::{
 
 const GAP: f64 = 10.0;
 
-/// Two outputs of different sizes (`HEADLESS-1` 1920x1080, `HEADLESS-2`
-/// 1280x720), both parked at the canvas origin at zoom 1.
 fn two_overlapping_outputs() -> (Fixture, Output, Output) {
     let mut f = Fixture::with_config(config(
         r#"
@@ -59,8 +53,6 @@ fn window_at(
     (window, surface)
 }
 
-/// Run the key binding's action and let the client adopt the size it was asked
-/// for.
 fn press_fill(
     f: &mut Fixture,
     id: super::client::ClientId,
@@ -78,7 +70,6 @@ fn content_rect(f: &mut Fixture, window: &Window) -> Rectangle<i32, Logical> {
     Rectangle::new(loc, window.geometry().size)
 }
 
-/// The content rect a fill reaching `output`'s outer gap on every side lands on.
 fn fills(f: &mut Fixture, output: &Output) -> Rectangle<i32, Logical> {
     let usable = f.state().usable_area_on(output).to_f64();
     let camera = output_state(output).camera;
@@ -187,8 +178,6 @@ fn a_fill_that_changes_nothing_on_the_pointer_display_does_not_move_to_another()
     assert_eq!(content_rect(&mut f, &window), expected);
 }
 
-/// A top bar claiming an exclusive zone on the display the pointer is on (a
-/// layer surface with no output binds to it).
 fn map_top_panel_on_pointer_display(f: &mut Fixture, width: u32, height: u32) {
     use wayland_protocols_wlr::layer_shell::v1::client::{
         zwlr_layer_shell_v1, zwlr_layer_surface_v1,
@@ -264,7 +253,6 @@ fn fill_measures_at_the_pointer_displays_zoom() {
         f64::from(content.size.w) * zoom,
         f64::from(content.size.h) * zoom,
     );
-    // The outer gap is canvas px, so it covers half as many screen px here.
     let gap = GAP * zoom;
     let wanted = (
         usable.loc.x + gap,

@@ -21,15 +21,15 @@ held = lock.open('a+')
 try:
     fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except OSError:
-    sys.exit(0)  # the running one follows the file
+    sys.exit(0)
 
 GLib.set_prgname('awm-sign')
 Gtk.init()
 css = Gtk.CssProvider()
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 loop = GLib.MainLoop()
-shown = {}      # id -> window
-placed = set()  # ids the compositor has put where the file says
+shown = {}
+placed = set()
 stamp = None
 
 

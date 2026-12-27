@@ -1,9 +1,3 @@
-//! A canvas layer, a widget a window rule places on the canvas, belongs to the
-//! outputs whose views show it, as a canvas window does: entered on each, left
-//! by the others, the output it was created for included, and told the scale of
-//! the one that shows most of it. Until its first sized commit places it, it
-//! stays on the output it was created for and is told that output's scale.
-
 use smithay::output::Output;
 use smithay::utils::Point;
 use wayland_client::protocol::wl_surface::WlSurface;
@@ -14,8 +8,6 @@ use super::layer_hide_focus::{hide, show};
 use super::zoomed_membership::view;
 use super::{Fixture, config};
 
-/// Places the 400 x 300 `widget`, and a second one called `gadget`, at canvas
-/// (-200, -150)..(200, 150).
 const WIDGET_AT_ORIGIN: &str = r#"
 [[window_rules]]
 app_id = "widget"
@@ -26,22 +18,17 @@ app_id = "gadget"
 position = [0, 0]
 "#;
 
-/// A camera whose view shows nothing a test puts on the canvas.
 const AWAY: (f64, f64) = (100_000.0, 0.0);
 
-/// The coarse output (scale 1, 1920 x 1080 logical) is the active one; the
-/// fine output is at scale 2, 1440 x 900 logical.
 fn two_outputs() -> (Fixture, Output, Output, ClientId) {
     let mut f = Fixture::with_config(config(WIDGET_AT_ORIGIN));
     let coarse = f.add_output_scaled(1, (1920, 1080), 1.0);
     let fine = f.add_output_scaled(2, (2880, 1800), 2.0);
     let id = f.add_client();
-    // The client learns the outputs' names.
     f.roundtrip(id);
     (f, coarse, fine, id)
 }
 
-/// Put each output's view at its camera, at 100%.
 fn views(f: &mut Fixture, cameras: [(&Output, (f64, f64)); 2]) {
     for (output, camera) in cameras {
         view(output, camera, 1.0);
@@ -49,8 +36,6 @@ fn views(f: &mut Fixture, cameras: [(&Output, (f64, f64)); 2]) {
     f.state().update_output_from_camera();
 }
 
-/// Take a `layer_namespace` layer role for `output` asking for 400 x 300, and
-/// bind its scale object; no commit yet.
 pub(super) fn create_layer_for(
     f: &mut Fixture,
     id: ClientId,
@@ -83,7 +68,6 @@ fn commit_new_buffer(f: &mut Fixture, id: ClientId, surface: &WlSurface) {
     f.double_roundtrip(id);
 }
 
-/// The widget created for `output` and shown: placed by its first sized commit.
 fn shown_widget(f: &mut Fixture, id: ClientId, output: &Output) -> WlSurface {
     let surface = create_layer_for(f, id, output, "widget");
     commit(f, id, &surface);
@@ -100,8 +84,6 @@ fn shown_widget(f: &mut Fixture, id: ClientId, output: &Output) -> WlSurface {
     surface
 }
 
-/// The surface's whole `wl_surface.enter`/`leave` log and its whole
-/// `preferred_scale` log.
 fn logs(f: &mut Fixture, id: ClientId, surface: &WlSurface) -> (Vec<(String, bool)>, Vec<u32>) {
     let client = f.client(id);
     (
@@ -121,8 +103,6 @@ fn a_canvas_layer_shown_mostly_on_a_second_output_is_entered_on_both_and_told_it
         "test setup bug: the widget is shown on the coarse output alone"
     );
 
-    // The coarse view, from x 100, shows 100 x 300 of the widget; the fine
-    // one, up to x 100, the other 300 x 300.
     views(
         &mut f,
         [(&coarse, (100.0, -540.0)), (&fine, (-1340.0, -450.0))],
@@ -138,14 +118,9 @@ fn a_canvas_layer_shown_mostly_on_a_second_output_is_entered_on_both_and_told_it
     );
 }
 
-/// Each surface of the layer is entered where it is shown: a popup reaching
-/// past the widget's left edge into the fine view, which shows none of the
-/// widget itself, is entered there and the widget is not.
 #[test]
 fn a_canvas_layers_popup_is_entered_on_an_output_that_shows_only_the_popup() {
     let (mut f, coarse, fine, id) = two_outputs();
-    // The coarse view starts at the widget's left edge, x -200; the fine one
-    // ends there.
     views(
         &mut f,
         [(&coarse, (-200.0, -540.0)), (&fine, (-1640.0, -650.0))],
@@ -157,8 +132,6 @@ fn a_canvas_layers_popup_is_entered_on_an_output_that_shows_only_the_popup() {
         "test setup bug: the widget is shown on the coarse output alone"
     );
 
-    // 200 x 100, centred on the widget's top-left corner: canvas
-    // (-300, -200)..(-100, -100).
     let popup = f
         .client(id)
         .create_layer_popup_with(&surface, PopupProps::default())
@@ -192,20 +165,15 @@ fn a_canvas_layers_popup_is_entered_on_an_output_that_shows_only_the_popup() {
     f.double_roundtrip(id);
 }
 
-/// A popup wholly in the fine view, which shows none of the widget, is told
-/// the fine output's scale; the widget keeps the coarse one's.
 #[test]
 fn a_canvas_layers_popup_on_another_output_is_told_that_outputs_scale() {
     let (mut f, coarse, fine, id) = two_outputs();
-    // The coarse view starts at the widget's left edge, x -200; the fine one
-    // ends there.
     views(
         &mut f,
         [(&coarse, (-200.0, -540.0)), (&fine, (-1640.0, -650.0))],
     );
     let surface = shown_widget(&mut f, id, &coarse);
 
-    // 200 x 100 at canvas (-500, -150)..(-300, -50).
     let popup = f
         .client(id)
         .create_layer_popup_with(
@@ -268,7 +236,6 @@ fn a_canvas_layer_first_shown_only_on_another_output_leaves_the_output_it_was_cr
 fn a_canvas_layer_whose_first_output_is_unplugged_takes_the_remaining_scale_and_no_more_from_commits()
  {
     let (mut f, coarse, fine, id) = two_outputs();
-    // The coarse view shows the whole widget, the fine one 100 x 300 of it.
     views(
         &mut f,
         [(&coarse, (-960.0, -540.0)), (&fine, (100.0, -450.0))],
@@ -374,7 +341,6 @@ fn before_its_first_sized_commit_a_canvas_layer_stays_on_its_creation_output_and
 
     commit(&mut f, id, &surface);
 
-    // The active output's scale as the object binds, then the fine output's.
     assert_eq!(
         logs(&mut f, id, &surface),
         (vec![(fine.name(), true)], vec![120, 240])
@@ -421,8 +387,6 @@ fn a_screen_anchored_layer_stays_on_its_output_whatever_the_views_show() {
     assert_eq!(logs(&mut f, id, &surface), on_fine);
 }
 
-/// A zoomed out view shows the canvas past the rect its logical size covers: a
-/// widget there is entered and told that output's scale.
 #[test]
 fn a_canvas_layer_in_the_far_part_of_a_zoomed_out_view_is_entered_and_told_its_scale() {
     let (mut f, coarse, fine, id) = two_outputs();
@@ -434,9 +398,6 @@ fn a_canvas_layer_in_the_far_part_of_a_zoomed_out_view_is_entered_and_told_its_s
         "test setup bug: the widget is shown on the coarse output alone"
     );
 
-    // At 50% the fine view covers canvas x -2000..880, y -1200..600. The
-    // 1440 x 900 its logical size covers, from the same camera, ends at
-    // x -560 and y -300, short of the widget.
     view(&coarse, AWAY, 1.0);
     view(&fine, (-2000.0, -1200.0), 0.5);
     f.state().update_output_from_camera();
@@ -455,10 +416,6 @@ fn a_canvas_layer_in_the_far_part_of_a_zoomed_out_view_is_entered_and_told_its_s
     );
 }
 
-/// One output zoomed out to an overview shows the whole widget as a
-/// thumbnail; the other shows half of it at full size, far more screen pixels.
-/// The widget is told the second one's scale, though the overview's is the
-/// sharper.
 #[test]
 fn an_overview_does_not_win_a_canvas_layer_from_the_output_showing_most_of_it_at_full_size() {
     let (mut f, coarse, fine, id) = two_outputs();
@@ -470,8 +427,6 @@ fn an_overview_does_not_win_a_canvas_layer_from_the_output_showing_most_of_it_at
         "test setup bug: the widget is shown on the fine output alone"
     );
 
-    // The fine view at 25% holds the whole widget, 400 x 300 canvas px drawn
-    // as 100 x 75. The coarse one at 100% holds x 0..200 of it: 200 x 300.
     view(&fine, (-2000.0, -1500.0), 0.25);
     view(&coarse, (0.0, -540.0), 1.0);
     f.state().update_output_from_camera();
@@ -486,8 +441,6 @@ fn an_overview_does_not_win_a_canvas_layer_from_the_output_showing_most_of_it_at
     );
 }
 
-/// A subsurface added to a widget that is already entered is entered by the
-/// next pass, like the widget itself.
 #[test]
 fn a_subsurface_added_to_an_entered_canvas_layer_is_entered() {
     let (mut f, coarse, fine, id) = two_outputs();
@@ -507,8 +460,6 @@ fn a_subsurface_added_to_an_entered_canvas_layer_is_entered() {
     assert_eq!(f.client(id).output_events_of(&sub), [(coarse.name(), true)]);
 }
 
-/// Destroying a widget entered on two outputs leaves the pass running for the
-/// others: a second widget keeps hearing its enters, leaves and scale.
 #[test]
 fn destroying_a_canvas_layer_entered_on_two_outputs_leaves_another_one_working() {
     let (mut f, coarse, fine, id) = two_outputs();
@@ -551,8 +502,6 @@ fn destroying_a_canvas_layer_entered_on_two_outputs_leaves_another_one_working()
     );
 }
 
-/// A client may destroy the layer role and keep the `wl_surface`; the surface
-/// and its subsurfaces must not stay entered on the outputs that showed them.
 #[test]
 fn destroying_the_role_of_a_canvas_layer_leaves_every_output_for_its_whole_tree() {
     let (mut f, coarse, fine, id) = two_outputs();

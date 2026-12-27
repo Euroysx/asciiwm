@@ -1,5 +1,3 @@
-//! `extras/config.toml` and `extras/install.sh`, run the way a user runs them.
-
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
@@ -11,7 +9,6 @@ use asciiwm::config::Config;
 
 const EXTRAS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/extras");
 
-/// An empty folder for one test, with spaces in its path as some homes have.
 fn scratch(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("extras test/{name} home"));
     let _ = fs::remove_dir_all(&dir);
@@ -19,13 +16,10 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// Runs `install.sh` from `extras` with `home` as HOME and every XDG folder
-/// inside it, stdin closed. Returns whether it succeeded, and what it printed.
 fn install(extras: &Path, home: &Path, flag: &str) -> (bool, String) {
     install_with_config_home(extras, home, flag, home.join(".config").as_os_str())
 }
 
-/// Like `install`, with `XDG_CONFIG_HOME` set to `config_home` as given.
 fn install_with_config_home(
     extras: &Path,
     home: &Path,
@@ -53,7 +47,6 @@ fn read(path: impl AsRef<Path>) -> String {
     fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-/// Every file under `dir`, with its content.
 fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut found = BTreeMap::new();
     for entry in fs::read_dir(dir).unwrap() {
@@ -213,8 +206,6 @@ fn a_new_version_updates_untouched_files_and_leaves_edited_ones() {
     );
 }
 
-/// The script runs from a copy of `extras`, so a relative folder that was
-/// wrongly honoured lands in the scratch folder and never in the repo.
 #[test]
 fn a_relative_config_home_is_ignored() {
     let root = scratch("relative config home");
@@ -237,7 +228,6 @@ fn a_relative_config_home_is_ignored() {
 #[test]
 fn a_failed_island_step_still_installs_the_rest_and_fails() {
     let home = scratch("island");
-    // With stdin closed the island step can't run its installer.
     let (ok, log) = install(Path::new(EXTRAS), &home, "--island");
     assert!(!ok, "{log}");
     assert_eq!(

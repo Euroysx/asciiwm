@@ -1,8 +1,3 @@
-//! `focus-center` centers and focuses what the pointer is on. Over empty
-//! canvas there is nothing to aim at, so it centers the focused window as
-//! `center-window` does; over a pin it focuses the pin and leaves the camera,
-//! which has no canvas position to travel to for it.
-
 use asciiwm::config::Action;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 
@@ -21,7 +16,6 @@ fn pt(x: f64, y: f64) -> Point<f64, Logical> {
     Point::from((x, y))
 }
 
-/// Park the viewport at the canvas origin, zoom 1, nothing in flight.
 fn origin_view(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.camera = Point::from((0.0, 0.0));
@@ -78,7 +72,6 @@ fn over_a_pin_it_focuses_the_pin_and_leaves_the_camera() {
     let site = f.state().stage.pin_of(&pin).unwrap().screen_pos;
     let on_pin = to_canvas(&mut f, pt(site.x as f64 + 200.0, site.y as f64 + 150.0));
 
-    // A canvas window drawn behind the pin, under the pointer too.
     map_window(&mut f, id, "beneath", (400, 300));
     let beneath = window_by_app_id(&mut f, "beneath").unwrap();
     let origin = (on_pin.x as i32 - 80, on_pin.y as i32 - 70);

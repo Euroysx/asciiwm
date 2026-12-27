@@ -1,11 +1,3 @@
-//! `zwlr-foreign-toplevel-management-v1` (wlr) implementation, with companion
-//! plumbing that mirrors each window into `ext-foreign-toplevel-list-v1`.
-//!
-//! Both protocols are kept alive: ext-* is enumerate-only and is what
-//! ext-image-copy-capture pairs with for per-window screencast; wlr- carries
-//! the `activate`/`close`/`set_fullscreen` requests that taskbars and docks
-//! still rely on.
-
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
@@ -52,11 +44,7 @@ struct ToplevelData {
     title: Option<String>,
     app_id: Option<String>,
     states: Vec<u32>,
-    /// All WlOutputs we've sent output_enter for, per handle instance.
     instances: HashMap<ZwlrForeignToplevelHandleV1, Vec<WlOutput>>,
-    /// ext-foreign-toplevel-list-v1 mirror handle. The corresponding
-    /// `WlSurface` is stashed in its user_data so capture sources can recover
-    /// it from a `ForeignToplevelHandle`.
     ext_handle: ForeignToplevelHandle,
 }
 
@@ -84,14 +72,6 @@ impl ForeignToplevelManagerState {
     }
 }
 
-/// Sync foreign-toplevel state with the current window list.
-/// Call once per frame (not per-output) — windows on the infinite canvas
-/// appear on all outputs, so there's no per-output tracking.
-///
-/// Drives both wlr- and ext-foreign-toplevel-list in lockstep.
-/// Generic over D (the compositor state type) for `create_resource` dispatch
-/// and over the stage element type; surfaceless elements are skipped by the
-/// `wl_surface()` guards.
 pub fn refresh<D, W>(
     ft_state: &mut ForeignToplevelManagerState,
     ext_state: &mut ForeignToplevelListState,
@@ -107,7 +87,6 @@ pub fn refresh<D, W>(
         > + 'static,
     D: smithay::wayland::foreign_toplevel_list::ForeignToplevelListHandler,
 {
-    // 1. Remove closed or widget windows
     ft_state.toplevels.retain(|surface, data| {
         let alive = stage.windows().any(|w| {
             w.wl_surface().as_deref() == Some(surface)
@@ -122,7 +101,6 @@ pub fn refresh<D, W>(
         alive
     });
 
-    // 2. Refresh non-focused windows first (deactivate-before-activate ordering)
     let mut focused_entry = None;
     for window in stage.windows() {
         let Some(wl_surface) = window.wl_surface() else {
@@ -140,7 +118,6 @@ pub fn refresh<D, W>(
         refresh_toplevel::<D, _>(ft_state, ext_state, window, &wl_surface, outputs, false);
     }
 
-    // 3. Refresh focused window last (with Activated state)
     if let Some(window) = focused_entry {
         let Some(wl_surface) = window.wl_surface().map(|s| s.into_owned()) else {
             return;
@@ -149,14 +126,10 @@ pub fn refresh<D, W>(
     }
 }
 
-/// Recover the `WlSurface` for a foreign toplevel handle, if the window
-/// represented by `handle` is still alive in the toplevel map.
 pub fn surface_for_ext_handle(handle: &ForeignToplevelHandle) -> Option<WlSurface> {
     handle.user_data().get::<WlSurface>().cloned()
 }
 
-/// Send output_enter for a `wl_output` a client just bound, on that client's
-/// handles. The resource is new, so no handle has entered it yet.
 pub fn send_output_enter(ft_state: &mut ForeignToplevelManagerState, wl_output: &WlOutput) {
     let Some(client) = wl_output.client() else {
         return;
@@ -173,7 +146,6 @@ pub fn send_output_enter(ft_state: &mut ForeignToplevelManagerState, wl_output: 
     }
 }
 
-/// Send output_leave for a disconnected output to all existing toplevels.
 pub fn send_output_leave_all(ft_state: &mut ForeignToplevelManagerState, output: &Output) {
     for data in ft_state.toplevels.values_mut() {
         for (instance, outputs) in &mut data.instances {
@@ -210,7 +182,6 @@ fn refresh_toplevel<D, W: WindowExt>(
         > + 'static,
     D: smithay::wayland::foreign_toplevel_list::ForeignToplevelListHandler,
 {
-    // Read title/app_id via WindowExt
     let title = window.window_title();
     let app_id = window.app_id_or_class();
     let xdg_states = with_states(wl_surface, |states| {
@@ -264,8 +235,6 @@ fn refresh_toplevel<D, W: WindowExt>(
                     instance.done();
                 }
 
-                // Mirror to ext handle. The ext protocol carries no state bits,
-                // only title/app_id, so changes there are gated separately.
                 let mut ext_changed = false;
                 if let Some(t) = new_title {
                     data.ext_handle.send_title(t);
@@ -280,18 +249,15 @@ fn refresh_toplevel<D, W: WindowExt>(
                 }
             }
 
-            // Clean dead wl_outputs
             for wl_outputs in data.instances.values_mut() {
                 wl_outputs.retain(|x| x.is_alive());
             }
         }
         Entry::Vacant(entry) => {
-            // New window — send output_enter for ALL outputs
             let ext_handle = ext_state.new_toplevel::<D>(
                 title.clone().unwrap_or_default(),
                 app_id.clone().unwrap_or_default(),
             );
-            // Stash the WlSurface so capture sources created later can recover it.
             ext_handle
                 .user_data()
                 .insert_if_missing(|| wl_surface.clone());
@@ -340,7 +306,6 @@ impl ToplevelData {
 
         toplevel.state(self.states.iter().flat_map(|x| x.to_ne_bytes()).collect());
 
-        // Canvas windows appear on all outputs
         let mut wl_outputs = Vec::new();
         for output in all_outputs {
             for wl_output in output.client_outputs(client) {
@@ -407,9 +372,6 @@ where
                 let state = state.foreign_toplevel_manager_state();
                 state.instances.retain(|x| x != resource);
             }
-            // Forward-compat: a future protocol revision could add new requests.
-            // Ignore rather than panic — a malformed or future-versioned client
-            // mustn't be able to take the compositor down.
             other => tracing::debug!(
                 "zwlr_foreign_toplevel_manager_v1: ignoring unknown request {other:?}"
             ),
@@ -461,7 +423,6 @@ where
             }
             zwlr_foreign_toplevel_handle_v1::Request::SetMinimized
             | zwlr_foreign_toplevel_handle_v1::Request::UnsetMinimized => {
-                // No-op: no minimize concept
             }
             zwlr_foreign_toplevel_handle_v1::Request::Activate { .. } => {
                 state.activate(surface);

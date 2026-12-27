@@ -9,7 +9,6 @@ def peer(path):
         s.settimeout(.3); s.connect(str(path)); return struct.unpack('3i',s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[:2]
 def msg(sock,*a):
     return sp.check_output([root/'asciiwm','msg',*a],env=dict(os.environ,ASCIIWM_SOCKET=str(sock)),timeout=3,text=True).strip()
-# A host bind may only dispatch a fixed action to the socket owned by our compositor.
 if argv[:1]==['--host']:
     keys={'apps':'alt+d','terminal':'alt+return','files':'alt+e','web':'alt+b','editor':'alt+m','code':'alt+v','close':'alt+q','keys':'alt+slash','guide':'--welcome'}
     k=keys[argv[1]]
@@ -27,16 +26,12 @@ if os.getenv('XDG_CURRENT_DESKTOP')!='asciiwm':sys.exit('Not launched in AsciiWm
 wl=os.environ['WAYLAND_DISPLAY']; ipc=runtime/'asciiwm'/('ipc-'+wl+'.sock')
 pid,uid=peer(ipc)
 if uid!=os.getuid() or Path(f'/proc/{pid}/exe').resolve()!=root/'asciiwm':sys.exit('Wrong compositor')
-# As the window manager this is the only desktop: apps get the login's own services and their usual profiles.
 session=b'--backend\0udev\0' in Path(f'/proc/{pid}/cmdline').read_bytes()
-# In a window, keep desktop URL handlers and shell commands in the same profile as the guide.
 for name,d,default in [] if session else [('XDG_DATA_DIRS','desktop','/usr/local/share:/usr/share'),('PATH','bin','/usr/bin')]:
     prefix=str(root/d)
     os.environ[name]=':'.join([prefix]+[p for p in os.environ.get(name,default).split(':') if p!=prefix])
 if Path(sys.argv[0]).parent==root/'bin': argv.insert(0,Path(sys.argv[0]).name)
 if argv[:1]==[str(root/'launch')]:argv.pop(0)
-# Start the private activation bus only after AsciiWm assigned the children's displays.
-# DBusActivatable GNOME/KDE programs then use the inner, not the host display.
 def private_bus():
     bus=runtime/f'asciiwm-canvas-{pid}.bus'; addr='unix:path='+str(bus)
     with (runtime/'asciiwm-canvas-bus.lock').open('w') as lock:
@@ -59,7 +54,6 @@ def private_bus():
 if not session:private_bus()
 os.environ.pop('ASCIIWM_SOCKET',None)
 if not argv:sys.exit('Empty application request')
-# Where programs are, without our own folder: its bin/ leads back here. NixOS has nothing in /usr/bin.
 places=':'.join(['/usr/bin','/bin']+[p for p in os.environ.get('PATH','').split(':') if p and not Path(p).is_relative_to(root)])
 def profile(name):
     p=root/'profiles'/name; p.mkdir(mode=0o700,parents=True,exist_ok=True); return str(p)
@@ -68,7 +62,7 @@ def focus(names):
     for w in windows:
         if (w.get('app_id') or '').lower() in names:
             msg(ipc,'focus','--id',str(w['id'])); sys.exit(0)
-sheet=False  # the guide and the key sheet open in the middle
+sheet=False
 if argv[0] in ('--hud','--dock','--bar'):
     os.environ['AWM_NO_CASCADE']='1'
     argv=['/usr/bin/python3',str(root/'widgets'/('hud.py' if argv[0]=='--hud' else 'dock.py' if argv[0]=='--dock' else 'bar.py'))]
@@ -76,8 +70,7 @@ elif argv[0]=='--welcome':
     os.environ['AWM_NO_CASCADE']='1'; sheet=True
     argv=['/usr/bin/python3',str(root/'panel.py')]
 elif argv[0]=='alt+d':
-    os.environ['AWM_NO_CASCADE']='1'  # for the menu itself, not for what it opens
-    # Set here, it need not start itself a second time. By name: each distribution has its own folder.
+    os.environ['AWM_NO_CASCADE']='1'
     os.environ['LD_PRELOAD']=':'.join(filter(None,['libgtk4-layer-shell.so.0',os.getenv('LD_PRELOAD')]))
     argv=['/usr/bin/python3',str(root/'widgets/menu.py')]
 elif argv[0]=='alt+slash':
@@ -107,10 +100,9 @@ else:
     exe=Path(argv[0]).name
     if Path(argv[0]).parent==root/'bin':argv[0]=exe
     if exe=='code':exe='visual-studio-code-electron'
-    if session:pass  # its usual profile
+    if session:pass
     elif exe in ('firefox','firefox-bin','firefox-esr'):
         if len(argv)==1:focus({'firefox','firefox-esr','firefox-awm'})
-        # A snap may not look into hidden folders, only into its own.
         snap=Path.home()/'snap/firefox/common'
         if snap.is_dir() and Path('/snap/bin/firefox').exists():
             (snap/'asciiwm').mkdir(mode=0o700,exist_ok=True); argv[1:1]=['--profile',str(snap/'asciiwm')]
@@ -139,7 +131,6 @@ def _cascade(sock,before):
         except Exception: return
         new=[w for w in st['windows'] if w['id'] not in before]
         if not new: continue
-        # let the app settle its own geometry request first, then look again
         time.sleep(.55)
         st=json.loads(msg(sock,'--json','state'))['Ok']['State']
         w=[q for q in st['windows'] if q['id']==new[-1]['id']][0]
@@ -148,7 +139,6 @@ def _cascade(sock,before):
         wide,high=next((o for o in outs if o.get('active')),outs[0] if outs else {}).get('size') or (1920,1036)
         cx,cy=st['camera'];hw,hh=wide/2/st['zoom'],high/2/st['zoom']
         wid=str(w['id'])
-        # an app that reopens at full-viewport size leaves no canvas in sight
         if ww*wh>.55*4*hw*hh:
             ww,wh=min(ww,1200),min(wh,800)
             try:
@@ -177,7 +167,6 @@ def _spot(at,size,view,others):
     """Centre for a window at the pointer: whole in the view, not exactly on top of another."""
     (left,bottom,right,top),(w,h)=view,size
     def keep(x,y):
-        # one that is too big keeps its title in sight: left and top edges win
         return max(min(x,right-w/2),left+w/2),min(max(y,bottom+h/2),top-h/2)
     x,y=keep(*at)
     dx=32 if x<(left+right)/2 else -32
@@ -201,13 +190,12 @@ def _at_pointer(sock,before,sheet=False):
     if sheet:
         cam=state()['camera']; msg(sock,'move','--id',str(wid),str(round(cam[0])),str(round(cam[1])))
         return
-    time.sleep(.45)  # let the app settle its own size first
+    time.sleep(.45)
     st=state(); w=next(q for q in st['windows'] if q['id']==wid)
     outs=st.get('outputs') or []
     wide,high=next((o for o in outs if o.get('active')),outs[0] if outs else {}).get('size') or (1920,1036)
     z=st['zoom']; cx,cy=st['camera']; hw,hh=wide/2/z,high/2/z
     ww,wh=w['size']
-    # an app that reopens at full-viewport size leaves no canvas in sight
     if ww*wh>.55*4*hw*hh:
         msg(sock,'resize','--id',str(wid),str(int(min(ww,1200))),str(int(min(wh,800))))
         time.sleep(.1)

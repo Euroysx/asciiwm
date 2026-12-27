@@ -1,10 +1,3 @@
-//! Bottom-edge error bar: internal chrome (not a layer-shell client), so it's a
-//! pure render element that input passes through.
-//!
-//! The rasterized buffer is cached per-output (see [`ErrorBarCache`]):
-//! rebuilding it every frame would re-damage the strip continuously and keep
-//! the compositor from ever going idle while an error is shown.
-
 use std::collections::BTreeMap;
 
 use smithay::backend::allocator::Fourcc;
@@ -23,24 +16,16 @@ use super::elements::{OutputRenderElements, PixelSnapRescaleElement};
 use super::renderer::AsciiRenderer;
 
 const ERROR_BAR_FONT: &str = "monospace";
-/// Text size in logical pixels (supersampled by the output scale below).
 const ERROR_BAR_FONT_PX: f32 = 11.0;
-/// Left/right inset of the text from the bar edges, logical px.
 const ERROR_BAR_PAD_X: i32 = 12;
-/// Padding above and below the text, logical px (sets the bar height).
 const ERROR_BAR_PAD_Y: i32 = 6;
-/// Separator between messages from different sources.
 const SEPARATOR: &str = "  •  ";
 
-/// Rasterized error bar cached per output, keyed by `(text, width, scale,
-/// fonts_ready)`. `fonts_ready` is part of the key so a bar rasterized
-/// textless during the startup font scan is rebuilt once fonts land.
 pub struct ErrorBarCache {
     key: (String, i32, i32, bool),
     buffer: MemoryRenderBuffer,
 }
 
-/// Build the error bar element, or an empty vec when there are no errors.
 pub fn build_error_bar_elements<R: AsciiRenderer>(
     state: &mut crate::state::AsciiWm,
     renderer: &mut R,
@@ -90,8 +75,6 @@ pub fn build_error_bar_elements<R: AsciiRenderer>(
     )]
 }
 
-/// Join all error messages onto one line, collapsing internal whitespace
-/// (toml parse errors span multiple lines) so the single-line bar stays clean.
 fn join_errors(errors: &BTreeMap<ErrorSource, String>) -> String {
     errors
         .values()
@@ -100,9 +83,6 @@ fn join_errors(errors: &BTreeMap<ErrorSource, String>) -> String {
         .join(SEPARATOR)
 }
 
-/// CPU-render the bar: opaque black fill plus tail-ellipsized white text.
-/// `scale` supersamples the buffer (buffer scale = `scale`) so text stays
-/// crisp on HiDPI; all geometry below is in physical (buffer) pixels.
 fn render_error_bar(text: &str, width: i32, bar_height: i32, scale: i32) -> MemoryRenderBuffer {
     let s = scale.max(1);
     let w = (width.max(1) * s).max(1);

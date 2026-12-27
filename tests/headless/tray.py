@@ -57,11 +57,10 @@ def app(folder):
         values = dict(props, Id=V('s', item_id))
         return lambda *a: values[a[-1]]
 
-    # The watcher still serves other hosts; only our bar suppresses the two applets.
     for path, item_id in (('/Network', 'nm-applet'), ('/Bluetooth', 'blueman'), ('/Test', 'tray-test')):
         bus.register_object(path, info.interfaces[0], method, properties(item_id), None)
     bus.register_object('/Menu', info.interfaces[1], method, None, None)
-    for path in ('/Network', '/Bluetooth', '/Test', '/Test'):  # repeated registration is idempotent
+    for path in ('/Network', '/Bluetooth', '/Test', '/Test'):
         bus.call_sync(WATCHER, '/StatusNotifierWatcher', WATCHER, 'RegisterStatusNotifierItem',
                       V('(s)', (path,)), None, Gio.DBusCallFlags.NONE, 3000, None)
     loop.run()

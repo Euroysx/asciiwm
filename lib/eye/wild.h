@@ -1,10 +1,6 @@
-// Second set of character-cell scenes. Included by ascii.h, same rules: draw the
-// whole grid with cell(), move only through `coast`/`flow`, set `alive` to settle.
 static Point shift2(Point a, float u, float v) { return P(a.x + u, a.y + v); }
 static float mixf(float a, float b, float t) { return a + (b - a) * t; }
 
-// ---- blackhole: exact light paths round a Schwarzschild hole. The path only
-// depends on the impact parameter, so it is integrated once into a table.
 #define HB 1500
 #define HP 480
 #define HSTEP .02f
@@ -19,7 +15,7 @@ static void geodesics(void) {
         bent[k] = -1;
         bool done = false;
         for (int s = 0; s < HP; s++) {
-            path[k][s] = done ? -1 : u; // 1/r, or -1 once swallowed or gone
+            path[k][s] = done ? -1 : u;
             for (int q = 0; q < 8 && !done; q++) {
                 float h = HSTEP / 8, um = u + w * h * .5f, wm = w + (3 * u * u - u) * h * .5f;
                 u += wm * h, w += (3 * um * um - um) * h;
@@ -42,7 +38,6 @@ static void blackhole(bool first) {
             float px = ((i + .5f) * CW - ox) / unit, py = (oy - (j + .5f) * CH) / unit;
             float x = px * cr - py * sr, y = px * sr + py * cr, b = sqrtf(x * x + y * y) + 1e-4f, ex = x / b, ey = y / b;
             int kb = MIN(HB - 1, (int)(b * HB / hb_max));
-            // n points at the camera, e across the screen; the disk normal is +y
             float nN = se, eN = ey * ce, phi = atan2f(-nN, eN);
             if (phi < 0)
                 phi += tau * .5f;
@@ -59,7 +54,7 @@ static void blackhole(bool first) {
                     continue;
                 float cp = cosf(phi), sp = sinf(phi);
                 float X = sp * ex, Z = cp * ce - sp * ey * se, ang = atan2f(Z, X) + turn0;
-                float shift = sqrtf(1 - 3 / r) / (1 + b * ce * ex * powf(r, -1.5f)); // Doppler and gravity
+                float shift = sqrtf(1 - 3 / r) / (1 + b * ce * ex * powf(r, -1.5f));
                 float ring = floorf(r * 1.9f), wr = 26 * powf(r, -1.5f);
                 float a0 = (ang + flow * wr * 2.2f) / tau;
                 a0 -= floorf(a0);
@@ -78,7 +73,7 @@ static void blackhole(bool first) {
             R += ring * .85f * clear + halo0 * .10f, G += ring * .62f * clear + halo0 * .05f, B += ring * .40f * clear + halo0 * .03f;
             d += ring * .7f * clear + halo0 * .10f;
             if (clear > .5f && bent[kb] > 0 && d < .20f) {
-                float out = bent[kb] - b / 30, cp = cosf(out), sp = sinf(out); // bending plus field of view
+                float out = bent[kb] - b / 30, cp = cosf(out), sp = sinf(out);
                 float X = sp * ex, Y = cp * se + sp * ey * ce, Z = cp * ce - sp * ey * se;
                 float lon = atan2f(X, -Z) + turn0 * .3f, lat = asinf(fmaxf(-1, fminf(1, Y)));
                 float star = lattice((int)floorf(lon * 118) + 900, (int)floorf(lat * 78) + 400);
@@ -93,14 +88,13 @@ static void blackhole(bool first) {
         }
 }
 
-// ---- whale: a humpback on a spine that follows the light you carry.
 #define WN 60
 static Point spine0[WN];
 static float whale_v, whale_t, whale_a;
 static float girth(float t) {
     static const float r[] = {.012f, .050f, .070f, .083f, .092f, .096f, .094f, .087f, .076f, .062f, .048f, .036f, .026f, .019f, .015f, .013f, .012f};
     if (t < .0625f)
-        return .050f * sqrtf(sat(t / .0625f)); // round snout
+        return .050f * sqrtf(sat(t / .0625f));
     float x = sat(t) * 15.99f;
     int i = x;
     return mixf(r[i], r[i + 1], x - i);
@@ -122,7 +116,6 @@ static void whale(bool first) {
             for (int i = 0; i < GW; i++, k++)
                 field[5][k] = fbm(i * CW / 190.f, j * CH / 190.f);
     }
-    // Steer the head; a whale cannot pivot, so the turn rate is limited.
     float dx = mx - spine0[0].x, dy = my - spine0[0].y, far = hypotf(dx, dy), rest = L * .13f;
     float want = far > rest ? fminf((far - rest) * .055f, L * .021f) : 0;
     whale_v += (want - whale_v) * .09f;
@@ -131,13 +124,13 @@ static void whale(bool first) {
     alive |= whale_v > 0;
     float turnby = atan2f(dy, dx) - whale_a;
     turnby = atan2f(sinf(turnby), cosf(turnby));
-    float most = whale_v / (L * .115f); // tighter than `rest`, or it could circle for ever
+    float most = whale_v / (L * .115f);
     whale_a += fmaxf(-most, fminf(most, turnby * .16f));
     whale_t += whale_v / L * 11;
     spine0[0] = P(spine0[0].x + cosf(whale_a) * whale_v, spine0[0].y + sinf(whale_a) * whale_v);
     for (int k = 1; k < WN; k++) {
         float ax = spine0[k].x - spine0[k - 1].x, ay = spine0[k].y - spine0[k - 1].y, l = gap / fmaxf(hypotf(ax, ay), 1e-3f);
-        if (k > 1 && whale_v > 0) // a stiff back: ease towards the line of the last joint
+        if (k > 1 && whale_v > 0)
             ax = ax * l + .13f * (spine0[k - 1].x - spine0[k - 2].x), ay = ay * l + .13f * (spine0[k - 1].y - spine0[k - 2].y), l = gap / fmaxf(hypotf(ax, ay), 1e-3f);
         spine0[k] = P(spine0[k - 1].x + ax * l, spine0[k - 1].y + ay * l);
     }
@@ -152,7 +145,6 @@ static void whale(bool first) {
         int a = MAX(0, n - 2), b = MIN(WN - 1, n + 3);
         float tx = spine0[a].x - spine0[b].x, ty = spine0[a].y - spine0[b].y, l = 1 / fmaxf(hypotf(tx, ty), 1e-3f);
         tx *= l, ty *= l;
-        // Seen a little from below, and rolling to show its belly in a turn.
         float c0 = .86f * tanhf(tx * 2.6f), s0 = -sqrtf(1 - c0 * c0);
         V3 T = {tx, ty, 0}, U = {ty * c0, -tx * c0, s0}, N = {T.y * U.z, -T.x * U.z, T.x * U.y - T.y * U.x};
         float swing = L * .050f * t * t * sinf(whale_t - t * 4.4f) * beat;
@@ -173,7 +165,7 @@ static void whale(bool first) {
             lit *= mixf(mottled, groove, pale) * (1 - .75f * mouth) * (1 - .8f * socket);
             splat(x, y, z, lit * mixf(.36f, 1.02f, pale) + e, lit * mixf(.62f, 1.14f, pale) + e, lit * mixf(.92f, 1.18f, pale) + e * .8f, lit * mixf(.78f, 1.05f, pale) + .05f + e);
         }
-        if (t > .24f && t < .335f) // long white-edged flippers
+        if (t > .24f && t < .335f)
             for (int side = -1; side <= 1; side += 2)
                 for (int s = 0; s < 80; s++) {
                     float o = s / 79.f, chord = (t - .24f) / .095f, taper = 1 - .72f * o * o;
@@ -184,12 +176,12 @@ static void whale(bool first) {
                     float lit = (p.z > 0 ? .62f : .30f) + .55f * near + .22f * edge;
                     splat(p.x, p.y, p.z + 2, lit * .55f, lit * .78f, lit * .98f, lit * .85f);
                 }
-        if (t > .60f && t < .69f) { // small dorsal
+        if (t > .60f && t < .69f) {
             float o = (t - .60f) / .09f, tall = .036f * L * powf(o, .7f) * step3(1, .72f, o);
             for (int s = 0; s < 10; s++)
                 splat(cx0 + U.x * (r + tall * s / 9), cy0 + U.y * (r + tall * s / 9), cz + U.z * r + 3, .17f, .28f, .42f, .42f);
         }
-        if (t > .90f) // flukes
+        if (t > .90f)
             for (int s = -110; s <= 110; s++) {
                 float o = s / 110.f, a0 = fabsf(o), c = (t - .90f) / .10f, lead = .115f * a0 * a0 + .02f * a0, wide = .085f * (1 - a0 * .86f) * (1 - .30f * expf(-sq(a0 * 9)));
                 float back = (lead + c * wide) * L, out = o * .165f * L, lift = L * .035f * a0 * sinf(whale_t - 5.2f) * beat;
@@ -218,7 +210,7 @@ static void whale(bool first) {
                 R = mixf(field[1][k], .02f, haze), G = mixf(field[2][k], .16f, haze) + ray * .10f, B = mixf(field[3][k], .28f, haze) + ray * .12f;
                 d = field[4][k], ch = 0;
             }
-            for (int q = 0; q < 1 && r < .16f; q++) { // krill crowding the light
+            for (int q = 0; q < 1 && r < .16f; q++) {
                 float s = lattice(i * 3 + (int)(flow * 6 + g * 3), j * 5);
                 if (s > .90f - orb * .10f && r > .012f)
                     ch = s > .97f ? '*' : '\'', R += orb * .9f, G += orb * .75f, B += orb * .45f;
@@ -227,7 +219,6 @@ static void whale(bool first) {
         }
 }
 
-// ---- wheat: gusts travel through the field as a damped wave from the pointer.
 static void wheat(bool first) {
     float *lean = field[0], *rate = field[1];
     const int hz = (int)(GH * .40f);
@@ -268,7 +259,6 @@ static void wheat(bool first) {
                 float e = j - hill < 1 ? glow : 0;
                 R = .14f + .34f * glow + e * .3f, G = .08f + .13f * glow + e * .1f, B = .16f + .03f * glow, d = .30f + .2f * glow, ch = e > .3f ? '^' : 0;
             }
-            // a lone oak on the rise
             float tx = (i - GW * .255f - par * .4f) * CW / (PH * .001f) / 1000, ty = (hz * CH - y) / PH;
             float crown = hypotf(tx / 1.35f, (ty - .185f) * 1.12f) + .035f * (noise(i * .45f, j * .7f) - .5f) + .018f * (noise(i * 1.1f, j * 1.3f) - .5f);
             bool trunk = fabsf(tx + .012f * sinf(ty * 30)) < .0085f + .012f * sq(sat(1 - ty * 12)) && ty < .15f && ty > -.01f;
@@ -278,7 +268,6 @@ static void wheat(bool first) {
             }
             cell(i, j, ch ? ch : shade(d, g), R, G, B);
         }
-    // stalks, far to near, each a leaning stroke with a heavy ear
     uint32_t id = 0;
     for (float y = hz; y < GH + 22; y += .50f + (y - hz) * .072f) {
         float near = (y - hz) / (GH - hz), tall = 1.6f + 15.5f * powf(near, 1.12f), pitch = 1.05f + 2.1f * near;
@@ -299,7 +288,7 @@ static void wheat(bool first) {
                     continue;
                 bool top = s > n - ear;
                 float c0 = tone * (.16f + .84f * t * t) * (.60f + .55f * sun) + (top ? .22f + .25f * sun : 0) ;
-                c0 *= 1 + fmaxf(-.55f, fminf(.95f, bend * 1.15f)) * (.35f + .65f * t); // gusts flash and darken
+                c0 *= 1 + fmaxf(-.55f, fminf(.95f, bend * 1.15f)) * (.35f + .65f * t);
                 c0 = fminf(c0, 1.02f) * (.72f + .5f * patch);
                 float R = c0 * 1.45f, G = c0 * .86f, B = c0 * .22f;
                 R = mixf(R, .74f * (.45f + .7f * sun), fog * .8f), G = mixf(G, .38f * (.5f + .7f * sun), fog * .8f), B = mixf(B, .20f, fog * .8f);
@@ -312,7 +301,6 @@ static void wheat(bool first) {
     }
 }
 
-// ---- forest: your pointer is a lantern hanging between rows of pines.
 #define FL 6
 static float *trees[FL];
 static int FW;
@@ -332,7 +320,7 @@ static void plant(void) {
             for (int j = MAX(0, (int)top); j < GH && j < foot + 2; j++) {
                 float down = (j - top) / (foot - top), c0 = x + tilt * (foot - j), w = wide * (.55f + .5f * down) + (j > foot - 3 ? (j - foot + 3) * .5f * near : 0);
                 float bough = 0;
-                if (down < .80f && q < 4) { // tiers of drooping needles
+                if (down < .80f && q < 4) {
                     float tier = j * (.42f - .035f * q) + rand1(s + 3) * 3, z = tier - floorf(tier);
                     bough = reach * (.12f + .88f * down) * (.30f + .70f * z) * (.62f + .55f * lattice(j, (int)s & 1023)) * step3(.82f, .55f, down);
                 }
@@ -340,13 +328,13 @@ static void plant(void) {
                     float o = fabsf(i + .5f - c0);
                     float *a = m + j * FW + i;
                     if (o < w + .35f)
-                        *a = 1 + sat((i + .5f - c0) / (w + .4f) * .5f + .5f) * .98f; // 1..2 bark, by side
+                        *a = 1 + sat((i + .5f - c0) / (w + .4f) * .5f + .5f) * .98f;
                     else if (o < bough && *a < 1)
                         *a = fmaxf(*a, .30f + .65f * lattice(i * 3, j * 7 + q));
                 }
             }
         }
-        for (int i = 0; i < FW; i++) { // undergrowth
+        for (int i = 0; i < FW; i++) {
             float h = ground0 + 3 * noise(i * .05f, q) - (1.5f + 5 * near) * sq(noise(i * (.42f - .25f * near), q * 9 + 3)) - (1 + 3 * near) * lattice(i, q) * .7f;
             for (int j = MAX(0, (int)h); j < GH; j++)
                 if (m[j * FW + i] < 1 || j > ground0 + 1)
@@ -361,7 +349,7 @@ static void forest(bool first) {
     int off[FL], lift[FL];
     for (int q = 0; q < FL; q++)
         off[q] = 20 + GW / 6 + (int)roundf(u * GW * (.018f + .042f * q * (1 + .25f * q) * .5f)), lift[q] = (int)roundf(vv * q * 1.3f);
-    const int hang = 3; // the lantern swings between rows 3 and 4
+    const int hang = 3;
     for (int j = 0, k = 0; j < GH; j++)
         for (int i = 0; i < GW; i++, k++) {
             float x = (i + .5f) * CW, y = (j + .5f) * CH, dx = (gx1 - x) / PH, dy = (gy1 - y) / PH, r = hypotf(dx, dy), g = grain[k];
@@ -383,7 +371,7 @@ static void forest(bool first) {
                 float hit = (glow * 1.55f + wide * .42f) * fall;
                 if (m >= 1) {
                     float side = (m - 1) * 2 - 1, face = sat(.40f + side * (dx > 0 ? 1 : -1) * sat(fabsf(dx) * 14) * .75f), bark = .55f + .75f * lattice(i + off[q], (j + lift[q]) / 2 + q * 50);
-                    if (q > hang) // near trunks stay black with a burning edge
+                    if (q > hang)
                         hit = glow * .85f * step3(.55f, 1, side * (dx > 0 ? 1 : -1));
                     else
                         hit *= .25f + face * 1.05f;
@@ -403,7 +391,7 @@ static void forest(bool first) {
             }
             float veil = (q < hang ? .34f : .10f) * wide * wide * mist * 1.5f + glow * glow * (q <= hang ? .34f : .05f);
             R += veil * 1.0f, G += veil * .60f, B += veil * .22f, d += veil * .8f;
-            if (q <= hang || r < .02f) { // the flame and its cage
+            if (q <= hang || r < .02f) {
                 float core = expf(-r * r * 5200);
                 R += core * 1.5f, G += core * 1.25f, B += core * .7f;
                 if (r < .030f && q <= hang)
@@ -411,7 +399,6 @@ static void forest(bool first) {
             }
             cell(i, j, ch ? ch : shade(d, g), R, G, B);
         }
-    // eyes in the dark that shut when the light comes close
     for (int n = 0; n < 9; n++) {
         int i = GW * (.05f + .90f * rand1(n * 17 + 3)) - off[2] + off[0], j = GH * (.56f + .17f * rand1(n * 29 + 8));
         float r = hypotf((i + .5f) * CW - gx1, (j + .5f) * CH - gy1) / PH, a = step3(.27f, .42f, r) * step3(1.15f, .60f, r);
@@ -420,7 +407,7 @@ static void forest(bool first) {
         int look0 = gx1 > i * CW;
         cell(i, j, look0 ? '.' : 'o', a * .95f, a * .85f, a * .25f), cell(i + 2, j, look0 ? 'o' : '.', a * .95f, a * .85f, a * .25f);
     }
-    for (int n = 0; n < 34; n++) { // moths trailing the lantern
+    for (int n = 0; n < 34; n++) {
         Point p = wake(1 + n % 18);
         float a = rand1(n) * tau + flow * (3 + 5 * rand1(n + 50)) * (n & 1 ? 1 : -1), r = PH * (.035f + .13f * rand1(n + 90));
         int i = (p.x * S + cosf(a) * r * 1.3f) / CW, j = (p.y * S + sinf(a * 1.3f + n) * r * .8f) / CH;
@@ -429,7 +416,6 @@ static void forest(bool first) {
     }
 }
 
-// ---- swarm: starlings at dusk, a folding sheet of birds that hunts the pointer.
 #define SN 4200
 #define SR 52
 static Point ribbon[SR];
@@ -467,7 +453,6 @@ static void swarm(bool first) {
         int k0 = MAX(0, k - 3), k1 = MIN(SR - 1, k + 4);
         float tx = ribbon[k0].x - ribbon[k1].x, ty = ribbon[k0].y - ribbon[k1].y, l = 1 / fmaxf(hypotf(tx, ty), 1e-4f);
         tx *= l, ty *= l;
-        // a thin sheet, twisted along its length, swelling and pinching as it flies
         float swell = (.022f + .125f * powf(sinf(3.1416f * powf(t, .72f)), 1.3f)) * (.45f + 1.15f * noise(t * 3.6f - beat * .5f + 30, beat * .23f));
         float fold = t * 4.6f - beat * .62f + .9f * sinf(t * 7 + beat * .4f), u = a * fabsf(a) * .35f + a * .75f;
         float side = swell * (u * cosf(fold) + b * .22f), deep = swell * (u * sinf(fold) + b * .2f);
@@ -508,7 +493,6 @@ static void swarm(bool first) {
             float land = shore - .012f - .030f * noise(x / PH * 4, 2) - .014f * noise(x / PH * 21, 7) - (noise(x / PH * 2.2f, 11) > .55f ? .020f * lattice(i, 3) : 0);
             if (v > land && v < 2 * shore - land - .010f)
                 R = .085f + .10f * glow, G = .050f + .03f * glow, B = .115f, d = .55f, ch = v < shore ? 0 : '=';
-            // reeds in front
             float reed = 1.02f - .20f * sq(sat(fabsf(x / PW - .52f) * 2.1f)) * (.45f + .75f * lattice(i, 77)) - .02f * lattice(i, 78);
             if (v > reed)
                 R = .050f, G = .030f, B = .075f, d = .6f, ch = v < reed + .016f ? (lattice(i, 5) > .5f ? 'Y' : 'i') : lattice(i, j / 3) > .5f ? '|' : '/';
@@ -517,7 +501,7 @@ static void swarm(bool first) {
                 int m = (int)((2 * shore * PH - y) / CH);
                 a = m >= 0 && m < GH && v < reed ? den[m * GW + i] * .35f : 0;
             } else
-                for (int e = -1; e <= 1; e++) // soft body where they crowd
+                for (int e = -1; e <= 1; e++)
                     if (i > 0 && i < GW - 1 && j + e >= 0 && j + e < GH)
                         q += den[(j + e) * GW + i - 1] + den[(j + e) * GW + i + 1] + (e ? den[(j + e) * GW + i] : 0);
             float shadow = expf(-(a * .80f + q * .085f));
@@ -531,7 +515,6 @@ static void swarm(bool first) {
         }
 }
 
-// ---- city: wind the rain with the pointer; windows wake up as you pass them.
 static struct {
     float y, z, x;
 } rain[1400];
@@ -566,7 +549,7 @@ static void city(bool first) {
             float smog = fbm(x / PH * 1.7f + u * .2f, v * 2.6f + 4), low = sat(row / (float)sj);
             float R = .085f + 1.00f * low * low * (.35f + smog), G = .075f + .36f * low * low * (.35f + smog), B = .230f + .60f * low * (.4f + .7f * smog), d = .18f + .62f * low * low * (.4f + smog);
             char ch = 0;
-            for (int q = 2; q >= 0; q--) { // near to far
+            for (int q = 2; q >= 0; q--) {
                 int a = col + 4000 + (int)roundf(u * (5 + 15 * q)), span = 11 + 6 * q, id = a / span, in = a % span;
                 float seed = lattice(id, q * 31 + 7), tallest = .20f + .20f * q * .5f, wide = span - 1 - (int)(lattice(id, q * 3) * 3 * (q < 2));
                 float roof = sj * (1 - (q == 2 ? .20f + .42f * sq(seed) : q == 1 ? .34f + .38f * seed : .46f + .44f * sq(seed)) * 1.02f) + v0 * q * 3 + tallest * 0;
@@ -595,7 +578,6 @@ static void city(bool first) {
                     d += lit * .8f, ch = lit > .55f ? '#' : lit > .25f ? '=' : lit > .05f ? '-' : '.';
                 } else if (!ch)
                     ch = in == 0 || in == wide - 1 ? '|' : 0;
-                // vertical neon on some of the front towers
                 if (q == 2 && seed > .30f && in >= wide - 4 && in < wide - 2 && row > top + 4 && row < top + 15 + 6 * seed) {
                     static const char sign[] = "NOODLE*BAR*24H*RAMEN*HOTEL*TAXI*";
                     float n = .72f + .28f * sinf(flow * 13 + id);
@@ -614,7 +596,7 @@ static void city(bool first) {
             wet[k] = 0;
             cell(i, j, ch ? ch : shade(d, g), R, G, B);
         }
-    for (int n = 0; n < 1400; n++) { // rain leans with the wind you make
+    for (int n = 0; n < 1400; n++) {
         float z = rain[n].z, speed = 2.6f * z * sat(coast * 2.4f);
         rain[n].y += speed, rain[n].x += gale * speed * 2.0f;
         if (rain[n].y > GH)

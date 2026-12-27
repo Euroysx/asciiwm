@@ -1,9 +1,3 @@
-//! Windows nobody has touched since their first placement. Nothing at map time
-//! tells a splash screen from an app's main window, so a window that turns out
-//! to be one has to leave no trace: while it is young and leads its app, the
-//! app's next windows anchor where it anchored, not on it, and a stand-in slot
-//! it adopted goes back to the app's next window when it goes away.
-
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -21,30 +15,21 @@ use super::relaunch::RelaunchPlace;
 use super::{AsciiWm, StageWindow, SuspendedWindow};
 use crate::surface_tree::focus_belongs_to_toplevel;
 
-/// How long an untouched window stays young: a splash loading a project can
-/// outlast several seconds, and a long grace costs little.
 pub(crate) const YOUNG_GRACE: Duration = Duration::from_secs(30);
 
 #[derive(Debug)]
 struct YoungWindow {
     placed_at: Instant,
-    /// Placed while its app had no real window: the app's next windows anchor
-    /// on [`Self::anchor`] instead of on it.
     leads: bool,
-    /// Its own focus snapshot from map time, or the one a redirect gave it.
     anchor: Option<StageWindow>,
     slot: Option<AdoptedSlot>,
 }
 
-/// The stand-in slot a young window adopted, as it stood before the adoption.
 #[derive(Debug)]
 struct AdoptedSlot {
     standin: Rc<SuspendedWindow>,
-    /// The stand-in's body position.
     pos: CanvasLoc,
     place: RelaunchPlace,
-    /// A window leading the app was placed fresh since the adoption: it stands
-    /// beside the slot, so the slot stays lost.
     blocked: bool,
 }
 
@@ -66,20 +51,16 @@ impl YoungWindows {
         self.0.get(window).filter(|y| y.young())
     }
 
-    /// Drop the records past the grace, so that the input paths skip their
-    /// lookups again once the last placement is that old.
     fn prune(&mut self) {
         self.0.retain(|_, y| y.young());
     }
 }
 
 impl AsciiWm {
-    /// The user acted on `window`, so it is no longer young.
     pub fn touch_young_window(&mut self, window: &Window) {
         self.young_windows.0.remove(window);
     }
 
-    /// [`Self::touch_young_window`] for the canvas window under the pointer.
     pub(crate) fn touch_young_window_under_pointer(&mut self) {
         self.young_windows.prune();
         if self.young_windows.0.is_empty() || self.pointer_over.is_screen_space() {
@@ -91,7 +72,6 @@ impl AsciiWm {
         }
     }
 
-    /// [`Self::touch_young_window`] for the window holding the keyboard.
     pub(crate) fn touch_focused_young_window(&mut self) {
         self.young_windows.prune();
         if self.young_windows.0.is_empty() {
@@ -102,8 +82,6 @@ impl AsciiWm {
         }
     }
 
-    /// Start `window`'s youth at its first placement. `anchor` is its focus
-    /// snapshot; an adopter has a stand-in's slot instead and redirects nobody.
     pub(super) fn record_young_window(
         &mut self,
         window: &Window,
@@ -134,10 +112,6 @@ impl AsciiWm {
         );
     }
 
-    /// `window` was placed fresh rather than into a stand-in's slot. If it
-    /// leads its app it stands beside wherever a slot of the app would come
-    /// back: a young adopter of the app keeps its slot, and a slot already
-    /// given back goes.
     pub(super) fn window_placed_fresh(&mut self, window: &Window) {
         let app_id = window.app_id_or_class().unwrap_or_default();
         if app_id.is_empty()
@@ -158,8 +132,6 @@ impl AsciiWm {
         self.dismiss_returned_slots(&app_id);
     }
 
-    /// Whether `app_id` has a placed client window, other than `window`, that
-    /// is not young.
     fn app_has_real_window(&self, window: &Window, app_id: &str) -> bool {
         self.stage.windows().filter_map(|w| w.client()).any(|w| {
             w != window
@@ -171,8 +143,6 @@ impl AsciiWm {
         })
     }
 
-    /// An adopter holds a stand-in's slot, so it redirects nobody. It keeps the
-    /// stand-in, at its body position `pos`, to give back if it goes away young.
     pub(super) fn young_window_adopted(
         &mut self,
         window: &Window,
@@ -192,21 +162,12 @@ impl AsciiWm {
         }
     }
 
-    /// Whether nobody has touched `window` since its placement, within the
-    /// grace.
     pub(super) fn is_young(&self, window: &Window) -> bool {
         self.young_windows.get(window).is_some()
     }
 
-    /// As `toplevel_destroyed` tears down `window`, give back the stand-in slot
-    /// it adopted if it goes away young: it was a splash, and the app's next
-    /// window is due in the slot. The same stand-in stands again in the
-    /// window's place, its relaunch pending without a spawn. Returns whether it
-    /// did, for the caller to end the teardown as after a suspend conversion.
     pub(crate) fn give_back_slot(&mut self, window: &Window, surface: &WlSurface) -> bool {
         let now = Instant::now();
-        // Peeked, not taken: a refused give-back leaves them to the suspend
-        // conversion.
         let marked = self
             .suspend_marks
             .get(&surface.id())
@@ -230,18 +191,12 @@ impl AsciiWm {
         let was_focused = self
             .window_focus_surface()
             .is_some_and(|t| focus_belongs_to_toplevel(&t.0, surface));
-        // Crossfade the window over the stand-in taking its place, captured
-        // ahead of the stage surgery.
         self.snapshot_closing_window(window, surface, None, Point::default(), true);
-        // The element keeps its id through the replace, so the stand-in would
-        // otherwise wear the adoption's chase.
         if let Some(id) = self.stage.id_of(window) {
             self.window_animations.remove(id);
             self.drop_resize_crossfade(id);
         }
         let sid = slot.standin.id;
-        // The adoption's fade holds this same stand-in, which would draw it
-        // twice.
         self.standin_fades.retain(|fade| fade.suspended.id != sid);
         self.release_fit_push(window);
         self.stage
@@ -255,10 +210,6 @@ impl AsciiWm {
         true
     }
 
-    /// Where `window` anchors when its focus `snapshot` is a young canvas
-    /// window leading `window`'s app, whose own anchor can still serve: that
-    /// anchor, with the app's young windows, which the search must not anchor
-    /// on.
     pub(super) fn redirected_anchor(
         &self,
         window: &Window,
@@ -286,8 +237,6 @@ impl AsciiWm {
         Some((anchor, siblings))
     }
 
-    /// The anchor a dying young leading window on `surface` leaves the windows
-    /// still waiting with it as their focus snapshot.
     pub(super) fn anchor_left_behind(&self, surface: &WlSurface) -> Option<StageWindow> {
         self.young_windows
             .0
@@ -296,7 +245,6 @@ impl AsciiWm {
             .and_then(|(_, y)| y.anchor.clone())
     }
 
-    /// Drop the record of the window on `surface`, which is going away.
     pub(crate) fn forget_young_window(&mut self, surface: &WlSurface) {
         self.young_windows
             .0

@@ -1,4 +1,3 @@
-// Acid lava — low-saturation ember veins over dark crust
 precision highp float;
 
 varying vec2 v_coords;
@@ -38,11 +37,9 @@ void main() {
 
     float base   = fbm(uv * 1.1 + drift);
     float detail = fbm(uv * 2.2 - drift * 1.2 + vec2(base));
-    // Higher frequency layer warped by base+detail to form crack-like veins
     float veins  = fbm(uv * 3.0 + vec2(detail, base) * 1.8 - vec2(0.0, u_time * 0.03));
 
     float molten = smoothstep(0.42, 0.68, base + detail * 0.35);
-    // Thin bright lines at the 0.52 contour of the vein noise
     float cracks = 1.0 - smoothstep(0.08, 0.18, abs(veins - 0.52));
     float ember  = molten * (0.60 + cracks * 0.65);
 

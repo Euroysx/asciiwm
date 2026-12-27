@@ -1,13 +1,3 @@
-//! The `pass_mouse` window rule: a compositor mouse binding the window under
-//! the pointer claims is discarded, and the press or scroll takes the ordinary
-//! unbound path to the app instead. Every scenario asserts from the two sides a
-//! user can see — what the client received, and whether the compositor acted
-//! (grab, zoom, fullscreen) — never on the lookup that decided it.
-//!
-//! The rule is re-resolved against the live config on every event, so a reload
-//! applies without remapping the window; the SSD title bar stays with the
-//! compositor whatever the rule says.
-
 use asciiwm::config::{BTN_LEFT, BTN_RIGHT};
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point};
@@ -24,12 +14,9 @@ use super::{
     window_by_app_id,
 };
 
-/// evdev codes, the space `key_press` reports in. Super is the default
-/// `mod_key`, so it is what a `mod+…` binding needs held.
 const KEY_LEFTALT: u32 = 56;
 const KEY_LEFTMETA: u32 = 125;
 
-/// `wl_pointer.button_state` on the wire, as the client records it.
 const PRESSED: u32 = 1;
 const RELEASED: u32 = 0;
 
@@ -51,23 +38,18 @@ app_id = "app"
 pass_mouse = true
 "#;
 
-/// The continuous scroll trigger a wheel reports, which is what the default
-/// `mod+wheel-scroll` zoom is bound to.
 const CLAIM_WHEEL_SCROLL: &str = r#"
 [[window_rules]]
 app_id = "app"
 pass_mouse = ["mod+wheel-scroll"]
 "#;
 
-/// A trackpad scrolls under its own trigger, not the wheel's.
 const CLAIM_TRACKPAD_SCROLL: &str = r#"
 [[window_rules]]
 app_id = "app"
 pass_mouse = ["mod+trackpad-scroll"]
 "#;
 
-/// Pick mode armed with a claim: below the threshold the window has no pointer
-/// focus to forward to, so the binding must survive.
 const CLAIM_BELOW_INTERACT_MIN: &str = r#"
 [zoom]
 interact_min = 0.5
@@ -77,7 +59,6 @@ app_id = "app"
 pass_mouse = ["alt+left"]
 "#;
 
-/// The notch site's own pick-mode case: a claim armed below `interact_min`.
 const NOTCH_CLAIMED_BELOW_INTERACT_MIN: &str = r#"
 [zoom]
 interact_min = 0.5
@@ -105,8 +86,6 @@ size = [400, 300]
 pass_mouse = ["alt+left"]
 "#;
 
-/// A pin with the resize border off and no border drawn, beside a canvas
-/// window that claims `alt+left`.
 const PIN_BESIDE_CLAIM_NO_BORDER_RESIZE: &str = r#"
 [mouse]
 resize_on_border = false
@@ -121,9 +100,6 @@ app_id = "app"
 pass_mouse = ["alt+left"]
 "#;
 
-/// [`PIN_BESIDE_CLAIM_NO_BORDER_RESIZE`] with an 8 px border drawn round the
-/// pin: the only ring the option leaves it. Its frame grows by the border on
-/// every side, so its content stays 400x300.
 const BORDERED_PIN_BESIDE_CLAIM_NO_BORDER_RESIZE: &str = r#"
 [mouse]
 resize_on_border = false
@@ -147,8 +123,6 @@ size = [400, 300]
 pass_mouse = ["mod+wheel-scroll"]
 "#;
 
-/// A wheel notch bound to an action, which is the discrete site — a separate
-/// lookup from the continuous `wheel-scroll` one below it.
 const NOTCH_FULLSCREEN: &str = r#"
 [mouse.on-window]
 "alt+wheel-down" = "toggle-fullscreen"
@@ -163,7 +137,6 @@ app_id = "app"
 pass_mouse = ["alt+wheel-down"]
 "#;
 
-/// Canvas-space center of `window`'s current geometry.
 fn center_of(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     let pos = f.state().stage.position_of_i32(window).expect("staged");
     let size = window.geometry().size;
@@ -182,26 +155,21 @@ fn grab_is<G: smithay::input::pointer::PointerGrab<AsciiWm>>(f: &mut Fixture) ->
         .unwrap_or(false)
 }
 
-/// Every `wl_pointer.button` the client has received so far.
 fn client_buttons(f: &mut Fixture, id: ClientId) -> Vec<(u32, u32)> {
     f.double_roundtrip(id);
     f.client(id).state.pointer_buttons.clone()
 }
 
-/// The vertical scroll amounts the client has received so far.
 fn client_axes(f: &mut Fixture, id: ClientId) -> Vec<f64> {
     f.double_roundtrip(id);
     f.client(id).state.pointer_axes.clone()
 }
 
-/// A single mapped 400x300 window on one output.
 fn mapped_window(f: &mut Fixture) -> (ClientId, Window) {
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
     map_window(f, id, "app", (400, 300));
     let window = window_by_app_id(f, "app").unwrap();
-    // Mapping aims the navigate-to animation at the new window, so the zoom
-    // scenarios below would read its target rather than the scroll's.
     f.state().with_output_state(|os| {
         os.camera_target = None;
         os.zoom_target = None;
@@ -209,13 +177,11 @@ fn mapped_window(f: &mut Fixture) -> (ClientId, Window) {
     (id, window)
 }
 
-/// Hold `held` (a modifier keycode) and rest the pointer on canvas-space `at`.
 fn aim_and_hold(f: &mut Fixture, held: u32, at: Point<f64, Logical>) {
     key_press(f, held);
     pointer_to(f, &FakeDevice::mouse(), at);
 }
 
-/// The middle of `window`'s SSD title bar, which sits above its geometry.
 fn title_bar_point(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     let loc = f.state().stage.position_of_i32(window).expect("staged");
     let bar = f.state().config.decorations.title_bar_height as f64;
@@ -225,7 +191,6 @@ fn title_bar_point(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     ))
 }
 
-/// [`mapped_window`] with the pointer resting on its center and `held` down.
 fn window_under_pointer(f: &mut Fixture, held: u32) -> (ClientId, Window) {
     let (id, window) = mapped_window(f);
     let target = center_of(f, &window);
@@ -233,11 +198,6 @@ fn window_under_pointer(f: &mut Fixture, held: u32) -> (ClientId, Window) {
     (id, window)
 }
 
-/// A listed combo over the window is handed to the app: it lands on the client
-/// as a real `wl_pointer.button` instead of starting the compositor's `alt+left`
-/// move. Forwarding a press installs smithay's own click grab, so the second
-/// half's observable is the window standing still under a drag, not the absence
-/// of a grab.
 #[test]
 fn a_claimed_drag_reaches_the_client_and_leaves_the_window_put() {
     let mut f = Fixture::with_config(config(CLAIM_ALT_LEFT));
@@ -260,8 +220,6 @@ fn a_claimed_drag_reaches_the_client_and_leaves_the_window_put() {
     );
 }
 
-/// Control for the two above: with no rule the same drag is the compositor's,
-/// so it moves the window and the app never hears about it.
 #[test]
 fn an_unclaimed_drag_moves_the_window_and_stays_off_the_wire() {
     let mut f = Fixture::new();
@@ -284,8 +242,6 @@ fn an_unclaimed_drag_moves_the_window_and_stays_off_the_wire() {
     );
 }
 
-/// A list claims only what it lists: `alt+right` is still the compositor's
-/// resize binding over a window that passed `alt+left`.
 #[test]
 fn a_combo_outside_the_list_still_binds() {
     let mut f = Fixture::with_config(config(CLAIM_ALT_LEFT));
@@ -299,8 +255,6 @@ fn a_combo_outside_the_list_still_binds() {
     );
 }
 
-/// `pass_mouse = true` reaches bindings from the `anywhere` context too — the
-/// default `mod+left` pan is claimed over the window like any other.
 #[test]
 fn passing_everything_claims_an_anywhere_binding() {
     let mut f = Fixture::with_config(config(CLAIM_EVERYTHING));
@@ -325,8 +279,6 @@ fn an_unclaimed_anywhere_binding_still_pans() {
     assert!(grab_is::<PanGrab>(&mut f), "mod+left pans the viewport");
 }
 
-/// A claimed scroll forwards as a scroll: the default `mod+wheel-scroll` zoom
-/// never fires and the wheel reaches the app.
 #[test]
 fn a_claimed_scroll_reaches_the_client_without_zooming() {
     let mut f = Fixture::with_config(config(CLAIM_WHEEL_SCROLL));
@@ -346,7 +298,6 @@ fn a_claimed_scroll_reaches_the_client_without_zooming() {
     );
 }
 
-/// Control: without the rule the same wheel notch is the zoom binding.
 #[test]
 fn an_unclaimed_scroll_zooms() {
     let mut f = Fixture::new();
@@ -364,8 +315,6 @@ fn an_unclaimed_scroll_zooms() {
     );
 }
 
-/// A trackpad scrolls under `trackpad-scroll`, not `wheel-scroll`, and a claim
-/// on that trigger hands it over: the default `mod` pan never runs.
 #[test]
 fn a_claimed_trackpad_scroll_reaches_the_client_without_panning() {
     let mut f = Fixture::with_config(config(CLAIM_TRACKPAD_SCROLL));
@@ -401,8 +350,6 @@ fn an_unclaimed_trackpad_scroll_pans() {
     );
 }
 
-/// The discrete wheel-notch site is a separate lookup from the continuous one,
-/// and a claim covers it too — the bound action never runs.
 #[test]
 fn a_claimed_wheel_notch_runs_no_action() {
     let mut f = Fixture::with_config(config(NOTCH_FULLSCREEN_CLAIMED));
@@ -435,8 +382,6 @@ fn an_unclaimed_wheel_notch_runs_its_action() {
     );
 }
 
-/// The rule resolves against the live config on every press, so a reload takes
-/// effect on a window that was mapped before the rule existed.
 #[test]
 fn a_reloaded_rule_applies_without_remapping_the_window() {
     let mut f = Fixture::new();
@@ -451,15 +396,9 @@ fn a_reloaded_rule_applies_without_remapping_the_window() {
         "the reloaded rule must apply to a window that was already mapped"
     );
 
-    // Every reload queues a mode intent for the output, and only the udev
-    // render loop drains it — drain it by hand to end at the leak baseline.
     f.state().pending_mode_changes.clear();
 }
 
-/// Compositor chrome is never passed: `alt+right` on the title bar of a
-/// claiming window still runs the compositor's resize. Right is the
-/// discriminating button — the decoration branch ignores it, so this is the
-/// half a left-only chrome check would drop.
 #[test]
 fn a_claimed_combo_on_the_title_bar_still_resizes_the_window() {
     let mut f = Fixture::with_config(config(CLAIM_ALT_RIGHT));
@@ -481,9 +420,6 @@ fn a_claimed_combo_on_the_title_bar_still_resizes_the_window() {
     );
 }
 
-/// Below `interact_min` a canvas window has no pointer focus, so a claim there
-/// would leave the click doing nothing at all. The binding wins instead, which
-/// is what the same press does with no rule (see `interact_min.rs`).
 #[test]
 fn a_claim_below_interact_min_leaves_the_binding_alone() {
     let mut f = Fixture::with_config(config(CLAIM_BELOW_INTERACT_MIN));
@@ -505,9 +441,6 @@ fn a_claim_below_interact_min_leaves_the_binding_alone() {
     );
 }
 
-/// The wheel notch has no OnCanvas retry of its own, so a claim below
-/// `interact_min` would leave the notch dead. The bound action runs instead,
-/// exactly as it does with no rule at all.
 #[test]
 fn a_claimed_notch_below_interact_min_still_runs_its_action() {
     let mut f = Fixture::with_config(config(NOTCH_CLAIMED_BELOW_INTERACT_MIN));
@@ -525,10 +458,6 @@ fn a_claimed_notch_below_interact_min_still_runs_its_action() {
     );
 }
 
-/// A screen-pinned window is dispatched through its own screen-space arm, which
-/// resolves the claim separately. The forward there also installs a
-/// `ScreenSpaceClickGrab`, so "the pin stayed put" is the observable, not the
-/// absence of a grab.
 #[test]
 fn a_claimed_press_on_a_pinned_window_reaches_the_client_without_dragging_it() {
     let mut f = Fixture::with_config(config(PIN_AND_CLAIM));
@@ -568,10 +497,6 @@ fn an_unclaimed_press_on_a_pinned_window_drags_it() {
     );
 }
 
-/// With `resize_on_border` off what is left of a pin's margin is its drawn
-/// border, chrome that resizes nothing: still the pin's, and never
-/// `pass_mouse`'s to give. A claiming window drawn behind the border must not
-/// take the binding away from the pin.
 #[test]
 fn a_claim_behind_a_pins_drawn_border_leaves_the_binding_to_the_pin() {
     let mut f = Fixture::with_config(config(BORDERED_PIN_BESIDE_CLAIM_NO_BORDER_RESIZE));
@@ -619,8 +544,6 @@ fn a_claim_behind_a_pins_drawn_border_leaves_the_binding_to_the_pin() {
     );
 }
 
-/// With the option off and no border drawn nothing of the pin is beside it, so
-/// the claiming window drawn there claims the press as on its own content.
 #[test]
 fn without_resize_on_border_a_claim_beside_a_borderless_pin_gets_the_press() {
     let mut f = Fixture::with_config(config(PIN_BESIDE_CLAIM_NO_BORDER_RESIZE));
@@ -668,8 +591,6 @@ fn without_resize_on_border_a_claim_beside_a_borderless_pin_gets_the_press() {
     );
 }
 
-/// The pinned arm of the claim's window lookup, which the button path resolves
-/// earlier and so never reaches: a scroll over a pinned window still finds it.
 #[test]
 fn a_claimed_scroll_over_a_pinned_window_does_not_zoom() {
     let mut f = Fixture::with_config(config(PIN_AND_CLAIM_SCROLL));
@@ -689,8 +610,6 @@ fn a_claimed_scroll_over_a_pinned_window_does_not_zoom() {
     );
 }
 
-/// A fullscreen window resolves its own claim (the fullscreen branch returns
-/// before the canvas one runs), and the forward there leaves fullscreen intact.
 #[test]
 fn a_claimed_press_on_a_fullscreen_window_reaches_the_client() {
     let mut f = Fixture::with_config(config(CLAIM_ALT_LEFT));
@@ -716,8 +635,6 @@ fn a_claimed_press_on_a_fullscreen_window_reaches_the_client() {
     );
 }
 
-/// The fullscreen scroll site resolves its own claim as well: `mod+wheel-scroll`
-/// is the zoom binding, which would exit fullscreen and zoom the restored canvas.
 #[test]
 fn a_claimed_scroll_on_a_fullscreen_window_reaches_the_client() {
     let mut f = Fixture::with_config(config(CLAIM_WHEEL_SCROLL));
@@ -742,9 +659,6 @@ fn a_claimed_scroll_on_a_fullscreen_window_reaches_the_client() {
     );
 }
 
-/// The notch site's subject on a fullscreen output is the fullscreen window,
-/// not whatever the parked canvas bbox puts under the pointer — so the pointer
-/// rests off that bbox here, where a canvas-space lookup would find nothing.
 #[test]
 fn a_claimed_notch_on_a_fullscreen_window_runs_no_action() {
     let mut f = Fixture::with_config(config(NOTCH_FULLSCREEN_CLAIMED));
@@ -764,8 +678,6 @@ fn a_claimed_notch_on_a_fullscreen_window_runs_no_action() {
     );
 }
 
-/// The positive control for the case above: with no `pass_mouse` rule, the
-/// same off-bbox notch runs the fullscreen toggle.
 #[test]
 fn an_unclaimed_notch_on_a_fullscreen_window_runs_its_action() {
     let mut f = Fixture::with_config(config(NOTCH_FULLSCREEN));

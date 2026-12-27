@@ -1,8 +1,3 @@
-//! `move-to-snap` / `resize-to-snap`: the keyboard walks between the stops
-//! drag snapping offers, every family at any distance. A move also walks to the
-//! side docks a gap off an adjacent neighbour's sides, a resize to half a gap
-//! before its middle.
-
 use std::collections::HashSet;
 
 use smithay::utils::Point;
@@ -13,11 +8,6 @@ use asciiwm::config::Direction;
 use asciiwm::layout::snap::{self, SnapRect, StopQuery};
 
 impl AsciiWm {
-    /// Move the focused canvas element along `dir` to the nearest stop past
-    /// where it sits, and bring the camera along if that leaves the viewport.
-    /// With no stop that way it nudges by `nudge_step` instead, the camera
-    /// scrolling along with it once its leading edge reaches `outer_gap` from
-    /// the usable edge.
     pub(crate) fn move_to_snap_focused(&mut self, dir: &Direction) {
         let Some((horizontal, forward)) = axis_of(dir) else {
             return;
@@ -32,9 +22,6 @@ impl AsciiWm {
         #[allow(clippy::mutable_key_type)]
         let excludes = HashSet::new();
         let (others, bar, bw) = self.snap_targets(&element, &excludes);
-        // The size the placement assumes, not committed geometry: the action
-        // prelude may have just exited fullscreen, and the client goes on
-        // reporting the output's size until it acks the restore.
         let size = self.placed_element_size(&element);
         let frame = super::fit::snap_rect_at(loc, size, bar, bw);
         let q = StopQuery {
@@ -48,17 +35,12 @@ impl AsciiWm {
         };
         let stop = snap::next_origin(from, forward, extent, &others, &q);
         let new_loc = match stop {
-            // The stop places the visual frame; the stage holds the content
-            // top-left, one border in and the bar down from it.
             Some(origin) if horizontal => {
                 CanvasLoc::truncated(Point::from((origin, loc.y()))) + Point::from((bw, 0))
             }
             Some(origin) => {
                 CanvasLoc::truncated(Point::from((loc.x(), origin))) + Point::from((0, bar + bw))
             }
-            // No clear stop means no window ahead in the perpendicular span:
-            // the one reaching furthest that way would offer a clear far dock.
-            // So the nudge can't land on a window either.
             None => {
                 let step = self.canvas_step(&element, self.config.nudge_step);
                 if step == 0 {
@@ -74,8 +56,6 @@ impl AsciiWm {
         };
         let new_loc = self.keyboard_move_element(&element, loc, new_loc);
 
-        // Judged where a flight still under way lands, not at its current
-        // frame: a pan heading for the previous stop would leave this one.
         let (camera, zoom) = self.landing_view();
         let landed = super::fit::snap_rect_at(new_loc, size, bar, bw);
         if stop.is_some() {
@@ -84,11 +64,6 @@ impl AsciiWm {
             }
             return;
         }
-        // As an edge pan carries a dragged window: it rides the `outer_gap`
-        // line while the canvas scrolls under it, only the way the window
-        // went, where parking every step would throw the view around. Shown
-        // at the size just judged, which a client that declined a resize is
-        // still drawn at.
         let pan = MinimalPan::LeadingEdge {
             horizontal,
             forward,
@@ -98,9 +73,6 @@ impl AsciiWm {
         }
     }
 
-    /// Move `element` from `from` toward `to`, as far as the fence lets it, and
-    /// return where it went. The user moved it, so a recenter it owes keeps the
-    /// corner it went to.
     pub(crate) fn keyboard_move_element(
         &mut self,
         element: &StageWindow,
@@ -115,10 +87,6 @@ impl AsciiWm {
         to
     }
 
-    /// The canvas px that `step` screen px cover for `element`, keeping the
-    /// sign and never rounding a nonzero step down to nothing. Measured at the
-    /// landing zoom of the active output if that view shows the element's
-    /// centre (the view move-to-snap scrolls), else of `output_for_window`.
     pub(crate) fn canvas_step(&self, element: &StageWindow, step: i32) -> i32 {
         if step == 0 {
             return 0;
@@ -142,10 +110,6 @@ impl AsciiWm {
         step.signum() * ((f64::from(step.unsigned_abs()) / zoom).round() as i32).max(1)
     }
 
-    /// Resize the focused canvas element by walking its right or bottom edge:
-    /// `right` / `down` grow it out to the next stop, never past the usable
-    /// area or over another window; `left` / `up` pull it back to the previous
-    /// one, or by `resize_step` with none inside the window.
     pub(crate) fn resize_to_snap_focused(&mut self, dir: &Direction) {
         let Some((horizontal, grow)) = axis_of(dir) else {
             return;
@@ -160,10 +124,6 @@ impl AsciiWm {
         let Some(output) = self.output_for_window(&element) else {
             return;
         };
-        // The fence `fill-window` grows inside, refused the same way for a
-        // window lying entirely outside it: `output_for_window` falls back to
-        // the active output for a window no viewport shows, and that
-        // viewport's far edge is no bound for a window screens away.
         let fence = self
             .usable_canvas_bounds(&output)
             .inset(self.config.outer_frame_inset(&output.name(), bw));
@@ -171,10 +131,6 @@ impl AsciiWm {
             return;
         }
         let q = self.stop_query(&frame, horizontal);
-        // A cell-rounding client answers short of, or past, the stop it was
-        // asked for. Walking on from that answer would re-ask for the same
-        // stop on every press, so the walk starts from whichever of the
-        // answered and requested edges is further along.
         let requested =
             super::fit::snap_rect_at(start.loc, self.requested_element_size(&element), bar, bw);
         let (edge, requested_edge, anchor, bound) = if horizontal {
@@ -186,8 +142,6 @@ impl AsciiWm {
             snap::next_grow_line(edge, edge.max(requested_edge), bound, &others, &q)
         } else {
             let from = edge.min(requested_edge);
-            // A zero step isn't a reliable no-op: from a declined request it
-            // would ask for that request again.
             let step = self.canvas_step(&element, self.config.resize_step);
             snap::next_shrink_line(from, anchor, bound, &others, &q)
                 .or_else(|| (step > 0).then_some(from - step as f64))
@@ -203,8 +157,6 @@ impl AsciiWm {
         self.step_resize(&element, start, &axis, (target - edge).round() as i32);
     }
 
-    /// The query for `frame`'s stops along one axis, with the alignment band a
-    /// drag at zoom 1 would use.
     fn stop_query(&self, frame: &SnapRect, horizontal: bool) -> StopQuery {
         let (perp_low, perp_high) = if horizontal {
             (frame.y_low, frame.y_high)
@@ -217,7 +169,6 @@ impl AsciiWm {
             perp_high,
             gap: self.config.snap_gap,
             align_band: self.config.snap_gap + self.config.snap_distance,
-            // The magnetism knobs tune a drag, not what the keyboard can reach.
             same_edge: true,
             edge_center: true,
             side_docks: false,
@@ -225,8 +176,6 @@ impl AsciiWm {
     }
 }
 
-/// `(horizontal, toward higher coordinates)` for a cardinal direction. The
-/// diagonals never parse for these actions.
 fn axis_of(dir: &Direction) -> Option<(bool, bool)> {
     match dir {
         Direction::Left => Some((true, false)),

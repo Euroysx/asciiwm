@@ -1,10 +1,9 @@
-// shadow.glsl — ERF-based analytical Gaussian shadow
 precision highp float;
 varying vec2 v_coords;
 uniform float alpha;
-uniform vec2 size;        // element size in shader-logical units
-uniform vec4 u_window_rect; // (x, y, w, h) window rect within element
-uniform float u_radius; // shadow extent (= 3σ)
+uniform vec2 size;
+uniform vec4 u_window_rect;
+uniform float u_radius;
 uniform vec4 u_color;
 uniform float u_corner_radius;
 
@@ -35,21 +34,18 @@ float blur_along_x(float x, float y, float sigma, float corner, vec2 half_size) 
 void main() {
     vec2 pixel = v_coords * size;
 
-    // Window center and half-size
     vec2 center = u_window_rect.xy + u_window_rect.zw * 0.5;
     vec2 half_size = u_window_rect.zw * 0.5;
-    vec2 p = pixel - center; // center-relative position
+    vec2 p = pixel - center;
 
     float sigma = u_radius / 3.0;
     float corner = u_corner_radius;
 
-    // Clamp Y integration range to where signal is non-zero
     float low = p.y - half_size.y;
     float high = p.y + half_size.y;
     float start = clamp(-3.0 * sigma, low, high);
     float end = clamp(3.0 * sigma, low, high);
 
-    // 4-sample midpoint quadrature
     float step_size = (end - start) / 4.0;
     float y = start + step_size * 0.5;
     float shadow = 0.0;
@@ -59,9 +55,6 @@ void main() {
         y += step_size;
     }
 
-    // Mask interior (shadow is behind the window). The full SDF, not just its
-    // exterior term: with a square corner that term is 0 across the whole
-    // interior, so step() would leave the body unmasked.
     float dist = sd_rounded_box(p, half_size, corner);
     float outside = step(0.0, dist);
 

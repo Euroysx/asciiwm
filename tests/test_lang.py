@@ -67,7 +67,6 @@ class Languages(unittest.TestCase):
         self.assertIsNone(lang.find(lang.own('Settings')))
         self.assertIsNone(lang.find('A note about nothing'))
         self.assertIsNone(lang.find('45%'))
-        # A network may be called like one of our words.
         self.assertIn('Home', lang.find('Home · signal 82%'))
 
     def test_other_capitals_and_parts(self):
@@ -105,7 +104,7 @@ class Languages(unittest.TestCase):
                 self.assertIn(f'"{english}"', source)
         with mock.patch.object(awmlib, 'prefs', return_value={'language': 'ja'}), \
              mock.patch.object(lang, 'lock_words', side_effect=RuntimeError):
-            self.assertEqual(awmlib.lock_words(), {})  # it locks anyway
+            self.assertEqual(awmlib.lock_words(), {})
         with mock.patch.object(awmlib, 'prefs', return_value={}):
             self.assertEqual(awmlib.lock_words(), {})
 

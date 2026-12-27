@@ -10,9 +10,8 @@ import lang  # noqa: E402
 
 MONO = "'JetBrains Mono','DejaVu Sans Mono',monospace"
 FACE = 'DejaVu Sans Mono'
-CW, CH = 7, 12  # one character of a frame
+CW, CH = 7, 12
 
-# On top of a card's own style. Text keeps its font: only names, buttons and edges change.
 CARD = f"""
 .card {{ border-radius: 0; border-color: transparent; }}
 .brand, .title, .tiny, .pill, .close {{ font-family: {MONO}; }}
@@ -26,7 +25,6 @@ levelbar block, progressbar trough, progressbar progress {{ border-radius: 0; }}
 """
 
 
-# The same for the settings panel, Window Jump and Mission Control.
 PANEL = f"""
 .panel {{ border-radius: 0; border-color: transparent; }}
 .panel .title, .panel .section, .heading, .name, .key {{ font-family: {MONO}; }}
@@ -45,7 +43,7 @@ def rgb(text):
 
 def draw_frame(_area, cr, w, h, colour):
     cols, rows = max(2, w // CW), max(2, h // CH)
-    dx, dy = w / cols, h / rows  # spread the rest, so both corners sit in their corner
+    dx, dy = w / cols, h / rows
     cr.select_font_face(FACE, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     cr.set_font_size(11)
     e = cr.text_extents('+')
@@ -71,9 +69,8 @@ def framed(child, colour='#5f8296'):
     return over
 
 
-# ---- signs
 RAMP = '.:-=+*#%@'
-DEPTH = 3  # cells the letters stand out, down and to the right
+DEPTH = 3
 
 
 def cell(size):
@@ -91,7 +88,7 @@ def plan(text, size):
     font = probe.font_extents()
     cols = math.ceil(probe.text_extents(text).x_advance / cw) + DEPTH + 1
     rows = math.ceil((font[0] + font[1]) / ch) + 2
-    k = 4  # look at each cell this finely
+    k = 4
     img = cairo.ImageSurface(cairo.FORMAT_A8, cols*k, rows*k)
     cr = cairo.Context(img)
     cr.scale(k/cw, k/ch)
@@ -148,7 +145,6 @@ class Sign(Gtk.DrawingArea):
         cr.set_font_size(self.ch * 1.06)
         for part in ('wall', 'face', 'roof'):
             colour = self.colours[part]
-            # A dim block behind each character keeps the name readable when the view is far out.
             cr.set_source_rgba(*colour, .50 if part != 'wall' else .62)
             for (c, r), (_ch, p) in self.cells.items():
                 if p == part:
@@ -171,7 +167,6 @@ class Sign(Gtk.DrawingArea):
                 cr.show_text(ch)
 
 
-# ---- the live skin: one look for every card and sheet
 def drawn_css(accent, text):
     """On top of a card's own style: the characters under the words replace every surface."""
     return f"""
@@ -207,7 +202,7 @@ tooltip label {{ font-family: {MONO}; font-size: 11px; color: {text}; }}
 """
 
 
-COLOURS = '#86e0d1', '#edf2ff', '#93a2bd', '#35435a', '#141b2a', '#1f2c3e'  # accent, text, dim, line, ground, raised
+COLOURS = '#86e0d1', '#edf2ff', '#93a2bd', '#35435a', '#141b2a', '#1f2c3e'
 
 
 def painter():
@@ -302,7 +297,7 @@ def plot(cr, w, h, values, colour, peak=None, lost='#ff8fa3'):
     peak = peak or max([v for v in values if v is not None] or [0]) or 1
     cr.select_font_face(FACE, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     cr.set_font_size(8.6)
-    room = getattr(values, 'maxlen', None) or len(values) or 1  # a chart that is not full yet leaves the left empty
+    room = getattr(values, 'maxlen', None) or len(values) or 1
     values = [0] * (room - len(values)) + list(values)
     shown = [values[int(i * room / cols)] for i in range(cols)]
     for c in range(cols):

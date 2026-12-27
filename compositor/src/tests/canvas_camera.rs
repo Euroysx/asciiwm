@@ -1,7 +1,3 @@
-//! The camera rule under a canvas with a size: hand-driven motion cannot carry
-//! the centre of the usable area out of the canvas, navigation can, and a view
-//! resting outside moves inward freely and never farther out.
-
 use std::collections::HashMap;
 
 use smithay::backend::input::AxisSource;
@@ -26,14 +22,12 @@ use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, WindowSelector};
 use crate::state::{CameraSeed, StageWindow, output_state};
 
-/// A canvas reaching x ±2000 and y ±1500 (internal, Y-down).
 const CANVAS: &str = "[canvas]\nsize = [4000, 3000]\n";
 const LEFT: f64 = -2000.0;
 const RIGHT: f64 = 2000.0;
 const TOP: f64 = -1500.0;
 const BOTTOM: f64 = 1500.0;
 
-/// One 1920x1080 output centred on the canvas's middle, with `extra` config.
 fn fixture(extra: &str) -> (Fixture, Output) {
     let mut f = Fixture::with_config(config(&format!("{CANVAS}{extra}")));
     let output = f.add_output(1, (1920, 1080));
@@ -41,7 +35,6 @@ fn fixture(extra: &str) -> (Fixture, Output) {
     (f, output)
 }
 
-/// Park the view with the usable centre on `at`, nothing in flight.
 fn centre_on(f: &mut Fixture, at: (f64, f64), zoom: f64) {
     let u = f.state().usable_center_screen();
     park_view(f, Point::from((at.0 - u.x / zoom, at.1 - u.y / zoom)), zoom);
@@ -59,13 +52,11 @@ fn assert_near(got: Point<f64, Logical>, want: (f64, f64), why: &str) {
     );
 }
 
-/// Where the cursor shows on the active output.
 fn pointer_screen(f: &mut Fixture) -> Point<f64, Logical> {
     let pos = f.state().seat.get_pointer().unwrap().current_location();
     canvas_to_screen(CanvasPos(pos), f.state().camera(), f.state().zoom()).0
 }
 
-/// Tick until nothing on `output` animates any more.
 fn come_to_rest(f: &mut Fixture, output: &Output) {
     for _ in 0..MAX_TICKS {
         if !f.state().output_has_active_animations(output) {
@@ -76,8 +67,6 @@ fn come_to_rest(f: &mut Fixture, output: &Output) {
     panic!("the view did not come to rest");
 }
 
-/// Fingers travelling far enough to cross the canvas, and where each leaves the
-/// centre: content follows the fingers, so fingers to the right look left.
 const SWIPES: [((f64, f64), (f64, f64)); 4] = [
     ((6000.0, 0.0), (LEFT, 0.0)),
     ((-6000.0, 0.0), (RIGHT, 0.0)),
@@ -121,8 +110,6 @@ fn a_trackpad_scroll_stops_with_the_centre_on_the_wall_and_the_cursor_keeps_its_
     assert_near(centre(&mut f), (LEFT, 0.0), "and its coast stays there");
 }
 
-/// Past the wall the cursor goes on across a still canvas: the pan moves it by
-/// the canvas's step, which is nothing there.
 #[test]
 fn a_canvas_drag_stops_with_the_centre_on_the_wall_and_the_cursor_goes_on() {
     let (mut f, output) = fixture("");
@@ -212,7 +199,6 @@ fn an_adaptive_touchscreen_drag_stops_with_the_centre_on_the_wall() {
     assert_near(centre(&mut f), (LEFT, 0.0), "and its coast stays there");
 }
 
-/// The centre the rule holds is the usable area's, below a 100 px bar.
 #[test]
 fn with_a_bar_the_centre_held_on_the_wall_is_the_usable_areas() {
     let (mut f, _output) = fixture("");
@@ -230,8 +216,6 @@ fn with_a_bar_the_centre_held_on_the_wall_is_the_usable_areas() {
     );
 }
 
-/// A two-finger scroll of `step` px a frame, 4 ms apart from `time`, then the
-/// fingers lift while still moving.
 fn fling(f: &mut Fixture, step: (f64, f64), time: u32) {
     let touchpad = FakeDevice::touchpad();
     for n in 0..3 {
@@ -262,9 +246,6 @@ fn a_fling_against_a_wall_launches_no_coast() {
     );
 }
 
-/// The fling banks a diagonal coast that reaches a wall on its first step:
-/// there it stops across the wall and goes on along it. The left wall with a
-/// coast down it, then the top wall with a coast along it to the right.
 #[test]
 fn a_coast_that_reaches_a_wall_stops_on_that_axis_and_goes_on_along_the_other() {
     for (start, step, vertical) in [
@@ -300,8 +281,6 @@ fn a_coast_that_reaches_a_wall_stops_on_that_axis_and_goes_on_along_the_other() 
     }
 }
 
-/// A reload that gives the canvas a size moves nothing by itself; the coast
-/// already in the air stops at the wall on its next step.
 #[test]
 fn a_reload_giving_a_size_stops_a_coast_at_its_next_step() {
     let mut f = Fixture::new();
@@ -318,14 +297,11 @@ fn a_reload_giving_a_size_stops_a_coast_at_its_next_step() {
     assert_near(centre(&mut f), (LEFT, 0.0), "the coast stops on the wall");
 }
 
-/// evdev codes for Super, the default `mod_key`, and for Z.
 const KEY_LEFTMETA: u32 = 125;
 const KEY_Z: u32 = 44;
 
 const DRAG_WITH_MOD_MIDDLE: &str = "[mouse.on-window]\n\"mod+middle\" = \"move-window\"\n";
 
-/// A 400x300 window at the view's `(400, 300)`, dragged by mod+middle into the
-/// left edge zone. Super and the button stay down.
 fn drag_into_the_left_edge(f: &mut Fixture, mouse: &FakeDevice) -> Window {
     let id = f.add_client();
     map_window(f, id, "a", (400, 300));
@@ -372,7 +348,6 @@ fn edge_pan_under_a_dragged_window_stops_with_the_centre_on_the_wall() {
 
 const CURSOR_PAN: &str = "[navigation.edge_pan]\ncursor_pan = true\ncursor_zone = 200.0\n";
 
-/// One frame of a bare cursor resting at the left edge of the screen.
 fn cursor_edge_pan_frame(f: &mut Fixture) {
     f.state().refresh_cursor_edge_pan();
     f.state().tick_viewports(TICK);
@@ -395,9 +370,6 @@ fn edge_pan_with_a_bare_cursor_stops_with_the_centre_on_the_wall() {
     );
 }
 
-/// A zoom key's flight rebuilds the camera from its anchor every frame, so an
-/// edge-pan step it did not hear of would be pulled back, and one it heard of
-/// whole would carry its landing past the wall.
 #[test]
 fn edge_pan_during_a_zoom_flight_reaches_the_wall_and_neither_is_pulled_back_nor_passes_it() {
     let (mut f, _output) = fixture(&format!(
@@ -427,9 +399,6 @@ fn edge_pan_during_a_zoom_flight_reaches_the_wall_and_neither_is_pulled_back_nor
     assert_near(centre(&mut f), (LEFT, 0.0), "on the wall");
 }
 
-/// A wheel notch zooming in toward the wall lands on it while the live view is
-/// still inside. A step the live view allows is one the landing does not: the
-/// anchor would carry it past the wall.
 #[test]
 fn edge_pan_does_not_walk_a_wheel_flights_landing_out() {
     let (mut f, _output) = fixture(&format!("{CURSOR_PAN}{MAX_4}"));
@@ -454,9 +423,6 @@ fn edge_pan_does_not_walk_a_wheel_flights_landing_out() {
     assert_near(centre(&mut f), (LEFT, 0.0), "on the wall");
 }
 
-/// A wheel notch zooming out about the cursor at the left edge carries the
-/// landing inward while the live view is still on the wall. A step only the
-/// landing allows would carry the live view past it.
 #[test]
 fn edge_pan_does_not_carry_the_live_view_out_while_a_zoom_flies_inward() {
     let (mut f, _output) = fixture(CURSOR_PAN);
@@ -480,17 +446,12 @@ fn edge_pan_does_not_carry_the_live_view_out_while_a_zoom_flies_inward() {
     assert_near(centre(&mut f), (LEFT, 0.0), "on the wall");
 }
 
-/// The usable centre where the view is heading.
 fn landing_centre(f: &mut Fixture) -> Point<f64, Logical> {
     let (camera, zoom) = f.state().landing_view();
     let u = f.state().usable_center_screen();
     Point::from((camera.x + u.x / zoom, camera.y + u.y / zoom))
 }
 
-/// A pan key's flight toward the wall under a bare cursor's edge-pan: the two
-/// add up to the wall and stop there. The edge-pan carries the flight's target
-/// along, and a step the live view allows can be one that carries the target
-/// past the wall.
 #[test]
 fn edge_pan_under_a_pan_keys_flight_reaches_the_wall_and_never_carries_its_target_past() {
     let (mut f, _output) = fixture(&format!("{CURSOR_PAN}{PAN_KEYS}"));
@@ -522,14 +483,8 @@ fn edge_pan_under_a_pan_keys_flight_reaches_the_wall_and_never_carries_its_targe
     assert_near(landed(&mut f), (LEFT, 0.0), "the flight lands on the wall");
 }
 
-/// Wheel notches of twice the zoom each.
 const NOTCH_DOUBLES: &str = "[zoom]\nmax = 4\nstep = 2.0\nmouse_speed = 2.0\n";
 
-/// A notch in toward the wall from the cursor resting over the void in the
-/// top-left corner zone, whose edge-pan moves the flight up, then a second
-/// notch: the edge-pan leaves the flight the wheel's own, so the second is
-/// judged from where the first is heading and lands on the wall. Judged from
-/// the live view alone, which overshoots the wall mid-flight, it lands out.
 #[test]
 fn a_wheel_flight_an_edge_pan_moved_still_judges_the_next_notch_from_its_landing() {
     let (mut f, _output) = fixture(&format!("{CURSOR_PAN}{NOTCH_DOUBLES}"));
@@ -563,8 +518,6 @@ fn a_wheel_flight_an_edge_pan_moved_still_judges_the_next_notch_from_its_landing
     );
 }
 
-/// A notch in toward the wall over the void is cut; a notch out before it
-/// lands lands where the two land with the first let to finish.
 #[test]
 fn a_notch_out_during_a_cut_notch_in_lands_as_after_a_pause() {
     for (wall, _, void) in WALLS {
@@ -604,7 +557,6 @@ fn tap(f: &mut Fixture, key: u32) {
     key_release(f, key);
 }
 
-/// The usable centre once the view lands.
 fn landed(f: &mut Fixture) -> Point<f64, Logical> {
     settle(f);
     centre(f)
@@ -622,13 +574,8 @@ fn pan_keys_stop_with_the_centre_on_the_wall() {
     assert_near(landed(&mut f), (LEFT, 0.0), "the next one goes nowhere");
 }
 
-/// A bookmark past the left wall, Y-up.
 const OUTSIDE: &str = "[navigation.bookmarks]\n\"b\" = [-3000, 0]\n";
 
-/// A pan key adds its step to where a navigation is going, on whatever frame
-/// of the flight it is pressed, and the rule judges only that step: the
-/// destination outside stands, a step farther out is dropped, a step back in
-/// is taken.
 #[test]
 fn a_pan_key_during_a_navigation_leaves_its_destination_and_judges_only_its_own_step() {
     for frames in [0, 6] {
@@ -670,8 +617,6 @@ fn a_pan_key_during_a_zoom_flight_near_a_wall_lands_on_it_at_the_zoom() {
     assert_eq!(f.state().zoom(), target, "the zoom lands at its target");
 }
 
-/// A zoom key keeps a navigation's destination outside; a pan key on top is
-/// judged as its own step from there.
 #[test]
 fn a_pan_key_during_a_zoom_flight_heading_outside_judges_only_its_own_step() {
     for (key, steps) in [(KEY_Z, 0.0), (KEY_X, 1.0)] {
@@ -700,8 +645,6 @@ const MAX_4: &str = "[zoom]\nmax = 4\n";
 
 type Xy = (f64, f64);
 
-/// Each wall with the centre parked on it, and two screen points: one on the
-/// far side of the screen from the wall, one over the void beyond it.
 const WALLS: [(Xy, Xy, Xy); 4] = [
     ((LEFT, 0.0), (1800.0, 540.0), (100.0, 540.0)),
     ((RIGHT, 0.0), (120.0, 540.0), (1820.0, 540.0)),
@@ -709,7 +652,6 @@ const WALLS: [(Xy, Xy, Xy); 4] = [
     ((0.0, BOTTOM), (960.0, 80.0), (960.0, 1020.0)),
 ];
 
-/// A wheel notch at `time`, toward the user (`out`: zoom out) or away.
 fn notch(f: &mut Fixture, out: bool, time: u32) {
     let sign = if out { 1.0 } else { -1.0 };
     axis_at(
@@ -722,9 +664,6 @@ fn notch(f: &mut Fixture, out: bool, time: u32) {
     );
 }
 
-/// The two-zoom trap: the camera that kept the centre on the wall at the old
-/// zoom is judged against the new zoom's interval only once re-expressed, or
-/// zooming out at the right or bottom wall walks the centre out by notch.
 #[test]
 fn wheel_notches_zooming_out_with_the_centre_on_a_wall_leave_it_there() {
     for (wall, far, _) in WALLS {
@@ -758,8 +697,6 @@ fn a_wheel_notch_zooming_in_toward_a_wall_lands_on_it() {
     }
 }
 
-/// A run of notches zooming in toward a wall: each lands on it whatever the
-/// flight it interrupts was doing.
 #[test]
 fn a_quick_run_of_wheel_notches_zooming_in_toward_a_wall_lands_on_it() {
     for (wall, _, void) in WALLS {
@@ -778,8 +715,6 @@ fn a_quick_run_of_wheel_notches_zooming_in_toward_a_wall_lands_on_it() {
     }
 }
 
-/// A notch replaces a navigation still heading outside, and lands near where
-/// the view is: judged from there, not from the abandoned destination.
 #[test]
 fn a_wheel_notch_during_a_navigation_heading_outside_is_judged_from_the_live_view() {
     let (mut f, _output) = fixture(&format!("{MAX_4}{OUTSIDE}"));
@@ -792,13 +727,8 @@ fn a_wheel_notch_during_a_navigation_heading_outside_is_judged_from_the_live_vie
     assert_near(landed(&mut f), (LEFT, 0.0), "the landing");
 }
 
-/// A bookmark at the canvas's middle.
 const INSIDE: &str = "[navigation.bookmarks]\n\"in\" = [0, 0]\n";
 
-/// A notch replaces a navigation flying the view in from outside, the cursor
-/// at the middle of the screen: the canvas point under it holds. Judged from
-/// the navigation's destination inside, the landing would be pulled to the
-/// wall.
 #[test]
 fn a_wheel_notch_during_a_navigation_inward_from_outside_holds_the_point_under_the_cursor() {
     let (mut f, _output) = fixture(&format!("{MAX_4}{INSIDE}"));
@@ -819,9 +749,6 @@ fn a_wheel_notch_during_a_navigation_inward_from_outside_holds_the_point_under_t
     assert!(f.state().zoom() > 1.0, "precondition: the view zoomed in");
 }
 
-/// Each pinch update writes the view at once, so the centre is on the wall
-/// after every one, and the cursor holds its screen spot as the canvas slides
-/// under it.
 fn pinch_at_each_wall(scales: &[f64], over_void: bool, toml: &str) {
     for (wall, far, void) in WALLS {
         let (mut f, _output) = fixture(toml);
@@ -852,8 +779,6 @@ fn a_trackpad_pinch_zooming_in_toward_a_wall_keeps_the_centre_on_it() {
     pinch_at_each_wall(&[1.13, 1.37, 1.71, 2.03], true, MAX_4);
 }
 
-/// Two fingers `gap` px apart around `at` on screen, moving to `to_gap` apart
-/// in 12 steps of 10 ms from `time`, then lifting.
 fn touch_pinch(f: &mut Fixture, at: (f64, f64), gap: f64, to_gap: f64, time: u32) {
     let horizontal = at.1 == 540.0;
     let finger = |half: f64, side: f64| {
@@ -875,9 +800,6 @@ fn touch_pinch(f: &mut Fixture, at: (f64, f64), gap: f64, to_gap: f64, time: u32
     touch_up(f, 1);
 }
 
-/// Each finger reports on its own, so before the spread reads as a pinch the
-/// centroid wobbles out and back and pans with it: the step out is cut at the
-/// wall and the step back is not, which leaves the centre a few px inside.
 #[test]
 fn a_touchscreen_pinch_zooming_out_with_the_centre_on_a_wall_leaves_it_there() {
     for (wall, far, _) in WALLS {
@@ -912,8 +834,6 @@ fn a_touchscreen_spread_zooming_in_toward_a_wall_keeps_the_centre_on_it() {
     }
 }
 
-/// Where the not-clamped scenarios go: the canvas point (-3000, 0), past the
-/// left wall, written Y-up for IPC and bookmarks alike.
 const BEYOND: (f64, f64) = (-3000.0, 0.0);
 
 #[test]
@@ -967,8 +887,6 @@ fn a_bookmark_outside_the_canvas_lands_outside() {
     assert_near(landed(&mut f), BEYOND, "the bookmark");
 }
 
-/// A 400x300 window centred on [`BEYOND`], focused, with the view parked back
-/// on the canvas's middle.
 fn window_beyond(f: &mut Fixture) -> Window {
     let id = f.add_client();
     map_window(f, id, "beyond", (400, 300));
@@ -1042,7 +960,6 @@ fn fitting_a_window_outside_the_canvas_takes_the_view_outside() {
     assert!(centre(&mut f).x < LEFT, "the view is outside");
 }
 
-/// A fill grows the window in place and moves no camera.
 #[test]
 fn filling_a_window_outside_the_canvas_leaves_the_view_resting_outside() {
     let (mut f, _output) = fixture("");
@@ -1102,8 +1019,6 @@ fn an_output_restored_with_a_view_outside_the_canvas_starts_on_it() {
     assert_eq!(output_state(&output).camera, Point::from((-5000.0, 700.0)));
 }
 
-/// Zoom keys and `msg zoom` zoom about the usable centre: the rule has nothing
-/// to do, at a wall or outside it.
 #[test]
 fn zoom_keys_and_msg_zoom_leave_the_centre_where_it_is() {
     for at in [(LEFT, 0.0), (0.0, BOTTOM), BEYOND] {
@@ -1118,8 +1033,6 @@ fn zoom_keys_and_msg_zoom_leave_the_centre_where_it_is() {
     }
 }
 
-/// With no size the fling banks the delta asked, not the step taken: far out a
-/// slow pan rounds away on the float grid, and its fling still coasts.
 #[test]
 fn with_no_size_a_pan_the_float_grid_swallows_far_out_still_flings() {
     let mut f = Fixture::new();

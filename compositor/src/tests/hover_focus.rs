@@ -1,13 +1,3 @@
-//! Hover-driven `Activated` hint: under `focus_follows_mouse`, moving window
-//! focus by hover must also flip the xdg-toplevel `Activated` state exclusively
-//! — matching what a click/raise already does — without raising the window.
-//! The scenarios at the end cover the hover pull inside `refresh_pointer_focus`:
-//! a viewport move slides a new window under a cursor that never moves, and
-//! sloppy focus owes a move to it even where the client-pointer delivery
-//! dedup puts nothing on the wire. The ones after them are the gate's other
-//! half: a navigation that focused the window it pans to keeps that focus
-//! until the user moves the camera.
-
 use asciiwm::config::{Action, Direction};
 use asciiwm::stage::PinnedSite;
 use smithay::desktop::Window;
@@ -30,16 +20,11 @@ use super::{
 
 const KEY_LEFTMETA: u32 = 125;
 
-/// Force `window` to a known canvas position without touching activation —
-/// auto-placement alone doesn't guarantee two same-size windows land apart,
-/// and these tests need an unambiguous point to hover. Note: re-mapping also
-/// raises the window, so establish z-order after the last `place` call.
 fn place(f: &mut Fixture, window: &Window, pos: (i32, i32)) {
     f.state()
         .map_window(StageWindow::Client(window.clone()), pos, false);
 }
 
-/// Canvas-space center of `window`'s current geometry.
 fn window_center(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     let pos = f.state().stage.position_of_i32(window).unwrap();
     let size = window.geometry().size;
@@ -49,9 +34,6 @@ fn window_center(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     ))
 }
 
-/// Hovering a different window flips the `Activated` hint exclusively to it,
-/// and the configure actually reaches the client — not just the server-side
-/// pending state.
 #[test]
 fn hover_flips_activated_hint_on_the_wire() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -65,12 +47,10 @@ fn hover_flips_activated_hint_on_the_wire() {
     let b = window_by_app_id(&mut f, "b").unwrap();
     place(&mut f, &b, (2000, 0));
 
-    // Click-focus A explicitly, same as a real raise-to-focus click.
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&a, serial);
     f.double_roundtrip(id);
     assert!(is_activated(&a));
-    // Drain the settle so only the hover-triggered configures show up below.
     f.client(id).window(&a_surface).format_recent_configures();
     f.client(id).window(&b_surface).format_recent_configures();
 
@@ -94,8 +74,6 @@ fn hover_flips_activated_hint_on_the_wire() {
     );
 }
 
-/// Hover focus never raises: the window gaining `Activated` stays wherever it
-/// was in the z-order.
 #[test]
 fn hover_focus_does_not_raise_the_window() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -109,7 +87,6 @@ fn hover_focus_does_not_raise_the_window() {
     let b = window_by_app_id(&mut f, "b").unwrap();
     place(&mut f, &b, (2000, 0));
 
-    // Click-focus A, raising it above B.
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&a, serial);
     let before: Vec<StageWindow> = f.state().stage.windows().cloned().collect();
@@ -131,8 +108,6 @@ fn hover_focus_does_not_raise_the_window() {
     assert_eq!(before, after, "hover-focus must not reorder the z-order");
 }
 
-/// With `focus_follows_mouse` off (the default), pointer motion never touches
-/// the `Activated` hint.
 #[test]
 fn hover_is_a_no_op_with_focus_follows_mouse_off() {
     let mut f = Fixture::new();
@@ -165,8 +140,6 @@ fn hover_is_a_no_op_with_focus_follows_mouse_off() {
     );
 }
 
-/// Hovering a widget-rule window under `focus_follows_mouse` does not steal
-/// the `Activated` hint from the currently-focused normal window.
 #[test]
 fn hover_over_widget_does_not_steal_activation() {
     let mut f = Fixture::with_config(config(
@@ -197,9 +170,6 @@ widget = true
     assert!(!is_activated(&widget));
 }
 
-/// SSD chrome lives outside the surface bbox that `element_under` scans, so
-/// hover-focus must resolve a title-bar hit through the decoration channel
-/// rather than missing it entirely.
 #[test]
 fn hover_on_an_ssd_title_bar_focuses_its_window() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -218,7 +188,6 @@ fn hover_on_an_ssd_title_bar_focuses_its_window() {
     f.state().raise_and_focus(&a, serial);
     assert!(is_activated(&a));
 
-    // B's title bar band, above its own content: y in [-25, 0).
     let bar = Point::from((2010.0, -10.0));
     f.state().warp_pointer(bar);
     f.state().maybe_hover_focus(bar);
@@ -229,8 +198,6 @@ fn hover_on_an_ssd_title_bar_focuses_its_window() {
     );
 }
 
-/// The close button is a separate chrome band from the title bar; hover must
-/// resolve it to the window too, not just the bar body.
 #[test]
 fn hover_on_an_ssd_close_button_focuses_its_window() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -249,7 +216,6 @@ fn hover_on_an_ssd_close_button_focuses_its_window() {
     f.state().raise_and_focus(&a, serial);
     assert!(is_activated(&a));
 
-    // B's close button, bar 25px tall: x in [2000+400-25-8, 2000+400-8), y in [-25, 0).
     let close = Point::from((2000.0 + 400.0 - 20.0, -12.0));
     f.state().warp_pointer(close);
     f.state().maybe_hover_focus(close);
@@ -260,11 +226,6 @@ fn hover_on_an_ssd_close_button_focuses_its_window() {
     );
 }
 
-/// The invisible CSD resize margin is chrome too, but hover must not treat it
-/// as a target on its own — otherwise every window would grab focus slightly
-/// outside its own edges. `b` holds focus so a wrongly-accepted margin hit has
-/// something to visibly steal: with only `a` on the canvas (already the sole
-/// focus target), this test couldn't fail no matter what the margin does.
 #[test]
 fn hover_on_the_csd_resize_margin_over_empty_canvas_does_not_focus() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -284,8 +245,6 @@ fn hover_on_the_csd_resize_margin_over_empty_canvas_does_not_focus() {
     assert!(is_activated(&b));
     f.client(id).window(&b_surface).format_recent_configures();
 
-    // A's outer 8px CSD resize margin, left edge — clear of any window content,
-    // and clear of b too.
     let margin = Point::from((-4.0, 150.0));
     f.state().warp_pointer(margin);
     f.state().maybe_hover_focus(margin);
@@ -302,8 +261,6 @@ fn hover_on_the_csd_resize_margin_over_empty_canvas_does_not_focus() {
     );
 }
 
-/// Window A's resize margin can reach over neighbour B's content: the point is
-/// B's, so hover focuses B.
 #[test]
 fn hover_on_a_resize_margin_overhanging_another_window_focuses_that_window() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -321,7 +278,6 @@ fn hover_on_a_resize_margin_overhanging_another_window_focuses_that_window() {
     f.state().raise_and_focus(&a, serial);
     assert!(is_activated(&a));
 
-    // A's left resize margin overhangs B's right edge: x in [392, 400).
     let overhang = Point::from((396.0, 150.0));
     f.state().warp_pointer(overhang);
     f.state().maybe_hover_focus(overhang);
@@ -333,10 +289,6 @@ fn hover_on_a_resize_margin_overhanging_another_window_focuses_that_window() {
     assert!(!is_activated(&a));
 }
 
-/// A sits above B, and a point on A's SSD title bar also lies directly over
-/// B's content underneath. The two title-bar tests above place windows
-/// 2000px apart and don't exercise this overlap, where the walk must prefer
-/// the topmost window's chrome over a lower window's content.
 #[test]
 fn hover_on_a_higher_windows_title_bar_over_a_lower_windows_content_focuses_the_higher_window() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -348,13 +300,9 @@ fn hover_on_a_higher_windows_title_bar_over_a_lower_windows_content_focuses_the_
     place(&mut f, &b, (0, 0));
     map_window(&mut f, id, "a", (400, 300));
     let a = window_by_app_id(&mut f, "a").unwrap();
-    // A's title bar (y in [0, 25)) sits directly over B's content; A's own
-    // content starts at y = 25.
     place(&mut f, &a, (0, 25));
     give_ssd(&mut f, &a);
 
-    // Focus b directly, without the raise that `place`/`raise_and_focus`
-    // would apply — z-order must stay with a on top.
     let serial = SERIAL_COUNTER.next_serial();
     f.state()
         .set_window_focus(Some(FocusTarget(server_surface(&b))), serial);
@@ -373,12 +321,6 @@ fn hover_on_a_higher_windows_title_bar_over_a_lower_windows_content_focuses_the_
     assert!(!is_activated(&b));
 }
 
-/// Hover's counterpart to the pinned-window phantom-rect case covered for
-/// gestures in `gesture_resize.rs`: a pinned window's stage entry is a
-/// cached canvas position, re-anchored to its live `screen_pos` only on a
-/// camera move, so a zoom change alone leaves it stale. `pin` starts focused
-/// so a wrong hit on the stale phantom entry is a visible no-op; hover must
-/// instead reach `under`, which is what's genuinely drawn there.
 #[test]
 fn hover_on_a_pinned_windows_phantom_rect_focuses_the_window_really_there() {
     let mut f = Fixture::with_config(config(
@@ -400,19 +342,12 @@ size = [400, 300]
 
     map_window(&mut f, id, "under", (400, 300));
     let under = window_by_app_id(&mut f, "under").unwrap();
-    // Overlap the pin's (zoom-1) phantom canvas rect exactly, then re-raise
-    // the pin so it stays topmost.
     f.state()
         .map_window(StageWindow::Client(under.clone()), canvas_loc(site), false);
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&pin, serial);
     assert!(is_activated(&pin));
 
-    // Zoom in without panning: the pin keeps rendering at `site` (pinned
-    // windows always draw at scale 1), but its cached canvas position is only
-    // re-derived on the next camera move — so a point deep in the phantom
-    // rect now maps to a screen position well outside where the pin actually
-    // is.
     f.state().with_output_state(|os| os.zoom = 2.0);
 
     let point = Point::from((site.x as f64 + 350.0, site.y as f64 + 250.0));
@@ -426,9 +361,6 @@ size = [400, 300]
     assert!(!is_activated(&pin));
 }
 
-/// Hovering a pin's title bar focuses the pin: the bar is chrome, so it yields
-/// no client pointer focus, and the canvas walk (which skips pins) would
-/// otherwise land on whatever is drawn behind the pin.
 #[test]
 fn hover_on_a_pinned_windows_title_bar_focuses_the_pin_not_the_window_beneath() {
     let mut f = Fixture::with_config(config(
@@ -496,11 +428,6 @@ size = [400, 300]
     assert!(!is_activated(&beneath));
 }
 
-/// A pin's resize band is invisible, so hovering it over a lower pin is
-/// hovering the lower pin — the same rule that lets a canvas window under an
-/// overhanging band take focus. Under the default `resize_on_border` the band
-/// is a live chrome hit, and rejecting it must not hand the point to the canvas
-/// window drawn behind both pins.
 #[test]
 fn hover_on_a_pins_resize_band_over_a_lower_pin_focuses_the_lower_pin() {
     let mut f = Fixture::with_config(config(
@@ -525,8 +452,6 @@ size = [400, 300]
     map_window(&mut f, id, "upper", (400, 300));
     let upper = window_by_app_id(&mut f, "upper").unwrap();
 
-    // The upper pin's left edge halfway across the lower one, so its left band
-    // lies over the lower pin's content.
     let lower_site = f.state().stage.pin_of(&lower).unwrap().clone();
     let upper_site = PinnedSite {
         output: lower_site.output.clone(),
@@ -572,8 +497,6 @@ size = [400, 300]
     assert!(!is_activated(&upper));
 }
 
-/// A subsurface is part of the pin as drawn, but it is not the toplevel's own
-/// surface — a lookup that matches only that one finds no window to focus.
 #[test]
 fn hover_on_a_pins_subsurface_focuses_the_pin() {
     let mut f = Fixture::with_config(config(
@@ -632,9 +555,6 @@ size = [400, 300]
     assert!(!is_activated(&beneath));
 }
 
-/// Hovering outside any window edge (in the 8px external resize margin) yields
-/// no pointer motion or focus to the client on any side. Out-of-bounds coordinates
-/// (such as x < 0 or y < 0) must never be sent.
 #[test]
 fn hover_outside_window_edges_yields_no_pointer_motion() {
     let mut f = Fixture::with_config(config(""));
@@ -652,7 +572,6 @@ fn hover_outside_window_edges_yields_no_pointer_motion() {
     let mouse = super::input_backend::FakeDevice::mouse();
     f.client(id).state.pointer_positions.clear();
 
-    // 4 px outside each of the four edges (within the 8px CSD resize margin):
     let top_outside = Point::from((700.0, 396.0));
     let left_outside = Point::from((496.0, 550.0));
     let right_outside = Point::from((904.0, 550.0));
@@ -688,7 +607,6 @@ fn hover_outside_window_edges_yields_no_pointer_motion() {
         );
     }
 
-    // Moving strictly inside the window yields pointer motion with valid coordinates:
     let inside = Point::from((700.0, 550.0));
     super::input_backend::pointer_to(&mut f, &mouse, inside);
     f.double_roundtrip(id);
@@ -709,7 +627,6 @@ fn hover_outside_window_edges_yields_no_pointer_motion() {
         Some(&server_surface(&w)),
     );
 
-    // Moving back outside past the left edge clears pointer focus (sends leave):
     super::input_backend::pointer_to(&mut f, &mouse, left_outside);
     f.double_roundtrip(id);
 
@@ -724,8 +641,6 @@ fn hover_outside_window_edges_yields_no_pointer_motion() {
     );
 }
 
-/// On an SSD window, hovering the title bar (and the margin above it) also delivers
-/// no pointer motion or focus to the client.
 #[test]
 fn hover_on_ssd_chrome_yields_no_pointer_motion_to_client() {
     let mut f = Fixture::with_config(config(""));
@@ -744,8 +659,6 @@ fn hover_on_ssd_chrome_yields_no_pointer_motion_to_client() {
     let mouse = super::input_backend::FakeDevice::mouse();
     f.client(id).state.pointer_positions.clear();
 
-    // Bar is 25px tall above 400: y in [375, 400).
-    // Margin above bar is 8px: y in [367, 375).
     let bar_pt = Point::from((700.0, 385.0));
     let margin_above_bar = Point::from((700.0, 370.0));
 
@@ -769,10 +682,6 @@ fn hover_on_ssd_chrome_yields_no_pointer_motion_to_client() {
     }
 }
 
-/// 1:1 canvas↔screen (camera origin, zoom 1), so a canvas point in a scenario
-/// names the screen pixel the cursor rests on and a pan reads as a pure canvas
-/// shift. Clears the placement camera target too, or a settling animation
-/// would move the camera underneath the scenario.
 fn origin_view(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.camera = Point::from((0.0, 0.0));
@@ -782,23 +691,12 @@ fn origin_view(f: &mut Fixture) {
     });
 }
 
-/// Pan the viewport by `delta` and carry the cursor along, exactly as
-/// the momentum tick and the axis/gesture pan arms do — the two halves
-/// are inseparable here, since the pull hit-tests at the cursor's canvas
-/// position and a camera move alone would leave it pointing at the old canvas.
 fn pan_viewport(f: &mut Fixture, delta: Point<f64, Logical>) {
     let applied = f.state().drift_pan(delta, 0);
     let pos = f.state().seat.get_pointer().unwrap().current_location();
     f.state().warp_pointer(pos + applied);
 }
 
-/// The report this covers, end to end: two fingers pan the viewport, the cursor
-/// holds its screen pixel, and the window that was under it slides away while
-/// another takes its place — so `focus_follows_mouse` has to follow it there.
-/// Client pointer focus already lands there (the axis arm dispatches it
-/// synchronously), which is why the keyboard used to sit on the window the pan
-/// carried away until the cursor was jiggled. Driven by real scroll events, so
-/// the whole chain runs: the axis pan, its cursor carry, and the pull.
 #[test]
 fn a_trackpad_pan_under_a_resting_cursor_moves_sloppy_focus() {
     let mut f = Fixture::with_config(config(
@@ -812,10 +710,6 @@ trackpad_speed = 100.0
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
 
-    // Both start below the viewport, so only a pan can put them under the
-    // cursor: at 15 px of finger scroll per notch and this speed, one notch is
-    // 1500 canvas px — the first walks the canvas up onto `a`, the next onto
-    // `b`.
     map_window(&mut f, id, "a", (400, 300));
     let a = window_by_app_id(&mut f, "a").unwrap();
     place(&mut f, &a, (0, 2300));
@@ -825,11 +719,6 @@ trackpad_speed = 100.0
     origin_view(&mut f);
 
     let trackpad = FakeDevice::touchpad();
-    // The cursor rests on bare canvas. That is also the only place an
-    // unmodified two-finger scroll pans from, so the first notch has to come
-    // from here; `recent_pan` stickiness is what keeps the second one panning
-    // once `a` is under the cursor. Whatever mapping left focused, the pan has
-    // to move it — which is the whole assertion.
     pointer_to(&mut f, &FakeDevice::mouse(), Point::from((200.0, 950.0)));
     f.double_roundtrip(id);
     assert!(
@@ -845,7 +734,6 @@ trackpad_speed = 100.0
     );
     f.client(id).window(&b_surface).format_recent_configures();
 
-    // The cursor never moves. This notch slides `a` off it and `b` onto it.
     trackpad_scroll(&mut f, &trackpad);
     f.double_roundtrip(id);
 
@@ -863,8 +751,6 @@ trackpad_speed = 100.0
     );
 }
 
-/// The same pan with `focus_follows_mouse` off (the default): client pointer
-/// focus follows the viewport, the keyboard stays where the last click put it.
 #[test]
 fn a_viewport_move_alone_leaves_focus_alone_with_sloppy_focus_off() {
     let mut f = Fixture::with_config(config(""));
@@ -897,11 +783,6 @@ fn a_viewport_move_alone_leaves_focus_alone_with_sloppy_focus_off() {
     assert!(!is_activated(&b));
 }
 
-/// A pan that leaves the same window under the cursor must not churn focus: no
-/// re-activation, no configure on the wire. The hover pull is gated on the
-/// viewport having moved, so this is the half of that gate the pan scenario
-/// above can't see — the cursor still rests on `a`, and `a` keeps the hint it
-/// already had.
 #[test]
 fn a_pan_that_keeps_the_same_window_under_the_cursor_sends_no_focus_change() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -919,7 +800,6 @@ fn a_pan_that_keeps_the_same_window_under_the_cursor_sends_no_focus_change() {
     pointer_to(&mut f, &FakeDevice::mouse(), Point::from((200.0, 150.0)));
     f.double_roundtrip(id);
     assert!(is_activated(&a));
-    // Drain the hover that just landed, so only a focus change can show up.
     f.client(id).window(&a_surface).format_recent_configures();
 
     pan_viewport(&mut f, Point::from((0.0, 40.0)));
@@ -934,11 +814,6 @@ fn a_pan_that_keeps_the_same_window_under_the_cursor_sends_no_focus_change() {
     );
 }
 
-/// A suspended stand-in yields no client pointer focus at all, so the pan that
-/// brings one under the cursor changes nothing the pull would put on the wire —
-/// its delivery dedup skips the dispatch — and sloppy focus still has to move
-/// onto it. Pins the hover pull as its own step rather than a tail of the
-/// pointer dispatch.
 #[test]
 fn a_pan_onto_a_suspended_window_moves_sloppy_focus_onto_it() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -953,8 +828,6 @@ fn a_pan_onto_a_suspended_window_moves_sloppy_focus_onto_it() {
         .state()
         .insert_suspended_for_test(1, (0, 1500), Size::from((400, 300)), "s", "S");
 
-    // Inserting the stand-in activates it too (a no-op on the wire, no
-    // toplevel), so re-focus a to make the assertions isolate the pan.
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&a, serial);
     f.double_roundtrip(id);
@@ -978,9 +851,6 @@ fn a_pan_onto_a_suspended_window_moves_sloppy_focus_onto_it() {
     f.state().dismiss_suspended(sid);
 }
 
-/// The shared setup of the navigation scenarios below: `a` holds the
-/// keyboard at the left edge of the canvas, `b` sits far off to the right as a
-/// navigation target, and the cursor rests on bare canvas at (100, 150).
 fn park_for_navigation(f: &mut Fixture, id: ClientId) -> (Window, Window) {
     map_window(f, id, "a", (400, 300));
     let a = window_by_app_id(f, "a").unwrap();
@@ -1000,10 +870,6 @@ fn park_for_navigation(f: &mut Fixture, id: ClientId) -> (Window, Window) {
     (a, b)
 }
 
-/// The third window, placed exactly where centering `b` leaves the resting
-/// cursor: `navigate_to_window_on` aims `b`'s center at the usable-area center,
-/// so the viewport lands at (3240, 210) and the cursor — pinned to its screen
-/// pixel by the animation's own warp — reads canvas (3340, 360) from there on.
 fn place_decoy_under_the_parked_cursor(f: &mut Fixture, id: ClientId) -> Window {
     map_window(f, id, "decoy", (400, 300));
     let decoy = window_by_app_id(f, "decoy").unwrap();
@@ -1012,10 +878,6 @@ fn place_decoy_under_the_parked_cursor(f: &mut Fixture, id: ClientId) -> Window 
     decoy
 }
 
-/// An activation pans the camera to the window it just focused, which is one
-/// of the moves the maintainer's report names: the animation carries the
-/// resting cursor onto a third window, and the first pull after it used to hand
-/// that window the keyboard the activation had just given to `b`.
 #[test]
 fn an_activation_that_panned_keeps_the_keyboard_under_a_resting_cursor() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -1042,9 +904,6 @@ fn an_activation_that_panned_keeps_the_keyboard_under_a_resting_cursor() {
     assert!(is_activated(&b) && !is_activated(&decoy));
 }
 
-/// The other half of that gate: a camera move the user drives brings sloppy
-/// focus back, and here the cursor rests on the very decoy the activation left
-/// there — so the keyboard must go to it once the user starts panning.
 #[test]
 fn a_pan_after_a_navigation_hands_the_keyboard_to_the_cursor() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -1072,10 +931,6 @@ fn a_pan_after_a_navigation_hands_the_keyboard_to_the_cursor() {
     assert!(is_activated(&decoy) && !is_activated(&b));
 }
 
-/// A suspended stand-in is centered by the same pair of calls from the other
-/// side: `center_on_suspended` sets the focus intent and pans. The gate has to
-/// hold for an intent too — a stand-in holds no seat focus, so a pull that ran
-/// after that pan would put the keyboard on a client window instead.
 #[test]
 fn a_centering_navigation_to_a_stand_in_keeps_the_focus_intent() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -1113,12 +968,6 @@ fn a_centering_navigation_to_a_stand_in_keeps_the_focus_intent() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A focus-nearest step whose target is clipped: `a` (300×200, focused) sits
-/// one snap gap left of `b`, which hangs past the right edge, and the cursor
-/// rests on bare canvas at screen (100, 20). The step walks within the cluster,
-/// panning right just far enough to show `b`, which carries the cursor's canvas
-/// point onto `decoy`. The decoy sits left of `a`, outside the search cone, so
-/// the step can't pick it itself.
 fn step_onto_a_clipped_window_past_a_decoy(f: &mut Fixture, id: ClientId) -> (Window, Window) {
     let gap = f.state().config.snap_gap as i32;
     map_window(f, id, "a", (300, 200));
@@ -1131,8 +980,6 @@ fn step_onto_a_clipped_window_past_a_decoy(f: &mut Fixture, id: ClientId) -> (Wi
     let decoy = window_by_app_id(f, "decoy").unwrap();
     place(f, &decoy, (200, -200));
     origin_view(f);
-    // The search runs from `landing_view()`, which an anchor left armed by the
-    // last map would move off the origin view.
     f.state()
         .with_output_state(|os| os.zoom_animation_anchor = None);
 
@@ -1141,8 +988,6 @@ fn step_onto_a_clipped_window_past_a_decoy(f: &mut Fixture, id: ClientId) -> (Wi
     f.double_roundtrip(id);
     pointer_to(f, &FakeDevice::mouse(), Point::from((100.0, 20.0)));
     f.double_roundtrip(id);
-    // Each map's auto-navigate parked the hover pull; a user pan re-arms it so
-    // the step below has to park it again.
     pan_viewport(f, Point::from((0.0, -40.0)));
     f.double_roundtrip(id);
     assert_eq!(keyboard_focus(f), Some(server_surface(&a)));
@@ -1164,9 +1009,6 @@ fn step_onto_a_clipped_window_past_a_decoy(f: &mut Fixture, id: ClientId) -> (Wi
     (b, decoy)
 }
 
-/// focus-nearest's walking step pans through its own minimal reveal, not
-/// `navigate_to_window_on`, so it parks the hover pull itself: the decoy it
-/// slid under the resting cursor must not take the keyboard from `b`.
 #[test]
 fn a_focus_nearest_step_that_panned_keeps_the_keyboard_under_a_resting_cursor() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -1203,9 +1045,6 @@ fn a_pan_after_a_focus_nearest_step_hands_the_keyboard_to_the_cursor() {
     assert!(is_activated(&decoy) && !is_activated(&b));
 }
 
-/// A mouse-wheel zoom is a user-driven camera move: after an activation parked
-/// the hover pull, it brings it back and the decoy under the cursor takes the
-/// keyboard. The zoom anchors on the cursor, so the decoy stays under it.
 #[test]
 fn a_wheel_zoom_after_a_navigation_hands_the_keyboard_to_the_cursor() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -1235,11 +1074,6 @@ fn a_wheel_zoom_after_a_navigation_hands_the_keyboard_to_the_cursor() {
     assert!(is_activated(&decoy) && !is_activated(&b));
 }
 
-/// The touchscreen pinch leaves the keyboard where a navigation put it, unlike
-/// the wheel zoom above: touch hides the pointer and leaves it parked, so the
-/// pull behind both scenarios declines. Sloppy focus follows the pointer, and
-/// the pointer is not the device in play. The fingers land on bare canvas below
-/// the windows.
 #[test]
 fn a_touch_pinch_after_a_navigation_keeps_the_keyboard_on_its_window() {
     let mut f = Fixture::with_config(config(
@@ -1292,15 +1126,6 @@ focus_follows_mouse = true
     );
 }
 
-/// A finger flicks the viewport while the cursor sits parked where touch left
-/// it, hidden and unsteered. The coast carries the cursor along with the
-/// camera, so windows slide under that spot while the finger is elsewhere, and
-/// the per-frame pull must not hand each of them the keyboard: sloppy focus
-/// follows the pointer, and the pointer is not the device the user is holding.
-/// Touch focuses by the touch itself. (The trackpad pan above keeps the pull,
-/// deliberately: there the cursor is live, merely resting.) Pointer motion
-/// clears the hidden flag, and from then on a camera move that slides a window
-/// under the cursor hands it the keyboard again.
 #[test]
 fn a_touch_pan_under_a_parked_cursor_leaves_sloppy_focus_alone() {
     let mut f = Fixture::with_config(config(
@@ -1319,9 +1144,7 @@ touch_speed = 3.0
     place(&mut f, &a, (0, 600));
     map_window(&mut f, id, "b", (400, 300));
     let b = window_by_app_id(&mut f, "b").unwrap();
-    // Below the viewport: only the pan can carry it under the cursor.
     place(&mut f, &b, (0, 1300));
-    // On-screen at origin and clear of the finger's lane, for the resume half.
     map_window(&mut f, id, "c", (300, 200));
     let c = window_by_app_id(&mut f, "c").unwrap();
     place(&mut f, &c, (1000, 400));
@@ -1338,14 +1161,6 @@ touch_speed = 3.0
         "test setup bug: b starts below the viewport"
     );
 
-    // One finger flicks up through bare canvas: 360 screen px over 80 ms at
-    // speed 3.0 — 1080 canvas px of pan, then a coast. The coast is the part
-    // under test: it moves the camera with no grab live, so every
-    // frame's pointer-focus refresh re-runs the pull, and the warp the coast
-    // carries the cursor through slides new windows under that spot.
-    // Timestamps are pinned to a real flick's spacing — the fake clock's
-    // 1 ms step would read this drag at ~16× real speed and bank a coast of
-    // thousands of pixels.
     let lane = 700.0;
     touch_down_screen_at(&mut f, Point::from((lane, 950.0)), 0, 0);
     for (y, t) in [
@@ -1361,12 +1176,6 @@ touch_speed = 3.0
     touch_up(&mut f, 0);
     f.double_roundtrip(id);
 
-    // Momentum is driven the way the render loop drives it: one tick of
-    // coast, one pointer-focus refresh, per frame. The coast warps the parked
-    // cursor along with it, so windows slide under that spot as it travels —
-    // stop the drive at the tick the cursor's canvas point lands on `b`: that
-    // is the moment under test, and stopping there keeps the landing
-    // deterministic.
     let mut on_b = false;
     for _ in 0..MAX_TICKS {
         f.state().tick_viewports(TICK);
@@ -1399,11 +1208,6 @@ touch_speed = 3.0
         is_activated(&b)
     );
 
-    // The pointer coming back resumes sloppy focus at its live position. The
-    // coast left the view far from home, so it comes back first; the hover
-    // then lands on `c` the way any hover would. Hover reads no flag, so the
-    // pan after it is what shows the flag cleared: it slides `a` under the
-    // cursor, and the pull hands `a` the keyboard.
     origin_view(&mut f);
     pointer_to(&mut f, &FakeDevice::mouse(), Point::from((1100.0, 500.0)));
     f.double_roundtrip(id);
@@ -1426,10 +1230,6 @@ touch_speed = 3.0
     assert!(is_activated(&a) && !is_activated(&c));
 }
 
-/// fit-window focuses the window it fits and flies the camera to it, so it
-/// parks the hover pull as a navigation does. `a` sits off to the right; the
-/// flight sweeps the resting cursor across `b` on the way, and a pull taken
-/// mid-flight must leave the keyboard on `a`.
 #[test]
 fn a_fit_window_flight_keeps_the_keyboard_under_a_resting_cursor() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -1451,7 +1251,6 @@ fn a_fit_window_flight_keeps_the_keyboard_under_a_resting_cursor() {
     f.double_roundtrip(id);
     pointer_to(&mut f, &FakeDevice::mouse(), Point::from((100.0, 140.0)));
     f.double_roundtrip(id);
-    // A user pan re-arms the hover pull the maps parked.
     pan_viewport(&mut f, Point::from((0.0, -40.0)));
     f.double_roundtrip(id);
     assert_eq!(keyboard_focus(&mut f), Some(server_surface(&a)));
@@ -1462,8 +1261,6 @@ fn a_fit_window_flight_keeps_the_keyboard_under_a_resting_cursor() {
     let b_rect = Rectangle::new(Point::from((700.0, 0.0)), Size::from((300.0, 250.0)));
     let mut over_b = false;
     for _ in 0..MAX_TICKS {
-        // The fit holds its pan until the client commits the fitted size;
-        // the window-animation tick is what then releases it.
         f.state().tick_window_animations(TICK);
         f.state().tick_viewports(TICK);
         let cursor = f.state().seat.get_pointer().unwrap().current_location();
@@ -1488,9 +1285,6 @@ fn a_fit_window_flight_keeps_the_keyboard_under_a_resting_cursor() {
     assert!(is_activated(&a) && !is_activated(&b));
 }
 
-/// A finger lift after a navigation launches nothing, since the navigation
-/// cleared the momentum tracker. That empty launch must not count as a user
-/// camera move: the activation's flight keeps the keyboard on `b`.
 #[test]
 fn a_finger_lift_after_a_navigation_leaves_its_flight_alone() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -1510,9 +1304,6 @@ fn a_finger_lift_after_a_navigation_leaves_its_flight_alone() {
     assert!(is_activated(&b) && !is_activated(&decoy));
 }
 
-/// A restore that moves nothing re-checks nothing: `zoom-reset` at zoom 1.0
-/// leaves the view where the activation put it, so the keyboard stays on `b`
-/// even though the decoy rests under the cursor.
 #[test]
 fn a_restore_that_moves_nothing_keeps_a_navigations_focus() {
     let mut f = Fixture::with_config(config("focus_follows_mouse = true\n"));
@@ -1548,10 +1339,6 @@ focus_follows_mouse = true
 step = 1.5
 "#;
 
-/// `a` at the left, `b` level with it to the right, `decoy` up-left of both and
-/// outside the search cone from `a`. `b` is fully visible both at the resting
-/// view and where [`rest_and_zoom_out`] lands, so nothing that focuses it
-/// pans to it.
 fn map_past_a_decoy(f: &mut Fixture, id: ClientId) -> (Window, Window, Window) {
     map_window(f, id, "a", (300, 200));
     let a = window_by_app_id(f, "a").unwrap();
@@ -1565,10 +1352,6 @@ fn map_past_a_decoy(f: &mut Fixture, id: ClientId) -> (Window, Window, Window) {
     (a, b, decoy)
 }
 
-/// Focus `focused`, rest the cursor on bare canvas at screen (100, 20) and set
-/// a keyboard zoom-out flying. The step of 1.5 lands at 2/3, above
-/// `interact_min`, and carries the cursor's canvas point a few hundred px
-/// up-left onto the decoy.
 fn rest_and_zoom_out(f: &mut Fixture, id: ClientId, focused: &Window) {
     origin_view(f);
     f.state()
@@ -1579,7 +1362,6 @@ fn rest_and_zoom_out(f: &mut Fixture, id: ClientId, focused: &Window) {
     f.double_roundtrip(id);
     pointer_to(f, &FakeDevice::mouse(), Point::from((100.0, 20.0)));
     f.double_roundtrip(id);
-    // Each map's auto-navigate parked the hover pull; a user pan re-arms it.
     pan_viewport(f, Point::from((0.0, -40.0)));
     f.double_roundtrip(id);
     assert_eq!(keyboard_focus(f), Some(server_surface(focused)));
@@ -1593,14 +1375,12 @@ fn rest_and_zoom_out(f: &mut Fixture, id: ClientId, focused: &Window) {
     );
 }
 
-/// A keyboard zoom-out under way from `a`'s focus.
 fn zoom_out_past_a_decoy(f: &mut Fixture, id: ClientId) -> (Window, Window) {
     let (a, b, decoy) = map_past_a_decoy(f, id);
     rest_and_zoom_out(f, id, &a);
     (b, decoy)
 }
 
-/// Run the zoom to its landing, which leaves the resting cursor on `decoy`.
 fn land_the_zoom_on(f: &mut Fixture, id: ClientId, decoy: &Window) {
     settle(f);
     f.double_roundtrip(id);
@@ -1615,9 +1395,6 @@ fn land_the_zoom_on(f: &mut Fixture, id: ClientId, decoy: &Window) {
     );
 }
 
-/// A focus-nearest step onto a window the zoom shows whole sets focus with no
-/// pan of its own. The zoom keeps flying, and its remaining frames must not
-/// hand the keyboard to the decoy they land under the resting cursor.
 #[test]
 fn a_focus_nearest_step_with_no_pan_keeps_the_keyboard_through_a_zoom() {
     let mut f = Fixture::with_config(config(ZOOM_OUT_CONFIG));
@@ -1666,8 +1443,6 @@ fn a_pan_after_a_zoom_a_focus_nearest_step_rode_hands_the_keyboard_to_the_cursor
     assert!(is_activated(&decoy) && !is_activated(&b));
 }
 
-/// An activation of a window already in full view focuses it without a pan,
-/// and must hold that focus through the zoom.
 #[test]
 fn a_visible_activation_keeps_the_keyboard_through_a_zoom() {
     let mut f = Fixture::with_config(config(ZOOM_OUT_CONFIG));
@@ -1686,14 +1461,11 @@ fn a_visible_activation_keeps_the_keyboard_through_a_zoom() {
     assert!(is_activated(&b) && !is_activated(&decoy));
 }
 
-/// Close a focused `c` placed at `c_pos` while the zoom is under way;
-/// close-follow lands on `b` without a pan of its own.
 fn close_during_a_zoom_out(f: &mut Fixture, id: ClientId, c_pos: (i32, i32)) -> (Window, Window) {
     let (_a, b, decoy) = map_past_a_decoy(f, id);
     let c_surface = map_window(f, id, "c", (100, 100));
     let c = window_by_app_id(f, "c").unwrap();
     place(f, &c, c_pos);
-    // Close-follow measures `c` by its cached rect, still where it mapped.
     f.state()
         .refresh_stable_snap_rect(&StageWindow::Client(c.clone()));
     rest_and_zoom_out(f, id, &c);
@@ -1708,7 +1480,6 @@ fn close_during_a_zoom_out(f: &mut Fixture, id: ClientId, c_pos: (i32, i32)) -> 
     (b, decoy)
 }
 
-/// Close-follow onto the window `c` sat inside, which is in full view.
 #[test]
 fn a_close_following_onto_a_window_in_view_keeps_the_keyboard_through_a_zoom() {
     let mut f = Fixture::with_config(config(ZOOM_OUT_CONFIG));
@@ -1724,8 +1495,6 @@ fn a_close_following_onto_a_window_in_view_keeps_the_keyboard_through_a_zoom() {
     assert!(is_activated(&b) && !is_activated(&decoy));
 }
 
-/// With nothing related to `c` to follow, the fallback focuses the nearest
-/// visible window.
 #[test]
 fn a_close_falling_back_to_the_nearest_window_keeps_the_keyboard_through_a_zoom() {
     let mut f = Fixture::with_config(config(ZOOM_OUT_CONFIG));
@@ -1741,9 +1510,6 @@ fn a_close_falling_back_to_the_nearest_window_keeps_the_keyboard_through_a_zoom(
     assert!(is_activated(&b) && !is_activated(&decoy));
 }
 
-/// focus-center with the cursor on a pin's resize band focuses the pin and
-/// moves no camera. Hover skips the band for the canvas window behind it, so
-/// the zoom's landing must not hand that window the keyboard.
 #[test]
 fn focus_center_on_a_pins_resize_band_keeps_the_pin_through_a_zoom() {
     let mut f = Fixture::with_config(config(

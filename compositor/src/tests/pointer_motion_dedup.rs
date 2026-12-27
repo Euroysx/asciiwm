@@ -1,14 +1,3 @@
-//! `refresh_pointer_focus`'s dedup guard: a re-seat that would put nothing new
-//! on the wire must be skipped, but never at the cost of a delivery the client
-//! is actually owed. Related coverage lives in `layer_destroy_focus.rs` (a
-//! layer destroy revealing a focused window) and `pointer_constraints.rs`
-//! (lock/confine interaction and the CSD-shadow-drop scenario, which needs
-//! that module's private `shadowed_window`).
-//!
-//! Frame grouping under a live grab (motion + `relative_motion` in one frame)
-//! is not covered here: the fixture records positions in a `Vec` and frames in
-//! a separate counter, losing the interleaving such an assertion would need.
-
 use smithay::utils::Point;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 
@@ -23,14 +12,6 @@ use super::{
     pointer_focus, server_surface, window_by_app_id,
 };
 
-/// A layer surface that maps clear of the cursor and is destroyed must not
-/// deliver a spurious motion to the still-focused window underneath: the
-/// destroy's re-seat lands on the same target at the same point, so it has
-/// nothing new to send.
-///
-/// A cursor over bare canvas does not exercise this: with nothing focused
-/// before or after, smithay's own `PointerInternal::motion` is already a
-/// no-op for a `None`-to-`None` transition, independent of this guard.
 #[test]
 fn a_layer_map_and_destroy_elsewhere_sends_the_focused_window_nothing() {
     let mut f = Fixture::new();
@@ -44,9 +25,6 @@ fn a_layer_map_and_destroy_elsewhere_sends_the_focused_window_nothing() {
     f.state()
         .map_window(StageWindow::Client(window.clone()), canvas_loc(pos), false);
 
-    // Pinned after the window is placed, not before: an earlier pin risks
-    // getting silently redefined by whatever `map_window`/placement does
-    // internally.
     f.state().with_output_state(|os| {
         os.zoom = 1.0;
         os.camera = Point::from((0.0, 0.0));
@@ -64,7 +42,6 @@ fn a_layer_map_and_destroy_elsewhere_sends_the_focused_window_nothing() {
     let positions_before = f.client(id).state.pointer_positions.len();
     let frames_before = f.client(id).state.pointer_frames;
 
-    // Well clear of the window and the cursor.
     let layer = map_top_layer(
         &mut f,
         id,
@@ -102,11 +79,6 @@ fn a_layer_map_and_destroy_elsewhere_sends_the_focused_window_nothing() {
     );
 }
 
-/// Same map/destroy shape as the previous test, but the window the teardown
-/// reveals moved *while it was hidden* behind the layer. The guard compares
-/// the delivered local point, not just the focus target — keying on the
-/// target alone would wrongly call this redundant, since the target itself
-/// never changed while the layer was up.
 #[test]
 fn a_window_whose_origin_moved_behind_a_dying_layer_gets_the_corrected_point() {
     let mut f = Fixture::new();
@@ -120,7 +92,6 @@ fn a_window_whose_origin_moved_behind_a_dying_layer_gets_the_corrected_point() {
     f.state()
         .map_window(StageWindow::Client(window.clone()), canvas_loc(pos0), false);
 
-    // Pinned after the window is placed — see the previous test's comment.
     f.state().with_output_state(|os| {
         os.zoom = 1.0;
         os.camera = Point::from((0.0, 0.0));
@@ -135,8 +106,6 @@ fn a_window_whose_origin_moved_behind_a_dying_layer_gets_the_corrected_point() {
         "the cursor must start over the window, or this scenario tests nothing"
     );
 
-    // A small corner layer, well clear of the window and the cursor, so it
-    // never becomes pointer focus itself — only its destroy matters here.
     let trigger = map_top_layer(
         &mut f,
         id,
@@ -151,10 +120,6 @@ fn a_window_whose_origin_moved_behind_a_dying_layer_gets_the_corrected_point() {
          scenario tests nothing"
     );
 
-    // The window moves while the layer is up — but stays under the same
-    // (stationary) cursor point, so this is purely an origin change, not a
-    // window sliding out from under the cursor. Repositioning through the
-    // stage alone, with no client commit, sends no pointer event of its own.
     let pos1 = Point::from((500, 350));
     f.state()
         .map_window(StageWindow::Client(window.clone()), canvas_loc(pos1), false);
@@ -180,13 +145,6 @@ fn a_window_whose_origin_moved_behind_a_dying_layer_gets_the_corrected_point() {
     );
 }
 
-/// Regression guard: the dedup key must include the surface origin, not just
-/// `(focus, local_point)`. A window and the cursor carried by the *same*
-/// delta leave the local point numerically unchanged even though the surface
-/// genuinely moved to a different part of the canvas — keying on
-/// `(focus, local_point)` alone would misread that as redundant and skip.
-/// `fullscreen_centering.rs` covers the same shape via a real fullscreen
-/// re-centre.
 #[test]
 fn a_window_and_cursor_carried_by_the_same_delta_still_gets_the_motion() {
     let mut f = Fixture::new();
@@ -215,9 +173,6 @@ fn a_window_and_cursor_carried_by_the_same_delta_still_gets_the_motion() {
         "the cursor must start over the window, or this scenario tests nothing"
     );
 
-    // Window and cursor both move by the same delta: the surface-local point
-    // stays numerically identical, but the surface itself really did move —
-    // it is a different rectangle of the canvas now under the cursor.
     let delta = Point::from((300, 200));
     let pos1 = (pos0.x + delta.x, pos0.y + delta.y);
     f.state()
@@ -253,12 +208,6 @@ fn a_window_and_cursor_carried_by_the_same_delta_still_gets_the_motion() {
     );
 }
 
-/// The commit hook has no focus gate: window A's geometry-loc change must
-/// re-pick focus even when the pointer was resting on a *different* window, B,
-/// when A's commit landed. A hook gated on "pointer currently focused on the
-/// committing window" would pass every other test in this file — they all
-/// commit geometry changes only on the window the cursor is already over —
-/// and only fail here.
 #[test]
 fn a_geometry_loc_change_on_an_unfocused_window_still_repicks_focus() {
     let mut f = Fixture::new();
@@ -271,10 +220,6 @@ fn a_geometry_loc_change_on_an_unfocused_window_still_repicks_focus() {
     f.state()
         .map_window(StageWindow::Client(b.clone()), (700, 400), false);
 
-    // A's surface reaches far beyond its declared geometry, like a client
-    // drawing a huge shadow. Dropping that inset later — without moving A's
-    // stage position at all — expands A's hit-testable area to cover B,
-    // purely through the geometry commit.
     let a_surface = map_window(&mut f, id, "a", (1100, 1100));
     let a = window_by_app_id(&mut f, "a").unwrap();
     f.state()
@@ -300,8 +245,6 @@ fn a_geometry_loc_change_on_an_unfocused_window_still_repicks_focus() {
          or this scenario tests nothing"
     );
 
-    // A drops its inset without moving its stage position — its buffer now
-    // reaches over B and the cursor, and A is on top (mapped after B).
     f.client(id).window(&a_surface).set_geometry(0, 0, 100, 100);
     f.client(id).window(&a_surface).commit();
     f.double_roundtrip(id);
@@ -328,11 +271,6 @@ fn a_geometry_loc_change_on_an_unfocused_window_still_repicks_focus() {
     );
 }
 
-/// A confine keeps the cursor moving inside its surface, so a camera pan
-/// through `warp_pointer` really does relocate it — confines are excluded
-/// from the lock guard specifically so the pull delivers the corrected point
-/// instead of treating the confined surface as an unchanged target, and an
-/// unrelated scene change afterwards finds nothing left to send.
 #[test]
 fn a_confined_cursor_panned_by_warp_gets_the_corrected_point_on_the_next_pull() {
     let mut f = Fixture::new();
@@ -355,9 +293,6 @@ fn a_confined_cursor_panned_by_warp_gets_the_corrected_point_on_the_next_pull() 
          lock, or this scenario tests nothing"
     );
 
-    // Stays inside the window, so `warp_pointer` takes the set_location branch
-    // that keeps the confine armed — a warp that left the surface would fall
-    // through and drop the confine, and this test would prove nothing.
     let panned = center + Point::from((40.0, 0.0));
     f.state().warp_pointer(panned);
     assert!(
@@ -366,7 +301,6 @@ fn a_confined_cursor_panned_by_warp_gets_the_corrected_point_on_the_next_pull() 
          confine armed, or this scenario tests nothing"
     );
 
-    // Nothing has pumped since the warp, so the motion below is the pull's.
     f.client(id).state.pointer_positions.clear();
     let frames_before = f.client(id).state.pointer_frames;
     f.roundtrip(id);
@@ -401,13 +335,6 @@ fn a_confined_cursor_panned_by_warp_gets_the_corrected_point_on_the_next_pull() 
     );
 }
 
-/// A grab that keeps the same focus target but supplies its own location —
-/// `ScreenSpaceClickGrab`, installed the only way a test can reach it, by a
-/// real press over a layer — must clear the delivery record rather than write
-/// `under` into it. A `MoveGrab` can't exercise this: it always passes
-/// `None`, so `focus_unchanged` is already false and dispatch is forced
-/// regardless of where the clear lives — this needs a grab that keeps the
-/// target the same.
 #[test]
 fn a_screen_space_click_grab_clears_the_delivery_record() {
     let mut f = Fixture::new();
@@ -430,9 +357,6 @@ fn a_screen_space_click_grab_clears_the_delivery_record() {
     pointer_to_screen(&mut f, &device, over_bar);
     f.roundtrip(id);
 
-    // An ordinary motion over the bar must itself write the delivery record
-    // (not only `refresh_pointer_focus`), or this would still read as
-    // `init.rs`'s `None`.
     let canvas_pos = screen_to_canvas(ScreenPos(over_bar), f.state().camera(), f.state().zoom()).0;
     let (focus, origin) = f
         .state()
@@ -453,10 +377,6 @@ fn a_screen_space_click_grab_clears_the_delivery_record() {
          scenario tests nothing",
     );
 
-    // Still over the bar, so the caller's own `under` names the same target
-    // the grab started with — exactly the case the record's clear has to
-    // cover, since `focus_unchanged` alone can't tell this apart from a truly
-    // redundant re-seat.
     pointer_to_screen(&mut f, &device, over_bar + Point::from((30.0, 0.0)));
 
     assert!(
@@ -472,10 +392,6 @@ fn a_screen_space_click_grab_clears_the_delivery_record() {
     f.double_roundtrip(id);
 }
 
-/// The fullscreen exit warps the cursor back and the pull after it may find
-/// nothing to send — this pins that a skipped re-seat is sound: the pointer is
-/// still seated on the right surface, at the right point, not merely an
-/// unchanged count against a record that could itself be stale.
 #[test]
 fn restore_fullscreen_view_leaves_the_client_seated_even_when_its_own_refresh_is_skipped() {
     let mut f = Fixture::new();
@@ -488,12 +404,6 @@ fn restore_fullscreen_view_leaves_the_client_seated_even_when_its_own_refresh_is
     f.state()
         .map_window(StageWindow::Client(window.clone()), (0, 0), false);
 
-    // An exact-identity view, pinned after the window is placed: the
-    // fullscreen entry parks the camera at the (rounded) pre-entry camera, so
-    // with both at the canvas origin already, and the window itself at the
-    // origin, entry and exit round-trip the window's stage position and the
-    // viewport back to themselves precisely — no rounding noise for the skip
-    // to hide behind.
     f.state().with_output_state(|os| {
         os.zoom = 1.0;
         os.camera = Point::from((0.0, 0.0));

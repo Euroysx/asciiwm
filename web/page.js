@@ -7,7 +7,6 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const REPO = 'https://github.com/Euroysx/asciiwm';
 
-// The ten on the wall, and what each does with your mouse.
 const LINES = {
   whale: 'follows the light you carry, and has to swim wide to turn.',
   dragon: 'hunts the burning pearl. You are the pearl.',
@@ -21,14 +20,12 @@ const LINES = {
   angler: 'comes closer when you hold still. You are the light on its line.',
 };
 
-// ------------------------------------------------------------------ whoever lives behind the windows
 const live = $('live');
 const number = name => scenes.findIndex(s => s[0] === name);
 const order = [...Object.keys(LINES).map(number), ...scenes.keys()].filter((n, i, a) => n >= 0 && a.indexOf(n) === i);
 let now = -1, chosen = false, worker;
 
 function size() {
-  // The scenes are drawn for a wide screen: small windows get a scaled one, huge ones are capped.
   const w = innerWidth, h = innerHeight;
   const k = Math.max((h > w ? 720 : 960) / w, Math.min(1, Math.sqrt(1920 * 1080 / (w * h))));
   return [Math.round(w * k), Math.round(h * k)];
@@ -51,7 +48,6 @@ function show(n) {
 const pick = n => { chosen = true; show(n); };
 const step = by => pick(order[(order.indexOf(now) + by + order.length) % order.length]);
 
-// The picture of the scene is behind the live one, so without that it just shows.
 function still(why) {
   console.warn('live background unavailable:', why);
   live.hidden = true;
@@ -67,7 +63,6 @@ try {
   still(e);
 }
 
-// ------------------------------------------------------------------ the camera
 const world = $('world'), BAR = 56;
 const places = Object.fromEntries(all('.place').map(el => {
   const [x, y, w, h] = el.dataset.at.split(' ').map(Number);
@@ -102,8 +97,6 @@ function everything() {
   return fit({ x: (l + r) / 2, y: (t + b) / 2, w: r - l + 200, h: b - t + 120 });
 }
 
-// Van Wijk and Nuij, "Smooth and efficient zooming and panning" (2003): pull back, travel, dive in.
-// The same path the real camera takes, see lib/tour.py.
 function path(a, b) {
   const rho = 1.35, w0 = innerWidth / a.z, w1 = innerWidth / b.z, dx = b.x - a.x, dy = b.y - a.y, u = Math.hypot(dx, dy);
   if (u < 1) {
@@ -169,7 +162,6 @@ async function tour() {
   }
   touring = 0;
 }
-// Any hand on the camera ends a flight or a tour where it is.
 const take = () => { land(); touring = 0; back = null; };
 function zoomAt(k, x, y) {
   const z = clamp(cam.z * k, .08, 2.5), cx = x - innerWidth / 2, cy = y - (innerHeight + BAR) / 2;
@@ -191,7 +183,6 @@ addEventListener('wheel', e => {
   e.preventDefault();
   take();
   const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
-  // A mouse wheel comes in big straight steps and zooms; two fingers on a trackpad push the canvas.
   if (e.timeStamp - wheel.at > 180) wheel.zoom = !dx && Math.abs(dy) >= 50;
   wheel.at = e.timeStamp;
   if (e.ctrlKey) zoomAt(Math.exp(-dy * .01), e.clientX, e.clientY);
@@ -234,7 +225,7 @@ function release(e) {
   document.body.classList.remove('held');
   if (win || calm || e.timeStamp - t > 60 || Math.hypot(vx, vy) < .15) return;
   let last = performance.now();
-  (function drift(at) { // let go while moving and it glides on
+  (function drift(at) {
     const dt = Math.min(40, at - last), slow = Math.exp(-dt / 260);
     last = at;
     cam.x -= vx * dt / cam.z;
@@ -247,7 +238,6 @@ function release(e) {
 addEventListener('pointerup', release);
 addEventListener('pointercancel', release);
 
-// ------------------------------------------------------------------ windows, drawn like the real ones
 const RAMP = '=+*x%#@', mouse = { x: -1e4, y: -1e4 };
 const probe = make('span', { textContent: '='.repeat(20), style: 'position:absolute;visibility:hidden;font:700 13px var(--mono)' });
 document.body.append(probe);
@@ -288,7 +278,6 @@ function titles() {
   }
   glow();
 }
-// The rule swells through heavier characters where the pointer is nearest.
 function glow() {
   for (const w of windows) {
     if (w.el.hidden) continue;
@@ -306,7 +295,6 @@ function glow() {
   }
 }
 
-// ------------------------------------------------------------------ signs: letters made of letters
 function sign(el) {
   const text = el.dataset.text, rows = 13, deep = 4, wide = .6, px = 200;
   const ctx = make('canvas').getContext('2d', { willReadFrequently: true });
@@ -321,10 +309,9 @@ function sign(el) {
   ctx.fillText(text, 0, m.actualBoundingBoxAscent);
   const ink = ctx.getImageData(0, 0, cols, rows).data;
   const face = (i, j) => i >= 0 && j >= 0 && i < cols && j < rows && ink[(j * cols + i) * 4 + 3] > 110;
-  // Cell by cell, so it looks the same with any font.
   const words = 'infinite_canvas:pan;zoom(camera)=>ascii{x,y,z}/*keep_moving*/', cells = [];
   for (let j = 0; j < rows + deep / 2; j++) for (let i = 0; i < cols + deep; i++) {
-    let layer = -1; // an oblique body, down and to the right, as in lib/eye/play.h
+    let layer = -1;
     for (let q = 0; q <= deep && layer < 0; q++) if (face(i - q, j - (q + 1 >> 1))) layer = q;
     if (layer > 0) cells.push([i, j, .16, .45, '/']);
     else if (!layer) cells.push(face(i, j - 1) ? [i, j, .58, 1.4, words[(i + j * 23) % words.length]] : [i, j, .72, 2, '=']);
@@ -349,7 +336,6 @@ function sign(el) {
 }
 all('.sign').forEach(sign);
 
-// The faint characters on the empty part of every window, as one tile.
 {
   const c = make('canvas', { width: 256, height: 252 }), ctx = c.getContext('2d');
   ctx.font = '10px "DejaVu Sans Mono", monospace';
@@ -361,7 +347,6 @@ all('.sign').forEach(sign);
   document.documentElement.style.setProperty('--paper', `url(${c.toDataURL()})`);
 }
 
-// Films load when they first come into view and rest when they are not. Without motion the poster stays.
 if (!calm) {
   const seen = new IntersectionObserver(found => found.forEach(({ target: film, isIntersecting }) => {
     if (!isIntersecting) return film.pause();
@@ -371,7 +356,6 @@ if (!calm) {
   all('video').forEach(film => seen.observe(film));
 }
 
-// ------------------------------------------------------------------ the wall and the strip
 for (const name of Object.keys(LINES)) {
   const n = number(name);
   if (n < 0) continue;
@@ -390,7 +374,6 @@ for (const n of order) {
   $('strip').append(b);
 }
 
-// ------------------------------------------------------------------ the terminal
 const log = all('.log')[0], line = $('line'), past = [];
 let at = 0, signs = 0;
 const say = (...parts) => { log.append(...parts, '\n'); while (log.childNodes.length > 400) log.firstChild.remove(); log.scrollTop = log.scrollHeight; };
@@ -423,7 +406,7 @@ const COMMANDS = {
     const el = make('div', { className: 'sign' });
     el.dataset.text = text;
     sign(el);
-    const w = el.cols * 9 * .6, h = 15 * 9, y = -640 - 190 * signs++; // the empty floor above home
+    const w = el.cols * 9 * .6, h = 15 * 9, y = -640 - 190 * signs++;
     el.style.cssText = `position:absolute;font-size:9px;left:${-w / 2}px;top:${y - h / 2}px`;
     world.append(el);
     say('Done. ', link('Back to the terminal', () => go('home')));
@@ -474,7 +457,6 @@ log.parentElement.addEventListener('click', () => { if (free && !getSelection().
 say('This is a small copy of the desktop.');
 say('Try ', link('meet titan', () => run('meet titan')), ', ', link('tour', () => run('tour')), ' or ', link('help', () => run('help')), '.');
 
-// ------------------------------------------------------------------ hands
 let touched = false;
 const point = (x, y) => worker?.postMessage({ x, y });
 let glowing = 0;
@@ -485,7 +467,6 @@ addEventListener('pointermove', e => {
   glowing ||= requestAnimationFrame(() => { glowing = 0; glow(); });
 }, { passive: true });
 
-// Until somebody moves a mouse, a slow made-up one shows what happens.
 if (!calm) {
   const start = performance.now();
   (function wander(t) {
@@ -524,7 +505,6 @@ addEventListener('keydown', e => {
   }[key];
   if (act) e.preventDefault(), act();
 });
-// Tab into a place that is out of view and the camera follows.
 addEventListener('focusin', e => {
   if (!free) return;
   scrollTo(0, 0);
@@ -533,7 +513,6 @@ addEventListener('focusin', e => {
   if (id && e.target.matches(':focus-visible') && (id !== here || cam.z < .5) && !flight) go(id);
 });
 
-// ------------------------------------------------------------------ addresses: #install is a place, #dragon is a creature
 function arrive() {
   const id = decodeURIComponent(location.hash.slice(1));
   if (places[id]) return go(id);
@@ -548,7 +527,6 @@ addEventListener('click', e => {
 });
 addEventListener('hashchange', arrive);
 
-// ------------------------------------------------------------------ one page, two shapes
 function shape() {
   const was = free;
   free = innerWidth >= 960 && innerHeight >= 540 && matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -593,7 +571,6 @@ if (location.hash.length > 1 && (places[location.hash.slice(1)] || number(locati
 } else {
   show(number('dragon'));
   if (free) {
-    // The first look: all of it from far away, then down to where you start.
     Object.assign(cam, calm ? fit(places.home) : everything());
     look();
     if (!calm) setTimeout(() => { if (!touring && !flight && !grip && cam.z === everything().z) fly(fit(places.home)); }, 1100);

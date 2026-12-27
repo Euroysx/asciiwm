@@ -1,9 +1,3 @@
-//! Every door a typed canvas number comes in by holds it to its limit: the
-//! limit and the number just inside it are taken, the number just past it is
-//! refused and changes nothing. Inside the limits a number round-trips exactly
-//! through IPC, the state file and the session file, and hand motion is not
-//! capped at all: a window moved past the limit is saved where it is.
-
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -33,7 +27,6 @@ fn msg_move(f: &mut Fixture, to: (i64, i64)) -> Reply {
     )
 }
 
-/// The focused window's position as `msg move` reads it back.
 fn read_position(f: &mut Fixture) -> (i64, i64) {
     match dispatch(
         Request::Move {
@@ -47,7 +40,6 @@ fn read_position(f: &mut Fixture) -> (i64, i64) {
     }
 }
 
-/// `msg state`'s windows, by app id and position, sorted.
 fn state_positions(f: &mut Fixture) -> Vec<(String, [i64; 2])> {
     let Ok(Response::State(state)) = dispatch(Request::State, f.state()) else {
         panic!("expected a state reply");
@@ -68,8 +60,6 @@ fn state_position(f: &mut Fixture, app_id: &str) -> [i64; 2] {
         .unwrap_or_else(|| panic!("{app_id} is not listed"))
 }
 
-/// The window's position on the state file's `windows=` line, written now
-/// into `dir`, past the writer's throttle.
 fn state_file_position(f: &mut Fixture, dir: &TempDir, app_id: &str) -> [i64; 2] {
     f.state().state_file.dir = Some(dir.path().to_path_buf());
     f.state().state_file.last_write = Instant::now() - Duration::from_secs(1);
@@ -87,8 +77,6 @@ fn state_file_position(f: &mut Fixture, dir: &TempDir, app_id: &str) -> [i64; 2]
         .position
 }
 
-/// A live window the session store will save with no `.desktop` entry: a
-/// relaunch command is enough.
 fn map_saveable(f: &mut Fixture, cache: &TempDir, app_id: &str) -> smithay::desktop::Window {
     f.state().desktop_entry_cache = Some(DesktopEntryCache::new(vec![cache.path().to_path_buf()]));
     let client = f.add_client();
@@ -192,9 +180,6 @@ fn msg_bookmark_takes_its_limit_and_refuses_one_past() {
     }
 }
 
-/// The `set-bookmark` action stores the view's centre, so a view panned by
-/// hand past the camera's range has nothing it can store; at the range's edge
-/// it stores the edge exactly.
 #[test]
 fn set_bookmark_takes_a_view_at_the_limit_and_refuses_one_past() {
     let mut f = Fixture::new();
@@ -216,15 +201,11 @@ fn set_bookmark_takes_a_view_at_the_limit_and_refuses_one_past() {
     assert_eq!(f.state().bookmarks["edge"], [CAMERA_LIMIT, -CAMERA_LIMIT]);
 }
 
-/// `msg move` takes its limit and the number just inside it, and the window
-/// reads back the very number it was sent to through `msg move`, `msg state`
-/// and the state file; one past the limit moves nothing.
 #[test]
 fn msg_move_takes_its_limit_and_reads_back_the_same_number_everywhere() {
     let state_dir = TempDir::new();
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
-    // The state file writer's camera baseline outlives the scenario.
     f.skip_baseline_check();
     let client = f.add_client();
     map_window(&mut f, client, "app", (400, 300));
@@ -283,9 +264,6 @@ fn a_screenshot_region_takes_its_limit_and_refuses_one_past() {
     }
 }
 
-/// A number past the i32 range, and its negative, round-trip exactly: a `msg
-/// move` sent as JSON text, its read-back as JSON text, `msg state`, the state
-/// file, and the session file a fresh compositor restores the window from.
 #[test]
 fn a_position_past_the_i32_range_round_trips_exactly() {
     let far = 9_000_000_000_000_001_i64;
@@ -295,7 +273,6 @@ fn a_position_past_the_i32_range_round_trips_exactly() {
         let cache = TempDir::new();
         let mut f = Fixture::with_config(config(RESTORE_WINDOWS));
         f.add_output(1, (1920, 1080));
-        // The state file writer's camera baseline outlives the scenario.
         f.skip_baseline_check();
         f.state().session_store.path = Some(path.clone());
         map_saveable(&mut f, &cache, "app");
@@ -332,8 +309,6 @@ fn a_position_past_the_i32_range_round_trips_exactly() {
     dismiss_stand_ins(&mut f);
 }
 
-/// A restore holds entries and cameras to the windows' range: at the limit
-/// and just inside it they restore, one past it they are dropped.
 #[test]
 fn a_restore_keeps_an_entry_and_a_camera_at_the_limit_and_drops_one_past() {
     let tmp = TempDir::new();
@@ -382,9 +357,6 @@ fn a_restore_keeps_an_entry_and_a_camera_at_the_limit_and_drops_one_past() {
     dismiss_stand_ins(&mut f);
 }
 
-/// Hand motion is not capped: a window dragged past the limit is saved at
-/// the position `msg state` reports for it. A restore holds to the limit, so
-/// the next boot drops the entry and does not carry it forward.
 #[test]
 fn a_window_moved_by_hand_past_the_limit_is_saved_where_it_is_and_dropped_at_restore() {
     let tmp = TempDir::new();
@@ -395,7 +367,6 @@ fn a_window_moved_by_hand_past_the_limit_is_saved_where_it_is_and_dropped_at_res
         f.add_output(1, (1920, 1080));
         f.state().session_store.path = Some(path.clone());
         let window = map_saveable(&mut f, &cache, "app");
-        // Where a drag lets go, the window is mapped at the location it reached.
         let far = CanvasLoc::rounded(Point::from((2.0 * POSITION_LIMIT as f64, 0.0)));
         f.state()
             .map_window(StageWindow::Client(window), far, false);
@@ -424,8 +395,6 @@ fn a_window_moved_by_hand_past_the_limit_is_saved_where_it_is_and_dropped_at_res
     );
 }
 
-/// A pinned rule's position is output-relative: one at the far end of the
-/// typed range lands clamped onto the monitor, where any position off it does.
 #[test]
 fn a_pinned_rule_at_the_limit_lands_clamped_like_any_position_off_the_monitor() {
     let rule = |app_id: &str, x: i64, y: i64| {
@@ -467,9 +436,6 @@ fn a_pinned_rule_at_the_limit_lands_clamped_like_any_position_off_the_monitor() 
     );
 }
 
-/// At the camera's limit the canvas grid is one whole pixel, so each 0.3 px
-/// motion alone lands the cursor back where it was; the carried remainder
-/// still moves it the whole stroke.
 #[test]
 fn a_slow_stroke_at_the_camera_limit_still_moves_the_cursor() {
     let camera: Point<f64, Logical> = Point::from((CAMERA_LIMIT, 0.0));

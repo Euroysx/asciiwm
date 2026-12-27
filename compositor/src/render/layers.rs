@@ -15,23 +15,6 @@ use super::blur::{BlurLayer, BlurRequestData};
 use super::elements::{OutputRenderElements, painted_rect};
 use super::renderer::AsciiRenderer;
 
-/// Push compositor chrome (corner clip on surface, border, shadow) for one
-/// layer surface, plus any popup elements anchored to it. Returns the number
-/// of render elements emitted *above* the eventual blur insertion point
-/// (popups + surface), then the number pushed below it (border, shadow) —
-/// counted rather than derived from the rule, because both only push when
-/// their shader compiled.
-///
-/// Popups push first (z-order above the surface) and are *not* corner-clipped
-/// — they can legitimately extend outside the parent's geometry (tray menus,
-/// network dropdowns, tooltips), as in a window's own pipeline.
-///
-/// `push_plain` is the caller's choice of variant for non-clipped surfaces:
-/// canvas layers push as `Window` (zoom-rescaled), screen-anchored layers
-/// push as `Layer` (no rescale). Whenever chrome is drawn at all — a border
-/// width or a corner radius — this function pushes `CsdWindow` regardless:
-/// corner clipping wraps in PixelSnap, and at `zoom = 1.0` PixelSnap collapses
-/// to identity.
 #[allow(clippy::too_many_arguments)]
 fn push_layer_chrome<R: AsciiRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
@@ -47,12 +30,6 @@ fn push_layer_chrome<R: AsciiRenderer>(
     zoom: f64,
     mut push_plain: impl FnMut(&mut Vec<OutputRenderElements<R>>, Vec<WaylandSurfaceRenderElement<R>>),
 ) -> (usize, usize) {
-    // Layer-shell surfaces don't have a decoration mode (no titlebar, no
-    // SSD/CSD distinction). The `decoration` field is ignored on layer rules;
-    // chrome is opt-in field-by-field. `[decorations]` values are NOT
-    // inherited for layers — set border_width / corner_radius / shadow
-    // explicitly per rule. border_color falls back to the global setting
-    // only as a color default when a border width has been set.
     let border_width = applied.and_then(|r| r.border_width).unwrap_or(0);
     let corner_radius = applied.and_then(|r| r.corner_radius).unwrap_or(0);
     let shadow_enabled = applied.and_then(|r| r.shadow).unwrap_or(false);
@@ -60,15 +37,10 @@ fn push_layer_chrome<R: AsciiRenderer>(
         .and_then(|r| r.border_color)
         .unwrap_or(state.config.decorations.border_color);
 
-    // A layer with no buffer draws nothing, so a frame would outline empty space.
     let has_content = !surface_elements.is_empty();
     let chrome_start = target.len();
-    // Z-order: earlier-in-vec = nearer the top. Popups go first so they sit
-    // above the (possibly corner-clipped) surface body and any border/shadow.
     push_plain(target, popup_elements);
 
-    // Clip whenever chrome is drawn, not only when the corners round: an
-    // unclipped surface's rounded-up extent covers the ring's inner stroke.
     if (border_width > 0 || corner_radius > 0)
         && let Some(ccs) = state.render.corner_clip_shader.as_ref()
     {
@@ -88,7 +60,6 @@ fn push_layer_chrome<R: AsciiRenderer>(
     }
     let chrome_count = target.len() - chrome_start;
 
-    // Layers don't keyboard-focus as a "current window" — always unfocused color.
     if has_content {
         super::chrome::push_border_and_shadow(
             target,
@@ -112,11 +83,6 @@ fn push_layer_chrome<R: AsciiRenderer>(
     (chrome_count, target.len() - chrome_start - chrome_count)
 }
 
-/// Walk popups attached to the layer surface and produce render elements at
-/// the same physical anchor as the parent. Mirrors what
-/// `LayerSurface::AsRenderElements` does internally, but as a standalone
-/// function so the caller can corner-clip the parent surface tree without
-/// also clipping these popups.
 fn collect_layer_popup_elements<R: AsciiRenderer>(
     renderer: &mut R,
     parent: &WlSurface,
@@ -126,9 +92,6 @@ fn collect_layer_popup_elements<R: AsciiRenderer>(
 ) -> Vec<WaylandSurfaceRenderElement<R>> {
     let mut popups = Vec::new();
     for (popup, popup_offset) in PopupManager::popups_for_surface(parent) {
-        // Same rounding idiom as the window pipeline's popup walker in
-        // window.rs so layer-shell popups land on the same pixel as xdg popups
-        // at fractional output scales.
         let offset: Point<i32, Physical> =
             (popup_offset - popup.geometry().loc).to_physical_precise_round(scale);
         popups.extend(render_elements_from_surface_tree::<
@@ -146,10 +109,6 @@ fn collect_layer_popup_elements<R: AsciiRenderer>(
     popups
 }
 
-/// Build render elements for canvas-positioned layer surfaces (zoomed like windows).
-/// Resolves chrome per-instance via `resolve_window_rules_for_layer_instance` so
-/// multi-instance layer-shells (e.g. two waybar bars at different positions) pick
-/// up only their own rule's chrome.
 pub(super) fn build_canvas_layer_elements<R: AsciiRenderer>(
     state: &mut crate::state::AsciiWm,
     renderer: &mut R,
@@ -161,8 +120,6 @@ pub(super) fn build_canvas_layer_elements<R: AsciiRenderer>(
     let scale: Scale<f64> = output_scale.into();
     let mut elements = Vec::new();
 
-    // Topmost first — element lists are front-to-back (see
-    // `canvas_layer_indices_sorted` for the z-order contract).
     for idx in state.canvas_layer_indices_sorted() {
         let (surface_id, inner_logical, physical_loc, nudge) = {
             let cl = &state.canvas_layers[idx];
@@ -173,10 +130,6 @@ pub(super) fn build_canvas_layer_elements<R: AsciiRenderer>(
             if bbox.size.w <= 0 || bbox.size.h <= 0 {
                 continue;
             }
-            // Cull off-viewport widgets: an animated widget parked off-screen
-            // would otherwise re-render and re-compose its output at full FPS.
-            // Popups included, so a menu overhanging the widget body still
-            // renders when only the menu is on-screen.
             let mut canvas_bbox = cl.surface.bbox_with_popups().to_f64();
             canvas_bbox.loc += pos.to_f64();
             if !visible_rect.overlaps(canvas_bbox) {
@@ -240,18 +193,6 @@ pub(super) fn build_canvas_layer_elements<R: AsciiRenderer>(
     elements
 }
 
-/// Build render elements for all layer surfaces on the given layer.
-/// Layer surfaces are screen-fixed (not zoomed). Window rules can opt into
-/// compositor chrome (corner clip, border, shadow) via `decoration` /
-/// `border_width` / `corner_radius` / `shadow` — same set of fields as
-/// windows and canvas layers.
-///
-/// When `blur_layer_tag` is `Some`, layer surfaces whose `namespace()` matches
-/// a window rule with `blur = true` (or that have a client-provided blur
-/// region) will produce `BlurRequestData` entries alongside their render
-/// elements. Blur is captured behind the surface elements only; chrome
-/// elements (border / shadow) are pushed *after* the blur request snapshot so
-/// the blur insertion point stays at the surface boundary.
 pub(super) fn build_layer_elements<R: AsciiRenderer>(
     state: &mut crate::state::AsciiWm,
     output: &Output,
@@ -269,8 +210,6 @@ pub(super) fn build_layer_elements<R: AsciiRenderer>(
         && state.render.blur_up_shader.is_some()
         && state.render.blur_mask_shader.is_some();
 
-    // Topmost first — element lists are front-to-back. Shares the z-order
-    // (map order + `layer_order` rules) with hit-testing and focus scans.
     let layer_surfaces = state.layers_on_sorted(output, layer);
 
     for (surface, geo) in layer_surfaces {
@@ -279,9 +218,6 @@ pub(super) fn build_layer_elements<R: AsciiRenderer>(
         let applied = state.config.resolve_window_rules(surface.namespace(), "");
         let opacity = applied.as_ref().and_then(|r| r.opacity).unwrap_or(1.0);
 
-        // Split surface tree from popups so corner-clip and border only wrap
-        // the bar itself — popups (tray menus, dropdowns, tooltips) can sit
-        // outside the bar's geometry and must not be cropped to it.
         let wl_surface = surface.wl_surface();
         let surface_elements = render_elements_from_surface_tree::<_, WaylandSurfaceRenderElement<R>>(
             renderer,

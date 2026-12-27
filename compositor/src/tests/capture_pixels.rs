@@ -1,14 +1,3 @@
-//! Screen capture through the wire protocols, rendered by a real GL context:
-//! a wlr-screencopy region shows that region of the output, and both capture
-//! protocols write a client's shm buffer where the buffer says, at its offset
-//! and stride, failing the frame when the buffer doesn't fit, and stamp it on
-//! the monotonic clock. An ext-image-copy-capture session's frames after the
-//! first wait for what that session captures to change.
-//!
-//! `#[ignore]`d out of the default lane like the other pixel scenarios (needs
-//! Mesa's surfaceless EGL, self-skipping when that is missing); each scenario
-//! takes [`gl::lock`] first.
-
 use smithay::output::Output;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Size, Transform};
 use wayland_client::protocol::wl_shm::Format;
@@ -22,9 +11,7 @@ use super::client::ClientId;
 use super::{Fixture, PositionOfI32, gl, map_window_shm, window_by_app_id};
 
 const OUTPUT: (u16, u16) = (640, 400);
-/// Inside the window, away from the output's origin.
 const REGION: (i32, i32, i32, i32) = (100, 80, 200, 120);
-/// Filled into every pool byte before a capture, to tell what it wrote.
 const FILL: u8 = 0xAB;
 
 const CONFIG: &str = "[background]\n\
@@ -36,8 +23,6 @@ const CONFIG: &str = "[background]\n\
 
 const GRADIENT: (i32, i32) = (600, 360);
 
-/// A window whose every texel differs from its neighbours, so two captures of
-/// different parts of it can't agree by accident.
 fn map_gradient_window(f: &mut Fixture, client: ClientId) -> WlSurface {
     let (w, h) = GRADIENT;
     let mut pixels = Vec::with_capacity((w * h * 4) as usize);
@@ -58,8 +43,6 @@ fn setup_with(test: &str, toml: &str) -> Option<(Fixture, Output, ClientId)> {
     Some((f, output, client))
 }
 
-/// A fixture on `toml` with a `size` output and the gradient window mapped,
-/// and the client's surface of that window.
 fn gradient_scene(
     test: &str,
     toml: &str,
@@ -76,14 +59,10 @@ fn gradient_scene(
 }
 
 fn teardown(mut f: Fixture, output: &Output) {
-    // A rendered frame leaves per-output GPU state the teardown baseline knows
-    // nothing about; drop it the way an output disconnect does.
     f.state().render.remove_output(&output.name());
     gl::uninstall(&mut f);
 }
 
-/// Render one frame of `output` and fulfil the captures queued on it, as both
-/// backends do right after drawing.
 fn render_captures(f: &mut Fixture, output: &Output) {
     let mut backend = f
         .state()
@@ -99,7 +78,6 @@ fn render_captures(f: &mut Fixture, output: &Output) {
     f.state().backend = Some(backend);
 }
 
-/// The buffer size and stride a wlr frame asked for.
 fn wlr_params(record: &Record) -> (i32, i32, i32) {
     record
         .lock()
@@ -108,8 +86,6 @@ fn wlr_params(record: &Record) -> (i32, i32, i32) {
         .expect("the frame announced its shm buffer")
 }
 
-/// Copy a wlr frame into the buffer it asked for, placed `offset` bytes into a
-/// pool with `tail` spare bytes after it.
 fn wlr_copy(
     f: &mut Fixture,
     client: ClientId,
@@ -127,8 +103,6 @@ fn wlr_copy(
     buffer
 }
 
-/// [`wlr_copy`] through `copy_with_damage`, into a buffer of exactly the size
-/// the frame asked for.
 fn wlr_copy_with_damage(
     f: &mut Fixture,
     client: ClientId,
@@ -148,8 +122,6 @@ fn wlr_copy_with_damage(
     buffer
 }
 
-/// RGB of each pixel of a `w`x`h` little-endian xRGB/ARGB image inside `bytes`,
-/// row by row from `offset`, rows `stride` apart.
 fn rgb_pixels(bytes: &[u8], offset: usize, stride: usize, (w, h): (i32, i32)) -> Vec<[u8; 3]> {
     let mut px = Vec::with_capacity((w * h) as usize);
     for row in 0..h as usize {
@@ -161,7 +133,6 @@ fn rgb_pixels(bytes: &[u8], offset: usize, stride: usize, (w, h): (i32, i32)) ->
     px
 }
 
-/// The `(x, y, w, h)` rectangle of a tightly packed `full_w`-wide image.
 fn crop(full: &[[u8; 3]], full_w: i32, (x, y, w, h): (i32, i32, i32, i32)) -> Vec<[u8; 3]> {
     let mut px = Vec::with_capacity((w * h) as usize);
     for row in y..y + h {
@@ -171,8 +142,6 @@ fn crop(full: &[[u8; 3]], full_w: i32, (x, y, w, h): (i32, i32, i32, i32)) -> Ve
     px
 }
 
-/// Whether every byte outside the `w`x`h` image at `offset`/`stride` still
-/// holds [`FILL`].
 fn slack_untouched(bytes: &[u8], offset: usize, stride: usize, (w, h): (i32, i32)) -> bool {
     let row_bytes = w as usize * 4;
     bytes.iter().enumerate().all(|(i, &b)| {
@@ -184,10 +153,6 @@ fn slack_untouched(bytes: &[u8], offset: usize, stride: usize, (w, h): (i32, i32
     })
 }
 
-/// Capture [`REGION`] and the whole output over wlr-screencopy, on an output
-/// at `scale` turned by `transform`, and check the region's buffer is the
-/// stretch of the whole output's buffer the region covers. Both buffers are
-/// in scanout orientation, so the stretch is the region turned back.
 fn region_capture_matches_the_output(test: &str, scale: f64, transform: Transform) {
     let _gl = gl::lock();
     let Some(renderer) = gl::surfaceless_renderer(test) else {
@@ -340,8 +305,6 @@ fn an_ext_capture_follows_the_buffers_offset_and_stride() {
         .expect("the session announced its buffer size");
     let reference_buffer = wlr_copy(&mut f, client, &reference, &reference_record, 0, 0);
 
-    // A padded layout in a pool with slack on both sides, in Argb8888: the
-    // other format the session advertises.
     let (offset, stride) = (128, w * 4 + 64);
     let pool_len = (offset + stride * h) as usize + 32;
     let buffer =
@@ -406,8 +369,6 @@ fn a_wlr_frame_reports_damage_only_when_copied_with_damage() {
     teardown(f, &output);
 }
 
-/// A recorder lines its audio up against the frame's stamp, so both protocols
-/// stamp on `CLOCK_MONOTONIC`, the clock asciiwm advertises.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_captured_frame_is_stamped_on_the_monotonic_clock() {
@@ -468,14 +429,11 @@ fn an_ext_capture_into_a_buffer_that_does_not_fit_fails_on_constraints() {
 
     let globals = f.client(client).bind_capture_globals();
     f.roundtrip(client);
-    // A session each, so neither frame waits on damage behind the other.
     let (narrow_session, session_record) = f.client(client).ext_capture_session(&globals, &name);
     let (foreign_session, _) = f.client(client).ext_capture_session(&globals, &name);
     f.roundtrip(client);
     let (w, h, _) = session_record.lock().unwrap().shm.unwrap();
 
-    // One texel too narrow, and a format wl_shm takes but the session never
-    // advertised.
     let pool_len = (w * 4 * h) as usize;
     let narrow =
         f.client(client)
@@ -516,8 +474,6 @@ fn an_ext_capture_into_a_buffer_that_does_not_fit_fails_on_constraints() {
 const DOT: u16 = 40;
 const DOT_BGRA: [u8; 4] = [250, 20, 200, 255];
 
-/// A fresh one-shot render of the scene as RGB, row by row: no damage history
-/// to get wrong, so it is what any capture of the same frame must equal.
 fn reference_rgb(f: &mut Fixture, output: &Output) -> Vec<[u8; 3]> {
     let mut backend = f
         .state()
@@ -538,9 +494,6 @@ fn reference_rgb(f: &mut Fixture, output: &Output) -> Vec<[u8; 3]> {
         .collect()
 }
 
-/// Full-output shm captures in a row, with a small window moving between them,
-/// each equal a fresh render of the same frame: the texture a recording reuses
-/// stays whole across incremental frames.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn persistent_shm_captures_stay_whole_across_incremental_frames() {
@@ -622,8 +575,6 @@ fn persistent_shm_captures_stay_whole_across_incremental_frames() {
         references.push(reference);
     }
 
-    // Collected, not asserted per round, so one protocol failing can't hide
-    // the other.
     assert!(
         wlr_off.is_empty() && ext_off.is_empty(),
         "captures differing from a fresh render, by round: wlr {wlr_off:?}, ext {ext_off:?}"
@@ -645,8 +596,6 @@ fn persistent_shm_captures_stay_whole_across_incremental_frames() {
     teardown(f, &output);
 }
 
-/// Map a [`DOT`]-sized window over the gradient, where repainting it changes
-/// what a capture of the output shows.
 fn map_dot(f: &mut Fixture, client: ClientId) -> WlSurface {
     let gradient = window_by_app_id(f, "gradient").expect("the gradient window is mapped");
     let origin = f.state().stage.position_of_i32(&gradient).unwrap();
@@ -666,12 +615,10 @@ fn map_dot(f: &mut Fixture, client: ClientId) -> WlSurface {
     surface
 }
 
-/// The client commits new pixels to the dot window.
 fn repaint_dot(f: &mut Fixture, client: ClientId, dot: &WlSurface, bgra: [u8; 4]) {
     repaint(f, client, dot, (i32::from(DOT), i32::from(DOT)), bgra);
 }
 
-/// The client commits a `size` buffer of one colour to `surface`.
 fn repaint(
     f: &mut Fixture,
     client: ClientId,
@@ -685,8 +632,6 @@ fn repaint(
     f.roundtrip(client);
 }
 
-/// An ext session on `output`, and an shm buffer of the size it asks for that
-/// each of its frames can land in.
 fn ext_session(
     f: &mut Fixture,
     client: ClientId,
@@ -698,7 +643,6 @@ fn ext_session(
     (session, buffer)
 }
 
-/// An shm buffer of the size a new ext session asks for.
 fn session_buffer(f: &mut Fixture, client: ClientId, record: &Record) -> CaptureBuffer {
     f.roundtrip(client);
     let (w, h, _) = record
@@ -716,7 +660,6 @@ fn session_buffer(f: &mut Fixture, client: ClientId, record: &Record) -> Capture
     )
 }
 
-/// The client asks `session` for its next frame.
 fn ext_frame(
     f: &mut Fixture,
     client: ClientId,
@@ -728,7 +671,6 @@ fn ext_frame(
     record
 }
 
-/// `passes` render passes of `output`, the client reading what each sent.
 fn render_passes(f: &mut Fixture, client: ClientId, output: &Output, passes: usize) {
     for _ in 0..passes {
         render_captures(f, output);
@@ -736,7 +678,6 @@ fn render_passes(f: &mut Fixture, client: ClientId, output: &Output, passes: usi
     }
 }
 
-/// Whether the frame completed; a failed one fails the test.
 fn delivered(record: &Record) -> bool {
     let record = record.lock().unwrap();
     assert!(
@@ -747,8 +688,6 @@ fn delivered(record: &Record) -> bool {
     record.ready
 }
 
-/// An ext session's first frame is delivered at once, the next one only once
-/// something changed: render passes over an unchanged output leave it pending.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_second_ext_frame_of_an_unchanged_output_stays_pending() {
@@ -803,9 +742,6 @@ fn a_parked_ext_frame_completes_once_the_output_changes() {
     teardown(f, &output);
 }
 
-/// A change that renders while the session has no frame parked still counts
-/// against the frame it was last delivered: its next request completes on the
-/// following pass instead of waiting for another change.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_change_rendered_between_ext_frames_reaches_the_next_one() {
@@ -834,8 +770,6 @@ fn a_change_rendered_between_ext_frames_reaches_the_next_one() {
     teardown(f, &output);
 }
 
-/// Each session waits for a change since its own last frame: serving one
-/// neither uses up the other's change nor completes the other's frame.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn two_ext_sessions_on_one_output_wait_for_changes_apart() {
@@ -876,8 +810,6 @@ fn two_ext_sessions_on_one_output_wait_for_changes_apart() {
     teardown(f, &output);
 }
 
-/// A render pass of `output` only if something asked for one, as the backend's
-/// loop runs them, the client reading what it sent.
 fn render_if_asked(f: &mut Fixture, client: ClientId, output: &Output) {
     if f.state().redraws_needed.remove(output) {
         render_captures(f, output);
@@ -885,8 +817,6 @@ fn render_if_asked(f: &mut Fixture, client: ClientId, output: &Output) {
     f.roundtrip(client);
 }
 
-/// A window shown on no output asks no output to redraw when it repaints, yet
-/// a capture of it waiting for that repaint completes.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_window_capture_completes_when_the_window_repaints_on_no_output() {
@@ -927,15 +857,10 @@ fn a_window_capture_completes_when_the_window_repaints_on_no_output() {
     teardown(f, &output);
 }
 
-/// [`CONFIG`] at one capture a second: a pass run right after a delivery is
-/// held back with time to spare, however slow the machine.
 fn capped_config() -> String {
     format!("{CONFIG}\n[backend]\nmax_capture_fps = 1\n")
 }
 
-/// Block until the process-wide font scan has landed, so the fixture's
-/// font-ready ping, which marks every output dirty, fires in the next dispatch
-/// rather than at some later point of the scenario.
 fn settle_fonts() {
     let (fonts_loaded, loaded) = std::sync::mpsc::channel();
     asciiwm::text::warm_fonts(move || {
@@ -946,9 +871,6 @@ fn settle_fonts() {
         .expect("the font scan finishes");
 }
 
-/// Run the compositor's loop, its timers included, and the passes of `output`
-/// it asks for, until `record`'s frame completes or `limit` runs out; whether
-/// it completed.
 fn passes_until_delivered(
     f: &mut Fixture,
     client: ClientId,
@@ -971,8 +893,6 @@ fn passes_until_delivered(
     true
 }
 
-/// A window capture the rate cap holds back is delivered once it comes due,
-/// though the window does not change again to ask for a pass.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_window_capture_held_back_by_the_rate_cap_is_delivered_when_it_comes_due() {
@@ -981,7 +901,6 @@ fn a_window_capture_held_back_by_the_rate_cap_is_delivered_when_it_comes_due() {
     else {
         return;
     };
-    // A late font-ready ping would clear the redraw the retry asks for.
     settle_fonts();
     let dot = map_dot(&mut f, client);
     crate::render::refresh_foreign_toplevels(f.state());
@@ -997,7 +916,6 @@ fn a_window_capture_held_back_by_the_rate_cap_is_delivered_when_it_comes_due() {
     render_if_asked(&mut f, client, &output);
     assert!(delivered(&first), "the first frame is delivered at once");
 
-    // The first frame starts no interval; the first one judged does.
     let second = ext_frame(&mut f, client, &session, &buffer);
     repaint_dot(&mut f, client, &dot, [20, 200, 40, 255]);
     render_if_asked(&mut f, client, &output);
@@ -1022,9 +940,6 @@ fn a_window_capture_held_back_by_the_rate_cap_is_delivered_when_it_comes_due() {
     teardown(f, &output);
 }
 
-/// The default config with asciiwm's own chrome on every window: its title
-/// bar, which only a rule gives, and a border marking the focused window. The
-/// background, shadow and corners stay the defaults.
 const DEFAULT_SCENE: &str = "[decorations]\n\
                              border_width = 2\n\
                              border_color_focused = \"#ee8833\"\n\
@@ -1033,21 +948,14 @@ const DEFAULT_SCENE: &str = "[decorations]\n\
                              app_id = \"*\"\n\
                              decoration = \"server\"\n";
 
-/// Room for the gradient window with its bar, border and shadow.
 const SCENE_OUTPUT: (u16, u16) = (1024, 640);
 
-/// The scene a session runs in: [`DEFAULT_SCENE`] around the gradient window,
-/// its title text rasterized.
 fn default_scene(test: &str) -> Option<(Fixture, Output, ClientId, WlSurface)> {
     let scene = gradient_scene(test, DEFAULT_SCENE, SCENE_OUTPUT)?;
-    // Text rasterizes empty until the font scan lands, which would repaint the
-    // bar between two passes.
     settle_fonts();
     Some(scene)
 }
 
-/// Land the camera, then rest the pointer on the gradient window's content,
-/// `at` from its top-left corner.
 fn rest_pointer(f: &mut Fixture, at: (f64, f64)) {
     super::settle(f);
     let window = window_by_app_id(f, "gradient").expect("the gradient window is mapped");
@@ -1055,9 +963,6 @@ fn rest_pointer(f: &mut Fixture, at: (f64, f64)) {
     super::motion(f, Point::from((origin.x() + at.0, origin.y() + at.1)));
 }
 
-/// One pass of `output` the way a backend draws it: the background brought to
-/// the view, the cursor composed in, the screen drawn and the captures
-/// fulfilled, and the view it drew kept for the next pass to compare against.
 fn backend_pass(f: &mut Fixture, output: &Output) {
     crate::render::prepare_background_frame(f.state(), output, std::time::Instant::now());
     let mut backend = f
@@ -1095,7 +1000,6 @@ fn backend_pass(f: &mut Fixture, output: &Output) {
     crate::render::post_render(f.state(), output);
 }
 
-/// `passes` [`backend_pass`]es of `output`, the client reading what each sent.
 fn backend_passes(f: &mut Fixture, client: ClientId, output: &Output, passes: usize) {
     for _ in 0..passes {
         backend_pass(f, output);
@@ -1103,10 +1007,6 @@ fn backend_passes(f: &mut Fixture, client: ClientId, output: &Output, passes: us
     }
 }
 
-/// What a capture of the default scene at zoom 1 shows besides the windows, so
-/// an idle scenario cannot pass on a scene that lost its chrome: the dot grid
-/// in a corner clear of the window, a title bar's white, and the focused
-/// window's border.
 fn assert_default_chrome(buffer: &CaptureBuffer) {
     let (w, h) = (i32::from(SCENE_OUTPUT.0), i32::from(SCENE_OUTPUT.1));
     let px = rgb_pixels(&buffer.pool_bytes(), 0, w as usize * 4, (w, h));
@@ -1115,7 +1015,6 @@ fn assert_default_chrome(buffer: &CaptureBuffer) {
         corner.iter().any(|p| *p != corner[0]),
         "the dot grid shows around the window"
     );
-    // More white than the cursor could paint.
     assert!(
         px.iter().filter(|p| **p == [0xff; 3]).count() > 5000,
         "a title bar shows"
@@ -1123,8 +1022,6 @@ fn assert_default_chrome(buffer: &CaptureBuffer) {
     assert!(px.contains(&[0xee, 0x88, 0x33]), "the focused border shows");
 }
 
-/// A session's second frame waits over several passes of a scene nothing
-/// changes in, and `change` then gets it delivered.
 fn parked_until(
     f: &mut Fixture,
     client: ClientId,
@@ -1149,9 +1046,6 @@ fn parked_until(
     assert!(delivered(&second), "the change delivers the frame");
 }
 
-/// An output session painting cursors, of the default scene: shader
-/// background, a window with title bar, border, shadow and corners, the cursor
-/// resting on it.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn an_idle_default_scene_leaves_an_output_capture_parked() {
@@ -1185,7 +1079,6 @@ fn an_idle_default_scene_with_overlapping_windows_leaves_an_output_capture_parke
     super::settle(&mut f);
     let camera = f.state().camera();
     let dot = map_dot(&mut f, client);
-    // Mapping flies the camera to where the dot opened, not where it was put.
     super::park_view(&mut f, camera, 1.0);
     rest_pointer(&mut f, (200.0, 150.0));
     let focused = f.state().focus_root_window();
@@ -1262,8 +1155,6 @@ fn an_idle_window_of_the_default_scene_leaves_its_capture_parked() {
     teardown(f, &output);
 }
 
-/// A cursor moving over an otherwise idle scene is a change for a session
-/// that paints cursors, and none for one that does not.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_cursor_move_completes_only_the_frames_that_paint_cursors() {
@@ -1310,9 +1201,6 @@ fn a_cursor_move_completes_only_the_frames_that_paint_cursors() {
     teardown(f, &output);
 }
 
-/// A change that renders while the rate cap holds a frame back is still that
-/// frame's to show once it comes due: the pass that held it back did not use
-/// the change up.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_change_held_back_by_the_rate_cap_is_delivered_when_the_frame_comes_due() {
@@ -1321,7 +1209,6 @@ fn a_change_held_back_by_the_rate_cap_is_delivered_when_the_frame_comes_due() {
     else {
         return;
     };
-    // A late font-ready ping would clear the redraw the retry asks for.
     settle_fonts();
     let dot = map_dot(&mut f, client);
     let globals = f.client(client).bind_capture_globals();
@@ -1333,7 +1220,6 @@ fn a_change_held_back_by_the_rate_cap_is_delivered_when_the_frame_comes_due() {
     render_if_asked(&mut f, client, &output);
     assert!(delivered(&first), "the first frame is delivered at once");
 
-    // The first frame starts no interval; the first one judged does.
     let second = ext_frame(&mut f, client, &session, &buffer);
     repaint_dot(&mut f, client, &dot, [20, 200, 40, 255]);
     render_if_asked(&mut f, client, &output);
@@ -1358,8 +1244,6 @@ fn a_change_held_back_by_the_rate_cap_is_delivered_when_the_frame_comes_due() {
     teardown(f, &output);
 }
 
-/// The scale change below moves every element; only a judgement at the new
-/// scale still sees the window hanging off the output's left edge.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn after_a_scale_change_a_change_is_judged_where_it_shows() {
@@ -1371,8 +1255,6 @@ fn after_a_scale_change_a_change_is_judged_where_it_shows() {
     };
     let window = window_by_app_id(&mut f, "gradient").expect("the gradient window is mapped");
     let origin = f.state().stage.position_of(&window).unwrap();
-    // Two thirds of the window off the left edge: at 2x, a judgement at the
-    // old scale would put all of it there.
     super::park_view(
         &mut f,
         Point::from((origin.x() + 400.0, origin.y() - 20.0)),
@@ -1389,7 +1271,6 @@ fn after_a_scale_change_a_change_is_judged_where_it_shows() {
         "{CONFIG}\n[[outputs]]\nname = \"{}\"\nscale = 2.0\n",
         output.name()
     ));
-    // The fixture has no backend to drain the mode intent a reload queues.
     f.state().pending_mode_changes.clear();
     assert_eq!(output.current_scale().fractional_scale(), 2.0);
     let second = ext_frame(&mut f, client, &session, &buffer);

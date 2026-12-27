@@ -1,11 +1,3 @@
-//! A window the user moves stays where it went. A drag or a send-to-output
-//! before the client answered an unfit is not pulled back by the answer, the
-//! cached snap rect follows each kind of move, and a fit window told where to
-//! go unfits centred there, also when its client draws less than the fit.
-//!
-//! Two 1920x1080 outputs side by side, the view on the first at canvas
-//! (1000, 1000); window "a" is 800x600 at (1300, 1300).
-
 use asciiwm::config::{Action, BTN_LEFT, Direction};
 use asciiwm::layout::snap::SnapRect;
 use smithay::desktop::Window;
@@ -27,15 +19,11 @@ use super::{
 type Surface = wayland_client::protocol::wl_surface::WlSurface;
 type Answer = fn(&mut Fixture, ClientId, &Surface);
 type Move = fn(&mut Fixture, &Window);
-/// A neighbour to map: app id, content top-left, size.
 type Placed<'a> = (&'a str, (i32, i32), (u16, u16));
 
 const START: (i32, i32) = (1300, 1300);
 const ORIGINAL: (i32, i32) = (800, 600);
-/// What a terminal leaves undrawn of any size it is asked for: whole cells.
 const LOST: (i32, i32) = (3, 7);
-/// The answer to an unfit: neither the size drawn before the fit nor the fitted
-/// one.
 const ANSWER: (u16, u16) = (640, 480);
 
 const CONFIG: &str = r#"
@@ -60,8 +48,6 @@ fn fixture() -> (Fixture, ClientId) {
     (f, id)
 }
 
-/// Window "a" at [`START`], focused, its cached snap rect where it stands,
-/// beside `others` (name, top-left, size).
 fn scene(f: &mut Fixture, id: ClientId, others: &[Placed]) -> (Window, Surface) {
     for &(name, at, size) in others {
         map_window(f, id, name, size);
@@ -89,7 +75,6 @@ fn drawn(window: &Window) -> (i32, i32) {
     (s.w, s.h)
 }
 
-/// The window's centre on the canvas, from what it draws.
 fn centre(f: &mut Fixture, window: &Window) -> (f64, f64) {
     let (x, y) = pos(f, window);
     let (w, h) = drawn(window);
@@ -112,7 +97,6 @@ fn adopt(f: &mut Fixture, id: ClientId, surface: &Surface) {
     tick_until_settled(f);
 }
 
-/// Answer the last configure [`LOST`] short of it.
 fn cells(f: &mut Fixture, id: ClientId, surface: &Surface) {
     let (w, h) = last_configured(f, id, surface);
     let size = ((w - LOST.0) as u16, (h - LOST.1) as u16);
@@ -127,7 +111,6 @@ fn fit_press(f: &mut Fixture, id: ClientId, surface: &Surface, answer: Answer) {
     settle(f);
 }
 
-/// Fit, answered, then an unfit the client has not answered yet.
 fn unfit_unanswered(f: &mut Fixture, id: ClientId, a: &Window, surface: &Surface) {
     fit_press(f, id, surface, adopt);
     assert!(f.state().stage.is_fit(a), "precondition: fit");
@@ -155,7 +138,6 @@ fn title_bar_drag(f: &mut Fixture, a: &Window, by: Point<f64, Logical>) {
     release(f, &mouse(), BTN_LEFT);
 }
 
-/// Press `a`'s title bar and drag it `by`, without letting go.
 fn hold_title_bar_drag(f: &mut Fixture, a: &Window, by: Point<f64, Logical>) {
     give_ssd(f, a);
     let p = window_position(f, a);
@@ -292,7 +274,6 @@ fn a_nudge_before_the_client_answers_a_grow_beside_a_snapped_neighbour_does_not_
     assert_eq!((pos(&mut f, &a), drawn(&a)), (nudged, grown));
 }
 
-/// Commit `size` without acking anything.
 fn commit_at(f: &mut Fixture, id: ClientId, surface: &Surface, size: (i32, i32)) {
     let window = f.client(id).window(surface);
     window.set_size(size.0 as u16, size.1 as u16);
@@ -302,9 +283,6 @@ fn commit_at(f: &mut Fixture, id: ClientId, surface: &Surface, size: (i32, i32))
     tick_until_settled(f);
 }
 
-/// `toggle` on and answered, then off and not answered, beside a snapped
-/// neighbour; a nudge down; then a client that acks the way off but commits
-/// once more at the covering size before the size it was asked for.
 fn nudge_down_and_answer_one_frame_late(f: &mut Fixture, id: ClientId, toggle: Action) {
     let beside = (START.0 + ORIGINAL.0 + 12, START.1);
     let (a, surface) = scene(f, id, &[("b", beside, (400, 600))]);

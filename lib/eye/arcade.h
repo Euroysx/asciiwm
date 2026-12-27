@@ -1,4 +1,3 @@
-// Four pointer toys. Geometry is measured in output heights, never in cells.
 static float stroke6(Point p, Point a, Point b) {
     float x = b.x - a.x, y = b.y - a.y;
     float t = sat(((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y + 1e-10f));
@@ -11,8 +10,6 @@ static Ink glaze(Ink a, Ink b, float t) {
     return c;
 }
 
-// Plasma: generate the filaments once per frame, not once per cell. The
-// brightest three share a moving contact, but take different paths to it.
 static void discharge(Point a, Point b, float power, int channel) {
     float r = .026f;
     int x0 = MAX(0, (int)((fminf(a.x, b.x) - r) * PH / CW)), x1 = MIN(GW - 1, (int)((fmaxf(a.x, b.x) + r) * PH / CW));
@@ -62,7 +59,6 @@ static void plasma(bool first) {
             float halo = expf(-4 * fabsf(r - 1)),
                   t = expf(-hypotf(x - reach * cosf(ang), y - reach * sinf(ang)) * 19);
             Ink p = inked(.06f + .20f * halo, .035f + .06f * halo, .16f + .4f * halo, .13f + .26f * halo);
-            // A pair of oscilloscopes in the dark on either side of the glass.
             if (fabsf(x) > R + .025f && fabsf(y) < .23f) {
                 float u = fabsf(x) - R, pulse = .045f + .12f * coast;
                 float wave = pulse * sinf(44 * u + flow * 3) * sinf(15 * u + ang) * sat(7 * u);
@@ -113,8 +109,6 @@ static void plasma(bool first) {
         }
 }
 
-// Frost: cache the ice crystals and the village behind them independently.
-// The trail ages with distance travelled; stop moving and your drawing stays.
 static void frost(bool first) {
     Point a = P(lx / PH, ly / PH), b = P(mx / PH, my / PH);
     float dist = separation(a, b), ax = PW / (float)PH;
@@ -142,7 +136,6 @@ static void frost(bool first) {
                     float l = .61f + .19f * noise(x * 6, y * 15) - .21f * (y - bank);
                     p = inked(l * .74f, l * .95f, l * 1.20f, l);
                 }
-                // Distant pines, then timber houses with amber windows.
                 float dx = remainderf(x, .067f), h = .095f + .13f * rand1(18 + (int)roundf(x / .067f)),
                       u = (bank - y) / h;
                 if (u > 0 && u < 1 && fabsf(dx) < .046f * (1 - u) * (.75f + .35f * cosf(20 * u)))
@@ -176,7 +169,6 @@ static void frost(bool first) {
                 field[2][k] = p.b;
                 field[3][k] = p.d;
                 field[4][k] = p.ch;
-                // Sixfold branching in each jittered patch of ice.
                 float l = 0;
                 for (int q = 0; q < 2; q++) {
                     float scale = q ? 9 : 4.5f, tx = x * scale + q * .3f, ty = y * scale + q * .4f;
@@ -210,8 +202,6 @@ static void frost(bool first) {
         }
 }
 
-// Folded paper. Local coordinates are mirrored about the nose, so each
-// crease has a twin but the two sides catch different amounts of light.
 static bool fold6(Point p, Point a, Point b, Point c) {
     float u = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
     float v = (c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x);
@@ -232,7 +222,7 @@ static void fox(bool first) {
             float sun = hypotf(x, y - .455f), moon = step3(.404f, .394f, sun);
             Ink p = glaze(inked(.055f, .19f + .13f * y, .22f + .14f * y, .23f + .1f * g),
                           inked(.98f, .78f, .45f, .67f + .13f * g), moon);
-            if (!moon) { // overlapping indigo paper fans
+            if (!moon) {
                 float row = floorf(y / .076f), a = remainderf(x + row * .082f, .164f), b = y - row * .076f;
                 float ring = hypotf(a, b + .015f);
                 if (fabsf(remainderf(ring, .019f)) < .0036f)
@@ -248,7 +238,6 @@ static void fox(bool first) {
                 amber = inked(1, .49f, .095f, .99f), ivory = inked(1, .936f, .767f, .95f),
                 shadow = inked(.76f, .49f, .36f, .84f), black = inked(.046f, .034f, .065f, .29f);
             Ink paper = {0};
-            // Ruff and shoulders stay put when the head tilts.
             Point chest = P(fabsf(x) / size, (y - .48f) / size);
             if (fold6(chest, P(0, .05f), P(.98f, 1.74f), P(0, 1.74f)))
                 paper = rust;
@@ -308,8 +297,6 @@ static void fox(bool first) {
     }
 }
 
-// Neon table. No clicks or key grabs: the pointer is a moving bumper.
-// Both bats swing when you flick upwards. A drain serves the next ball.
 static const Point pegs6[] = {{.5f, .245f}, {.31f, .36f}, {.69f, .36f}, {.42f, .53f},
                               {.58f, .53f}, {.16f, .20f}, {.84f, .20f}};
 static struct {
@@ -484,7 +471,6 @@ static void pinball(bool first) {
             }
             lay(i, j, p);
         }
-    // Five rows of ASCII LEDs per digit, readable even on the smaller table.
     static const char *digits[] = {"75557", "26227", "71747", "71717", "55711",
                                    "74717", "74757", "71111", "75757", "75717"};
     unsigned score = table6.score;

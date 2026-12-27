@@ -1,4 +1,3 @@
-// Dense clouds — stormy sky with gold sun backlighting
 precision highp float;
 
 varying vec2 v_coords;
@@ -35,11 +34,9 @@ float fbm(vec2 p) {
 void main() {
     vec2 uv = (v_coords * size + u_camera) / 380.0;
 
-    // Slow wind drift
     uv.x += u_time * 0.018;
     uv.y += u_time * 0.007;
 
-    // Domain warp for organic billowing shapes
     float warpX = fbm(uv * 0.7 + vec2(0.0, u_time * 0.012));
     float warpY = fbm(uv * 0.8 + vec2(u_time * 0.010, 5.3));
     vec2 warped = uv + vec2(warpX - 0.5, warpY - 0.5) * 3.0;
@@ -48,7 +45,6 @@ void main() {
     float detail = fbm(warped * 2.5 + vec2(4.1, 2.3));
     float micro  = fbm(warped * 5.0 + vec2(1.7, 6.8));
 
-    // Weighted sum of three frequency bands; micro adds fine edge detail
     float density = clamp(
         smoothstep(0.30, 0.68, cloud)  * 0.72 +
         smoothstep(0.38, 0.74, detail) * 0.22 +
@@ -56,7 +52,6 @@ void main() {
         0.0, 1.0
     );
 
-    // Sun backlighting: glow is strongest on dense cloud edges
     float sunLight = fbm(warped * 1.2 + vec2(0.0, 1.5));
     float sunGlow  = smoothstep(0.55, 0.85, sunLight) * density * 0.55;
 

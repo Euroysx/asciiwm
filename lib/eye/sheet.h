@@ -1,16 +1,10 @@
-// A scene on a Wayland surface: its buffers, its level of detail and its frames.
-// eye.c draws it under the desktop, lock.c on the lock screen. Both declare the display objects
-// this uses before they include it: comp, shm, surface, frame, width, height, trace, redraw.
 static struct slot slots[2];
-// Detail. A scene costs as much as it has characters, so on a slow processor or a huge
-// screen it is drawn smaller, with fewer characters, and the compositor enlarges it.
-// Only its own processor time counts, so a busy PC does not make it coarse.
 static struct wp_viewporter *viewporter;
 static struct wp_viewport *viewport;
 static const float details[] = {1, 1.5f, 2, 3};
 static int detail, fixed_detail = -1;
-static int bw, bh; // size of the picture, in its own pixels
-static float cost; // microseconds of processor time per frame, averaged
+static int bw, bh;
+static float cost;
 static int timed, easy;
 static int64_t processor(void) {
     struct timespec t;
@@ -19,7 +13,7 @@ static int64_t processor(void) {
 }
 static void set_detail(int d) {
     if (!viewport || width < 640 || height < 360)
-        d = 0; // nothing to win, or nobody to enlarge it
+        d = 0;
     detail = d;
     cost = timed = easy = 0;
     int w = ceilf(width / details[d]), h = ceilf(height / details[d]);
@@ -44,12 +38,12 @@ static void weigh(int64_t spent) {
             d++;
         set_detail(d);
     } else if (detail && cells1 / (details[detail - 1] * details[detail - 1]) < .25f * budget) {
-        if (++easy > 600) // it was a slow moment, not a slow processor
+        if (++easy > 600)
             set_detail(detail - 1);
     } else
         easy = 0;
 }
-static void read_detail(void) { // `awm bg detail` writes it
+static void read_detail(void) {
     char word[16] = "";
     FILE *f = fopen("scene-detail", "r");
     if (f) {
@@ -92,10 +86,10 @@ static void ready(void *p, struct wl_callback *cb, uint32_t t) {
     frame = NULL;
 }
 static const struct wl_callback_listener frame_listener = {ready};
-static void damage(int x, int y, int w, int h) { // in pixels of the picture
+static void damage(int x, int y, int w, int h) {
     if (wl_surface_get_version(surface) >= WL_SURFACE_DAMAGE_BUFFER_SINCE_VERSION)
         wl_surface_damage_buffer(surface, x, y, w, h);
-    else // then it is never enlarged either
+    else
         wl_surface_damage(surface, x, y, w, h);
 }
 static bool repaint(void) {
@@ -111,7 +105,6 @@ static bool repaint(void) {
     render(s);
     work = processor() - work;
     wl_surface_attach(surface, s->buf, 0, 0);
-    // Damage must cover the previous surface too, not just this slot's iris.
     float radius = fminf(bw * .349f, bh * .625f);
     int rx = ceilf(.80f * radius) + CW, ry = ceilf(.43f * radius) + CH;
     if (!first && mode != EYE) {
@@ -129,7 +122,7 @@ static bool repaint(void) {
     if (trace)
         fprintf(stderr, "paint %ld %d %d %.4f %.4f %ld\n", (long)start, bw, bh, gx, gy,
                 (long)(now() - start));
-    if (!first) // the first one also makes the scene's tables
+    if (!first)
         weigh(work);
     return true;
 }

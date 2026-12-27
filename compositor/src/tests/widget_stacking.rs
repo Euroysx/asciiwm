@@ -1,8 +1,3 @@
-//! A widget paints beneath the windows, and the input hit-tests walk raw stage
-//! order, so it has to stay beneath them there too. Every path that re-maps a
-//! widget — its own open, a hand resize settling, a snapped group's resize —
-//! leaves it below the window it overlaps.
-
 use asciiwm::config::BTN_RIGHT;
 use smithay::utils::{Logical, Point, Size};
 
@@ -14,16 +9,12 @@ use super::{
     window_by_app_id,
 };
 
-/// The evdev code `key_press` reports Alt as; `alt+right` is the default
-/// `resize-window-snapped` binding.
 const KEY_LEFTALT: u32 = 56;
 
 fn pt(x: f64, y: f64) -> Point<f64, Logical> {
     Point::from((x, y))
 }
 
-/// Camera at the canvas origin, zoom 1, with no flight a map left behind:
-/// canvas == screen.
 fn origin_view(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.zoom = 1.0;
@@ -33,8 +24,6 @@ fn origin_view(f: &mut Fixture) {
     });
 }
 
-/// Press `alt+right` at canvas-space `at` and drag to `to`, still held. A
-/// press in the right third of a body, at mid-height, resizes its right edge.
 fn alt_right_drag(f: &mut Fixture, at: Point<f64, Logical>, to: Point<f64, Logical>) {
     key_press(f, KEY_LEFTALT);
     pointer_to(f, &FakeDevice::mouse(), at);
@@ -47,7 +36,6 @@ fn let_go(f: &mut Fixture) {
     key_release(f, KEY_LEFTALT);
 }
 
-/// The open re-maps a widget at its sized commit, after its rule has run.
 #[test]
 fn a_widget_opens_beneath_the_window_it_overlaps() {
     let mut f = Fixture::with_config(config(
@@ -71,7 +59,6 @@ position = [400, -300]
     assert_widget_below(&mut f, &widget, &normal, "after the open");
 }
 
-/// The settle re-maps the window once the client commits the new size.
 #[test]
 fn a_hand_resized_widget_stays_beneath_the_window_it_overlaps() {
     let mut f = Fixture::with_config(config(
@@ -106,8 +93,6 @@ widget = "movable"
     assert_widget_below(&mut f, &widget, &normal, "after the resize settled");
 }
 
-/// A snapped group's resize re-maps the widget it pushes along and the one
-/// being resized.
 #[test]
 fn a_snapped_widget_group_resize_keeps_both_widgets_beneath_the_window() {
     let mut f = Fixture::with_config(config(

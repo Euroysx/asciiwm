@@ -1,30 +1,3 @@
-//! State file persistence under `$XDG_RUNTIME_DIR/asciiwm/state`.
-//!
-//! External tools (launcher, status bars, scripts) read this file to learn
-//! the current camera/zoom and window/layer inventory. Writes are throttled
-//! to ~10/sec and only fire when something actually changed.
-//!
-//! The `windows=` line is a JSON array of objects with fields `id` (stable
-//! per-session window handle), `app_id`, `title`, `position` ([x, y]), `size`
-//! ([w, h]), booleans `is_focused`/`is_widget`, and the client `pid` when there
-//! is one; a window whose client set no app_id is listed with an empty
-//! `app_id`. Position/size match the window-rules format in config.toml: both
-//! describe the **visual frame** (content plus SSD title bar and border — see
-//! [`asciiwm::canvas::Chrome`]), with position its **center** in the **Y-up**
-//! convention.
-//!
-//! `windows=` is canvas-space only. Screen-space windows are reported under
-//! their owning output instead: `outputs.{name}.fullscreen` is a JSON
-//! `{id, app_id, title, pid}` object, and `outputs.{name}.pinned` a JSON array of
-//! `{id, app_id, title, position, size, pid}`. Like `windows=`, a pinned entry's
-//! `position` is the frame **center** in the rule convention (Y-up), but
-//! relative to the **output center** rather than the canvas origin, so the
-//! numbers paste straight into a `pinned_to_screen` rule's `position`.
-//!
-//! `outputs.{name}.camera_x`/`camera_y` are that output's viewport **center**
-//! in canvas coordinates (Y-up), like the top-level `x=`/`y=` — not the
-//! internal camera.
-
 use serde::Serialize;
 use smithay::utils::{Logical, Point, Size};
 use smithay::wayland::seat::WaylandFocus;
@@ -39,44 +12,22 @@ use crate::ipc::protocol::{
 
 use super::{CameraSeed, AsciiWm, StageWindow, output_logical_size, output_state};
 
-/// The file the state is written to, in the state folder.
 pub(crate) const STATE_FILE_NAME: &str = "state";
 
-/// The write is a temporary file and a rename, the costly part of a frame.
 pub(crate) const STATE_FILE_WRITE_INTERVAL: Duration = Duration::from_millis(100);
 
-/// Change-detection baseline for the state file, and when the throttle last
-/// let a write through.
 pub struct StateFileBaseline {
     pub cameras: HashMap<String, (Point<f64, Logical>, f64)>,
     pub last_write: Instant,
     pub layout: String,
-    /// `(caps_lock, num_lock)` as of the last write.
     pub locks: (bool, bool),
     pub windows: Vec<WindowInfo>,
     pub layer_count: usize,
-    /// Sorted `(id, output, position, size)` of screen-pinned windows, as the
-    /// state file reports them: `position` is the frame center in rule
-    /// coordinates. Excluded from the canvas window list, like fullscreen
-    /// windows, so they need their own change detection to keep the state
-    /// file's per-output sections from going stale.
     pub pinned: Vec<(u64, String, [i32; 2], [i32; 2])>,
-    /// Sorted `(output, id, app_id)` of fullscreen windows, kept for the same
-    /// reason as `pinned`.
     pub fullscreen: Vec<(String, u64, String)>,
-    /// Sorted `(namespace, position, size)` of canvas-positioned layers, for
-    /// the same staleness detection as the pinned/fullscreen signatures.
     pub canvas_layers: Vec<(String, [i64; 2], [i32; 2])>,
-    /// Name of the active output at the last state-file write. The file's
-    /// top-level camera and `StateInfo`'s per-output `active` flags follow the
-    /// active output, so switching outputs must dirty them even when no camera
-    /// moved.
     pub active_output: Option<String>,
-    /// The canvas the last event carried. The file does not carry it, so a
-    /// change is broadcast only.
     pub canvas: CanvasInfo,
-    /// Where the file lives; `None` writes and removes nothing, as in a nested
-    /// instance that must leave its host session's file alone.
     pub dir: Option<std::path::PathBuf>,
 }
 
@@ -99,17 +50,6 @@ impl StateFileBaseline {
     }
 }
 
-/// Whether an output's viewport moved far enough to count as motion rather than
-/// float jitter. The thresholds live here, inside the one predicate both change
-/// detectors call — this one for the runtime state file, and the durable session
-/// store's [`AsciiWm::session_store_watch_cameras`]. A tighter threshold in
-/// either would have its file rewritten on an idle desktop at whatever cadence
-/// that caller runs, so neither gets to re-type them.
-///
-/// A non-finite camera or zoom compares false throughout and so reads as
-/// unmoved. Deliberate: it can't be persisted usefully (`valid_camera_seed`
-/// refuses it on load), and calling it motion would re-arm on every iteration
-/// forever, since it never equals the baseline it was stored as either.
 pub(crate) fn viewport_moved(
     (was_camera, was_zoom): (Point<f64, Logical>, f64),
     (camera, zoom): (Point<f64, Logical>, f64),
@@ -121,7 +61,6 @@ pub(crate) fn viewport_moved(
         || (zoom - was_zoom).abs() >= ZOOM_EPSILON
 }
 
-/// A fullscreen window in the state file's per-output section.
 #[derive(Serialize)]
 struct FullscreenInfo {
     id: u64,
@@ -131,10 +70,6 @@ struct FullscreenInfo {
     pid: Option<u32>,
 }
 
-/// A screen-pinned window in the state file's per-output section. `position` is
-/// the visual frame's center in rule coordinates (output-center origin, Y-up) —
-/// the numbers a `pinned_to_screen` rule's `position` takes; `size` is that
-/// frame, in pixels.
 #[derive(Serialize)]
 struct PinnedInfo {
     id: u64,
@@ -146,7 +81,6 @@ struct PinnedInfo {
     pid: Option<u32>,
 }
 
-/// `(app_id, title)` for a toplevel surface; empty strings when unavailable.
 fn window_app_id_title(
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
 ) -> (String, String) {
@@ -165,9 +99,6 @@ fn window_app_id_title(
     })
 }
 
-// Title is intentionally excluded from change detection: apps update their title
-// on every keystroke / tab switch, and a write per title change would spam
-// consumers. Title is still serialized when some other change triggers a write.
 fn window_list_changed(a: &[WindowInfo], b: &[WindowInfo]) -> bool {
     a.len() != b.len()
         || a.iter().zip(b).any(|(x, y)| {
@@ -183,9 +114,6 @@ fn window_list_changed(a: &[WindowInfo], b: &[WindowInfo]) -> bool {
         })
 }
 
-// Titles are excluded from file dirtiness (see above), but IPC subscribers want
-// them, so a title-only change still pushes an event without rewriting the file.
-// A length change is already covered by `window_list_changed`.
 fn window_titles_changed(a: &[WindowInfo], b: &[WindowInfo]) -> bool {
     a.iter().zip(b).any(|(x, y)| x.title != y.title)
 }
@@ -203,8 +131,6 @@ impl AsciiWm {
         }
     }
 
-    /// The PID of the process that opened `surface`'s Wayland connection. Every
-    /// X11 window reports xwayland-satellite's, its client.
     pub(crate) fn client_pid(
         &self,
         surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -217,18 +143,11 @@ impl AsciiWm {
         u32::try_from(credentials.pid).ok()
     }
 
-    /// The canvas window inventory in the shared [`WindowInfo`] shape (the
-    /// visual frame: position = its center, Y-up), focused window first. Single
-    /// source of truth for both the state file and the IPC `state` response, so
-    /// the two can't drift.
     pub fn window_inventory(&self) -> Vec<WindowInfo> {
         let focused = self.focused_window();
         let focused_suspended = self.gated_suspended_focus();
         let mut windows: Vec<WindowInfo> = Vec::new();
         for window in self.stage.windows() {
-            // Suspended stand-ins have no surface; report them explicitly (they
-            // live on the canvas like any window, are `msg`-selectable by id,
-            // and a focused one is reported like a focused client).
             if let Some(s) = window.suspended() {
                 let loc = self.stage.position_of(window).unwrap_or_default();
                 let chrome = self.element_chrome(window);
@@ -241,9 +160,6 @@ impl AsciiWm {
                         .expect("window from stage.windows() has an id")
                         .0,
                     app_id: s.identity.app_id.clone(),
-                    // A stand-in is an app-level placeholder, not the window it
-                    // replaced — relaunch starts the app fresh, so there's no
-                    // title left to report.
                     title: String::new(),
                     position: [rx, ry],
                     size: [size.w, size.h],
@@ -258,26 +174,14 @@ impl AsciiWm {
             let Some(surface) = window.wl_surface() else {
                 continue;
             };
-            // Pinned and fullscreen windows live in screen space, not on the
-            // canvas — they're reported under `outputs.{name}.{pinned,fullscreen}`
-            // instead. Omit them from this inventory, whose `position` is a
-            // canvas coord (a fullscreen window's is the transient camera-origin).
             if self.is_pinned(window) || self.is_window_fullscreen(window) {
                 continue;
             }
-            // A window still held back for a deferred adopt is drawn nowhere,
-            // and the stand-in it is bound for is already in this list at the
-            // placement it is holding: reported here it doubles the app, and
-            // hands a bar an entry whose focus request is refused. One whose
-            // first placement is still to come has only a provisional position
-            // and size; it is listed once it is on screen.
             if self.queues_geometry_request(&surface) {
                 continue;
             }
             let (app_id, title) = window_app_id_title(&surface);
             let loc = self.stage.position_of(window).unwrap_or_default();
-            // window.geometry().size can flicker for some Chromium-class clients
-            // (see fit.rs), causing the occasional spurious write.
             let chrome = self.element_chrome(window);
             let (rx, ry) = asciiwm::canvas::content_to_rule(loc, window.geometry().size, chrome);
             let size = chrome.frame_size(window.geometry().size);
@@ -298,7 +202,6 @@ impl AsciiWm {
                 pid: self.client_pid(&surface),
             });
         }
-        // Focused window first, so consumers can read windows[0] as the focused one.
         if let Some(idx) = windows.iter().position(|w| w.is_focused) {
             let w = windows.remove(idx);
             windows.insert(0, w);
@@ -306,15 +209,6 @@ impl AsciiWm {
         windows
     }
 
-    /// Layer-shell inventory, shared by the IPC `state` reply and the state
-    /// file: namespaces of screen-space layer surfaces, plus canvas-positioned
-    /// layers (which bypass the layer map) with their canvas rect in rule
-    /// coordinates like `windows=`, sorted for deterministic output.
-    ///
-    /// A canvas layer's rect is a visual frame like `windows=`, so one snapshot
-    /// never mixes conventions. Its only chrome is the opt-in border
-    /// [`Self::canvas_layer_chrome`] resolves, which cancels out of `position`
-    /// and adds `2 * border_width` to `size`.
     pub fn layer_inventory(&self) -> (Vec<String>, Vec<CanvasLayerInfo>) {
         let mut layers: Vec<String> = Vec::new();
         for output in self.space.outputs() {
@@ -348,16 +242,9 @@ impl AsciiWm {
         (layers, canvas_layers)
     }
 
-    /// Screen-space windows (fullscreen + pinned) for the IPC `state` reply,
-    /// each tagged with its output. Mirrors the state file's per-output
-    /// `outputs.{name}.{fullscreen,pinned}` sections (same source fields), so a
-    /// consumer reading either representation sees the same windows. Sorted for
-    /// deterministic output (the underlying maps are unordered).
     pub fn screen_space_inventory(&self) -> (Vec<OutputFullscreen>, Vec<OutputPinned>) {
         let mut fullscreen: Vec<OutputFullscreen> = Vec::new();
         for (output, fs) in self.stage.fullscreen_entries() {
-            // A dead fullscreen window may already be gone from the window list
-            // (and thus have no id) until the reap pass runs — skip it.
             let Some(id) = self.stage.id_of(&fs.window) else {
                 continue;
             };
@@ -407,10 +294,6 @@ impl AsciiWm {
         (fullscreen, pinned)
     }
 
-    /// A pin's rule coordinates (visual-frame center, output-center origin,
-    /// Y-up) — the numbers a `pinned_to_screen` rule's `position` takes. `None`
-    /// when the pin's output is disconnected: it can't be expressed relative to a
-    /// monitor that's gone (and pins get reassigned off dead outputs anyway).
     fn pinned_rule_coords(
         &self,
         pin: &asciiwm::stage::PinnedSite,
@@ -426,29 +309,17 @@ impl AsciiWm {
         ))
     }
 
-    /// `(caps_lock, num_lock)` of the seat's keyboard.
     pub(crate) fn lock_state(&self) -> (bool, bool) {
         let mods = self.seat.get_keyboard().unwrap().modifier_state();
         (mods.caps_lock, mods.num_lock)
     }
 
-    /// Broadcast a changed state to subscribers and write it to `state` in
-    /// `state_file.dir`, atomically: a `.tmp`, then a rename. With no directory
-    /// nothing is written, and the change is recorded as if it had been.
     pub fn write_state_file_if_dirty(&mut self) {
-        // Subscribers get an event per rendered frame while something changes —
-        // a client animating from snapshots (a minimap) can't work from the
-        // file's rate. Only the file write stays on the
-        // `STATE_FILE_WRITE_INTERVAL` throttle. With no subscribers, keep the
-        // cheap early-out before the allocating window_inventory() +
-        // with_states locks.
         let throttle_elapsed = self.state_file.last_write.elapsed() >= STATE_FILE_WRITE_INTERVAL;
         if !throttle_elapsed && self.ipc_subscribers.is_empty() {
             return;
         }
 
-        // Retry any event bytes a stalled subscriber couldn't take, so it
-        // converges after draining even if nothing else changes.
         crate::ipc::flush_subscriber_outboxes(self);
 
         let window_fps = self.window_inventory();
@@ -459,11 +330,6 @@ impl AsciiWm {
             .map(|c| (c.app_id.clone(), c.position, c.size))
             .collect();
 
-        // Screen-space windows (pinned + fullscreen) live outside `windows=`, so
-        // they need their own change detection or the per-output sections go
-        // stale — e.g. dragging a pinned window, or a window opening straight
-        // into fullscreen on an untouched monitor (no camera move, never in the
-        // canvas list).
         let mut pinned_by_output: HashMap<String, Vec<PinnedInfo>> = HashMap::new();
         for window in self.stage.windows() {
             let Some(surface) = window.wl_surface() else {
@@ -498,8 +364,6 @@ impl AsciiWm {
 
         let mut fullscreen_by_output: HashMap<String, FullscreenInfo> = HashMap::new();
         for (output, fs) in self.stage.fullscreen_entries() {
-            // Dead fullscreen windows may lack an id until the reap pass runs —
-            // skip them here too (see `screen_space_inventory`).
             let Some(id) = self.stage.id_of(&fs.window) else {
                 continue;
             };
@@ -517,8 +381,6 @@ impl AsciiWm {
             }
         }
 
-        // Sorted signatures for change detection (HashMap order is
-        // nondeterministic; title excluded, matching the windows= title policy).
         let mut pinned_sig: Vec<(u64, String, [i32; 2], [i32; 2])> = Vec::new();
         for (name, pins) in &pinned_by_output {
             for p in pins {
@@ -532,8 +394,6 @@ impl AsciiWm {
             .collect();
         fullscreen_sig.sort();
 
-        // Read from the keyboard rather than a LED callback, which a start-up
-        // lock or a reload that sets one never reaches.
         let keyboard_dirty = self.state_file.layout != self.active_layout
             || self.state_file.locks != self.lock_state();
         let mut any_output_dirty = false;
@@ -561,9 +421,7 @@ impl AsciiWm {
         let titles_dirty = window_titles_changed(&window_fps, &self.state_file.windows);
         let active_name = self.active_output().map(|o| o.name());
         let active_dirty = active_name != self.state_file.active_output;
-        // Broadcast-only, like a title change (see `active_bookmark_dirty`).
         let incumbent_dirty = std::mem::take(&mut self.active_bookmark_dirty);
-        // A reload, a bar or a monitor can change it with nothing else moving.
         let canvas = crate::ipc::canvas_info(self);
         let canvas_dirty = canvas != self.state_file.canvas;
         self.state_file.canvas = canvas;
@@ -576,8 +434,6 @@ impl AsciiWm {
         {
             if titles_dirty || incumbent_dirty || canvas_dirty {
                 crate::ipc::broadcast_state_event(self);
-                // Cache the new titles or this re-fires every tick; the file
-                // itself deliberately stays stale on title-only changes.
                 if titles_dirty {
                     self.state_file.windows = window_fps;
                 }
@@ -586,9 +442,6 @@ impl AsciiWm {
         }
         crate::ipc::broadcast_state_event(self);
 
-        // The file and the caches that gate the dirty flags wait for the
-        // throttle. Sub-throttle frames where the `StateInfo` didn't actually
-        // change are deduped by the event-bytes hash in the broadcast.
         if !throttle_elapsed {
             return;
         }
@@ -598,8 +451,6 @@ impl AsciiWm {
         let vp = self.get_viewport_size();
         let (cx, cy) = asciiwm::canvas::viewport_center(self.camera(), z, vp);
 
-        // no separate dirty field: layout_short follows the active XKB group, so the
-        // layout compare covers it (except two layouts sharing a display name).
         let layout_short = crate::ipc::active_layout_short(self);
         let on_off = |on: bool| if on { "on" } else { "off" };
         let (caps_lock, num_lock) = self.lock_state();
@@ -638,7 +489,6 @@ impl AsciiWm {
             content += &format!("canvas_layers={json}\n");
         }
 
-        // Per-output camera/zoom + screen-space (fullscreen, pinned) inventory.
         for output in self.space.outputs() {
             let name = output.name();
             let (cam, z) = {
@@ -660,10 +510,6 @@ impl AsciiWm {
             }
         }
 
-        // Update content caches only after a successful atomic rename, so a
-        // transient FS error gets retried on the next call instead of being
-        // silently swallowed. With no directory there is nothing to retry:
-        // the caches advance so the dirty flags settle.
         let written = match &self.state_file.dir {
             Some(dir) => {
                 std::fs::create_dir_all(dir).is_ok()
@@ -696,10 +542,6 @@ impl AsciiWm {
     }
 }
 
-/// Layer namespaces as the state file's comma-separated `layers=` value. A
-/// namespace is whatever its client chose, so a newline in one could forge
-/// lines of its own and a comma split it in two: both, and every other control
-/// character, are dropped.
 fn state_file_layers(layers: &[String]) -> String {
     layers
         .iter()
@@ -713,10 +555,6 @@ fn state_file_layers(layers: &[String]) -> String {
         .join(",")
 }
 
-/// The `outputs.{name}.camera_x/camera_y/zoom` lines for one output. The camera
-/// is published as the viewport centre in canvas coordinates (Y-up), the same
-/// convention as the top-level `x=`/`y=` and IPC's per-output `camera`, not the
-/// internal top-left camera.
 fn per_output_camera_lines(
     name: &str,
     camera: Point<f64, Logical>,
@@ -729,9 +567,6 @@ fn per_output_camera_lines(
     )
 }
 
-/// Where an instance on `backend` keeps its state file, under `runtime_dir`.
-/// Only the udev backend runs a session; a nested instance gets no directory,
-/// or it would overwrite the host session's file and delete it at exit.
 pub fn state_file_dir_for(
     backend: &str,
     runtime_dir: Option<std::path::PathBuf>,
@@ -742,8 +577,6 @@ pub fn state_file_dir_for(
     runtime_dir.map(|dir| dir.join("asciiwm"))
 }
 
-/// Per process, so two sessions of one user never rename each other's
-/// half-written file into place.
 fn state_tmp_path(dir: &std::path::Path) -> std::path::PathBuf {
     dir.join(format!("{STATE_FILE_NAME}.{}.tmp", std::process::id()))
 }
@@ -755,7 +588,6 @@ fn state_file_dir() -> Option<std::path::PathBuf> {
 }
 
 impl AsciiWm {
-    /// Remove the state file on compositor exit.
     pub fn remove_state_file(&self) {
         if let Some(dir) = &self.state_file.dir {
             let _ = std::fs::remove_file(dir.join(STATE_FILE_NAME));
@@ -764,9 +596,6 @@ impl AsciiWm {
     }
 }
 
-/// Read all per-output viewport entries from the state file. Returns a map from
-/// output name to `(centre, zoom)`, unresolved because the conversion back to an
-/// internal camera needs the output's logical size (see [`CameraSeed`]).
 pub fn read_all_per_output_state() -> HashMap<String, (CameraSeed, f64)> {
     let Some(dir) = state_file_dir() else {
         return HashMap::new();
@@ -779,14 +608,12 @@ pub fn read_all_per_output_state() -> HashMap<String, (CameraSeed, f64)> {
 
 fn parse_per_output_state(content: &str) -> HashMap<String, (CameraSeed, f64)> {
     let mut result = HashMap::new();
-    // Parse lines like "outputs.eDP-1.camera_x=123.4"
     type Partial = (Option<f64>, Option<f64>, Option<f64>);
     let mut entries: HashMap<String, Partial> = HashMap::new();
     for line in content.lines() {
         let Some(rest) = line.strip_prefix("outputs.") else {
             continue;
         };
-        // rest = "eDP-1.camera_x=123.4"
         let Some((name_and_key, val_str)) = rest.split_once('=') else {
             continue;
         };
@@ -820,7 +647,6 @@ mod tests {
             state_file_dir_for("udev", runtime()),
             Some(std::path::PathBuf::from("/run/user/1000/asciiwm"))
         );
-        // The binary runs winit for any backend name but exactly "udev".
         for nested in ["winit", "x11", "Udev"] {
             assert_eq!(
                 state_file_dir_for(nested, runtime()),
@@ -868,7 +694,6 @@ mod tests {
         assert!(viewport_moved(origin, at(0.0, 0.0, 0.999)));
         assert!(!viewport_moved(origin, at(0.0, 0.0, 0.9995)));
 
-        // Non-finite reads as unmoved either way — see viewport_moved's doc.
         let nan = at(f64::NAN, 0.0, 1.0);
         assert!(!viewport_moved(origin, nan));
         assert!(!viewport_moved(nan, nan));
@@ -903,7 +728,6 @@ mod tests {
         );
         assert!(content.contains("outputs.eDP-1.zoom=0.750\n"));
 
-        // A reader converts back with the output's size and zoom.
         let (seed, parsed_zoom) = parse_per_output_state(&content)["eDP-1"];
         assert_eq!(parsed_zoom, zoom);
         let resolved = seed.resolve(parsed_zoom, logical);
@@ -915,9 +739,6 @@ mod tests {
 
     #[test]
     fn list_changed_detects_suspend_transition() {
-        // A suspend conversion is in-place: same id/app_id/rect/focus — only
-        // `suspended` flips. Without it in the closure, subscribers and the
-        // state file never see the transition.
         let a = vec![win(1, "one")];
         let mut b = a.clone();
         b[0].suspended = true;
@@ -926,8 +747,6 @@ mod tests {
 
     #[test]
     fn list_changed_detects_mode_only_diff() {
-        // fit_window and fill_window can change a window's mode without
-        // touching its geometry, so mode needs its own place in the closure.
         let a = vec![win(1, "one")];
         let mut b = a.clone();
         b[0].mode = WindowMode::Fill;
@@ -936,8 +755,6 @@ mod tests {
 
     #[test]
     fn list_changed_detects_pid_only_diff() {
-        // A live client's pid never changes, but a dead client's unreaped
-        // window loses it.
         let mut a = vec![win(1, "one")];
         a[0].pid = Some(4242);
         let mut b = a.clone();

@@ -31,7 +31,6 @@ if os.environ.get('XDG_CURRENT_DESKTOP') != 'asciiwm':
 os.environ['AWM_ROOT'] = str(root)
 import awmlib as dl
 
-# At cold start the IPC socket may appear just after autostart runs.
 for attempt in range(24):
     sock = dl.ipc_socket(refresh=True)
     if sock and dl.display_name() == os.environ.get('WAYLAND_DISPLAY'):

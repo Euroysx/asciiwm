@@ -33,8 +33,6 @@ fn bare_rule(app_id: Option<&str>, title: Option<&str>) -> WindowRule {
     }
 }
 
-// ── glob_matches ─────────────────────────────────────────────────────────────
-
 #[test]
 fn glob_exact_match_succeeds() {
     assert!(glob_matches("firefox", "firefox"));
@@ -81,8 +79,6 @@ fn glob_is_case_sensitive() {
     assert!(!glob_matches("firefox", "Firefox"));
 }
 
-// ── Pattern::matches ─────────────────────────────────────────────────────────
-
 #[test]
 fn pattern_glob_matches_via_glob_rules() {
     let p = Pattern::Glob("foot*".to_string());
@@ -97,8 +93,6 @@ fn pattern_regex_matches_via_regex_rules() {
     assert!(!p.matches("foo"));
     assert!(!p.matches("foobar"));
 }
-
-// ── WindowRule::matches / has_criteria ───────────────────────────────────────
 
 #[test]
 fn window_rule_matches_both_app_id_and_title_must_both_match() {
@@ -144,8 +138,6 @@ fn window_rule_has_criteria_true_when_title_set() {
     let rule = bare_rule(None, Some("*"));
     assert!(rule.has_criteria());
 }
-
-// ── PassKeys::merge_from ─────────────────────────────────────────────────────
 
 #[test]
 fn pass_keys_none_plus_none_stays_none() {
@@ -235,8 +227,6 @@ fn pass_keys_only_plus_all_upgrades_to_all() {
     assert!(matches!(base, PassKeys::All));
 }
 
-// ── AppliedWindowRule::merge_from ─────────────────────────────────────────────
-
 fn applied_from_toml_rule(r: &WindowRule) -> AppliedWindowRule {
     AppliedWindowRule::from(r)
 }
@@ -255,7 +245,6 @@ fn applied_rule_bool_flags_are_sticky_on() {
     let mut applied = applied_from_toml_rule(&rule_blur);
     assert!(applied.blur);
     applied.merge_from(&rule_no_blur);
-    // sticky-on: blur stays true even when second rule sets it false
     assert!(applied.blur);
 }
 
@@ -308,8 +297,6 @@ fn applied_rule_position_last_wins() {
     assert_eq!(applied.position, Some((30, 40)));
 }
 
-// ── From<&WindowRule> for AppliedWindowRule ──────────────────────────────────
-
 #[test]
 fn from_window_rule_copies_all_scalar_fields() {
     let rule = WindowRule {
@@ -331,8 +318,6 @@ fn from_window_rule_copies_all_scalar_fields() {
     assert_eq!(applied.decoration, Some(DecorationMode::Minimal));
     assert!(matches!(applied.pass_keys, PassKeys::All));
 }
-
-// ── Config::resolve_window_rules ─────────────────────────────────────────────
 
 #[test]
 fn resolve_window_rules_no_rules_returns_none() {
@@ -410,8 +395,6 @@ fn resolve_window_rules_layer_order_defaults_to_none() {
 
 #[test]
 fn resolve_window_rules_two_matching_rules_merge_in_order() {
-    // Rule 1 (wildcard): sets blur=true, opacity=0.5
-    // Rule 2 (specific):  sets opacity=0.8 (last-wins), widget stays false
     let toml = r#"
         [[window_rules]]
         app_id = "*"
@@ -424,9 +407,7 @@ fn resolve_window_rules_two_matching_rules_merge_in_order() {
     "#;
     let config = Config::from_toml(toml).unwrap();
     let applied = config.resolve_window_rules("foot", "shell").unwrap();
-    // blur from first rule is sticky-on
     assert!(applied.blur);
-    // opacity from second rule wins
     assert!((applied.opacity.unwrap() - 0.8).abs() < f64::EPSILON);
 }
 
@@ -452,7 +433,6 @@ fn widget_of(toml: &str) -> Option<WidgetKind> {
         .widget
 }
 
-/// Two matching rules, `first` from a wildcard and `second` from the app's own.
 fn widget_of_two_rules(first: &str, second: &str) -> Option<WidgetKind> {
     widget_of(&format!(
         r#"
@@ -566,8 +546,6 @@ fn only_a_fixed_widget_is_immovable() {
     assert!(!rule("firefox").is_widget() && !rule("firefox").widget_is_immovable());
 }
 
-// ── pinned_to_screen ─────────────────────────────────────────────────────────
-
 #[test]
 fn pinned_to_screen_defaults_to_false() {
     let rule = bare_rule(Some("foot"), None);
@@ -654,7 +632,6 @@ fn pinned_to_screen_omitted_in_toml_defaults_false() {
 
 #[test]
 fn pinned_to_screen_sticky_across_two_toml_rules() {
-    // First rule (wildcard) pins; second rule (specific) does not — should stay pinned.
     let toml = r#"
         [[window_rules]]
         app_id = "*"
@@ -668,8 +645,6 @@ fn pinned_to_screen_sticky_across_two_toml_rules() {
     let applied = config.resolve_window_rules("myapp", "title").unwrap();
     assert!(applied.pinned_to_screen);
 }
-
-// ── preserve_aspect_ratio ─────────────────────────────────────────────────────
 
 #[test]
 fn preserve_aspect_ratio_defaults_to_false() {
@@ -705,8 +680,6 @@ fn preserve_aspect_ratio_is_sticky_on_in_merge_from() {
     assert!(applied.preserve_aspect_ratio);
 }
 
-// ── focus_on_open ─────────────────────────────────────────────────────────────
-
 #[test]
 fn focus_on_open_defaults_to_none() {
     let rule = bare_rule(Some("foot"), None);
@@ -741,8 +714,6 @@ fn focus_on_open_last_wins_in_merge_from() {
     applied.merge_from(&rule_true);
     assert_eq!(applied.focus_on_open, Some(true));
 }
-
-// ── restore_windows ───────────────────────────────────────────────────────────
 
 #[test]
 fn restore_windows_parses_and_merges_last_wins() {
@@ -789,8 +760,6 @@ fn restore_windows_defaults_to_none() {
     );
 }
 
-/// The `restore_windows` a rule with `value` (a TOML value) resolves to, its
-/// `blur` (set beside it), and the warnings the load raised.
 fn restore_windows_rule(value: &str) -> (Option<RestoreWindows>, bool, Vec<String>) {
     let toml =
         format!("[[window_rules]]\napp_id = \"app\"\nrestore_windows = {value}\nblur = true\n");
@@ -799,7 +768,6 @@ fn restore_windows_rule(value: &str) -> (Option<RestoreWindows>, bool, Vec<Strin
     (rule.restore_windows, rule.blur, warnings)
 }
 
-/// The bool forms keep their meaning, without a warning.
 #[test]
 fn restore_windows_rule_bools_parse_warning_free() {
     assert_eq!(
@@ -812,7 +780,6 @@ fn restore_windows_rule_bools_parse_warning_free() {
     );
 }
 
-/// `"relaunch"` names the mode that relaunches the app's windows at start.
 #[test]
 fn restore_windows_rule_named_relaunch_parses_to_relaunch() {
     assert_eq!(
@@ -821,8 +788,6 @@ fn restore_windows_rule_named_relaunch_parses_to_relaunch() {
     );
 }
 
-/// A misspelled mode warns once and inherits `[session]`, and costs the rule
-/// nothing else.
 #[test]
 fn restore_windows_rule_with_an_unknown_name_warns_and_inherits() {
     let (mode, blur, warnings) = restore_windows_rule(r#""launch""#);
@@ -996,8 +961,6 @@ fn effective_blur_is_off_when_neither_the_rule_nor_the_global_asks() {
     assert!(!effective_blur(Some(&applied), &dec, false));
 }
 
-// ── pass_mouse ───────────────────────────────────────────────────────────────
-
 fn mouse_combo(modifiers: Modifiers, trigger: MouseTrigger) -> MouseBinding {
     MouseBinding { modifiers, trigger }
 }
@@ -1009,8 +972,6 @@ fn alt() -> Modifiers {
     }
 }
 
-/// Warnings raised while parsing `toml`, which the compositor surfaces on the
-/// error bar rather than failing the load over.
 fn warnings_for(toml: &str) -> Vec<String> {
     Config::from_toml_collect(toml)
         .expect("a bad combo must not fail the parse")
@@ -1065,7 +1026,6 @@ fn pass_mouse_list_forwards_only_the_listed_combos() {
         pass_mouse_of(toml),
         PassMouse::Only(vec![
             mouse_combo(alt(), MouseTrigger::Button(BTN_LEFT)),
-            // `mod` resolves through the default mod_key, super.
             mouse_combo(
                 Modifiers {
                     logo: true,

@@ -1,7 +1,3 @@
-//! Config-syntax rendering of bindings: the inverse of the `parse_*` functions,
-//! so a binding read back out of the compositor reads like the config line that
-//! produced it.
-
 use std::fmt;
 
 use smithay::input::keyboard::xkb;
@@ -55,8 +51,6 @@ impl fmt::Display for DecorationMode {
 }
 
 impl fmt::Display for Action {
-    /// Exhaustive on purpose: a new `Action` variant fails to compile here until
-    /// it is given its config spelling.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Action::Exec(cmd) => write!(f, "exec {cmd}"),
@@ -153,7 +147,6 @@ fn write_modifier_prefix(f: &mut fmt::Formatter<'_>, m: &Modifiers) -> fmt::Resu
 }
 
 impl fmt::Display for Modifiers {
-    /// A bare modifier chord, as a tap binding is written (`alt+shift`).
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&modifier_names(self).collect::<Vec<_>>().join("+"))
     }
@@ -171,7 +164,6 @@ impl fmt::Display for MouseTrigger {
         match self {
             MouseTrigger::Button(code) => match MOUSE_BUTTONS.iter().find(|&&(_, c)| c == *code) {
                 Some((name, _)) => f.write_str(name),
-                // Unreachable from a config: parser and defaults only use table codes.
                 None => write!(f, "button-{code:#x}"),
             },
             MouseTrigger::TrackpadScroll => f.write_str("trackpad-scroll"),

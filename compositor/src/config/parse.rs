@@ -28,17 +28,11 @@ pub(super) fn names_modifier(combo: &str, name: &str) -> bool {
         .any(|part| part.trim().eq_ignore_ascii_case(name))
 }
 
-/// True if every `+`-separated token names a modifier — a combo with no keysym,
-/// so it's a tap-modifier binding rather than a `parse_key_combo`. Modifier names
-/// are never valid keysym names, so this never shadows a real key binding.
 fn is_modifier_only(s: &str, mod_key: ModKey) -> bool {
     let parts: Vec<&str> = s.split('+').map(str::trim).collect();
     parse_modifiers(&parts, mod_key).is_ok()
 }
 
-/// Parse a modifier-only combo like "alt+shift" into a `Modifiers` set for a
-/// tap-modifier binding. Returns `None` when `s` is not modifier-only, so the
-/// caller falls back to `parse_key_combo`.
 pub fn parse_tap_combo(s: &str, mod_key: ModKey) -> Option<Result<Modifiers, String>> {
     if !is_modifier_only(s, mod_key) {
         return None;
@@ -47,9 +41,7 @@ pub fn parse_tap_combo(s: &str, mod_key: ModKey) -> Option<Result<Modifiers, Str
     Some(parse_modifiers(&parts, mod_key))
 }
 
-/// Parse a key combo string like "Mod+Shift+Up" into a KeyCombo.
 pub fn parse_key_combo(s: &str, mod_key: ModKey) -> Result<KeyCombo, String> {
-    // No keysym name holds a NUL, and the lookup's xkbcommon wrapper panics on one.
     if s.contains('\0') {
         return Err("key combo contains a NUL character".to_string());
     }
@@ -72,9 +64,6 @@ pub fn parse_key_combo(s: &str, mod_key: ModKey) -> Result<KeyCombo, String> {
     })
 }
 
-/// Parse a mouse binding string like "Mod+Shift+Left" into a MouseBinding.
-/// Last segment is the trigger: left, right, middle, back, forward,
-/// trackpad-scroll, wheel-scroll, wheel-up or wheel-down.
 pub fn parse_mouse_binding(s: &str, mod_key: ModKey) -> Result<MouseBinding, String> {
     let parts: Vec<&str> = s.split('+').map(str::trim).collect();
     if parts.is_empty() {
@@ -101,7 +90,6 @@ pub fn parse_mouse_binding(s: &str, mod_key: ModKey) -> Result<MouseBinding, Str
     })
 }
 
-/// Parse a keyboard action string like "exec foot" or "center-nearest up".
 pub fn parse_action(s: &str) -> Result<Action, String> {
     let s = s.trim();
     let (name, arg) = match s.split_once(char::is_whitespace) {
@@ -133,8 +121,6 @@ pub fn parse_action(s: &str) -> Result<Action, String> {
             let dir = parse_cardinal(name, arg.ok_or("move-to-snap requires a direction")?)?;
             Ok(Action::MoveToSnap(dir))
         }
-        // Reached only from a keybinding: the mouse and gesture parsers match
-        // these as continuous actions before ever falling through here.
         "resize-window" | "resize-window-snapped" => Err(format!(
             "{name} is a drag action for mouse, gesture and touch bindings — on a keybinding use \
              grow-window <dir> or shrink-window <dir>"
@@ -272,9 +258,6 @@ pub fn parse_action(s: &str) -> Result<Action, String> {
     }
 }
 
-/// Every action name `parse_action` accepts, with a canonical sample binding
-/// value that must parse. The config-reference exhaustiveness test keeps this
-/// list and the documented `Actions:` catalog in lockstep.
 pub const ACTION_NAMES: &[(&str, &str)] = &[
     ("center-nearest", "center-nearest up"),
     ("center-window", "center-window"),
@@ -318,15 +301,8 @@ pub const ACTION_NAMES: &[(&str, &str)] = &[
     ("zoom-to-fit-snapped", "zoom-to-fit-snapped"),
 ];
 
-/// Actions `parse_action` rejects with a migration message. Not bindable, so
-/// excluded from `ACTION_NAMES`/the docs, but the gesture/touch fallback still
-/// needs to recognize them here or the message degrades to "unknown gesture
-/// action".
 const REMOVED_ACTIONS: &[&str] = &["go-to"];
 
-/// Parse a mouse action string like "move-window" or "zoom".
-/// Continuous/grab actions are matched first; anything else falls through
-/// to `parse_action` so that any keyboard action works for click triggers.
 pub fn parse_mouse_action(s: &str) -> Result<MouseAction, String> {
     match s.trim() {
         "move-window" => Ok(MouseAction::MoveWindow),
@@ -347,9 +323,6 @@ pub fn parse_mouse_action(s: &str) -> Result<MouseAction, String> {
     }
 }
 
-/// Whether the pointer's dispatch of `trigger` runs `action`; the error says
-/// which triggers it needs. A button presses or drags, a wheel notch steps
-/// once, a scroll moves by how far it scrolled.
 pub fn mouse_action_fits(trigger: &MouseTrigger, action: &MouseAction) -> Result<(), String> {
     let (button, notch, scroll) = match trigger {
         MouseTrigger::Button(_) => (true, false, false),
@@ -362,8 +335,6 @@ pub fn mouse_action_fits(trigger: &MouseTrigger, action: &MouseAction) -> Result
         | MouseAction::ResizeWindow
         | MouseAction::ResizeWindowSnapped
         | MouseAction::AdaptivePan(_) => (button, "a button"),
-        // With a direction it is a plain action, which a notch runs and a
-        // scroll does not.
         MouseAction::CenterNearest | MouseAction::FocusNearest if notch => {
             (button, "a button, or a direction after it")
         }
@@ -383,7 +354,6 @@ pub fn mouse_action_fits(trigger: &MouseTrigger, action: &MouseAction) -> Result
     Err(format!("{name} needs {needs}"))
 }
 
-/// `parse_direction` for the actions with no diagonal reading.
 fn parse_cardinal(action: &str, s: &str) -> Result<Direction, String> {
     match parse_direction(s)? {
         dir @ (Direction::Up | Direction::Down | Direction::Left | Direction::Right) => Ok(dir),
@@ -391,7 +361,6 @@ fn parse_cardinal(action: &str, s: &str) -> Result<Direction, String> {
     }
 }
 
-/// Parse a direction string (case-insensitive).
 pub fn parse_direction(s: &str) -> Result<Direction, String> {
     match s.trim().to_lowercase().as_str() {
         "up" => Ok(Direction::Up),
@@ -406,21 +375,14 @@ pub fn parse_direction(s: &str) -> Result<Direction, String> {
     }
 }
 
-// ── Gesture parsing ──────────────────────────────────────────────────
-
-/// Parse a gesture binding string like "mod+3-finger-swipe" into a GestureBinding.
-/// Last segment(s) are the gesture trigger, preceding parts are modifiers.
 pub fn parse_gesture_binding(s: &str, mod_key: ModKey) -> Result<GestureBinding, String> {
     let s = s.trim().to_lowercase();
 
-    // Find the split: everything before the N-finger part is modifiers.
-    // Strategy: scan for "N-finger" pattern to split modifiers from trigger.
     let parts: Vec<&str> = s.split('+').map(str::trim).collect();
     if parts.is_empty() {
         return Err("empty gesture binding".to_string());
     }
 
-    // Find the first part that starts with a digit (the finger count).
     let trigger_idx = parts
         .iter()
         .position(|p| p.starts_with(|c: char| c.is_ascii_digit()))
@@ -429,7 +391,6 @@ pub fn parse_gesture_binding(s: &str, mod_key: ModKey) -> Result<GestureBinding,
     let modifier_parts = &parts[..trigger_idx];
     let mods = parse_modifiers(modifier_parts, mod_key)?;
 
-    // Rejoin the trigger parts (e.g. ["3", "finger", "swipe"] from "3-finger-swipe")
     let trigger_str = parts[trigger_idx..].join("+");
     let trigger = parse_gesture_trigger(&trigger_str)?;
 
@@ -439,12 +400,10 @@ pub fn parse_gesture_binding(s: &str, mod_key: ModKey) -> Result<GestureBinding,
     })
 }
 
-/// Parse a gesture trigger string like "3-finger-swipe" or "4-finger-pinch-in".
 pub fn parse_gesture_trigger(s: &str) -> Result<GestureTrigger, String> {
     let s = s.trim().to_lowercase();
     let s = &s;
 
-    // Extract finger count: "N-finger-..."
     let Some((fingers_str, gesture_type)) = s.split_once("-finger-") else {
         return Err(format!(
             "invalid gesture trigger '{s}' (expected N-finger-<type>)"
@@ -473,7 +432,6 @@ pub fn parse_gesture_trigger(s: &str) -> Result<GestureTrigger, String> {
     }
 }
 
-/// Parse an adaptive-pan action string like "adaptive-pan center 500".
 pub fn parse_adaptive_pan_action(s: &str) -> Result<AdaptivePanAction, String> {
     let parts: Vec<&str> = s.split_whitespace().collect();
     if parts.len() != 3 || parts[0] != "adaptive-pan" {
@@ -493,7 +451,6 @@ pub fn parse_adaptive_pan_action(s: &str) -> Result<AdaptivePanAction, String> {
     })
 }
 
-/// Check if an action string names a continuous action.
 fn parse_continuous_action(s: &str) -> Option<ContinuousAction> {
     match s {
         "pan-viewport" => Some(ContinuousAction::PanViewport),
@@ -503,7 +460,6 @@ fn parse_continuous_action(s: &str) -> Option<ContinuousAction> {
         "resize-window" => Some(ContinuousAction::ResizeWindow),
         "resize-window-snapped" => Some(ContinuousAction::ResizeWindowSnapped),
         _ => {
-            // Try adaptive-pan parsing
             if let Ok(action) = parse_adaptive_pan_action(s) {
                 return Some(ContinuousAction::AdaptivePan(action));
             }
@@ -512,11 +468,6 @@ fn parse_continuous_action(s: &str) -> Option<ContinuousAction> {
     }
 }
 
-/// Classify `s` as a threshold action. Every keyboard action qualifies, plus
-/// bare `center-nearest` and `focus-nearest` (their direction comes from the
-/// swipe); continuous-only actions don't. A known action name with a bad
-/// argument keeps its specific parse error; an unknown name yields `None` so
-/// the caller's generic "unknown action" message applies.
 fn parse_threshold_action(s: &str) -> Result<Option<ThresholdAction>, String> {
     match s {
         "center-nearest" => return Ok(Some(ThresholdAction::CenterNearest)),
@@ -526,8 +477,6 @@ fn parse_threshold_action(s: &str) -> Result<Option<ThresholdAction>, String> {
     if parse_continuous_action(s).is_some() {
         return Ok(None);
     }
-    // A well-formed adaptive-pan is continuous, so one reaching here has bad
-    // arguments, which its own parser names.
     if s.split_whitespace().next() == Some("adaptive-pan") {
         return parse_adaptive_pan_action(s).map(|_| None);
     }
@@ -546,8 +495,6 @@ fn parse_threshold_action(s: &str) -> Result<Option<ThresholdAction>, String> {
     }
 }
 
-/// The bare directional actions take their direction from a swipe, so a
-/// trigger that carries none rejects them.
 fn reject_bare_directional(action: Option<&ThresholdAction>) -> Result<(), String> {
     let name = match action {
         Some(ThresholdAction::CenterNearest) => "center-nearest",
@@ -559,8 +506,6 @@ fn reject_bare_directional(action: Option<&ThresholdAction>) -> Result<(), Strin
     ))
 }
 
-/// Validate trigger + action combination per the validation table.
-/// Returns a GestureConfigEntry or error with a specific message.
 pub fn parse_gesture_config_entry(
     trigger: &GestureTrigger,
     action_str: &str,
@@ -605,7 +550,6 @@ pub fn parse_gesture_config_entry(
         | GestureTrigger::SwipeDown { .. }
         | GestureTrigger::SwipeLeft { .. }
         | GestureTrigger::SwipeRight { .. } => {
-            // Threshold only
             if is_continuous.is_some() {
                 return Err(format!(
                     "per-direction swipe triggers only accept threshold actions, \
@@ -619,8 +563,6 @@ pub fn parse_gesture_config_entry(
             }
         }
         GestureTrigger::Pinch { .. } => {
-            // A bare pinch always resolves to zoom at runtime, so parsing
-            // rejects any other continuous action.
             if let Some(ContinuousAction::Zoom) = is_continuous {
                 Ok(GestureConfigEntry::Continuous(ContinuousAction::Zoom))
             } else {
@@ -663,9 +605,6 @@ pub fn parse_gesture_config_entry(
     }
 }
 
-/// Parse a touch trigger string like "1-finger-swipe", "3-finger-tap", or
-/// "3-finger-hold-swipe". Touch has no modifiers (the whole string is the trigger)
-/// and 1-finger gestures are valid, unlike the trackpad's 2-finger floor.
 pub fn parse_touch_trigger(s: &str) -> Result<GestureTrigger, String> {
     let s = s.trim().to_lowercase();
     let s = &s;
@@ -701,9 +640,6 @@ pub fn parse_touch_trigger(s: &str) -> Result<GestureTrigger, String> {
     }
 }
 
-/// Validate a touch trigger + action combination. Touch adds its own tap /
-/// doubletap arms; every other trigger shares the trackpad rules
-/// (`parse_gesture_config_entry`).
 pub fn parse_touch_config_entry(
     trigger: &GestureTrigger,
     action_str: &str,
@@ -732,8 +668,6 @@ pub fn parse_touch_config_entry(
 mod tests {
     use super::*;
 
-    /// exhaustive on purpose — a new Action variant fails to compile here until
-    /// it's named, and its name must join ACTION_NAMES.
     fn action_name(action: &Action) -> &'static str {
         match action {
             Action::Exec(_) => "exec",
@@ -789,7 +723,6 @@ mod tests {
             parse_action("set-bookmark home"),
             Ok(Action::SetBookmark("home".into()))
         );
-        // The whole trimmed remainder is the name, so spaces are allowed in it.
         assert_eq!(
             parse_action("move-to-bookmark my desk"),
             Ok(Action::MoveToBookmark("my desk".into()))
@@ -815,7 +748,6 @@ mod tests {
             Err("resize-to-snap takes up, down, left or right".into())
         );
         assert!(parse_action("move-to-snap").is_err());
-        // Nudging stays bindable beside them, diagonals included.
         assert_eq!(
             parse_action("nudge-window up-left"),
             Ok(Action::NudgeWindow(Direction::UpLeft))
@@ -827,7 +759,6 @@ mod tests {
         assert!(parse_action("go-to-bookmark").is_err());
         assert!(parse_action("set-bookmark").is_err());
         assert!(parse_action("move-to-bookmark").is_err());
-        // Whitespace-only argument is empty after trimming.
         assert!(parse_action("go-to-bookmark   ").is_err());
     }
 
@@ -943,8 +874,6 @@ mod tests {
 
     #[test]
     fn mod_plus_iso_level5_shift_parses_as_a_key_binding_not_a_tap() {
-        // "iso_level5_shift" is a real keysym, not a modifier alias — must not
-        // be swallowed by is_modifier_only/parse_tap_combo.
         assert!(parse_tap_combo("mod+iso_level5_shift", ModKey::Alt).is_none());
         let combo = parse_key_combo("mod+iso_level5_shift", ModKey::Alt).unwrap();
         assert_eq!(combo.sym.raw(), keysyms::KEY_ISO_Level5_Shift);

@@ -1,8 +1,3 @@
-//! `asciiwm msg cursor` reports the pointer in the global output layout: screen
-//! space, Y-down, offset by its output's layout position, whatever camera and
-//! zoom that output views the canvas through. Unless the session is locked, it
-//! also reports the pointer's canvas point, Y-up.
-
 use asciiwm::canvas::{CanvasPos, canvas_to_screen};
 use smithay::output::Output;
 use smithay::utils::Point;
@@ -86,8 +81,6 @@ fn cursor_follows_the_pointer_onto_a_second_output() {
     );
 }
 
-/// A locked pointer is held where it is drawn, so the reply stays on that spot
-/// while the mouse keeps moving.
 #[test]
 fn cursor_holds_still_under_a_pointer_lock() {
     let mut f = Fixture::new();
@@ -115,9 +108,6 @@ fn cursor_holds_still_under_a_pointer_lock() {
     );
 }
 
-/// Locking turns the stored pointer location into screen space, so the camera
-/// and zoom must not be applied to it a second time: the reply reads the same
-/// across the lock, and follows the pointer around the lock screen.
 #[test]
 fn cursor_reads_the_same_across_a_session_lock() {
     let (mut f, output) = output_laid_out_off_the_origin();
@@ -151,13 +141,9 @@ fn cursor_reports_the_canvas_point_through_camera_and_zoom() {
     );
 
     let canvas = read_canvas(&mut f).expect("unlocked, so the reply carries a canvas point");
-    // Screen (300, 200) at zoom 0.5 lies (600, 400) past the camera at
-    // (-700, 300), on the canvas's own Y-down axis; the reply flips Y.
     assert!(approx(canvas, (-100.0, -700.0), 0.01), "got {canvas:?}");
 }
 
-/// The lock screen covers the canvas, so the point is left out while locked
-/// and comes back on the same spot once unlocked.
 #[test]
 fn cursor_leaves_the_canvas_point_out_while_locked() {
     let (mut f, _) = output_laid_out_off_the_origin();

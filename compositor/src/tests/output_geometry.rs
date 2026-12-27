@@ -1,13 +1,3 @@
-//! An output whose mode, scale or transform changes is followed everywhere,
-//! whichever way the change arrives: output management, a config reload or the
-//! nested host resizing its window. A bar, a fullscreen window and a lock surface
-//! are configured to the new size and told the new scale, the nested session's
-//! output-management head reports it, and a background draws as it would on an
-//! output that had that geometry from the start.
-//!
-//! The picture scenarios are `#[ignore]`d like the other GL scenarios; each
-//! takes [`gl::lock`] first.
-
 use std::path::Path;
 
 use asciiwm::protocols::output_management::{OutputManagementHandler, RequestedHeadConfig};
@@ -41,7 +31,6 @@ enum Way {
 const WAYS: [Way; 3] = [Way::OutputManagement, Way::ConfigReload, Way::HostResize];
 
 impl Way {
-    /// Leave `HEADLESS-1` at the same mode with scale 2: 960x540 logical.
     fn rescale_to_two(self, f: &mut Fixture, output: &Output) {
         match self {
             Way::OutputManagement => apply_head(f, Some(2.0), None),
@@ -49,7 +38,6 @@ impl Way {
                 f.state().reload_config_from_contents(
                     "[[outputs]]\nname = \"HEADLESS-1\"\nscale = 2.0\n",
                 );
-                // The reload queues the backend's mode pick, which the fixture has none for.
                 f.state().pending_mode_changes.clear();
             }
             Way::HostResize => {
@@ -80,8 +68,6 @@ struct Shell {
     window: WlSurface,
 }
 
-/// A 1920x1080 output at scale 1 with a bar across its top, holding a scale
-/// object, and a fullscreen window that has answered.
 fn bar_and_fullscreen() -> Shell {
     let mut f = Fixture::new();
     let output = f.add_output(1, OUTPUT);
@@ -132,7 +118,6 @@ impl Shell {
         self.f.client(self.id).preferred_scales_for(&self.bar)
     }
 
-    /// Every size the window was configured to, and whether it was fullscreen there.
     fn window_configures(&mut self) -> Vec<((i32, i32), bool)> {
         let window = self.f.client(self.id).window(&self.window);
         window
@@ -143,8 +128,6 @@ impl Shell {
     }
 }
 
-/// A 1920x1080 output at scale 1 locked by a client whose lock surface holds a
-/// scale object.
 fn locked() -> (Fixture, Output, ClientId, WlSurface) {
     let mut f = Fixture::new();
     f.skip_baseline_check();
@@ -249,7 +232,6 @@ fn a_host_resize_event_of_the_same_size_and_scale_sends_the_window_and_the_bar_n
     );
 }
 
-/// The size and scale `output`'s output-management head reports.
 fn head_reports(f: &mut Fixture, output: &Output) -> Option<((i32, i32), f64)> {
     let head = f
         .state()
@@ -272,7 +254,6 @@ fn output_management_reports_the_size_and_scale_the_host_resized_the_output_to()
 
 const PICTURE: (u32, u32) = (37, 23);
 
-/// A 37x23 image with no two texels alike, so a stretched copy differs.
 fn write_picture(dir: &Path) -> String {
     let img = RgbaImage::from_fn(PICTURE.0, PICTURE.1, |x, y| {
         Rgba([(x * 6) as u8, (y * 11) as u8, ((x + y) * 3) as u8, 255])
@@ -290,7 +271,6 @@ fn wallpaper_background(dir: &Path) -> String {
     format!("type = \"wallpaper\"\npath = \"{}\"", write_picture(dir))
 }
 
-/// A texture shader scrolling its image with the camera.
 const TEXTURED: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -304,7 +284,6 @@ void main() {
 }
 "#;
 
-/// Stripes repeating every 1.5 canvas px: a bake at the wrong scale aliases them.
 const FINE_STRIPES: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -348,15 +327,12 @@ const SMALL: Geometry = Geometry {
     transform: Transform::Normal,
 };
 
-/// A fixture with a renderer and a background, its output at a geometry from
-/// the start, the camera parked off the origin.
 struct Scene {
     f: Fixture,
     output: Output,
 }
 
 impl Scene {
-    /// `None` when this machine has no EGL.
     fn new(background: &str, geometry: Geometry) -> Option<Self> {
         let renderer = gl::surfaceless_renderer("output geometry pixels")?;
         let mut f = Fixture::with_config(config(&format!(
@@ -374,9 +350,6 @@ impl Scene {
         Some(Self { f, output })
     }
 
-    /// One frame the way a backend draws it: the background prepared, the frame
-    /// composed and read back at the output's logical size, and the view it drew
-    /// recorded.
     fn draw(&mut self) -> RgbaImage {
         crate::render::prepare_background_frame(
             self.f.state(),
@@ -412,7 +385,6 @@ impl Scene {
         .unwrap()
     }
 
-    /// [`Scene::draw`] until the shader's chunks are all baked.
     fn draw_baked(&mut self) -> RgbaImage {
         let name = self.output.name();
         for _ in 0..200 {
@@ -450,7 +422,6 @@ fn assert_same_pixels(got: &RgbaImage, fresh: &RgbaImage, what: &str) {
 
 type Change = fn(&mut Fixture, &Output);
 
-/// What a scene's output is changed by, and the geometry that leaves it with.
 fn output_changes() -> [(&'static str, Change, Geometry); 3] {
     [
         (
@@ -482,8 +453,6 @@ fn output_changes() -> [(&'static str, Change, Geometry); 3] {
     ]
 }
 
-/// A scene at [`SMALL`] that drew a frame, was changed and draws again looks as
-/// a scene that had the new geometry from the start. `None` without EGL.
 fn changed_draws_as_fresh(background: &str) -> Option<()> {
     for (what, change, geometry) in output_changes() {
         let mut changed = Scene::new(background, SMALL)?;

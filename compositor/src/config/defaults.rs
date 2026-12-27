@@ -19,8 +19,6 @@ pub(super) fn default_bindings(mod_key: ModKey) -> HashMap<KeyCombo, Action> {
         shift: true,
         ..m.clone()
     };
-    // The hold modifier follows whatever the user binds `cycle-windows forward`
-    // to (see `Config::cycle_hold`); this default matches that binding's default.
     let cyc = Modifiers {
         alt: true,
         ..Modifiers::EMPTY
@@ -336,7 +334,6 @@ pub(super) fn default_bindings(mod_key: ModKey) -> HashMap<KeyCombo, Action> {
             },
             Action::Quit,
         ),
-        // Media keys
         (
             KeyCombo {
                 modifiers: Modifiers::EMPTY,
@@ -407,7 +404,6 @@ pub(super) fn default_bindings(mod_key: ModKey) -> HashMap<KeyCombo, Action> {
             },
             Action::SpawnLocked("playerctl stop".into()),
         ),
-        // Screenshot
         (
             KeyCombo {
                 modifiers: Modifiers::EMPTY,
@@ -435,7 +431,6 @@ pub(super) fn default_bindings(mod_key: ModKey) -> HashMap<KeyCombo, Action> {
             },
             Action::Spawn("asciiwm msg screenshot window -o - | wl-copy".into()),
         ),
-        // Lock screen
         (
             KeyCombo {
                 modifiers: m.clone(),
@@ -445,8 +440,6 @@ pub(super) fn default_bindings(mod_key: ModKey) -> HashMap<KeyCombo, Action> {
         ),
     ]);
 
-    // Send-to-output bindings (Mod+Alt+Arrow) — skipped when Alt *is* the mod
-    // key, where the combo would collapse into the plain Alt bindings.
     if mod_key != ModKey::Alt {
         let m_alt = Modifiers {
             alt: true,
@@ -549,7 +542,6 @@ pub(super) fn default_mouse_bindings(
             MouseAction::Action(Action::FitWindow),
         ),
     ]);
-    // With Alt as the mod key this is alt+middle, which maximizes.
     if mod_key != ModKey::Alt {
         on_window.insert(
             MouseBinding {
@@ -670,7 +662,6 @@ pub(super) fn default_gesture_bindings(
     )]);
 
     let anywhere = HashMap::from([
-        // mod+2-finger-pinch = zoom (even over windows)
         (
             GestureBinding {
                 modifiers: mod_key.base(),
@@ -678,7 +669,6 @@ pub(super) fn default_gesture_bindings(
             },
             GestureConfigEntry::Continuous(ContinuousAction::Zoom),
         ),
-        // Swipe
         (
             GestureBinding {
                 modifiers: Modifiers::EMPTY,
@@ -693,7 +683,6 @@ pub(super) fn default_gesture_bindings(
             },
             GestureConfigEntry::Threshold(ThresholdAction::FocusNearest),
         ),
-        // Pinch
         (
             GestureBinding {
                 modifiers: Modifiers::EMPTY,
@@ -736,7 +725,6 @@ pub(super) fn default_gesture_bindings(
             },
             GestureConfigEntry::Threshold(ThresholdAction::Fixed(Action::HomeToggle)),
         ),
-        // Hold
         (
             GestureBinding {
                 modifiers: Modifiers::EMPTY,
@@ -751,7 +739,6 @@ pub(super) fn default_gesture_bindings(
             },
             GestureConfigEntry::Threshold(ThresholdAction::Fixed(Action::FocusCenter)),
         ),
-        // Mod+swipe = navigate (same as 4-finger swipe)
         (
             GestureBinding {
                 modifiers: m,
@@ -768,10 +755,6 @@ pub(super) fn default_gesture_bindings(
     }
 }
 
-/// Default touch bindings, keyed by bare trigger (touch has no modifiers).
-/// Window-targeted gestures (fit/move/resize) bind `on_window` so a gesture
-/// starting on empty canvas just pans; `lookup` falls back from a specific
-/// context to `anywhere`, never the reverse.
 pub(super) fn default_touch_bindings() -> ContextBindings<GestureTrigger, GestureConfigEntry> {
     let on_window = HashMap::from([
         (
@@ -828,9 +811,6 @@ pub(super) fn default_touch_bindings() -> ContextBindings<GestureTrigger, Gestur
             GestureTrigger::PinchOut { fingers: 4 },
             GestureConfigEntry::Threshold(ThresholdAction::Fixed(Action::HomeToggle)),
         ),
-        // 5-finger navigation mirrors 4-finger: the old recognizer navigated on
-        // `>= 4` fingers, so a stray 5th contact must keep navigating (not abort the
-        // gesture by hitting an unbound tier).
         (
             GestureTrigger::Swipe { fingers: 5 },
             GestureConfigEntry::Threshold(ThresholdAction::FocusNearest),

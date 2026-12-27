@@ -8,8 +8,6 @@ use asciiwm::config::{
 use smithay::backend::input::AxisSource;
 use smithay::input::keyboard::{Keysym, ModifiersState, keysyms};
 
-// ── Modifier helpers ─────────────────────────────────────────────────────
-
 fn mods(alt: bool, ctrl: bool, shift: bool, logo: bool) -> ModifiersState {
     ModifiersState {
         alt,
@@ -23,8 +21,6 @@ fn mods(alt: bool, ctrl: bool, shift: bool, logo: bool) -> ModifiersState {
 fn logo() -> ModifiersState {
     mods(false, false, false, true)
 }
-
-// ── parse_key_combo ───────────────────────────────────────────────────────
 
 #[test]
 fn parse_key_combo_mod_expands_to_logo_with_super() {
@@ -91,8 +87,6 @@ fn parse_key_combo_unknown_modifier_is_error() {
     assert!(result.is_err(), "unknown modifier should return Err");
 }
 
-// ── parse_action ──────────────────────────────────────────────────────────
-
 #[test]
 fn parse_action_exec_single_word() {
     let result = parse_action("exec foot").unwrap();
@@ -137,8 +131,6 @@ fn parse_action_suspend_window() {
     ));
 }
 
-// suspend-window is a plain action, so it maps on the non-keyboard paths too:
-// a mouse button wraps it, and a gesture treats it as a threshold action.
 #[test]
 fn suspend_window_maps_on_mouse_and_gesture_paths() {
     use asciiwm::config::GestureTrigger;
@@ -174,8 +166,6 @@ fn parse_action_grow_and_shrink_window() {
     assert!(parse_action("shrink-window sideways").is_err());
 }
 
-/// `resize-window` on a keybinding is a drag action — point at the two that
-/// do work rather than leaving a bare "unknown action".
 #[test]
 fn resize_window_on_a_keybinding_points_at_the_step_actions() {
     use asciiwm::config::GestureTrigger;
@@ -193,9 +183,6 @@ fn resize_window_on_a_keybinding_points_at_the_step_actions() {
     }
 }
 
-/// Held arrows step the size continuously. The fullscreen omission is
-/// deliberate: exiting fullscreen and then resizing is visible, where a canvas
-/// guard rejecting a fullscreen window would be a silent no-op.
 #[test]
 fn resize_actions_repeat_and_leave_fullscreen_first() {
     for action in [
@@ -274,8 +261,6 @@ fn parse_action_unknown_is_error() {
     assert!(result.is_err(), "unknown action name should return Err");
 }
 
-// ── parse_mouse_binding ───────────────────────────────────────────────────
-
 #[test]
 fn parse_mouse_binding_mod_left_with_super() {
     let binding = parse_mouse_binding("Mod+Left", ModKey::Super).unwrap();
@@ -327,8 +312,6 @@ fn parse_mouse_binding_back_and_forward() {
     assert_eq!(mod_back.trigger, MouseTrigger::Button(BTN_SIDE));
 }
 
-/// Mice report back and forward under either of two codes, and one binding
-/// answers both.
 #[test]
 fn one_back_or_forward_binding_answers_both_codes_of_its_button() {
     let config = Config::from_toml(
@@ -355,8 +338,6 @@ fn one_back_or_forward_binding_answers_both_codes_of_its_button() {
         );
     }
 }
-
-// ── parse_mouse_action ────────────────────────────────────────────────────
 
 #[test]
 fn parse_mouse_action_move_window() {
@@ -427,7 +408,6 @@ fn adaptive_pan_swipe_with_bad_arguments_says_what_is_wrong() {
     assert!(touch.contains("expected 'center' or 'focus'"), "{touch}");
 }
 
-/// A scroll has no drag for adaptive-pan to time, so only a button takes it.
 #[test]
 fn adaptive_pan_takes_a_button_trigger_and_no_scroll_trigger() {
     for trigger in ["trackpad-scroll", "wheel-scroll", "wheel-up", "wheel-down"] {
@@ -452,8 +432,6 @@ fn parse_mouse_action_unknown_is_error() {
     assert!(result.is_err(), "unknown mouse action should return Err");
 }
 
-// ── parse_direction ───────────────────────────────────────────────────────
-
 #[test]
 fn parse_direction_up() {
     assert_eq!(parse_direction("up").unwrap(), Direction::Up);
@@ -474,8 +452,6 @@ fn parse_direction_unknown_is_error() {
     let result = parse_direction("diagonal");
     assert!(result.is_err(), "unknown direction should return Err");
 }
-
-// ── Default mouse bindings (context-aware) ───────────────────────────────
 
 #[test]
 fn default_mouse_bindings_move_window_on_alt_left() {
@@ -598,15 +574,12 @@ fn default_mouse_bindings_empty_canvas_left_click_pans() {
 #[test]
 fn default_mouse_bindings_context_fallback_to_anywhere() {
     let config = Config::default();
-    // Super+Left is defined in anywhere → should be found from on-window context too
     let result = config.mouse_button_lookup_ctx(&logo(), BTN_LEFT, BindingContext::OnWindow);
     assert!(
         matches!(result, Some(MouseAction::PanViewport)),
         "Super+Left should fall back from on-window to anywhere"
     );
 }
-
-// ── Gesture trigger parsing ──────────────────────────────────────────────
 
 #[test]
 fn parse_gesture_trigger_3_finger_swipe() {
@@ -642,8 +615,6 @@ fn parse_gesture_trigger_invalid_finger_count() {
     assert!(parse_gesture_trigger("6-finger-swipe").is_err());
 }
 
-// ── Gesture binding parsing ──────────────────────────────────────────────
-
 #[test]
 fn parse_gesture_binding_with_modifier() {
     use asciiwm::config::GestureTrigger;
@@ -659,8 +630,6 @@ fn parse_gesture_binding_without_modifier() {
     assert_eq!(binding.modifiers, asciiwm::config::Modifiers::EMPTY);
     assert_eq!(binding.trigger, GestureTrigger::PinchOut { fingers: 4 });
 }
-
-// ── Gesture config entry validation ──────────────────────────────────────
 
 #[test]
 fn gesture_swipe_continuous_action_is_valid() {
@@ -776,8 +745,6 @@ fn gesture_hold_threshold_is_valid() {
     ));
 }
 
-// ── Gesture validation edge cases ─────────────────────────────────────────
-
 #[test]
 fn gesture_binding_invalid_modifier_is_error() {
     let result = parse_gesture_binding("typo+3-finger-swipe", ModKey::Super);
@@ -799,8 +766,6 @@ fn gesture_zoom_on_swipe_is_error() {
     );
 }
 
-/// Bare `focus-nearest` takes its direction from the input exactly as bare
-/// `center-nearest` does, so both parsers accept it on the same triggers.
 #[test]
 fn bare_focus_nearest_parses_wherever_bare_center_nearest_does() {
     use asciiwm::config::{GestureTrigger, parse_touch_config_entry};
@@ -935,8 +900,6 @@ fn gesture_alt_shift_3_finger_swipe_defaults_to_resize_window() {
         "default Alt+Shift+3-finger-swipe on window should resolve to resize-window, got: {result:?}"
     );
 }
-
-// ── Background paths ─────────────────────────────────────────────────────
 
 #[test]
 fn default_config_background_kind_is_default() {

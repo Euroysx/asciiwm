@@ -3,13 +3,6 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Size};
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
-/// Set all four Tiled states. GTK et al. read Tiled as "drop your shadow +
-/// rounded corners" even when they ignore xdg-decoration, so client chrome
-/// stops colliding with ours.
-///
-/// Caveat: SCTK terminals (Alacritty) read `Tiled + size=None` as "stay at
-/// current tile size" instead of "pick preferred" — so exit-fit /
-/// exit-fullscreen always send saved_size explicitly.
 pub fn set_tiled_states(toplevel: &ToplevelSurface) {
     use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
     toplevel.with_pending_state(|state| {
@@ -20,7 +13,6 @@ pub fn set_tiled_states(toplevel: &ToplevelSurface) {
     });
 }
 
-/// Inverse of `set_tiled_states`.
 pub fn unset_tiled_states(toplevel: &ToplevelSurface) {
     use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
     toplevel.with_pending_state(|state| {
@@ -31,7 +23,6 @@ pub fn unset_tiled_states(toplevel: &ToplevelSurface) {
     });
 }
 
-/// Wire-protocol mode for clients. Anything non-Client → SSD on the wire.
 pub fn decoration_mode_to_wire(
     mode: &crate::config::DecorationMode,
 ) -> smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode{
@@ -42,7 +33,6 @@ pub fn decoration_mode_to_wire(
     }
 }
 
-/// KDE server decoration manager mode for a given decoration mode.
 pub fn decoration_mode_to_kde_manager(
     mode: &crate::config::DecorationMode,
 ) -> smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode{
@@ -53,7 +43,6 @@ pub fn decoration_mode_to_kde_manager(
     }
 }
 
-/// KDE server decoration mode for a given decoration mode.
 pub fn decoration_mode_to_kde(
     mode: &crate::config::DecorationMode,
 ) -> smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::Mode{
@@ -64,32 +53,21 @@ pub fn decoration_mode_to_kde(
     }
 }
 
-/// Window operations not directly available on smithay's shape, or that
-/// need to read xdg-toplevel surface state.
 pub trait WindowExt {
     fn send_close(&self);
     fn app_id_or_class(&self) -> Option<String>;
     fn window_title(&self) -> Option<String>;
-    /// Always false — SSD is negotiated via xdg-decoration.
     fn wants_ssd(&self) -> bool;
     fn enter_fullscreen_configure(&self, size: Size<i32, Logical>);
     fn exit_fullscreen_configure(&self, saved_size: Size<i32, Logical>);
     fn enter_fit_configure(&self, size: Size<i32, Logical>);
     fn exit_fit_configure(&self, saved_size: Size<i32, Logical>);
     fn parent_surface(&self) -> Option<WlSurface>;
-    /// True only for xdg-dialog-v1 modal dialogs. Non-modal parented windows
-    /// (palettes, find dialogs) return false.
     fn is_modal(&self) -> bool;
-    /// Widgets are persistent canvas furniture (excluded from close, nudge,
-    /// focus-cycle, etc).
     fn is_widget(&self) -> bool;
-    /// A widget is nailed to the canvas — drags, gestures, resize borders and
-    /// keyboard nudges decline it — unless its rule says
-    /// `widget = "movable"`. False for a non-widget.
     fn widget_is_immovable(&self) -> bool {
         self.is_widget()
     }
-    /// True only for a compositor-drawn suspended window (no client surface).
     fn is_suspended(&self) -> bool {
         false
     }
@@ -145,7 +123,6 @@ impl WindowExt for Window {
             return;
         };
         use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
-        // Keep Tiled, send saved_size explicitly. See exit_fit_configure.
         toplevel.with_pending_state(|state| {
             state.states.unset(xdg_toplevel::State::Fullscreen);
             state.size = Some(saved_size);
@@ -170,9 +147,6 @@ impl WindowExt for Window {
             return;
         };
         use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
-        // Keep Tiled set so GTK/Chromium suppress CSD (otherwise repeated
-        // toggles shrink the window). Send saved_size explicitly so SCTK
-        // doesn't read "Tiled + None" as "stay at current size".
         toplevel.with_pending_state(|state| {
             state.states.unset(xdg_toplevel::State::Maximized);
             state.size = Some(saved_size);

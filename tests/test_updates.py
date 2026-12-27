@@ -27,7 +27,6 @@ class Updates(unittest.TestCase):
         self.source.write_bytes(b'new')
         self.candidate = self.root / 'asciiwm.next'
         self.cli = runpy.run_path(str(REPO / 'bin/awm'))
-        # Cycling a test wallpaper must never reset the real greeter to eye.
         self.cli['_login_look'].__globals__['LOGIN_LOOK'] = self.root / 'look'
         self.mock = patch.object(upgrade.sp, 'run', return_value=Mock(returncode=0))
         self.mock_run = self.mock.start()

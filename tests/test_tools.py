@@ -16,7 +16,6 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'lib')]
 import awmlib as dl  # noqa: E402
-# Before widget_tools: that puts an installed copy first on the path, and this would test it instead.
 from widgets import desktop_data as dd  # noqa: E402
 from widgets import gadgets  # noqa: E402
 from widgets.extra_models import lot_size  # noqa: E402
@@ -65,7 +64,7 @@ class Stored(unittest.TestCase):
         self.assertEqual(dl.bar_hidden(), {'date'})
         self.assertEqual(dl.bar_side(), 'top')
         for side, room in (('left', (70, 0, 0, 0)), ('right', (0, 0, 70, 0)), ('bottom', (0, 0, 0, 58)),
-                           ('middle', (0, 58, 0, 0)), ([], (0, 58, 0, 0))):  # what it does not know is the top
+                           ('middle', (0, 58, 0, 0)), ([], (0, 58, 0, 0))):
             dl.set_pref('bar_side', side)
             self.assertEqual(dl.bar_room(), room)
             self.assertEqual(dl.bar_room({'layers': ['asciiwm-bar']}), room)
@@ -192,12 +191,12 @@ class Connections(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
                 os.environ, XDG_RUNTIME_DIR=tmp, XDG_STATE_HOME=tmp+'/state'), \
                 mock.patch.object(dd, 'AWAKE', ('sh', '-c', 'exec sleep 60', '--who=AsciiWm')):
-            self.assertFalse(dd.awake_again())  # never switched on
+            self.assertFalse(dd.awake_again())
             with mock.patch.object(dd, 'awake_pid', side_effect=lambda: dd.number(dd.awake_file())):
                 self.assertTrue(dd.keep_awake(True))
                 first = dd.awake_pid()
-                self.assertFalse(dd.awake_again())  # still held
-                os.kill(first, 9)  # what the end of AsciiWm does to it
+                self.assertFalse(dd.awake_again())
+                os.kill(first, 9)
                 os.waitpid(first, 0)
                 dd.awake_file().unlink()
                 self.assertTrue(dd.awake_again())
@@ -211,13 +210,13 @@ class Connections(unittest.TestCase):
                 os.environ, XDG_RUNTIME_DIR=tmp, XDG_STATE_HOME=tmp+'/state'), \
                 mock.patch.object(dd, 'awake_pid', side_effect=lambda: dd.number(dd.awake_file())), \
                 mock.patch.object(dd, 'AWAKE', fake()), mock.patch.object(dd, 'AWAKE_LID', ('false',)):
-            self.assertFalse(dd.awake_lid())  # off until asked for
+            self.assertFalse(dd.awake_lid())
             self.assertTrue(dd.set_awake_lid(True))
-            self.assertIsNone(dd.awake_pid())  # the choice alone holds nothing
-            self.assertTrue(dd.keep_awake(True))  # lid refused: the plain hold still works
+            self.assertIsNone(dd.awake_pid())
+            self.assertTrue(dd.keep_awake(True))
             first = dd.awake_pid()
             self.assertFalse(dd.set_awake_lid(True))
-            self.assertFalse(dd.awake_lid())  # and the switch goes back
+            self.assertFalse(dd.awake_lid())
             self.assertNotEqual(dd.awake_pid(), first)
             self.assertFalse(pathlib.Path(f'/proc/{first}').exists())
             dd.keep_awake(False)
@@ -225,14 +224,14 @@ class Connections(unittest.TestCase):
             for text, lid in (('B: SW=1\n', True), ('B: SW=0\n', False), ('B: SW=4\n', False), ('B: SW=1 0\n', False), ('', False)):
                 path.write_text(text)
                 self.assertEqual(dd.has_lid(path), lid, text)
-            self.assertIn(dd.has_lid(), (True, False))  # this computer's own list
+            self.assertIn(dd.has_lid(), (True, False))
 
     def test_logging_out_of_the_desktop_around_the_canvas(self):
         import importlib.machinery, importlib.util
         path = str(pathlib.Path(__file__).resolve().parents[1]/'bin/awm')
         loader = importlib.machinery.SourceFileLoader('awm_logout', path)
         awm = importlib.util.module_from_spec(importlib.util.spec_from_loader('awm_logout', loader))
-        with mock.patch.dict(os.environ):  # it looks for a live compositor when loaded
+        with mock.patch.dict(os.environ):
             loader.exec_module(awm)
         done = lambda rc, out='': mock.Mock(returncode=rc, stdout=out)  # noqa: E731
         for env, answers, want, rc in (
@@ -318,7 +317,7 @@ class GraphicsCards(unittest.TestCase):
         dev = self.card(slot, 'nvidia', vendor='0x10de', device='0x28a1', **{'class': '0x030000'}, power__runtime_status='suspended')
         g = self.computer()
         self.assertTrue(g.look(0)[0]['asleep'])
-        self.assertFalse(self.asked)  # asking would wake it
+        self.assertFalse(self.asked)
         self.put(dev, 'power/runtime_status', 'active')
         self.answer[slot] = dict(busy=.8, vram=(1024, 6141), heat=60, watts=30)
         self.assertEqual(g.look(3)[0]['busy'], .8)
@@ -344,7 +343,7 @@ class GraphicsCards(unittest.TestCase):
             got = dd.ask_nvidia(['0000:01:00.0', '0000:02:00.0'])
         self.assertEqual(got['0000:01:00.0'], dict(busy=.37, vram=(512, 6141), heat=61, watts=24.5))
         self.assertEqual(got['0000:02:00.0'], dict(busy=None, vram=(100, 1024), heat=50, watts=None))
-        with mock.patch.object(dd, 'cmd', return_value=None):  # no tool, or it does not match the driver
+        with mock.patch.object(dd, 'cmd', return_value=None):
             self.assertEqual(dd.ask_nvidia(['x']), {})
 
     def test_amd(self):
@@ -356,11 +355,11 @@ class GraphicsCards(unittest.TestCase):
     def test_intel_counts_programs_and_each_client_once(self):
         text = 'drm-driver:\ti915\ndrm-client-id:\t{}\ndrm-engine-render:\t{} ns\ndrm-engine-video:\t{} ns\ndrm-engine-capacity-video:\t2\n'
         self.program(12, 6, 'renderD128', text.format(8, 10**9, 0))
-        self.program(11, 5, 'renderD128', '')  # the same client as in program 10
+        self.program(11, 5, 'renderD128', '')
         (self.root/'proc/11/fdinfo/5').unlink()
         (self.root/'proc/11/fdinfo/5').symlink_to(self.root/'proc/10/fdinfo/3')
         got = self.busy(text.format(7, 10**9, 0), text.format(7, 15*10**8, 3*10**9))
-        self.assertAlmostEqual(got['busy'], .75)  # video: 3 of 2 s on 2 engines; render: .5 of 2 s
+        self.assertAlmostEqual(got['busy'], .75)
 
     def test_a_program_that_just_started_counts_at_once(self):
         text = 'drm-client-id:\t{}\ndrm-engine-render:\t{} ns\n'
@@ -410,7 +409,7 @@ class GraphicsCards(unittest.TestCase):
         g.look(0)
         cards = g.look(3)
         self.assertEqual([c['busy'] for c in cards], [None, None])
-        self.assertFalse(self.asked)  # nvidia-smi knows nothing about the free driver
+        self.assertFalse(self.asked)
         self.assertIn('load unknown · 48°C', dd.gpu_text(cards[0]))
 
     def test_what_is_no_card_and_cards_that_come_and_go(self):

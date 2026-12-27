@@ -1,11 +1,3 @@
-//! Magnified, everything a window or stand-in draws lands on the device-pixel
-//! grid together: its edge follows a camera that moves a fraction of a canvas
-//! px, and what is drawn from the exact camera (a closing snapshot, a fade)
-//! starts where it was. Baked background chunks land the same way and still
-//! meet edge to edge.
-//!
-//! `#[ignore]`d like the other GL scenarios; each takes [`gl::lock`] first.
-
 use image::RgbaImage;
 use smithay::backend::renderer::element::Element;
 use smithay::output::Output;
@@ -23,13 +15,11 @@ use super::{
     Fixture, config, gl, map_window_shm, park_view, settle, tick_until_settled, window_by_app_id,
 };
 
-/// BGRA, as the buffers hold it, and the RGBA the readback shows.
 const PAINT: [u8; 4] = [0x30, 0x60, 0xC0, 0xFF];
 const PAINT_RGBA: [u8; 4] = [0xC0, 0x60, 0x30, 0xFF];
 const OTHER: [u8; 4] = [0xC0, 0x60, 0x30, 0xFF];
 const OTHER_RGBA: [u8; 4] = [0x30, 0x60, 0xC0, 0xFF];
 
-/// Bare opaque windows: nothing but their content to find an edge by.
 const BARE: &str = "[background]\n\
     type = \"none\"\n\
     \n\
@@ -42,7 +32,6 @@ const BARE: &str = "[background]\n\
     [zoom]\n\
     max = 8\n";
 
-/// A stand-in with nothing around its bar and body.
 const BARE_STAND_IN: &str = "[background]\n\
     type = \"none\"\n\
     \n\
@@ -58,11 +47,8 @@ const BARE_STAND_IN: &str = "[background]\n\
     [zoom]\n\
     max = 8\n";
 
-/// The window the scenarios place, logical, and where.
 const WINDOW: (u16, u16) = (100, 60);
 const WINDOW_AT: (i32, i32) = (100, 50);
-/// A camera `y` that has the window's top at 40 logical px at zoom 8, and a
-/// row through it.
 const CAMERA_Y: f64 = 45.0;
 const ROW: f64 = 100.0;
 
@@ -77,7 +63,6 @@ impl Scene {
     fn new(toml: &str, logical: (u16, u16), scale: f64) -> Option<Self> {
         let renderer = gl::surfaceless_renderer("zoom placement")?;
         let mut f = Fixture::with_config(config(toml));
-        // Closing snapshots and fades outlive a scenario's last frame.
         f.skip_baseline_check();
         let physical = (
             (f64::from(logical.0) * scale).round() as i32,
@@ -125,7 +110,6 @@ impl Scene {
         RgbaImage::from_raw(w, h, bytes.unwrap()).unwrap()
     }
 
-    /// A [`WINDOW`]-sized window painted `bgra` throughout, at canvas `at`.
     fn map_painted(
         &mut self,
         app_id: &str,
@@ -141,14 +125,12 @@ impl Scene {
         let pixels = solid_bgra(texels.0, texels.1, bgra, false);
         let surface = map_window_shm(f, id, app_id, WINDOW, texels, &pixels);
         let window = window_by_app_id(f, app_id).unwrap();
-        // Mapping may have armed a flight toward the window.
         park_view(f, Point::from((0.0, 0.0)), 1.0);
         f.state().map_window(window, at, false);
         tick_until_settled(f);
         (id, surface)
     }
 
-    /// The physical row `logical_y` logical px down.
     fn row(&self, logical_y: f64) -> u32 {
         (logical_y * self.scale) as u32
     }
@@ -164,12 +146,10 @@ impl Drop for Scene {
     }
 }
 
-/// The first x in row `y` that is drawn opaque.
 fn left_edge(img: &RgbaImage, y: u32) -> Option<u32> {
     (0..img.width()).find(|&x| img.get_pixel(x, y)[3] > 127)
 }
 
-/// The first x in row `y` of exactly `rgba`.
 fn first_of(img: &RgbaImage, y: u32, rgba: [u8; 4]) -> Option<u32> {
     (0..img.width()).find(|&x| img.get_pixel(x, y).0 == rgba)
 }
@@ -181,9 +161,6 @@ fn assert_within_a_px(got: u32, exact: f64, what: &str) {
     );
 }
 
-/// At zoom 8 a canvas px is 8 device px. The pre-zoom grid alone holds the
-/// window still for half a canvas px, then jumps it by 8; on the device grid
-/// it follows the camera a quarter of a canvas px at a time.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_magnified_window_follows_a_camera_moving_a_fraction_of_a_canvas_px() {
@@ -215,9 +192,6 @@ fn a_magnified_window_lands_within_a_px_at_a_fractional_output_scale() {
     assert_within_a_px(edge, (100.0 - 0.3) * 1.5 * 8.0, "scale 1.5");
 }
 
-/// A closing window's snapshot is drawn at the exact camera; the window must
-/// already have been there, or it jumps by up to half a canvas px as it
-/// starts to fade.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_magnified_window_starts_its_close_where_it_was_drawn() {
@@ -245,9 +219,6 @@ fn a_magnified_window_starts_its_close_where_it_was_drawn() {
     );
 }
 
-/// Of a window 100 canvas px wide, only the last 0.4 are in view: 3.2 device
-/// px at zoom 8. A cull from the camera rounded to the nearest canvas px drops
-/// the window, though it reaches onto the output.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_magnified_window_poking_a_fraction_of_a_canvas_px_into_view_is_drawn() {
@@ -269,8 +240,6 @@ fn a_magnified_window_poking_a_fraction_of_a_canvas_px_into_view_is_drawn() {
     }
 }
 
-/// A dismissed stand-in fades from where it was drawn, and both sit within a
-/// px of where the camera puts them.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_magnified_stand_in_fades_out_where_it_was_drawn() {
@@ -307,8 +276,6 @@ fn a_magnified_stand_in_fades_out_where_it_was_drawn() {
     );
 }
 
-/// Two windows docked with no gap move as one on the device grid: each takes
-/// its own offset, and at a whole output scale the two are the same.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn magnified_docked_windows_show_no_background_between_them() {
@@ -338,9 +305,6 @@ fn magnified_docked_windows_show_no_background_between_them() {
     }
 }
 
-/// A zoom anchored at the screen's top-left corner leaves the camera where it
-/// is; a window pinned to the screen is still drawn at its pin afterwards, out
-/// of a zoomed-out view and into a magnified one alike.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_pinned_window_is_drawn_at_its_pin_after_a_zoom_that_keeps_the_camera() {
@@ -384,8 +348,6 @@ fn a_pinned_window_is_drawn_at_its_pin_after_a_zoom_that_keeps_the_camera() {
     }
 }
 
-/// Stripes fixed to the canvas, with `u_camera` and nothing else that moves,
-/// so the background bakes into chunks.
 const STRIPES: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -397,11 +359,8 @@ void main() {
 }
 "#;
 
-/// A camera 0.3 past a whole canvas px on both axes, with the chunk corner at
-/// the canvas origin in view.
 const CHUNK_CAMERA: (f64, f64) = (-10.7, -5.7);
 
-/// The rects of the baked chunks a frame at zoom 4 draws, once they are baked.
 fn chunk_rects(dir: &TempDir, scale: f64) -> Option<Vec<Rectangle<i32, Physical>>> {
     let shader = dir.path().join("stripes.glsl");
     std::fs::write(&shader, STRIPES).unwrap();
@@ -418,7 +377,6 @@ fn chunk_rects(dir: &TempDir, scale: f64) -> Option<Vec<Rectangle<i32, Physical>
     let mut scene = Scene::new(&toml, (400, 300), scale)?;
     scene.view(CHUNK_CAMERA, 4.0);
     let mut rects = Vec::new();
-    // Chunks bake a few a frame.
     for _ in 0..8 {
         rects = scene
             .elements()
@@ -435,8 +393,6 @@ fn chunk_rects(dir: &TempDir, scale: f64) -> Option<Vec<Rectangle<i32, Physical>
     Some(rects)
 }
 
-/// The chunk edges at the canvas origin, the only ones in view, sit within a
-/// px of where the camera puts them.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_magnified_background_chunk_edge_lands_within_a_px() {
@@ -470,9 +426,6 @@ fn a_magnified_background_chunk_edge_lands_within_a_px() {
     }
 }
 
-/// At scale 1.2 a chunk is 1228.8 physical px across, so neighbours round
-/// differently before the zoom. Magnified, every chunk edge in view is still
-/// where the next chunk starts.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn magnified_background_chunks_meet_edge_to_edge_at_a_fractional_scale() {
@@ -503,8 +456,6 @@ fn magnified_background_chunks_meet_edge_to_edge_at_a_fractional_scale() {
     assert!(far_edges > 0, "test setup bug: a chunk ends in view");
 }
 
-/// A tiled pyramidal RGB TIFF at `path`, one page per `(width, height)` in
-/// `levels`, cut into 256 px tiles as a pyramid tool writes them.
 fn write_tiled_pyramid(path: &std::path::Path, levels: &[(u32, u32)]) {
     use tiff::encoder::TiffEncoder;
     use tiff::tags::Tag;
@@ -535,15 +486,9 @@ fn write_tiled_pyramid(path: &std::path::Path, levels: &[(u32, u32)]) {
     }
 }
 
-/// The pyramid's finest page is wider than the coarsest one a frame decodes
-/// whole, so the view draws it as 1024 px chunks of tiles. Centred on the
-/// canvas origin and repeating, it has a chunk edge at x = -128 and a repeat
-/// edge at y = 128.
 const PYRAMID: [(u32, u32); 2] = [(4352, 256), (2176, 128)];
 const PYRAMID_CORNER: (f64, f64) = (-128.0, 128.0);
 
-/// The rects of the image chunks a frame at zoom 4 draws around
-/// [`PYRAMID_CORNER`], once their tiles have decoded.
 fn image_chunk_rects(dir: &TempDir, scale: f64) -> Option<Vec<Rectangle<i32, Physical>>> {
     let image = dir.path().join("pyramid.tif");
     if !image.exists() {
@@ -578,7 +523,6 @@ fn image_chunk_rects(dir: &TempDir, scale: f64) -> Option<Vec<Rectangle<i32, Phy
                 }
                 _ => None,
             })
-            // The plane the chunks are drawn over spans the whole output.
             .filter(|r| !r.contains_rect(output))
             .collect();
         let loading =
@@ -595,10 +539,6 @@ fn image_chunk_rects(dir: &TempDir, scale: f64) -> Option<Vec<Rectangle<i32, Phy
     }
 }
 
-/// Image chunks place each corner on its own: at every scale the four chunks
-/// around the corner meet at one column and one row of px, within a px of
-/// where the camera puts them, though at 1.2 a chunk is 1228.8 physical px
-/// across.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn magnified_image_chunks_meet_within_a_px_of_their_corner() {

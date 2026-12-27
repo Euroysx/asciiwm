@@ -175,7 +175,7 @@ class Fetch(unittest.TestCase):
                     wide = self.straight(self.on_tty(lines, columns))
                     self.assertLess(wide, max(columns, 28))
         self.assertLessEqual(len(self.on_tty(24, 80).splitlines()), 23)
-        self.assertEqual(self.straight(self.on_tty(0, 0)), self.straight(self.on_tty(60, 80)))  # a serial line knows no size
+        self.assertEqual(self.straight(self.on_tty(0, 0)), self.straight(self.on_tty(60, 80)))
 
     def test_colour_only_where_it_belongs(self):
         self.lay(PI)

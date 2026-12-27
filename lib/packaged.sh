@@ -1,11 +1,7 @@
 #!/bin/bash
-# The commands of a distribution package: asciiwm, awm, awmw and awmfetch all start here.
-# The package is read-only in /usr. AsciiWm wants a folder of its own for each user, with
-# the config, profiles and notes, so this fills it and refreshes it after an update.
 set -euo pipefail
 share=$(cd -- "$(dirname -- "$(readlink -f "$0")")/.." && pwd)
 name=${0##*/}
-# Where a distribution keeps things elsewhere (NixOS), its package says so here.
 if [[ -f $share/env.sh ]]; then . "$share/env.sh"; fi
 die(){ printf 'AsciiWm: %s\n' "$*" >&2; exit 1; }
 [[ $EUID != 0 ]] || die 'run this as a normal desktop user, not root'
@@ -15,7 +11,7 @@ new=$share/prebuilt/asciiwm
 
 refresh(){
   local stamp log
-  stamp="$share $(stat -c '%s %Y' "$new")"  # on NixOS every file is from 1970, but each version has its own folder
+  stamp="$share $(stat -c '%s %Y' "$new")"
   if [[ -f $root/.package && $(<"$root/.package") == "$stamp" ]]; then return; fi
   [[ $root =~ ^/[a-zA-Z0-9_./+-]+$ && $root == "$(realpath -m "$root")" ]] || die "cannot use this folder: $root"
   if [[ -f $root/.awm-setup-owner ]]; then
@@ -26,7 +22,7 @@ refresh(){
   mkdir -p "$root"
   chmod 700 "$root"
   exec 9>>"$root/.running"
-  if ! flock -n 9; then  # in use: everything stays as it is until the next start
+  if ! flock -n 9; then
     exec 9>&-
     return
   fi

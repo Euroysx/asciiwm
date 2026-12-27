@@ -1,11 +1,3 @@
-//! A stand-in that carries a relaunch command draws it as a second, smaller line
-//! under its app name. The name and the line sit as one block where the name
-//! alone would, a click on either relaunches, and changing the command over IPC
-//! re-rasters the stand-in.
-//!
-//! Text only rasterizes once the font scan has found fonts; each scenario loads
-//! them first and self-skips on a machine that has none.
-
 use std::rc::Rc;
 
 use asciiwm::config::Config;
@@ -21,11 +13,8 @@ type Rect = Rectangle<i32, Logical>;
 
 const POS: (i32, i32) = (60, 80);
 const BODY: (i32, i32) = (400, 300);
-/// Horizontal padding the name and the line ellipsize inside.
 const SIDE_PAD: i32 = 24;
 
-/// Load the font scan synchronously. `false` when the machine has no fonts, in
-/// which case the caller returns early: nothing can rasterize.
 pub(super) fn fonts_loaded() -> bool {
     let (tx, rx) = std::sync::mpsc::channel();
     asciiwm::text::warm_fonts(move || {
@@ -59,8 +48,6 @@ fn set_command(s: &SuspendedWindow, command: &[&str], label: Option<&str>) {
     *s.relaunch_command.borrow_mut() = RelaunchCommand::new(argv, label.map(String::from));
 }
 
-/// Build the stand-in's chrome as the render pass does, and read back the name
-/// and relaunch-line rects.
 fn laid_out(f: &mut Fixture, sid: SuspendedId) -> (Rect, Option<Rect>) {
     f.state().build_suspended_chrome_for_test(sid, false, true);
     let s = f.state().find_suspended(sid).unwrap();
@@ -75,7 +62,6 @@ fn bar(f: &mut Fixture) -> i32 {
     f.state().config.decorations.title_bar_height
 }
 
-/// Where the name sits when nothing is under it.
 fn name_alone_y(body_h: i32, bar: i32, name: Rect) -> i32 {
     (body_h - bar - name.size.h) / 2
 }
@@ -293,8 +279,6 @@ fn ipc_re_rasters_at_scale(scale: f64) {
     f.state().dismiss_suspended(sid);
 }
 
-/// A command set, changed and cleared over IPC re-rasters the stand-in even
-/// though its size, scale and launching flag never change.
 #[test]
 fn ipc_command_changes_re_raster_the_line() {
     ipc_re_rasters_at_scale(1.0);
@@ -355,8 +339,6 @@ fn pixels_show_the_line_and_clearing_restores_the_frame() {
     let name = output.name();
     f.state().render.remove_output(&name);
     gl::uninstall(&mut f);
-    // Dismissed once headless again: with a renderer it would leave a fade the
-    // fixture never ticks away.
     f.state().dismiss_suspended(sid);
 
     assert_ne!(before, with_line, "the command shows in the frame");
@@ -380,8 +362,6 @@ fn a_line_break_in_the_label_draws_as_a_space() {
     f.state().dismiss_suspended(sid);
 }
 
-/// The socket accepts a command of up to a mebibyte, and the line is shaped on
-/// the render thread: it is cut to what can show before any of it is shaped.
 #[test]
 fn a_huge_command_draws_a_cut_line_without_stalling() {
     if !fonts_loaded() {

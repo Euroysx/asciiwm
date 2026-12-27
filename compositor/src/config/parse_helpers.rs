@@ -1,9 +1,3 @@
-//! TOML → config-type conversion helpers.
-//!
-//! Bridges raw serde structs in `super::toml` to the processed types in
-//! `super::types`, applying defaults, clamping, and validation. No
-//! compositor state is touched — these are pure functions.
-
 use std::collections::HashMap;
 
 use smithay::utils::Transform;
@@ -22,18 +16,12 @@ use super::types::{
 };
 use crate::canvas::{CanvasBounds, POSITION_LIMIT};
 
-/// How actionable a config warning is. The error bar has room for one message,
-/// so `Rejected` (a value the compositor couldn't use) sorts ahead of
-/// `Corrected` (a notice on a config that loads and works: a value clamped to
-/// something usable, or one kept as written that can never take effect).
-/// Declaration order is the sort order.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Severity {
     Rejected,
     Corrected,
 }
 
-/// Config warnings tagged with severity; sorted by it before display.
 pub(super) type Warnings = Vec<(Severity, String)>;
 
 fn push_warn(errors: &mut Warnings, severity: Severity, msg: String) {
@@ -41,27 +29,19 @@ fn push_warn(errors: &mut Warnings, severity: Severity, msg: String) {
     errors.push((severity, msg));
 }
 
-/// Warn about a value the compositor could not use (ignored or defaulted) — as
-/// opposed to one it auto-clamped; see [`Severity`].
 pub(super) fn collect_warn(errors: &mut Warnings, msg: String) {
     push_warn(errors, Severity::Rejected, msg);
 }
 
-/// Warn about a value the compositor kept as written but that can never take
-/// effect; see [`Severity`].
 pub(super) fn corrected_warn(errors: &mut Warnings, msg: String) {
     push_warn(errors, Severity::Corrected, msg);
 }
 
-/// Clamp into `[min, max]`, warning when out of range so invalid numeric
-/// config is surfaced rather than silently corrected.
 pub(super) fn clamp_warn<T>(value: T, min: T, max: T, field: &str, errors: &mut Warnings) -> T
 where
     T: PartialOrd + std::fmt::Display + Copy,
 {
     use std::cmp::Ordering;
-    // `partial_cmp` returns None for NaN; group it with the below-min case so an
-    // invalid float is clamped and surfaced instead of passing every comparison.
     if matches!(value.partial_cmp(&min), None | Some(Ordering::Less)) {
         push_warn(
             errors,
@@ -81,8 +61,6 @@ where
     }
 }
 
-/// Validate a lerp/scale factor in (0, 1]: reject `<= 0`/NaN back to `default`
-/// with a warning (0 would freeze motion), clamp `> 1` down to 1.
 pub(super) fn unit_range_or_default(
     value: Option<f64>,
     field: &str,
@@ -101,11 +79,6 @@ pub(super) fn unit_range_or_default(
     }
 }
 
-/// Validate a value the code goes on to *divide by*: reject `<= 0`/NaN back to
-/// `default` with a warning. Flooring at zero would be wrong here — zero isn't a
-/// hair trigger, it makes the ratio the value feeds infinite (or NaN at rest),
-/// and nothing measured against that ratio can ever win. `inf` passes, as in
-/// [`non_negative_or_inf`].
 pub(super) fn positive_or_default(
     value: Option<f64>,
     field: &str,
@@ -124,10 +97,6 @@ pub(super) fn positive_or_default(
     }
 }
 
-/// Reject `inf` and `nan`, which TOML accepts as floats, back to `default` with
-/// a warning, ahead of the key's own range check. A floor at zero alone would
-/// pass `inf` on, where it sends the camera, the zoom or a window to infinity,
-/// and turn `nan` and `-inf` into 0, which means "off" for several keys.
 pub(super) fn finite_or_default(
     value: Option<f64>,
     field: &str,
@@ -146,8 +115,6 @@ pub(super) fn finite_or_default(
     }
 }
 
-/// Floor a value at zero, warning when it was negative (or NaN). For knobs with
-/// a natural lower bound but no upper limit (speeds, steps, distances, sizes).
 pub(super) fn non_negative<T>(value: T, field: &str, errors: &mut Warnings) -> T
 where
     T: PartialOrd + std::fmt::Display + Copy + Default,
@@ -168,8 +135,6 @@ where
     }
 }
 
-/// [`finite_or_default`], then [`non_negative`], under one key name. For a key
-/// whose `inf` would send the camera, the zoom or a window to infinity.
 pub(super) fn finite_non_negative(
     value: Option<f64>,
     field: &str,
@@ -183,9 +148,6 @@ pub(super) fn finite_non_negative(
     )
 }
 
-/// [`non_negative`], with `nan` back to `default` and a warning rather than to
-/// 0. For a threshold or distance, where `inf` reads as "never" or "always" and
-/// passes.
 pub(super) fn non_negative_or_inf(
     value: Option<f64>,
     field: &str,
@@ -206,8 +168,6 @@ pub(super) fn non_negative_or_inf(
 
 pub(super) fn parse_color(s: &str) -> Option<[u8; 4]> {
     let hex = s.strip_prefix('#')?;
-    // The slices below are byte offsets, which a multi-byte character straddles,
-    // and `from_str_radix` takes a leading `+` in each pair.
     if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
@@ -229,7 +189,6 @@ pub(super) fn parse_color(s: &str) -> Option<[u8; 4]> {
     }
 }
 
-/// `section` is the table's dotted name, which every warning carries.
 pub(super) fn parse_output_outline(
     raw: OutputOutlineConfig,
     section: &str,
@@ -294,9 +253,6 @@ pub(super) fn parse_decoration_config(
         Some("minimal") => DecorationMode::Minimal,
         Some("none") => DecorationMode::None,
         Some("server") => {
-            // Reserved for per-window rules. As a global default it's a footgun:
-            // GTK/Electron toolkits ignore xdg-decoration and keep drawing CSD,
-            // producing a double title bar.
             collect_warn(
                 errors,
                 "config: default_mode = \"server\" is not supported globally (many toolkits \
@@ -456,7 +412,6 @@ pub(super) fn parse_decoration_config(
     }
 }
 
-/// `None` for an unknown name, which warns and leaves the setting unset.
 fn parse_app_background(s: &str, what: &str, errors: &mut Warnings) -> Option<AppBackground> {
     match s {
         "ascii" => Some(AppBackground::Ascii),
@@ -472,8 +427,6 @@ fn parse_app_background(s: &str, what: &str, errors: &mut Warnings) -> Option<Ap
 }
 
 pub(super) fn parse_pattern(s: String, errors: &mut Warnings) -> Pattern {
-    // Strings wrapped in `/…/` are treated as regular expressions.
-    // Everything else is a glob pattern (`*` = any sequence of chars).
     if s.len() >= 2 && s.starts_with('/') && s.ends_with('/') {
         let inner = &s[1..s.len() - 1];
         match regex::Regex::new(inner) {
@@ -487,10 +440,6 @@ pub(super) fn parse_pattern(s: String, errors: &mut Warnings) -> Pattern {
     Pattern::Glob(s)
 }
 
-/// Parse a `pass_keys` / `pass_mouse` value: `true` is `All`, a list keeps the
-/// combos `parse` accepts and warns about the rest, and a list left with none
-/// usable is `None`. `field` names the key in the warning, `kind` the combo it
-/// wanted ("key", "mouse").
 fn parse_pass_list<C>(
     value: Option<PassListFile>,
     field: &str,
@@ -536,8 +485,6 @@ pub(super) fn parse_window_rule(
         );
         return None;
     }
-    // None = "field not set" → window inherits [decorations] default_mode.
-    // Some(_) = explicit user choice that overrides the default.
     let decoration = match r.decoration.as_deref() {
         None => None,
         Some("none") => Some(DecorationMode::None),
@@ -677,8 +624,6 @@ pub(super) fn parse_window_rule(
     })
 }
 
-/// The floor a `zoom.min` value names, or the unknown name back for the caller
-/// to warn about.
 pub(super) fn parse_zoom_min(raw: ZoomMinFile) -> Result<ZoomMin, String> {
     match raw {
         ZoomMinFile::Number(n) => Ok(ZoomMin::Fixed(n)),
@@ -687,9 +632,6 @@ pub(super) fn parse_zoom_min(raw: ZoomMinFile) -> Result<ZoomMin, String> {
     }
 }
 
-/// The extent a `canvas.size` value gives. A value the canvas cannot take
-/// warns and leaves it infinite; a fraction or one past the position limit is
-/// corrected with a notice.
 pub(super) fn parse_canvas_size(raw: Option<CanvasSizeFile>, errors: &mut Warnings) -> CanvasSize {
     match raw {
         None => CanvasSize::Infinite,
@@ -731,8 +673,6 @@ pub(super) fn parse_canvas_size(raw: Option<CanvasSizeFile>, errors: &mut Warnin
     }
 }
 
-/// The mode a `restore_windows` value names, or the unknown name back for the
-/// caller to warn about.
 pub(super) fn parse_restore_windows(raw: RestoreWindowsFile) -> Result<RestoreWindows, String> {
     match raw {
         RestoreWindowsFile::Bool(false) => Ok(RestoreWindows::Off),
@@ -754,7 +694,6 @@ pub(super) fn parse_effects_config(raw: EffectsFileConfig, errors: &mut Warnings
     EffectsConfig {
         blur_radius: raw.blur_radius.unwrap_or(5),
         blur_strength: finite_non_negative(raw.blur_strength, "effects.blur_strength", 1.5, errors),
-        // 0 = off (frost freezes, stops re-sampling the animated wallpaper).
         animate_blur_fps: raw.animate_blur_fps.unwrap_or(20).min(144),
         animation_speed: unit_range_or_default(
             raw.animation_speed,
@@ -830,7 +769,6 @@ pub(super) fn parse_output_mode(s: &str) -> Result<OutputMode, String> {
     if s == "max" {
         return Ok(OutputMode::Max);
     }
-    // "WxH" or "WxH@Hz"
     let (res_part, hz_part) = match s.split_once('@') {
         Some((res, hz)) => (res, Some(hz)),
         None => (s, None),
@@ -880,9 +818,6 @@ pub(super) fn parse_output_position(val: &::toml::Value) -> Result<OutputPositio
     }
 }
 
-/// One of the nine `focus_placement` values, case- and whitespace-insensitive.
-/// `None` for anything else, so both call sites can warn in their own house
-/// style rather than share a message.
 pub(super) fn parse_focus_placement(s: &str) -> Option<FocusPlacement> {
     Some(match s.trim().to_lowercase().as_str() {
         "center" => FocusPlacement::Center,
@@ -917,8 +852,6 @@ pub(super) fn parse_output_rule(
         .map(|v| parse_output_position(&v))
         .transpose()?
         .unwrap_or_default();
-    // A fixed position would put every wildcard-matched monitor at the same
-    // spot, so it's meaningless — drop it but keep the rest of the entry.
     if r.name == "*" && matches!(position, OutputPosition::Fixed(..)) {
         collect_warn(
             errors,
@@ -938,10 +871,6 @@ pub(super) fn parse_output_rule(
         None => HotCorners::default(),
     };
 
-    // Warn-and-inherit rather than `?`: an `Err` here would make the caller drop
-    // the whole entry, so one typo would silently take this monitor's scale,
-    // mode, transform and hot corners with it. Staying `None` also keeps
-    // "inherit the global" distinct from an explicit `"center"`.
     let focus_placement = r.focus_placement.as_deref().and_then(|s| {
         let parsed = parse_focus_placement(s);
         if parsed.is_none() {
@@ -957,8 +886,6 @@ pub(super) fn parse_output_rule(
         parsed
     });
 
-    // Warn-and-inherit too, not the clamp to 0 `[snap] outer_gap` takes: an
-    // entry has the `[snap]` value to fall back on.
     let outer_gap = r.outer_gap.filter(|&gap| {
         let valid = gap.is_finite() && gap >= 0.0;
         if !valid {
@@ -1016,8 +943,6 @@ pub(super) fn parse_hot_corners(
             Ok(action) => {
                 bindings.insert(corner, action);
             }
-            // Drop only the corner — failing the whole entry would also drop
-            // the monitor's scale/mode/position, bringing the display up wrong.
             Err(e) => collect_warn(
                 errors,
                 format!("config: [outputs.hot_corners] {field} = \"{s}\": {e}"),
@@ -1105,8 +1030,6 @@ mod tests {
 
     #[test]
     fn parse_color_rejects_non_ascii_rather_than_slicing_inside_a_character() {
-        // Six, six and eight bytes after the '#': each reaches a branch whose
-        // byte slices would land inside a multi-byte character.
         for s in ["#a\u{441}\u{441}0", "#1€23", "#a€bbbb"] {
             assert_eq!(parse_color(s), None, "input: {s}");
         }

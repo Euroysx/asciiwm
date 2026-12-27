@@ -15,29 +15,18 @@ static FALLBACK_CURSOR_RGBA: &[u8] = include_bytes!("../../resources/fallback_cu
 const FALLBACK_CURSOR_SIZE: i32 = 24;
 const FALLBACK_CURSOR_HOTSPOT: (i32, i32) = (7, 4);
 
-/// All animation frames for a loaded xcursor, at a single nominal size.
 pub struct CursorFrames {
-    /// (buffer, hotspot, delay_ms) per frame.
     pub frames: Vec<(MemoryRenderBuffer, Point<i32, Logical>, u32)>,
-    /// Sum of all frame delays. 0 = static cursor (single frame or all delays zero).
     pub total_duration_ms: u32,
 }
 
-/// Cursor-related state: current image, grab ownership, animation cache.
 pub struct CursorState {
     pub cursor_status: CursorImageStatus,
-    /// True while a compositor grab (pan/resize) owns the cursor icon.
     pub grab_cursor: bool,
-    /// True while the pointer is over an SSD decoration area.
     pub decoration_cursor: bool,
-    /// Hidden because touch input is in use. Kept separate from `cursor_status`
-    /// (which is client-owned) so the app's requested shape survives until the
-    /// next real pointer motion restores it.
     pub hidden_by_touch: bool,
     pub cursor_buffers: HashMap<String, CursorFrames>,
-    /// Loading cursor show time.
     pub exec_cursor_show_at: Option<Instant>,
-    /// Loading cursor deadline.
     pub exec_cursor_deadline: Option<Instant>,
 }
 
@@ -54,7 +43,6 @@ impl CursorState {
         }
     }
 
-    /// True if the current cursor is an animated xcursor (multiple frames with delays).
     pub fn is_animated(&self) -> bool {
         let name = match &self.cursor_status {
             CursorImageStatus::Named(icon) => icon.name(),
@@ -65,12 +53,6 @@ impl CursorState {
             .is_some_and(|cf| cf.total_duration_ms > 0)
     }
 
-    /// Load all xcursor animation frames by name and cache them.
-    /// Returns a reference to the cached `CursorFrames`.
-    ///
-    /// If theme resolution fails for `name == "default"`, the embedded fallback
-    /// shape is used so the pointer stays visible on systems with no usable
-    /// cursor theme (e.g. minimal NixOS configs).
     pub fn load_xcursor(
         &mut self,
         name: &str,

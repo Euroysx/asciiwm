@@ -1,7 +1,3 @@
-//! A taskbar learns which outputs a window is on from the `output_enter` of its
-//! foreign-toplevel handle, sent for the client's own `wl_output`. An output
-//! that comes (back) later is a new `wl_output`, so the enter follows its bind.
-
 use std::collections::HashSet;
 
 use wayland_client::protocol::wl_output::WlOutput;
@@ -16,7 +12,6 @@ fn refresh(f: &mut Fixture) {
     crate::render::refresh_foreign_toplevels(f.state());
 }
 
-/// A client with its outputs bound, then the manager, settled.
 fn taskbar_client(f: &mut Fixture) -> (ClientId, Taskbar) {
     let id = f.add_client();
     let taskbar = f.client(id).bind_taskbar_globals();

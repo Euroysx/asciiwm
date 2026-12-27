@@ -7,7 +7,6 @@ use asciiwm::config::{DecorationConfig, TitleAlign, TitleBarStyle};
 
 use crate::title_glow::TitleGlow;
 
-/// Per-window SSD decoration state.
 pub struct WindowDecoration {
     pub title_bar: MemoryRenderBuffer,
     pub width: i32,
@@ -15,40 +14,22 @@ pub struct WindowDecoration {
     pub close_hovered: bool,
     pub scale: i32,
     pub title: String,
-    /// Draw the screen-pinned indicator dot near the left edge.
     pub pinned: bool,
-    /// Corner radius the bar was last rasterised with. Tracked per decoration
-    /// because the drawn radius is a render-pass decision (a window covering the
-    /// output draws square), not the config value.
     pub corner_radius: i32,
-    /// The characters again, one by one, while they follow the pointer.
     glow: Option<TitleGlow>,
-    /// Font-load state at last render: flips a textless bar to re-render once
-    /// the background font scan lands.
     fonts_ready: bool,
 }
 
-/// What the pointer is over in SSD decoration space.
 #[derive(Debug, Clone, Copy)]
 pub enum DecorationHit {
     TitleBar,
     CloseButton,
-    /// The invisible part of the resize band, only while `resize_on_border`
-    /// is on: outside the frame beyond a drawn border, or inside it below
-    /// `zoom_interact_min`.
     ResizeBorder(xdg_toplevel::ResizeEdge),
-    /// The border drawn round the frame, which is its window's in both modes:
-    /// the edge it resizes from with `resize_on_border` on, none with it off.
     Border(Option<xdg_toplevel::ResizeEdge>),
-    /// Suspended-window body outside the centered label — focus + raise.
     Body,
-    /// Suspended-window centered label — relaunch the app.
     Label,
 }
 
-/// Key for the SSD decoration + border + shadow caches. A client window keys on
-/// its surface id; a suspended window keys on its durable id (no surface). One
-/// map serves both so the chrome lifecycle stays single-path.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum DecorationKey {
     Surface(smithay::reexports::wayland_server::backend::ObjectId),
@@ -69,8 +50,6 @@ impl From<crate::state::SuspendedId> for DecorationKey {
 
 impl WindowDecoration {
     pub fn new(width: i32, focused: bool, config: &DecorationConfig) -> Self {
-        // Placeholder scale + empty title; the first-frame `update()` re-renders
-        // at the real output scale and window title.
         let scale = 1;
         let corner_radius = config.corner_radius;
         let (title_bar, glow) = draw_title_bar(
@@ -97,11 +76,6 @@ impl WindowDecoration {
         }
     }
 
-    /// Re-render if width, focus, pinned, scale, title, or corner radius
-    /// changed. Returns true if rebuilt. `scale` is lowered for a bar too wide
-    /// to fit `texture_limit` at it, never below `floor` (see
-    /// [`bounded_scale`]); the lowered one is what is compared, so a bounded
-    /// bar is not re-rendered on every frame.
     #[allow(clippy::too_many_arguments)]
     pub fn update(
         &mut self,
@@ -139,7 +113,6 @@ impl WindowDecoration {
         true
     }
 
-    /// Draw the bar again as it is, for a change [`Self::update`] does not compare.
     pub fn redraw(&mut self, config: &DecorationConfig) {
         (self.title_bar, self.glow) = draw_title_bar(
             self.width,
@@ -153,8 +126,6 @@ impl WindowDecoration {
         );
     }
 
-    /// Let the characters follow the pointer to `at`, in the bar's own logical pixels.
-    /// Returns true if some were painted again.
     pub fn follow(&mut self, at: Point<f64, Logical>, zoom: f64, stir: f32, dt: f32) -> bool {
         let Some(glow) = self.glow.as_mut() else {
             return false;
@@ -168,7 +139,6 @@ impl WindowDecoration {
         true
     }
 
-    /// The pointer is on another screen: let the glow go out, and then leave it alone.
     pub fn cool(&mut self, dt: f32) -> bool {
         match self.glow.as_mut() {
             Some(glow) if !glow.is_dark() => glow.leave(),
@@ -177,35 +147,21 @@ impl WindowDecoration {
         self.follow(TitleGlow::AWAY.into(), 1.0, 0.0, dt)
     }
 
-    /// Whether the glow still changes with the pointer at rest.
     pub fn glows_on(&self) -> bool {
         self.glow.as_ref().is_some_and(TitleGlow::is_alive)
     }
 }
 
-/// Right padding so the close button doesn't sit flush with the title bar edge.
 const CLOSE_BTN_RIGHT_PAD: i32 = 8;
-/// Gap between the title text and the close button (logical px).
 const TITLE_TEXT_GAP: i32 = 6;
-/// Points-to-logical-pixels factor (96 dpi reference). `font_size` is
-/// configured in points to match GTK/pango font specs.
 const PT_TO_PX: f32 = 4.0 / 3.0;
-/// Close-button × stroke width as a fraction of the title bar height
-/// (~1.25px at the default 25px bar). Scales with bar height and output scale.
 const CLOSE_BTN_STROKE: f64 = 0.05;
-/// Largest side, in buffer pixels, of any chrome buffer rasterized from a
-/// window or stand-in size. A client can size its surface without limit, so
-/// past this its chrome renders clamped and stretches to fit.
 pub const MAX_BUFFER_EXTENT: i32 = 16384;
 
 fn buffer_extent(logical: i32, s: i32) -> i32 {
     logical.max(1).saturating_mul(s).min(MAX_BUFFER_EXTENT)
 }
 
-/// The scale a buffer `extent` logical px wide is drawn at when asked for
-/// `scale`: the largest that fits `limit`, past which the texture would upload
-/// broken, but never below `floor`. At `floor` nothing holds it to `limit`: a
-/// title bar is only clamped to [`MAX_BUFFER_EXTENT`], which can be past it.
 pub fn bounded_scale(extent: i32, scale: i32, floor: i32, limit: i32) -> i32 {
     scale.min(limit / extent.max(1)).max(floor)
 }
@@ -218,9 +174,6 @@ fn rgba_len(w: i32, h: i32) -> usize {
         .expect("buffer sides are clamped")
 }
 
-/// Close button hit area: a square on the right side of the title bar.
-/// `window_loc` is a whole canvas location, or a pinned window's screen
-/// position; the sums stay whole and exact in f64.
 pub fn close_button_rect(
     window_loc: Point<f64, Logical>,
     width: i32,
@@ -236,10 +189,6 @@ pub fn close_button_rect(
     )
 }
 
-/// Check if a canvas position is within the title bar (excluding close button).
-/// The band runs the window's full width, padding strip and all, because the bar
-/// paints across all of it — stopping short would leave a sliver that falls
-/// through to whatever is drawn beneath.
 pub fn title_bar_contains(
     pos: Point<f64, Logical>,
     window_loc: Point<f64, Logical>,
@@ -259,7 +208,6 @@ pub fn title_bar_contains(
         && !close_button_contains(pos, window_loc, width, bar_height)
 }
 
-/// Check if a canvas position is within the close button.
 pub fn close_button_contains(
     pos: Point<f64, Logical>,
     window_loc: Point<f64, Logical>,
@@ -273,8 +221,6 @@ pub fn close_button_contains(
         && pos.y < rect.loc.y + rect.size.h
 }
 
-/// Hit-test invisible resize borders around the window + title bar.
-/// Returns the resize edge if the position is within the border zone.
 pub fn resize_edge_at(
     pos: Point<f64, Logical>,
     window_loc: Point<f64, Logical>,
@@ -296,7 +242,6 @@ pub fn resize_edge_at(
     let inner_top = window_loc.y - f64::from(bar_height);
     let inner_bottom = window_loc.y + f64::from(window_size.h);
 
-    // Already inside the window+titlebar area — not a resize border
     if pos.x >= inner_left && pos.x < inner_right && pos.y >= inner_top && pos.y < inner_bottom {
         return None;
     }
@@ -308,9 +253,6 @@ pub fn resize_edge_at(
     edge_from_sides(in_left, in_right, in_top, in_bottom)
 }
 
-/// [`resize_edge_at`] with the band inside the window + title bar instead,
-/// each side's band capped at a fifth of the frame along its axis so most of
-/// a small frame stays clear of it.
 pub fn inner_resize_edge_at(
     pos: Point<f64, Logical>,
     window_loc: Point<f64, Logical>,
@@ -332,7 +274,6 @@ pub fn inner_resize_edge_at(
     )
 }
 
-/// The window + title bar a resize band is measured from.
 pub fn frame_rect(
     window_loc: Point<f64, Logical>,
     window_size: Size<i32, Logical>,
@@ -347,8 +288,6 @@ pub fn frame_rect(
     )
 }
 
-/// How far `pos` lies from `frame` by a resize band's measure: the larger of
-/// the horizontal and vertical distance, 0 inside.
 pub fn frame_distance(frame: Rectangle<f64, Logical>, pos: Point<f64, Logical>) -> f64 {
     let dx = (frame.loc.x - pos.x).max(pos.x - (frame.loc.x + frame.size.w));
     let dy = (frame.loc.y - pos.y).max(pos.y - (frame.loc.y + frame.size.h));
@@ -374,14 +313,6 @@ fn edge_from_sides(
     })
 }
 
-/// CPU-render the title bar: solid background, rounded top corners, title text,
-/// and a "×" close button. `corner_radius` is in logical px — the caller's
-/// decided radius, which is not always the configured one. `scale` supersamples
-/// the buffer (buffer scale = `scale`) so the bar stays crisp on HiDPI outputs;
-/// all buffer-space geometry below is in physical pixels.
-///
-/// With it comes what the bar needs to follow the pointer, if it does, as warm as
-/// `before` was.
 #[allow(clippy::too_many_arguments)]
 fn draw_title_bar(
     width: i32,
@@ -401,7 +332,6 @@ fn draw_title_bar(
 
     let mut pixels = vec![0u8; rgba_len(w, h)];
 
-    // Fill with background color, masking top corners for rounding
     for y in 0..h {
         for x in 0..w {
             let idx = ((y * w + x) * 4) as usize;
@@ -409,8 +339,6 @@ fn draw_title_bar(
         }
     }
 
-    // Before the font scan lands there are no characters to draw with: the
-    // plain cross keeps the button visible until then.
     if config.title_bar_style == TitleBarStyle::Ascii && asciiwm::text::fonts_ready() {
         let parts = ascii_line(w, h, s, focused, title, pinned, config);
         let mut glow = TitleGlow::new((w, h), s, corner_radius, &parts, config);
@@ -445,7 +373,6 @@ fn draw_title_bar(
         return (bar, glow);
     }
 
-    // Draw "×" close button: two crossed lines, inset from the right edge
     let btn_size = h;
     let btn_x = w - btn_size - CLOSE_BTN_RIGHT_PAD * s;
     let margin = (btn_size as f64 * 0.37).round() as i32;
@@ -458,13 +385,6 @@ fn draw_title_bar(
     draw_line(&mut pixels, w, x0, y0, x1, y1, fg, line_w);
     draw_line(&mut pixels, w, x0, y1, x1, y0, fg, line_w);
 
-    // Draw the window title text in the space left of the close button.
-    // The left inset matches the close button's effective right inset — its
-    // edge padding plus the × glyph's margin inside the button — so the bar
-    // looks symmetric.
-    // Pinned indicator: a small filled dot near the left edge, fg color,
-    // vertically centered. The left-aligned title is then pushed clear of the
-    // dot (diameter + gap) so they don't collide.
     let base_left_pad = CLOSE_BTN_RIGHT_PAD * s + margin;
     let left_pad = if pinned {
         let r = (h as f64 * 0.16).round().max(2.0);
@@ -478,16 +398,11 @@ fn draw_title_bar(
     let right_limit = btn_x - TITLE_TEXT_GAP * s;
     let available = right_limit - left_pad;
     if available > 0 && !title.is_empty() {
-        // `font_size` is in points; convert to logical px (96 dpi) then to
-        // buffer px. Not clamped — vertical centering plus the buffer bounds
-        // absorb an oversized font.
         let font_px = (config.font_size as f32 * PT_TO_PX * s as f32).max(1.0);
         let (text, text_w) =
             asciiwm::text::fit_text(title, &config.font, font_px, config.font_weight, available);
         let origin_x = match config.title_align {
             TitleAlign::Left => left_pad,
-            // Centered in the full bar, clamped clear of the close button and
-            // the left padding (long titles end up left-aligned + ellipsized).
             TitleAlign::Center => ((w - text_w) / 2).min(right_limit - text_w).max(left_pad),
         };
         asciiwm::text::rasterize_into(
@@ -514,15 +429,12 @@ fn draw_title_bar(
     (bar, None)
 }
 
-/// The background of a title bar at one buffer pixel: `bg`, with its top corners rounded by
-/// `radius` buffer pixels.
 pub(crate) fn bar_fill(x: i32, y: i32, w: i32, radius: i32, h: i32, bg: [u8; 4]) -> [u8; 4] {
     let radius = f64::from(radius).min(f64::from(w) / 2.0).min(f64::from(h));
     let alpha = corner_alpha_at(x, y, w, radius);
     bg.map(|v| (f64::from(v) * alpha) as u8)
 }
 
-/// Lay `color` over a pixel where a mask is `ink`, as [`asciiwm::text::rasterize_into`] does.
 pub(crate) fn blend(pixel: &mut [u8], color: [u8; 4], ink: u8) {
     if ink == 0 {
         return;
@@ -537,18 +449,13 @@ pub(crate) fn title_font_px(config: &DecorationConfig, s: i32) -> f32 {
     (config.font_size as f32 * PT_TO_PX * s as f32).max(1.0)
 }
 
-/// A run of characters in an ASCII title bar.
 pub(crate) struct TitlePart {
     pub text: String,
     pub x: i32,
     pub color: [u8; 4],
-    /// The rule, whose characters stand one by one, not words.
     pub rule: bool,
 }
 
-/// The title bar as one line of characters: `+==[ title ]=====[x]`. The rule
-/// tells the focus (`=`) from its absence (`-`), `[*]` marks a pinned window,
-/// and `[x]` sits in the close button's own square.
 fn ascii_line(
     w: i32,
     h: i32,
@@ -578,7 +485,6 @@ fn ascii_line(
     put("[x]", btn_x + (h - measure("[x]")) / 2, fg, false);
 
     let dash = if focused { "=" } else { "-" };
-    // One character is too coarse to measure: the width is rounded up.
     let step = (f64::from(measure(&dash.repeat(32))) / 32.0).max(1.0);
     let rule = |from: i32, to: i32| dash.repeat((f64::from(to - from) / step).max(0.0) as usize);
     let left = 2 * CLOSE_BTN_RIGHT_PAD * s;
@@ -610,7 +516,6 @@ fn ascii_line(
     parts
 }
 
-/// Anti-aliased alpha for top-left and top-right corner rounding.
 fn corner_alpha_at(x: i32, y: i32, w: i32, r: f64) -> f64 {
     if r <= 0.0 {
         return 1.0;
@@ -618,7 +523,6 @@ fn corner_alpha_at(x: i32, y: i32, w: i32, r: f64) -> f64 {
     let px = x as f64 + 0.5;
     let py = y as f64 + 0.5;
 
-    // Top-left corner
     if px < r && py < r {
         let dx = r - px;
         let dy = r - py;
@@ -626,7 +530,6 @@ fn corner_alpha_at(x: i32, y: i32, w: i32, r: f64) -> f64 {
         let t = (dist - r + 0.5).clamp(0.0, 1.0);
         return 1.0 - t * t * (3.0 - 2.0 * t);
     }
-    // Top-right corner
     let right_edge = w as f64;
     if px > right_edge - r && py < r {
         let dx = px - (right_edge - r);
@@ -638,8 +541,6 @@ fn corner_alpha_at(x: i32, y: i32, w: i32, r: f64) -> f64 {
     1.0
 }
 
-/// Draw an anti-aliased filled circle, blending `color` over the buffer with a
-/// 1px soft edge. Same straight-alpha blend convention as `draw_line`.
 fn draw_filled_circle(pixels: &mut [u8], stride: i32, cx: f64, cy: f64, r: f64, color: [u8; 4]) {
     let height = pixels.len() as i32 / (stride * 4);
     let x_min = (cx - r - 1.0).floor().max(0.0) as i32;
@@ -670,7 +571,6 @@ fn draw_filled_circle(pixels: &mut [u8], stride: i32, cx: f64, cy: f64, r: f64, 
     }
 }
 
-/// Draw an anti-aliased line using distance-from-line rasterization.
 #[allow(clippy::too_many_arguments)]
 fn draw_line(
     pixels: &mut [u8],
@@ -737,8 +637,6 @@ mod tests {
 
     const PAD: i32 = CLOSE_BTN_RIGHT_PAD;
 
-    /// Read one pixel's RGBA out of a rasterised bar. `MemoryRenderBuffer`
-    /// exposes its bytes only through a render context, so borrow one.
     fn pixel_at(buf: &mut MemoryRenderBuffer, x: i32, y: i32, stride_px: i32) -> [u8; 4] {
         let mut out = [0u8; 4];
         buf.render()
@@ -789,8 +687,6 @@ mod tests {
     fn decoration_update_rebuilds_when_only_corner_radius_changes() {
         let config = DecorationConfig::default();
         let mut deco = WindowDecoration::new(200, true, &config);
-        // Settle first: `new` renders at a placeholder scale, and the font scan
-        // may land between calls.
         deco.update(
             200,
             true,
@@ -817,11 +713,8 @@ mod tests {
         assert_eq!(deco.corner_radius, 0);
     }
 
-    /// The bar is drawn whole at 3, where 4 would clamp it narrower and
-    /// stretch it, and asking for 4 again draws nothing.
     #[test]
     fn a_title_bar_too_wide_for_its_scale_is_drawn_at_the_largest_that_fits() {
-        // A scan landing between the two updates would redraw the bar.
         let (loaded, scanned) = std::sync::mpsc::channel();
         asciiwm::text::warm_fonts(move || {
             let _ = loaded.send(());
@@ -904,7 +797,6 @@ mod tests {
 
     #[test]
     fn title_bar_contains_point_in_close_button_area_returns_false() {
-        // title_bar_contains explicitly excludes the close button zone
         assert!(!title_bar_contains(pt(370.0, 80.0), loc(0, 100), 400, 25));
     }
 
@@ -915,13 +807,11 @@ mod tests {
 
     #[test]
     fn title_bar_contains_point_at_bar_top_boundary_returns_true() {
-        // half-open interval: y >= bar_top is included
         assert!(title_bar_contains(pt(100.0, 75.0), loc(0, 100), 400, 25));
     }
 
     #[test]
     fn title_bar_contains_point_at_bar_bottom_boundary_returns_false() {
-        // half-open interval: y >= window_loc.y is excluded (client area)
         assert!(!title_bar_contains(pt(100.0, 100.0), loc(0, 100), 400, 25));
     }
 
@@ -937,15 +827,11 @@ mod tests {
 
     #[test]
     fn title_bar_contains_point_at_bar_right_edge_returns_false() {
-        // Half-open band: x == bar_left + width is the first excluded column —
-        // the bar spans the window's whole width, so this is the right boundary.
         assert!(!title_bar_contains(pt(400.0, 80.0), loc(0, 100), 400, 25));
     }
 
     #[test]
     fn title_bar_contains_point_in_right_pad_strip_returns_true() {
-        // The strip between the close button's right edge and the bar's: inside
-        // the full-width band, outside the button — the title bar, not a hole.
         let strip = 400.0 - PAD as f64 / 2.0;
         assert!(title_bar_contains(pt(strip, 80.0), loc(0, 100), 400, 25));
     }
@@ -996,8 +882,6 @@ mod tests {
         assert!(!close_button_contains(in_body, loc(0, 100), 400, 25));
     }
 
-    // Layout: window_loc=(100,200), size=300x400, bar=25, border=8
-    // Outer bbox: x=[92,408), y=[167,608); interior: x=[100,400), y=[175,600)
     fn edge_at(px: f64, py: f64) -> Option<ResizeEdge> {
         resize_edge_at(pt(px, py), loc(100, 200), sz(300, 400), 25, 8.0)
     }
@@ -1020,7 +904,6 @@ mod tests {
 
     #[test]
     fn resize_edge_top_border_above_title_bar_returns_top() {
-        // outer_top = 167, inner_top = 175 — point in [167,175) is the top strip
         assert_eq!(edge_at(200.0, 170.0), Some(ResizeEdge::Top));
     }
 

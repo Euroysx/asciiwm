@@ -1,8 +1,3 @@
-//! A lock surface covers its output whatever changes the output's logical size
-//! while the session is locked: each change sends it a configure with the new
-//! size, and a change that keeps the size sends none. Logs of configured sizes
-//! are compared whole.
-
 use asciiwm::protocols::output_management::{OutputManagementHandler, RequestedHeadConfig};
 use smithay::output::Output;
 
@@ -11,8 +6,6 @@ use super::client::ClientId;
 use super::session_lock::confirm_lock;
 use crate::state::SessionLock;
 
-/// A 1920x1080 output at scale 1, locked by a client whose lock surface has
-/// drawn its first frame. The lock stays up.
 fn locked() -> (Fixture, Output, ClientId) {
     let mut f = Fixture::new();
     f.skip_baseline_check();
@@ -24,8 +17,6 @@ fn locked() -> (Fixture, Output, ClientId) {
     (f, output, id)
 }
 
-/// Every size the client's latest lock surface has been configured to,
-/// oldest first.
 fn configured_sizes(f: &mut Fixture, id: ClientId) -> Vec<(u32, u32)> {
     f.client(id)
         .last_lock_surface()
@@ -39,7 +30,6 @@ fn reload(f: &mut Fixture, id: ClientId, output_rule: &str) {
     f.state().reload_config_from_contents(&format!(
         "[[outputs]]\nname = \"HEADLESS-1\"\n{output_rule}\n"
     ));
-    // The reload queues the backend's mode pick, which the fixture has none for.
     f.state().pending_mode_changes.clear();
     f.double_roundtrip(id);
 }
@@ -95,8 +85,6 @@ fn the_nested_host_resizing_the_output_configures_the_lock_surface_to_its_new_si
     assert_eq!(configured_sizes(&mut f, id), [(1920, 1080), (2560, 1440)]);
 }
 
-/// The lock is still pending: its surface was configured but has not drawn.
-/// Configured again, it draws at the new size, and that frame locks.
 #[test]
 fn a_pending_locks_surface_is_configured_to_the_new_size_and_its_frame_there_locks() {
     let mut f = Fixture::new();
@@ -144,10 +132,6 @@ fn an_unlocked_session_configures_no_lock_surface() {
     assert_eq!(configured_sizes(&mut f, id), [(1920, 1080)]);
 }
 
-/// A role destroyed while locked leaves its `wl_surface` in the lock's map. A
-/// resize then must not configure the dead role: what it would write survives
-/// into the role the client takes on that surface at the next lock, which then
-/// reads as already told its size and never gets a configure to draw from.
 #[test]
 fn a_role_retaken_after_a_resize_of_its_destroyed_predecessor_is_configured() {
     let (mut f, output, id) = locked();

@@ -1,19 +1,3 @@
-//! Durable session store + restore: the save/restore round-trip, origin
-//! filtering with carry-forward when `restore_windows` is off, fresh-boot camera
-//! seeding, and what arms the debounce. The debounced flush is the steady
-//! writer, and at shutdown only the Quit action runs a pending one, unless
-//! since the last write a saved window has gone or a window has turned into a
-//! stand-in, or while a client has not answered a fullscreen, fit or fill exit.
-//! A write records live windows as well as stand-ins, so a crash or a logout
-//! that kills the clients leaves the canvas as of the last flush in the file.
-//!
-//! That flush is a real calloop timer with no injectable clock, so scenarios
-//! drive `session_store_write_now` where production would wait the debounce
-//! out. An "assert dirty" therefore has to flush first: mapping a toplevel and
-//! plenty of other paths set the flag, and only a flush clears it. The timer
-//! runs on either of two intervals — the window one, or the longer camera one —
-//! and the scenarios that care assert which, never a wall-clock value.
-
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
@@ -36,7 +20,6 @@ use super::{
     server_surface, window_by_app_id,
 };
 
-/// The default config with `[session].restore_windows` set as asked.
 fn config_restore(on: bool) -> Config {
     config(&format!("[session]\nrestore_windows = {on}\n"))
 }
@@ -45,18 +28,14 @@ fn config_camera_off() -> Config {
     config("[session]\nrestore_camera = false\n")
 }
 
-/// `config_restore`'s TOML plus an extra `[[window_rules]]` block appended
-/// verbatim — as text, so a hot-reload can feed the compositor the same shape.
 fn restore_toml(on: bool, rules_toml: &str) -> String {
     format!("[session]\nrestore_windows = {on}\n{rules_toml}")
 }
 
-/// `config_restore` plus an extra `[[window_rules]]` block appended verbatim.
 fn config_restore_with_rule(on: bool, rules_toml: &str) -> Config {
     config(&restore_toml(on, rules_toml))
 }
 
-/// Seat a desktop-entry cache resolving each `stem` to a launchable identity.
 fn inject_cache(f: &mut Fixture, tmp: &TempDir, stems: &[&str]) {
     for stem in stems {
         let contents = format!("[Desktop Entry]\nType=Application\nName={stem}\nExec={stem}\n");
@@ -65,8 +44,6 @@ fn inject_cache(f: &mut Fixture, tmp: &TempDir, stems: &[&str]) {
     f.state().desktop_entry_cache = Some(DesktopEntryCache::new(vec![tmp.path().to_path_buf()]));
 }
 
-/// Map a client at `app_id`/`size` parked at a known canvas position. Returns
-/// the client-side surface for later lookups.
 fn map_at(
     f: &mut Fixture,
     id: super::client::ClientId,
@@ -80,9 +57,6 @@ fn map_at(
     surface
 }
 
-/// Like `map_at`, but also sets a client-side title — for rules that match on
-/// `title` as well as `app_id`. The title lands after the map, as a real
-/// client's retitle does.
 fn map_titled_at(
     f: &mut Fixture,
     id: super::client::ClientId,
@@ -98,8 +72,6 @@ fn map_titled_at(
     f.roundtrip(id);
 }
 
-/// The suspended stand-ins on the stage, in z-order (bottom→top), each with its
-/// canvas position.
 fn suspended_in_order(
     f: &mut Fixture,
 ) -> Vec<(Rc<SuspendedWindow>, Point<i32, smithay::utils::Logical>)> {
@@ -130,15 +102,11 @@ fn entry(id: u64, app: &str, origin: Origin) -> SessionEntry {
     }
 }
 
-/// A flush records live windows (`restore_windows = true`), then a fresh
-/// `AsciiWm` materializes them in z-order at their exact rects with `Quit`
-/// origin.
 #[test]
 fn quit_serialize_round_trip() {
     let tmp = TempDir::new();
     let path = tmp.path().join("session.json");
 
-    // A prior session with two windows, bottom→top: alpha then beta.
     {
         let cache = TempDir::new();
         let mut f = Fixture::with_config(config_restore(true));
@@ -154,16 +122,12 @@ fn quit_serialize_round_trip() {
         f.state().session_store_write_now();
     }
 
-    // The file holds both, in z-order, as quit records.
     let saved = session::read(&path);
     assert_eq!(saved.entries.len(), 2);
     assert_eq!(saved.entries[0].app_id, "alpha");
     assert_eq!(saved.entries[1].app_id, "beta");
     assert!(saved.entries.iter().all(|e| e.origin == Origin::Quit));
 
-    // A fresh compositor materializes them in order. These are CSD windows, so
-    // their stand-in bodies are shrunk under the bar (footprint preserved): the
-    // Quit record persists the shrunken body, restore lands at it verbatim.
     let mut f = Fixture::with_config(config_restore(true));
     f.add_output(1, (1920, 1080));
     f.state().session_store.path = Some(path.clone());
@@ -231,9 +195,6 @@ fn relaunch_command_round_trips_through_the_session_file() {
     }
 }
 
-/// A relaunch command is enough to bring a window back, so one with no
-/// `.desktop` entry is saved under its bare app_id, and the next boot restores
-/// a stand-in that relaunches with the command.
 #[test]
 fn a_window_with_only_a_relaunch_command_is_saved_and_restored() {
     let tmp = TempDir::new();
@@ -296,9 +257,6 @@ fn a_window_with_only_a_relaunch_command_is_saved_and_restored() {
     f.state().dismiss_suspended(stand_in.id);
 }
 
-/// A window still waiting for its first placement has only a provisional rect,
-/// so the save leaves it out until it is on screen. The window mapped beside it
-/// is saved by the same writes.
 #[test]
 fn a_window_waiting_for_its_first_placement_is_saved_once_it_maps() {
     let tmp = TempDir::new();
@@ -336,8 +294,6 @@ fn a_window_waiting_for_its_first_placement_is_saved_once_it_maps() {
     );
 }
 
-/// An entry whose `desktop_id` resolves through `inject_cache`, which matches
-/// the bare stem, carrying `relaunch_command` as written.
 fn entry_with_command(id: u64, app: &str, command: Vec<&str>) -> SessionEntry {
     SessionEntry {
         desktop_id: app.to_string(),
@@ -346,9 +302,6 @@ fn entry_with_command(id: u64, app: &str, command: Vec<&str>) -> SessionEntry {
     }
 }
 
-/// A hand-edited relaunch command with nothing to run doesn't cost the window:
-/// it restores, relaunches from its `.desktop` entry, and the next write drops
-/// the command from the file.
 #[test]
 fn an_empty_relaunch_command_in_the_file_relaunches_from_the_desktop_entry() {
     let tmp = TempDir::new();
@@ -404,8 +357,6 @@ fn an_empty_relaunch_command_in_the_file_relaunches_from_the_desktop_entry() {
     }
 }
 
-/// A record carried forward unmaterialized is cleaned at load too, so the empty
-/// command doesn't outlive the next write while `restore_windows` is off.
 #[test]
 fn a_carried_entry_loses_its_empty_relaunch_command() {
     let tmp = TempDir::new();
@@ -438,9 +389,6 @@ fn a_carried_entry_loses_its_empty_relaunch_command() {
     assert_eq!(after.entries[0].relaunch_command, None);
 }
 
-/// A label means nothing without a command, and an empty one is no label. A
-/// hand-edit leaving either loads as none, on a restored stand-in and on a
-/// record carried forward unmaterialized alike, and the next write drops it.
 #[test]
 fn a_stray_or_empty_relaunch_label_loads_as_none() {
     let tmp = TempDir::new();
@@ -470,7 +418,6 @@ fn a_stray_or_empty_relaunch_label_loads_as_none() {
     };
     session::write(&path, &envelope, false).unwrap();
 
-    // Restore off: the explicit records materialize, the quit ones are carried.
     let mut f = Fixture::with_config(config_restore(false));
     f.add_output(1, (1920, 1080));
     f.state().session_store.path = Some(path.clone());
@@ -502,8 +449,6 @@ fn a_stray_or_empty_relaunch_label_loads_as_none() {
     }
 }
 
-/// A stand-in that outgrew its cap is saved cut to the cap at its top-left,
-/// since the next boot drops an entry past it.
 #[test]
 fn a_stand_in_past_the_cap_is_saved_at_the_cap() {
     let tmp = TempDir::new();
@@ -531,10 +476,6 @@ fn a_stand_in_past_the_cap_is_saved_at_the_cap() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A restored stand-in renders the same centered clickable name as a
-/// conversion-born one: its display name survives the round-trip, and the
-/// label cache tracks font-readiness so a label built before the startup font
-/// scan lands re-rasters with text once it does.
 #[test]
 fn restored_stand_in_has_clickable_label() {
     let tmp = TempDir::new();
@@ -557,21 +498,16 @@ fn restored_stand_in_has_clickable_label() {
     assert_eq!(restored.len(), 1);
     let (s, pos) = (restored[0].0.clone(), restored[0].1);
     let sid = s.id;
-    // The label's text source survived restore.
     assert!(
         !s.identity.display_name.is_empty(),
         "restored display name is non-empty"
     );
 
-    // Build the label as the render pass does, with the font scan not yet
-    // landed: the key records fonts_ready = false.
     let cold = f
         .state()
         .build_suspended_chrome_for_test(sid, false, false)
         .unwrap();
     assert!(!cold.4, "cold key marks fonts-not-ready");
-    // Once the scan lands, the same size/scale re-rasters — a different key
-    // means the empty cold label is rebuilt, not kept forever.
     let warm = f
         .state()
         .build_suspended_chrome_for_test(sid, false, true)
@@ -579,8 +515,6 @@ fn restored_stand_in_has_clickable_label() {
     assert!(warm.4, "warm key marks fonts-ready");
     assert_ne!(cold, warm, "font readiness invalidates the label cache");
 
-    // With a rendered label present (simulated — the headless fixture rasters no
-    // text), the restored stand-in's body center is a Label (relaunch) hit.
     s.chrome.borrow_mut().label_rect = Some(Rectangle::new(
         Point::from((150, 130)),
         Size::from((100, 40)),
@@ -597,9 +531,6 @@ fn restored_stand_in_has_clickable_label() {
     f.state().dismiss_suspended(sid);
 }
 
-/// The window focused at quit comes back as focus on its stand-in, so the first
-/// window opened after a restart has an auto-placement anchor instead of landing
-/// in the middle of the viewport.
 #[test]
 fn focus_round_trips_onto_the_restored_stand_in() {
     let tmp = TempDir::new();
@@ -617,8 +548,6 @@ fn focus_round_trips_onto_the_restored_stand_in() {
         let b = f.add_client();
         map_at(&mut f, b, "beta", (200, 200), (100, -200));
 
-        // Focus alpha, the window *under* the last-mapped one, so the flag can't
-        // be z-order in disguise.
         let alpha = window_by_app_id(&mut f, "alpha").unwrap();
         let serial = SERIAL_COUNTER.next_serial();
         f.state()
@@ -676,8 +605,6 @@ fn focus_round_trips_onto_the_restored_stand_in() {
     }
 }
 
-/// A canvas left unfocused (the deliberate escape hatch for placing a window
-/// wherever you like) comes back unfocused.
 #[test]
 fn an_unfocused_session_restores_unfocused() {
     let tmp = TempDir::new();
@@ -716,10 +643,6 @@ fn an_unfocused_session_restores_unfocused() {
     }
 }
 
-/// A restored focus lands only on a stand-in you can actually see. Off-screen —
-/// the camera didn't come back with it, or you quit panned away — the canvas
-/// starts unfocused rather than pointing relaunch and dismiss at a window
-/// nothing on screen shows.
 #[test]
 fn an_off_screen_restored_focus_is_withheld() {
     let tmp = TempDir::new();
@@ -756,11 +679,6 @@ fn an_off_screen_restored_focus_is_withheld() {
     }
 }
 
-/// A withheld hand-over must not destroy the record. Every write re-emits the
-/// flag while nothing else has taken focus, so the boot after — one whose camera
-/// actually frames the stand-in — still finds it. Without this, the ordinary
-/// `restore_camera = false` boot erases the flag on its first write and the
-/// feature silently self-destructs.
 #[test]
 fn a_withheld_restored_focus_survives_to_the_next_boot() {
     let tmp = TempDir::new();
@@ -778,12 +696,8 @@ fn a_withheld_restored_focus_survives_to_the_next_boot() {
     };
     session::write(&path, &envelope, false).unwrap();
 
-    // Boot one: the default camera leaves the stand-in off screen, so the focus
-    // is withheld — and then the session is written straight back out.
     {
         let mut f = Fixture::with_config(config_restore(true));
-        // This boot ends with its stand-in still on the canvas, as a real one
-        // does, so it never reaches the teardown baseline.
         f.skip_baseline_check();
         f.add_output(1, (1920, 1080));
         f.state().session_store.path = Some(path.clone());
@@ -810,11 +724,7 @@ fn a_withheld_restored_focus_survives_to_the_next_boot() {
         "the rewrite keeps the record a withheld hand-over left pending"
     );
 
-    // Boot two, camera parked on the stand-in: the surviving flag is what the
-    // focus is granted from.
     let mut f = Fixture::with_config(config_restore(true));
-    // Canvas coords are center-based and y-up, so the entry's [40_000, 40_000]
-    // sits at internal (39_800, -40_150): frame it from a little up-left of that.
     let saved = HashMap::from([(
         "HEADLESS-1".to_string(),
         (CameraSeed::Camera(Point::from((39_600.0, -40_350.0))), 1.0),
@@ -837,9 +747,6 @@ fn a_withheld_restored_focus_survives_to_the_next_boot() {
     }
 }
 
-/// A carried-forward entry's focus flag belongs to a boot that's over: it's
-/// cleared on the rewrite, so flipping `restore_windows` on later can't restore
-/// focus onto a window from two sessions ago.
 #[test]
 fn a_carried_entry_loses_its_stale_focus_flag() {
     let tmp = TempDir::new();
@@ -856,7 +763,6 @@ fn a_carried_entry_loses_its_stale_focus_flag() {
     };
     session::write(&path, &envelope, false).unwrap();
 
-    // Restore off: the quit entry is carried, not materialized.
     let mut f = Fixture::with_config(config_restore(false));
     f.add_output(1, (1920, 1080));
     f.state().session_store.path = Some(path.clone());
@@ -868,7 +774,6 @@ fn a_carried_entry_loses_its_stale_focus_flag() {
         "a carried entry's flag restores no focus — it never materialized"
     );
 
-    // Dismissing the explicit stand-in arms the debounce; its flush rewrites.
     let restored = suspended_in_order(&mut f);
     assert_eq!(restored.len(), 1);
     assert_eq!(restored[0].0.identity.app_id, "keepme");
@@ -884,15 +789,11 @@ fn a_carried_entry_loses_its_stale_focus_flag() {
     );
 }
 
-/// With `restore_windows` off, an explicit entry materializes but a quit entry
-/// does not — and the quit entry is carried forward on the next rewrite, so a
-/// flag-off session never destroys the saved session.
 #[test]
 fn flag_off_materializes_explicit_and_carries_quit() {
     let tmp = TempDir::new();
     let path = tmp.path().join("session.json");
 
-    // A prior session saved one explicit + one quit entry.
     let envelope = SessionEnvelope {
         version: session::VERSION,
         bookmarks: BTreeMap::new(),
@@ -910,13 +811,10 @@ fn flag_off_materializes_explicit_and_carries_quit() {
     f.state().session_store.path = Some(path.clone());
     f.state().load_session();
 
-    // Only the explicit entry is on the canvas.
     let restored = suspended_in_order(&mut f);
     assert_eq!(restored.len(), 1);
     assert_eq!(restored[0].0.identity.app_id, "keepme");
 
-    // Dismissing it arms the debounce; the flush it queued rewrites the file,
-    // and the carried quit entry survives that rewrite.
     f.state().dismiss_suspended(restored[0].0.id);
     f.state().session_store_write_now();
     let after = session::read(&path);
@@ -925,16 +823,12 @@ fn flag_off_materializes_explicit_and_carries_quit() {
     assert_eq!(after.entries[0].origin, Origin::Quit);
 }
 
-/// Restore flipped on after a flag-off boot must not duplicate a relaunched app:
-/// the carried-forward quit entry is dropped on the next flush (the live canvas
-/// is authoritative), so the app serializes once, not twice.
 #[test]
 fn restore_flip_on_drops_carried_quit_for_relaunched_app() {
     let cache = TempDir::new();
     let tmp = TempDir::new();
     let path = tmp.path().join("session.json");
 
-    // A prior session left a quit entry for "onlyquit".
     let envelope = SessionEnvelope {
         version: session::VERSION,
         bookmarks: BTreeMap::new(),
@@ -944,7 +838,6 @@ fn restore_flip_on_drops_carried_quit_for_relaunched_app() {
     };
     session::write(&path, &envelope, false).unwrap();
 
-    // Boot with restore off: the quit entry is carried, not materialized.
     let mut f = Fixture::with_config(config_restore(false));
     f.add_output(1, (1920, 1080));
     inject_cache(&mut f, &cache, &["onlyquit"]);
@@ -956,16 +849,12 @@ fn restore_flip_on_drops_carried_quit_for_relaunched_app() {
         "nothing materializes while restore is off"
     );
 
-    // The user relaunches the app — now a live window on the canvas.
     let id = f.add_client();
     map_at(&mut f, id, "onlyquit", (400, 300), (300, 300));
 
-    // Config hot-reload flips restore on; the next flush records the live windows.
     f.state().config.session.restore_windows = RestoreWindows::StandIn;
     f.state().session_store_write_now();
 
-    // The app is written exactly once (the live window), not duplicated by the
-    // carried-forward quit entry.
     let after = session::read(&path);
     let count = after
         .entries
@@ -978,16 +867,12 @@ fn restore_flip_on_drops_carried_quit_for_relaunched_app() {
     );
 }
 
-/// Count-matched dedup: flipping restore on drops a carried quit record only for
-/// an app that actually came back. An app carried but not relaunched survives to
-/// the next boot, unaffected by the flag flip.
 #[test]
 fn restore_flip_on_preserves_unrelaunched_carried_quit() {
     let cache = TempDir::new();
     let tmp = TempDir::new();
     let path = tmp.path().join("session.json");
 
-    // A prior session left quit entries for two apps, A and B.
     let envelope = SessionEnvelope {
         version: session::VERSION,
         bookmarks: BTreeMap::new(),
@@ -1000,29 +885,24 @@ fn restore_flip_on_preserves_unrelaunched_carried_quit() {
     };
     session::write(&path, &envelope, false).unwrap();
 
-    // Boot with restore off: both quit entries carry, neither materializes.
     let mut f = Fixture::with_config(config_restore(false));
     f.add_output(1, (1920, 1080));
     inject_cache(&mut f, &cache, &["appa", "appb"]);
     f.state().session_store.path = Some(path.clone());
     f.state().load_session();
 
-    // The user relaunches only A.
     let id = f.add_client();
     map_at(&mut f, id, "appa", (400, 300), (300, 300));
 
-    // Flip restore on, then quit.
     f.state().config.session.restore_windows = RestoreWindows::StandIn;
     f.state().session_store_write_now();
 
     let after = session::read(&path);
-    // A's carried quit was deduped against the live window — a single entry.
     assert_eq!(
         after.entries.iter().filter(|e| e.app_id == "appa").count(),
         1,
         "the relaunched app is serialized once"
     );
-    // B never came back, so its carried quit survives to the next boot.
     assert!(
         after
             .entries
@@ -1032,9 +912,6 @@ fn restore_flip_on_preserves_unrelaunched_carried_quit() {
     );
 }
 
-/// With `[session].restore_camera` on, a durable per-output camera seeds a
-/// freshly connected output on fresh boot (no runtime entry). Runtime-wins is
-/// exercised by the `merge_saved_cameras` unit test.
 #[test]
 fn durable_camera_seeds_fresh_boot() {
     let tmp = TempDir::new();
@@ -1045,8 +922,6 @@ fn durable_camera_seeds_fresh_boot() {
         "HEADLESS-1".to_string(),
         SessionOutput {
             camera: [-1234.0, -5678.0],
-            // A real zoom-out value: the default `max` caps zoom at 1.0,
-            // and out-of-bounds seeds are rejected on load.
             zoom: 0.75,
         },
     );
@@ -1064,7 +939,6 @@ fn durable_camera_seeds_fresh_boot() {
     f.state().session_store.path = Some(path.clone());
     f.state().load_session();
 
-    // Fresh boot: no runtime entry for HEADLESS-1, so the durable seed applies.
     let seed = f.state().saved_camera_state_over(HashMap::new());
     let (output, _global) =
         super::headless::add_output_with_saved(f.state(), 1, (1920, 1080), &seed);
@@ -1076,7 +950,6 @@ fn durable_camera_seeds_fresh_boot() {
     assert_eq!(zoom, 0.75);
 }
 
-/// A fixture restoring cameras from the session file at `path`, loaded.
 fn camera_restoring(path: &std::path::Path) -> Fixture {
     let mut f = Fixture::with_config(config_restore(false));
     f.state().config.session.restore_camera = true;
@@ -1115,8 +988,6 @@ const VIEW_B: SessionOutput = SessionOutput {
     zoom: 0.5,
 };
 
-/// A monitor unplugged mid-session is saved at the view it was left at, not
-/// the one the file held at login, and the next login brings it back there.
 #[test]
 fn an_unplugged_monitor_is_saved_at_its_last_view() {
     let tmp = TempDir::new();
@@ -1167,8 +1038,6 @@ fn a_monitor_unplugged_mid_flight_is_saved_at_its_landing() {
     f.add_output(1, (1920, 1080));
     let out2 = f.add_output(2, (1920, 1080));
     park(&out2, VIEW_A);
-    // Holding canvas (1000, 2000) at screen (960, 540) at zoom 0.25 puts the
-    // camera at (1000 - 960 / 0.25, 2000 - 540 / 0.25).
     let landing = SessionOutput {
         camera: [-2840.0, -160.0],
         zoom: 0.25,
@@ -1209,8 +1078,6 @@ fn a_connected_monitor_is_saved_at_its_live_view() {
     assert_eq!(view_of(&back), VIEW_B);
 }
 
-/// Guard: the last monitor's placeholder stays mapped, so the file follows
-/// its live view, moved after the unplug included.
 #[test]
 fn the_last_monitor_unplugged_is_saved_at_its_placeholders_live_view() {
     let tmp = TempDir::new();
@@ -1224,12 +1091,9 @@ fn the_last_monitor_unplugged_is_saved_at_its_placeholders_live_view() {
     f.state().session_store_write_now();
 
     assert_eq!(saved_view(&path, "HEADLESS-1"), Some(VIEW_B));
-    // Retires the placeholder, which teardown counts as a leak.
     f.hotplug_output(1, (1920, 1080));
 }
 
-/// The last monitor's placeholder goes once another monitor replaces it, and
-/// the file still keeps the view that monitor was left at.
 #[test]
 fn the_last_monitor_replaced_by_another_is_saved_at_its_last_view() {
     let tmp = TempDir::new();
@@ -1261,9 +1125,6 @@ fn the_last_monitor_plugged_back_in_is_saved_at_its_placeholders_view() {
     assert_eq!(saved_view(&path, "HEADLESS-1"), Some(VIEW_B));
 }
 
-/// Another monitor replacing the last one starts where it would have, and the
-/// retired monitor keeps the view its placeholder reached, in the session file
-/// and for its own return.
 #[test]
 fn a_monitor_replacing_the_last_one_leaves_it_at_its_placeholders_view() {
     let tmp = TempDir::new();
@@ -1290,9 +1151,6 @@ fn a_monitor_replacing_the_last_one_leaves_it_at_its_placeholders_view() {
     assert_eq!(view_of(&back), VIEW_B);
 }
 
-/// The runtime state file publishes each output's viewport centre, so a seed
-/// from it restores the viewport that centre framed — at a zoom where centre
-/// and internal camera are far apart.
 #[test]
 fn center_seed_restores_the_framed_viewport() {
     let mut f = Fixture::with_config(Config::default());
@@ -1319,10 +1177,6 @@ fn center_seed_restores_the_framed_viewport() {
     assert_eq!(restored_zoom, zoom);
 }
 
-/// The seed is checked after it resolves, so the bounds guard the camera the
-/// output actually takes. A centre that is itself inside the window range but
-/// lands outside it once the half-viewport is subtracted is refused, and the
-/// output keeps its default viewport.
 #[test]
 fn a_center_seed_resolving_out_of_range_is_refused() {
     let mut f = Fixture::with_config(Config::default());
@@ -1347,9 +1201,6 @@ fn a_center_seed_resolving_out_of_range_is_refused() {
     assert_eq!(zoom, 1.0, "default zoom");
 }
 
-/// A `zoom: 0.0` centre seed (hand-edit / corruption in the runtime state file,
-/// which validates nothing itself) divides the conversion to infinity. The
-/// output falls back to its default viewport instead of taking an inf camera.
 #[test]
 fn a_corrupt_zoom_center_seed_is_refused() {
     let mut f = Fixture::with_config(Config::default());
@@ -1368,9 +1219,6 @@ fn a_corrupt_zoom_center_seed_is_refused() {
     assert_eq!(zoom, 1.0, "default zoom");
 }
 
-/// A parseable entry with out-of-range geometry (a hand-edit / flipped byte)
-/// is dropped at load — never materialized (no `Size::from` panic) and never
-/// carried forward, so it's gone from the next serialize.
 #[test]
 fn out_of_range_entry_is_dropped_and_not_carried() {
     let tmp = TempDir::new();
@@ -1391,14 +1239,12 @@ fn out_of_range_entry_is_dropped_and_not_carried() {
     let mut f = Fixture::with_config(config_restore(true));
     f.add_output(1, (1920, 1080));
     f.state().session_store.path = Some(path.clone());
-    // No panic on load; only the valid entry materializes.
     f.state().load_session();
 
     let restored = suspended_in_order(&mut f);
     assert_eq!(restored.len(), 1, "the negative-size entry was dropped");
     assert_eq!(restored[0].0.identity.app_id, "good");
 
-    // The bad entry is gone from the next serialize too (not carried forward).
     f.state().session_store_write_now();
     let after = session::read(&path);
     assert!(
@@ -1410,10 +1256,6 @@ fn out_of_range_entry_is_dropped_and_not_carried() {
     }
 }
 
-/// A schema-v1 file's `position`/`size` describe the stand-in's bare body (no
-/// chrome). Loading it converts those numbers to the v2 frame convention and
-/// deflates them back to the same body, so a v1 record materializes at exactly
-/// the rect it always described, wearing its chrome around it.
 #[test]
 fn v1_session_entry_converts_body_to_frame_on_load() {
     let tmp = TempDir::new();
@@ -1435,12 +1277,6 @@ fn v1_session_entry_converts_body_to_frame_on_load() {
     assert_eq!(restored.len(), 1);
     let (s, pos) = (restored[0].0.clone(), restored[0].1);
 
-    // The v1 numbers describe the body directly: content top-left =
-    // rule_to_internal(100, 200, (400, 300)) = (100 - 200, -200 - 150) =
-    // (-100, -350). The conversion inflates that by the 25px bar and 4px border
-    // into a frame and `materialize_entry` deflates it straight back. Reading
-    // the v1 numbers as a frame instead would shrink the body to 392×267 at
-    // (-96, -321).
     assert_eq!(
         s.size.get(),
         Size::from((400, 300)),
@@ -1451,10 +1287,6 @@ fn v1_session_entry_converts_body_to_frame_on_load() {
     f.state().dismiss_suspended(s.id);
 }
 
-/// The same visible frame as the v1 file above, but already in the v2
-/// convention: no migration runs (`envelope.version == session::VERSION`), so
-/// landing on the identical body and position proves those really are the
-/// current on-disk numbers, not an artifact of the v1 conversion.
 #[test]
 fn v2_session_entry_round_trips_unchanged() {
     let tmp = TempDir::new();
@@ -1494,11 +1326,6 @@ fn v2_session_entry_round_trips_unchanged() {
     f.state().dismiss_suspended(s.id);
 }
 
-/// A version this build doesn't recognize (too new, or garbled) is
-/// quarantined at the `AsciiWm::load_session` boundary, not just at the
-/// lower-level `session::read` the lib-crate unit tests already cover:
-/// nothing materializes, and the bad file is renamed aside rather than
-/// silently misread.
 #[test]
 fn unknown_session_version_is_quarantined_on_load() {
     let tmp = TempDir::new();
@@ -1521,9 +1348,6 @@ fn unknown_session_version_is_quarantined_on_load() {
     );
 }
 
-/// A `zoom: 0.0` durable seed (hand-edit / corruption) is filtered at load, so
-/// the output connects with its default camera/zoom — no inf/NaN viewport — and
-/// the next serialize writes the live sane value, self-healing across restarts.
 #[test]
 fn invalid_zoom_seed_is_ignored_and_reserializes_sane() {
     let tmp = TempDir::new();
@@ -1551,7 +1375,6 @@ fn invalid_zoom_seed_is_ignored_and_reserializes_sane() {
     f.state().session_store.path = Some(path.clone());
     f.state().load_session();
 
-    // The invalid seed was dropped from the durable cameras entirely.
     assert!(
         !f.state()
             .session_store
@@ -1560,7 +1383,6 @@ fn invalid_zoom_seed_is_ignored_and_reserializes_sane() {
         "zoom 0.0 seed filtered out"
     );
 
-    // The output connects with the default centered camera/zoom.
     let seed = f.state().saved_camera_state_over(HashMap::new());
     let (output, _global) =
         super::headless::add_output_with_saved(f.state(), 1, (1920, 1080), &seed);
@@ -1571,7 +1393,6 @@ fn invalid_zoom_seed_is_ignored_and_reserializes_sane() {
     assert_eq!(zoom, 1.0, "default zoom, not 0.0");
     assert_eq!(camera, Point::from((-960.0, -540.0)));
 
-    // The next serialize records the live sane zoom, not the corrupt 0.0.
     f.state().session_store.path = Some(path.clone());
     f.state().session_store_write_now();
     let after = session::read(&path);
@@ -1582,9 +1403,6 @@ fn invalid_zoom_seed_is_ignored_and_reserializes_sane() {
     );
 }
 
-/// With `restore_camera` off, a durable per-output camera is not
-/// seeded — the output connects at its default centered camera — while saved
-/// windows still materialize.
 #[test]
 fn restore_camera_off_skips_seed_but_materializes_windows() {
     let tmp = TempDir::new();
@@ -1602,8 +1420,6 @@ fn restore_camera_off_skips_seed_but_materializes_windows() {
         version: session::VERSION,
         bookmarks: BTreeMap::new(),
         saved_at: 0,
-        // An Explicit entry materializes regardless of restore_windows, so this
-        // isolates the camera flag.
         entries: vec![entry(1, "good", Origin::Explicit)],
         outputs,
     };
@@ -1614,8 +1430,6 @@ fn restore_camera_off_skips_seed_but_materializes_windows() {
     f.state().session_store.path = Some(path.clone());
     f.state().load_session();
 
-    // The durable camera is still stashed (so the write side can carry it
-    // forward), but withheld from a connecting output while the flag is off.
     assert!(
         f.state()
             .session_store
@@ -1629,14 +1443,10 @@ fn restore_camera_off_skips_seed_but_materializes_windows() {
             .contains_key("HEADLESS-1"),
         "restore off withholds the durable seed from a connecting output"
     );
-    // The saved window still came back.
     let restored = suspended_in_order(&mut f);
     assert_eq!(restored.len(), 1, "the saved window materialized");
     assert_eq!(restored[0].0.identity.app_id, "good");
 
-    // The output connects at its default centered camera, not the saved one:
-    // the real connect path seeds from `saved_camera_state`, which gates the
-    // durable seed off.
     let seed = f.state().saved_camera_state_over(HashMap::new());
     let (output, _global) =
         super::headless::add_output_with_saved(f.state(), 1, (1920, 1080), &seed);
@@ -1656,16 +1466,11 @@ fn restore_camera_off_skips_seed_but_materializes_windows() {
     }
 }
 
-/// With `restore_camera` off, a durable camera for an output that is NOT
-/// connected this session survives a steady-state rewrite — the write side
-/// carries it forward, so flipping the flag on later still restores it (the
-/// docs' "cameras are always saved regardless" promise).
 #[test]
 fn restore_camera_off_preserves_disconnected_output_camera() {
     let tmp = TempDir::new();
     let path = tmp.path().join("session.json");
 
-    // A camera for an external monitor that won't be connected this boot.
     let mut outputs = BTreeMap::new();
     outputs.insert(
         "HEADLESS-2".to_string(),
@@ -1685,12 +1490,10 @@ fn restore_camera_off_preserves_disconnected_output_camera() {
 
     let mut f = Fixture::with_config(config_camera_off());
     assert!(!f.state().config.session.restore_camera);
-    // Only HEADLESS-1 connects; HEADLESS-2 stays absent this session.
     f.add_output(1, (1920, 1080));
     f.state().session_store.path = Some(path.clone());
     f.state().load_session();
 
-    // A steady-state rewrite — what any suspend / dismiss / move triggers.
     f.state().session_store_write_now();
 
     let after = session::read(&path);
@@ -1702,19 +1505,11 @@ fn restore_camera_off_preserves_disconnected_output_camera() {
     assert_eq!(saved.zoom, 0.75);
 }
 
-/// Move `output`'s camera by `(dx, dy)` the way an interactive pan grab does:
-/// straight into `output_state`, the route `set_camera_on`'s own doc records as
-/// bypassing it.
 fn pan_output(output: &smithay::output::Output, dx: f64, dy: f64) {
     let mut os = crate::state::output_state(output);
     os.camera += Point::from((dx, dy));
 }
 
-/// A pan arms the debounced write, so a session where the user only moved the
-/// viewport still persists it; a sub-pixel nudge is float jitter and must not.
-/// Each half flushes first — `dirty` is set by plenty of unrelated paths and
-/// cleared only by a flush, so an unflushed "assert dirty" would pass with no
-/// watcher at all.
 #[test]
 fn a_pan_arms_the_debounce_and_a_jitter_nudge_does_not() {
     let tmp = TempDir::new();
@@ -1741,7 +1536,6 @@ fn a_pan_arms_the_debounce_and_a_jitter_nudge_does_not() {
     );
 }
 
-/// The same pair for zoom, whose threshold is far finer than the camera's.
 #[test]
 fn a_zoom_change_arms_the_debounce_and_a_finer_one_does_not() {
     let tmp = TempDir::new();
@@ -1767,9 +1561,6 @@ fn a_zoom_change_arms_the_debounce_and_a_finer_one_does_not() {
     );
 }
 
-/// Sub-threshold steps are measured against the last *armed* camera, not the
-/// previous tick's: a slow continuous pan accumulates into an arming delta
-/// instead of creeping across the canvas unrecorded.
 #[test]
 fn sub_threshold_drift_accumulates_until_it_arms() {
     let tmp = TempDir::new();
@@ -1794,16 +1585,9 @@ fn sub_threshold_drift_accumulates_until_it_arms() {
         "0.6px of accumulated drift crosses the threshold"
     );
 
-    // Cancels the debounce timer the drift armed; `debug_counters` has no entry
-    // for event-loop timers, so the teardown baseline would not catch one.
     f.state().session_store_write_now();
 }
 
-/// Viewport motion coalesces on the longer interval. Panning is this canvas's
-/// primary interaction, and at the window interval a sustained pan would rewrite
-/// the file once a second for the whole gesture. The four interval scenarios
-/// assert which side of `WRITE_DEBOUNCE` a debounce landed on rather than any
-/// absolute value — the timer is a real calloop one with no injectable clock.
 #[test]
 fn a_pan_arms_the_long_camera_debounce() {
     let tmp = TempDir::new();
@@ -1812,9 +1596,6 @@ fn a_pan_arms_the_long_camera_debounce() {
     f.state().session_store.path = Some(tmp.path().join("session.json"));
     f.pump(1);
 
-    // Flush first: plenty of paths arm the short interval and only a flush
-    // disarms, so an unflushed reading would measure whatever was already
-    // pending instead of the pan.
     f.state().session_store_write_now();
     pan_output(&output, 40.0, -25.0);
     f.pump(1);
@@ -1827,8 +1608,6 @@ fn a_pan_arms_the_long_camera_debounce() {
     f.state().session_store_write_now();
 }
 
-/// A window mutation keeps the short interval: it is a discrete change the user
-/// expects to survive, where a camera is continuous and self-correcting.
 #[test]
 fn a_window_mutation_arms_the_short_debounce() {
     let tmp = TempDir::new();
@@ -1851,9 +1630,6 @@ fn a_window_mutation_arms_the_short_debounce() {
     f.state().session_store_write_now();
 }
 
-/// A window mutation arriving mid-pan pulls the pending write back in: the
-/// nearer deadline wins, so a discrete change is never held for the camera's
-/// sake.
 #[test]
 fn a_window_mutation_shortens_a_pending_camera_debounce() {
     let tmp = TempDir::new();
@@ -1884,10 +1660,6 @@ fn a_window_mutation_shortens_a_pending_camera_debounce() {
     f.state().session_store_write_now();
 }
 
-/// Not the other way round: a camera move while a window mutation is pending
-/// leaves that deadline where it is instead of pushing the write out to the
-/// camera interval — otherwise a pan started right after a dismiss would delay
-/// it by four seconds.
 #[test]
 fn a_pan_does_not_extend_a_pending_window_debounce() {
     let tmp = TempDir::new();
@@ -1918,9 +1690,6 @@ fn a_pan_does_not_extend_a_pending_window_debounce() {
     f.state().session_store_write_now();
 }
 
-/// A connecting output only seeds the watcher's baseline — it does not arm.
-/// Otherwise every boot would leave a pending debounce behind the outputs it
-/// came up with.
 #[test]
 fn a_connecting_output_seeds_the_watcher_without_arming() {
     let tmp = TempDir::new();
@@ -1936,8 +1705,6 @@ fn a_connecting_output_seeds_the_watcher_without_arming() {
     );
 }
 
-/// With persistence off, a pan must not leave a debounce armed for a write that
-/// can never happen.
 #[test]
 fn no_session_path_never_arms_on_a_pan() {
     let mut f = Fixture::new();
@@ -1952,9 +1719,6 @@ fn no_session_path_never_arms_on_a_pan() {
     );
 }
 
-/// The write side records cameras unconditionally: a session that only panned,
-/// with `restore_camera` off and no window ever touched, still has its viewport
-/// in the file. What the watcher exists to get written.
 #[test]
 fn a_pan_alone_reaches_the_file() {
     let tmp = TempDir::new();
@@ -1970,8 +1734,6 @@ fn a_pan_alone_reaches_the_file() {
     pan_output(&output, 400.0, 300.0);
     f.pump(1);
     assert!(f.state().session_store_dirty(), "the pan armed the write");
-    // The debounce is a real 1s calloop timer with no injectable clock, so drive
-    // the flush it would run rather than waiting it out.
     f.state().session_store_write_now();
 
     let saved = session::read(&path);
@@ -1983,9 +1745,6 @@ fn a_pan_alone_reaches_the_file() {
     assert!(saved.entries.is_empty(), "no window was ever touched");
 }
 
-/// Multi-output: a pan on the second monitor arms, and unplugging it drops its
-/// baseline rather than arming — so a replug seeds afresh instead of diffing
-/// the new camera against one from before the unplug.
 #[test]
 fn a_second_output_arms_on_its_own_pan_and_re_seeds_after_a_replug() {
     let tmp = TempDir::new();
@@ -2031,11 +1790,6 @@ fn a_second_output_arms_on_its_own_pan_and_re_seeds_after_a_replug() {
     f.state().session_store_write_now();
 }
 
-/// Moving the focus arms the debounce, so the restored focus is as of the last
-/// focus change rather than as of the last window the user happened to move.
-/// Re-focusing what is already focused must not: `raise_and_focus` re-seats the
-/// same intent on every click, and without the guard a user clicking one window
-/// would rewrite the file once a second forever.
 #[test]
 fn focusing_another_window_arms_the_debounce_and_re_focusing_does_not() {
     let cache = TempDir::new();
@@ -2050,8 +1804,6 @@ fn focusing_another_window_arms_the_debounce_and_re_focusing_does_not() {
     map_at(&mut f, b, "beta", (200, 200), (100, -200));
     let alpha = window_by_app_id(&mut f, "alpha").unwrap();
 
-    // Path last, then a pump, so the watcher seeds its baseline from wherever
-    // placement left the camera and only the focus change is left to measure.
     f.state().session_store.path = Some(tmp.path().join("session.json"));
     f.pump(1);
 
@@ -2075,8 +1827,6 @@ fn focusing_another_window_arms_the_debounce_and_re_focusing_does_not() {
     );
 }
 
-/// The stand-in half of the same contract: focus on a suspended window is
-/// recorded too, and it moves through its own setter.
 #[test]
 fn focusing_a_stand_in_arms_the_debounce_and_re_focusing_does_not() {
     let tmp = TempDir::new();
@@ -2111,18 +1861,9 @@ fn focusing_a_stand_in_arms_the_debounce_and_re_focusing_does_not() {
 
     f.state().dismiss_suspended(first);
     f.state().dismiss_suspended(second);
-    // Cancels the debounce the dismissals armed; the teardown baseline covers
-    // the stage, not the event loop's timers.
     f.state().session_store_write_now();
 }
 
-/// The third write site: `focus_changed` rewrites the intent for focus seated
-/// on the keyboard directly, which is the only route the dead-intent history
-/// recovery takes. The launcher shape reaches it — an exclusive layer holds the
-/// seat focus while the intended window dies, so the destroy's focus-follow
-/// (which wants the seat focus or the history head) never fires and leaves the
-/// intent pointing at a dead surface; the recovery to the survivor then happens
-/// inside the layer's teardown, with no setter involved.
 #[test]
 fn the_history_recovery_after_a_layer_teardown_arms_the_debounce() {
     use smithay::utils::IsAlive;
@@ -2137,8 +1878,6 @@ fn the_history_recovery_after_a_layer_teardown_arms_the_debounce() {
     let survivor = window_by_app_id(&mut f, "survivor").unwrap();
     let doomed = window_by_app_id(&mut f, "doomed").unwrap();
 
-    // The last real focus change is on the survivor, so it — not the window
-    // about to die — is the history head.
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&survivor, serial);
 
@@ -2159,8 +1898,6 @@ fn the_history_recovery_after_a_layer_teardown_arms_the_debounce() {
     layer.ack_last_and_commit();
     f.double_roundtrip(id);
 
-    // Hover under the launcher moves the intent while the layer keeps the seat
-    // focus — the case the setter's doc comment is written for.
     let serial = SERIAL_COUNTER.next_serial();
     f.state()
         .set_window_focus(Some(FocusTarget(server_surface(&doomed))), serial);
@@ -2194,11 +1931,6 @@ fn the_history_recovery_after_a_layer_teardown_arms_the_debounce() {
     f.state().session_store_write_now();
 }
 
-/// A create and a dismiss only *arm* the debounce — neither rebuilds the
-/// envelope from inside its handler, because the conversion runs from
-/// `toplevel_destroyed`, which a logout reaches with the stage already
-/// draining. The flush the timer would run is what puts either change in the
-/// file. Drives the real conversion path, not the test-only insertion hook.
 #[test]
 fn create_and_dismiss_arm_the_debounce() {
     let cache = TempDir::new();
@@ -2217,10 +1949,8 @@ fn create_and_dismiss_arm_the_debounce() {
     f.state().raise_and_focus(&window, serial);
     let surface = f.client(id).state.windows[0].surface.clone();
 
-    // Mapping the window already set the flag, and only a flush clears it.
     f.state().session_store_write_now();
 
-    // Suspend → convert.
     f.state()
         .execute_action(&asciiwm::config::Action::SuspendWindow);
     f.client(id).window(&surface).destroy();
@@ -2232,7 +1962,6 @@ fn create_and_dismiss_arm_the_debounce() {
          destroy handler"
     );
 
-    // What that debounce writes when it comes due.
     f.state().session_store_write_now();
     let after_create = session::read(&path);
     assert_eq!(after_create.entries.len(), 1);
@@ -2254,11 +1983,6 @@ fn create_and_dismiss_arm_the_debounce() {
     );
 }
 
-/// A steady-state flush records live windows, not just suspended stand-ins:
-/// the crash-recovery contract, and — since a signal writes nothing at
-/// shutdown — the only thing a logout leaves behind. A SIGKILL lands with the
-/// canvas as of the last flush in the file instead of an empty rewrite that
-/// erases the prior session.
 #[test]
 fn steady_state_flush_writes_live_windows() {
     let cache = TempDir::new();
@@ -2277,8 +2001,6 @@ fn steady_state_flush_writes_live_windows() {
 
     f.state().session_store_write_now();
 
-    // Both live windows, in z-order, as quit records at their shrunken-body
-    // rects.
     let saved = session::read(&path);
     assert_eq!(saved.entries.len(), 2);
     assert_eq!(saved.entries[0].app_id, "alpha");
@@ -2289,8 +2011,6 @@ fn steady_state_flush_writes_live_windows() {
     assert_eq!(saved.entries[1].size, [200, 200]);
     assert!(saved.entries.iter().all(|e| e.origin == Origin::Quit));
 
-    // The flush is a true steady-state write: the file loads back into a fresh
-    // compositor, so a crash mid-session recovers the canvas.
     let mut f = Fixture::with_config(config_restore(true));
     f.add_output(1, (1920, 1080));
     f.state().session_store.path = Some(path.clone());
@@ -2304,9 +2024,6 @@ fn steady_state_flush_writes_live_windows() {
     }
 }
 
-/// Closing a live window drops it from the steady-state file: the teardown
-/// arms the same debounce as a create, so a crash after a manual close cannot
-/// resurrect a window the user already dismissed.
 #[test]
 fn closing_a_live_window_drops_it_from_the_steady_state_file() {
     let cache = TempDir::new();
@@ -2325,7 +2042,6 @@ fn closing_a_live_window_drops_it_from_the_steady_state_file() {
     f.state().session_store_write_now();
     assert_eq!(session::read(&path).entries.len(), 2);
 
-    // The user closes beta; the client teardown unmaps it and arms the debounce.
     f.client(b).window(&b_surface).destroy();
     f.roundtrip(b);
     f.dispatch();
@@ -2337,15 +2053,6 @@ fn closing_a_live_window_drops_it_from_the_steady_state_file() {
     assert_eq!(saved.entries[0].position, [700, -650]);
 }
 
-/// A logout SIGTERMs the clients and the compositor together, so client
-/// teardown runs while the compositor is still up: it must leave the file
-/// exactly as the last flush wrote it, killed windows included.
-///
-/// The dirty flag is the load-bearing half. The content on its own proves
-/// nothing — the fixture cannot drive the signal that ends a logout — but any
-/// synchronous rebuild reached from the teardown would both clear the flag and
-/// write the drained stage, so the pair says the file is still the earlier
-/// write and the teardown only armed the debounce.
 #[test]
 fn a_teardown_that_kills_clients_leaves_the_saved_session_intact() {
     let cache = TempDir::new();
@@ -2355,8 +2062,6 @@ fn a_teardown_that_kills_clients_leaves_the_saved_session_intact() {
     let config = config("[session]\nrestore_windows = true\nrestore_bookmarks = true\n");
     let mut f = Fixture::with_config(config);
     let output = f.add_output(1, (1920, 1080));
-    // Without a resolvable identity for every app, `live_window_entry` records
-    // nothing and every assertion below passes against an empty file.
     inject_cache(&mut f, &cache, &["alpha", "beta", "gamma"]);
     f.state().session_store.path = Some(path.clone());
     f.state().bookmarks.insert("desk".into(), [12.0, -34.0]);
@@ -2370,14 +2075,11 @@ fn a_teardown_that_kills_clients_leaves_the_saved_session_intact() {
     pan_output(&output, 120.0, -80.0);
     f.pump(1);
 
-    // The last durable write before the logout.
     f.state().session_store_write_now();
     let before = session::read(&path);
     assert_eq!(before.entries.len(), 3, "precondition: all three are saved");
     let camera = crate::state::output_state(&output).camera;
 
-    // Two of the three clients die while the compositor keeps running, as a
-    // logout's SIGTERM makes them.
     f.kill_client(a);
     f.kill_client(b);
     f.pump(10);
@@ -2404,20 +2106,9 @@ fn a_teardown_that_kills_clients_leaves_the_saved_session_intact() {
     );
     assert_eq!(after.bookmarks["desk"], [12.0, -34.0]);
 
-    // Cancels the debounce the teardown armed; `debug_counters` has no entry
-    // for event-loop timers, so the teardown baseline would not catch one.
     f.state().session_store_write_now();
 }
 
-/// The same race under `suspend_on_close`, which the default config cannot
-/// catch: the conversion runs from `toplevel_destroyed` and cannot tell a
-/// user's close from a logout killing the client, so a synchronous rebuild
-/// there rewrites the file from whatever is left on the stage.
-///
-/// One per-app rule is enough to reach it, so that is what this uses: alpha's
-/// disconnect really does leave the stage, beta's converts. The two kills are
-/// sequenced rather than batched because a real logout's dispatch order is
-/// epoll's — this pins the order that loses data, instead of hoping for it.
 #[test]
 fn a_suspend_on_close_conversion_during_teardown_does_not_rewrite_the_file() {
     let cache = TempDir::new();
@@ -2445,7 +2136,6 @@ fn a_suspend_on_close_conversion_during_teardown_does_not_rewrite_the_file() {
     let before = session::read(&path);
     assert_eq!(before.entries.len(), 3, "precondition: all three are saved");
 
-    // alpha leaves the stage first…
     f.kill_client(a);
     f.pump(10);
     assert_eq!(
@@ -2454,7 +2144,6 @@ fn a_suspend_on_close_conversion_during_teardown_does_not_rewrite_the_file() {
         "precondition: the unruled app really closed instead of converting"
     );
 
-    // …then beta's disconnect converts it, from a stage alpha has already left.
     f.kill_client(b);
     f.pump(10);
     let sid = suspended_in_order(&mut f)
@@ -2474,9 +2163,6 @@ fn a_suspend_on_close_conversion_during_teardown_does_not_rewrite_the_file() {
     f.state().session_store_write_now();
 }
 
-/// A debounce armed just before a client dies flushes the stage as it is when
-/// the timer comes due, not as it was when the move armed it — the kill variant
-/// of the graceful-close case above.
 #[test]
 fn a_debounce_armed_before_a_kill_flushes_without_the_killed_window() {
     let cache = TempDir::new();
@@ -2494,8 +2180,6 @@ fn a_debounce_armed_before_a_kill_flushes_without_the_killed_window() {
     map_at(&mut f, b, "beta", (200, 200), (-300, 100));
     f.state().session_store_write_now();
 
-    // The user drags beta, arming the debounce; then its client is killed
-    // before the second is up.
     let beta = window_by_app_id(&mut f, "beta").unwrap();
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&beta, serial);
@@ -2523,8 +2207,6 @@ fn a_debounce_armed_before_a_kill_flushes_without_the_killed_window() {
     assert_eq!(saved.entries[0].position, [700, -650]);
 }
 
-/// A view moved seconds before the Quit action is still on the camera
-/// debounce; Quit runs that write, so the next start opens where it was left.
 #[test]
 fn a_view_moved_just_before_quit_comes_back_at_the_next_start() {
     let tmp = TempDir::new();
@@ -2550,9 +2232,6 @@ fn a_view_moved_just_before_quit_comes_back_at_the_next_start() {
     assert_eq!(view_of(&back), VIEW_B);
 }
 
-/// A Quit that shares its batch with a logout's client teardown finds saved
-/// windows gone from the stage, and drops the pending write rather than
-/// saving the drained stage over the file.
 #[test]
 fn quit_after_recorded_windows_died_keeps_the_file() {
     let cache = TempDir::new();
@@ -2591,8 +2270,6 @@ fn quit_after_recorded_windows_died_keeps_the_file() {
     );
 }
 
-/// A window nudged within the last second is still on the short debounce; Quit
-/// runs that write, so the file holds the window where it was left.
 #[test]
 fn a_window_moved_just_before_quit_is_restored_where_it_was_left() {
     let cache = TempDir::new();
@@ -2629,8 +2306,6 @@ fn a_window_moved_just_before_quit_is_restored_where_it_was_left() {
     assert_eq!(saved[0].position, [before[0] + i64::from(moved), before[1]]);
 }
 
-/// A pan that lands in the same loop iteration as Quit has not reached the
-/// camera watcher, so Quit has to look at the view itself.
 #[test]
 fn a_pan_in_the_same_iteration_as_quit_is_saved() {
     let tmp = TempDir::new();
@@ -2646,9 +2321,6 @@ fn a_pan_in_the_same_iteration_as_quit_is_saved() {
     assert_eq!(saved_view(&path, "HEADLESS-1"), Some(VIEW_B));
 }
 
-/// A close under `suspend_on_close` turns a saved live window into a stand-in
-/// that keeps its stage id, so the window is still there but no longer a live
-/// one. Quit keeps the file rather than saving a stage that is being torn down.
 #[test]
 fn quit_after_a_suspend_on_close_conversion_keeps_the_file() {
     let cache = TempDir::new();
@@ -2668,7 +2340,6 @@ fn quit_after_a_suspend_on_close_conversion_keeps_the_file() {
     map_at(&mut f, a, "alpha", (400, 300), (500, 500));
     let b = f.add_client();
     map_at(&mut f, b, "beta", (200, 200), (-300, 100));
-    // A young window that closes is removed, not converted.
     f.touch_all_windows();
     f.state().session_store_write_now();
     let before = session::read(&path);
@@ -2690,13 +2361,10 @@ fn quit_after_a_suspend_on_close_conversion_keeps_the_file() {
 
     assert_eq!(session::read(&path).entries, before.entries);
 
-    // A stand-in left on the stage fails the teardown's leak check.
     let sid = suspended_in_order(&mut f)[0].0.id;
     f.state().dismiss_suspended(sid);
 }
 
-/// A window relaunched from the file is the file's only record of itself until
-/// this run writes. If its client dies first, Quit still keeps that record.
 #[test]
 fn a_relaunched_window_killed_before_the_first_write_keeps_its_record() {
     let cache = TempDir::new();
@@ -2731,7 +2399,6 @@ fn a_relaunched_window_killed_before_the_first_write_keeps_its_record() {
         window_by_app_id(&mut f, "alpha").is_some() && suspended_in_order(&mut f).is_empty(),
         "precondition: the relaunched window adopted the stand-in's slot"
     );
-    // An untouched adopter that closes hands its slot back to the stand-in.
     f.touch_all_windows();
 
     f.kill_client(a);
@@ -2746,10 +2413,6 @@ fn a_relaunched_window_killed_before_the_first_write_keeps_its_record() {
     assert_eq!(session::read(&path).entries, before.entries);
 }
 
-/// Under `suspend_on_close`, a relaunched window that closes before this run
-/// writes leaves a new stand-in in the slot of the one it adopted. Quit keeps
-/// the record from the file, which relaunches at the next start, rather than
-/// saving the new stand-in, which waits for the user.
 #[test]
 fn a_restored_stand_in_replaced_by_another_before_the_first_write_keeps_its_record() {
     let cache = TempDir::new();
@@ -2780,7 +2443,6 @@ fn a_restored_stand_in_replaced_by_another_before_the_first_write_keeps_its_reco
     let surface = begin_window(&mut f, a, "alpha");
     present_token(&mut f, a, &surface, token);
     finish_window(&mut f, a, &surface, (400, 300));
-    // An untouched adopter that closes hands its slot back to the stand-in.
     f.touch_all_windows();
     f.kill_client(a);
     f.pump(10);
@@ -2798,12 +2460,9 @@ fn a_restored_stand_in_replaced_by_another_before_the_first_write_keeps_its_reco
         "the file keeps the relaunching record"
     );
 
-    // A stand-in left on the stage fails the teardown's leak check.
     f.state().dismiss_suspended(standins[0].0.id);
 }
 
-/// With nothing changed since the last write, Quit has nothing to save and
-/// leaves the file alone.
 #[test]
 fn quit_with_nothing_pending_writes_nothing() {
     let cache = TempDir::new();
@@ -2828,9 +2487,6 @@ fn quit_with_nothing_pending_writes_nothing() {
     assert!(!path.exists());
 }
 
-/// Quit does not leave fullscreen first: the write sees the fullscreen record
-/// and saves the rect the window had before it, not the screen-sized one the
-/// client still reports.
 #[test]
 fn quit_from_fullscreen_saves_the_windowed_rect() {
     let cache = TempDir::new();
@@ -2855,7 +2511,6 @@ fn quit_from_fullscreen_saves_the_windowed_rect() {
         "precondition: the window is fullscreen"
     );
     f.state().session_store_mark_dirty();
-    // A Quit that left fullscreen first would keep the file, not write it.
     std::fs::remove_file(&path).unwrap();
 
     f.state().execute_action(&asciiwm::config::Action::Quit);
@@ -2865,9 +2520,6 @@ fn quit_from_fullscreen_saves_the_windowed_rect() {
     assert_eq!((saved.position, saved.size), (before.position, before.size));
 }
 
-/// A client that left fullscreen still reports the screen size until it
-/// commits the size the exit sent. Quit in that gap keeps the file rather than
-/// saving the window screen-sized.
 #[test]
 fn quit_right_after_leaving_fullscreen_keeps_the_file() {
     let cache = TempDir::new();
@@ -2907,8 +2559,6 @@ fn quit_right_after_leaving_fullscreen_keeps_the_file() {
     );
 }
 
-/// A client that leaves fullscreen and settles at a size of its own instead of
-/// the one it had before: that size is a change to save, and Quit saves it.
 #[test]
 fn a_size_settled_after_leaving_fullscreen_is_saved_by_quit() {
     let cache = TempDir::new();
@@ -2939,9 +2589,6 @@ fn a_size_settled_after_leaving_fullscreen_is_saved_by_quit() {
     assert_eq!(session::read(&path).entries[0].size, [500, 350]);
 }
 
-/// A relaunched window whose client takes a size of its own instead of the one
-/// the adopt sent never settles its adopt. Quit still saves, at the size the
-/// window draws.
 #[test]
 fn an_adopted_window_that_never_settled_does_not_stop_the_save() {
     let cache = TempDir::new();
@@ -2989,14 +2636,9 @@ fn an_adopted_window_that_never_settled_does_not_stop_the_save() {
         [("alpha", [800, 600])],
         "Quit saved the window at the size it draws"
     );
-    // An untouched adopter closing at teardown would hand its slot back to a
-    // stand-in that fails the leak check.
     f.touch_all_windows();
 }
 
-/// Under `suspend_on_close`, a logout that kills apps the session never saved
-/// turns each into a stand-in. Quit keeps the file rather than saving a
-/// stand-in for every app the logout closed.
 #[test]
 fn closes_that_leave_stand_ins_behind_keep_the_file() {
     let cache = TempDir::new();
@@ -3012,7 +2654,6 @@ fn closes_that_leave_stand_ins_behind_keep_the_file() {
     map_at(&mut f, a, "alpha", (400, 300), (500, 500));
     let b = f.add_client();
     map_at(&mut f, b, "beta", (200, 200), (-300, 100));
-    // A young window that closes is removed, not converted.
     f.touch_all_windows();
     f.state().session_store_write_now();
     let before = session::read(&path);
@@ -3034,14 +2675,11 @@ fn closes_that_leave_stand_ins_behind_keep_the_file() {
         "no stand-in is saved for the apps the logout closed"
     );
 
-    // A stand-in left on the stage fails the teardown's leak check.
     for (s, _) in suspended_in_order(&mut f) {
         f.state().dismiss_suspended(s.id);
     }
 }
 
-/// A window the last write never saw closes without leaving a stand-in: no
-/// saved window is lost, so Quit still saves the move made just before it.
 #[test]
 fn a_never_saved_window_closing_before_quit_does_not_stop_the_save() {
     let cache = TempDir::new();
@@ -3087,9 +2725,6 @@ fn a_never_saved_window_closing_before_quit_does_not_stop_the_save() {
     );
 }
 
-/// A fullscreen parks the view at zoom 1; the session saves the view the exit
-/// returns to, from Quit and from the debounced write alike, so the next start
-/// opens where the user was.
 #[test]
 fn quit_from_fullscreen_opens_the_next_start_on_the_view_from_before_it() {
     let tmp = TempDir::new();
@@ -3139,8 +2774,6 @@ fn quit_from_fullscreen_opens_the_next_start_on_the_view_from_before_it() {
     assert_eq!(view_of(&back), VIEW_B);
 }
 
-/// Each output is saved at its own view: a pan on one is saved while the other
-/// is fullscreen, and the fullscreen one keeps the view from before it.
 #[test]
 fn a_pan_beside_a_fullscreen_output_is_saved_with_both_views() {
     let tmp = TempDir::new();
@@ -3176,8 +2809,6 @@ fn a_pan_beside_a_fullscreen_output_is_saved_with_both_views() {
     );
 }
 
-/// The view a fullscreen parks is not one the session saves, so entering it
-/// leaves nothing to write.
 #[test]
 fn entering_fullscreen_does_not_arm_the_debounce() {
     let tmp = TempDir::new();
@@ -3204,8 +2835,6 @@ fn entering_fullscreen_does_not_arm_the_debounce() {
     );
 }
 
-/// A pin is saved against the output's saved view, so a fullscreen on its
-/// output does not change where it comes back.
 #[test]
 fn a_pin_is_saved_in_the_same_place_while_another_window_is_fullscreen() {
     let cache = TempDir::new();
@@ -3248,10 +2877,6 @@ fn a_pin_is_saved_in_the_same_place_while_another_window_is_fullscreen() {
     assert_eq!(pinned_at(&path), before);
 }
 
-/// The IPC `resize` verb (and the grow/shrink steps behind it) settles on the
-/// client's answering commit, which arms the session-store debounce like a grab
-/// resize's settle does — a crash after `msg resize` restores the new size, not
-/// the pre-resize one.
 #[test]
 fn ipc_resize_of_a_live_window_persists_at_steady_state() {
     let cache = TempDir::new();
@@ -3281,24 +2906,16 @@ fn ipc_resize_of_a_live_window_persists_at_steady_state() {
             height: 500,
         })
     );
-    // Deliver the configure the request queued before adopting it, or the
-    // client takes the stale map-time configure (an empty size) for the new one.
     f.roundtrip(id);
     super::adopt_last_configure(&mut f, id, &surface);
     f.dispatch();
 
-    // The answering commit armed the debounce; flush straight through and the
-    // new size is what a crash would restore.
     f.state().session_store_write_now();
     let saved = session::read(&path);
     assert_eq!(saved.entries.len(), 1);
     assert_eq!(saved.entries[0].size, [600, 500]);
 }
 
-/// The `csd` flag round-trips through session.json: a CSD window suspends to a
-/// stand-in that records its client-decorated origin, the durable write keeps
-/// it, and a fresh compositor materializes it as CSD-origin regardless of its
-/// own decoration default.
 #[test]
 fn csd_flag_round_trips_through_session() {
     let cache = TempDir::new();
@@ -3321,12 +2938,8 @@ fn csd_flag_round_trips_through_session() {
         f.client(id).window(&surface).destroy();
         f.roundtrip(id);
         f.dispatch();
-        // The conversion only armed the debounce; run the flush it queued.
         f.state().session_store_write_now();
 
-        // Tear the stand-in down cleanly for the fixture baseline, but keep the
-        // durable file (clear the path so the dismiss's debounce can't rewrite
-        // it empty).
         let sid = suspended_in_order(&mut f)[0].0.id;
         f.state().session_store.path = None;
         f.state().dismiss_suspended(sid);
@@ -3339,9 +2952,6 @@ fn csd_flag_round_trips_through_session() {
         "the file records the CSD-origin stand-in"
     );
 
-    // A fresh compositor whose default leaves decorations to the compositor
-    // still materializes it CSD-origin: the flag rides on the entry, not the
-    // restoring config.
     let mut f = Fixture::with_config(config(
         "[session]\nrestore_windows = true\n[decorations]\ndefault_mode = \"minimal\"\n",
     ));
@@ -3355,15 +2965,10 @@ fn csd_flag_round_trips_through_session() {
     f.state().dismiss_suspended(restored[0].0.id);
 }
 
-/// A winit dev session skips persistence entirely unless overridden, and a
-/// fixture without an injected path likewise never writes.
 #[test]
 fn no_path_disables_persistence() {
     let mut f = Fixture::with_config(config_restore(true));
     f.add_output(1, (1920, 1080));
-    // No path injected: the flush is a no-op that touches no file, and the arm
-    // neither sets the flag nor registers a debounce timer — which nothing else
-    // would catch, since `debug_counters` tracks neither of those.
     f.state().session_store.path = None;
     f.state().session_store_write_now();
     f.state().session_store_mark_dirty();
@@ -3373,10 +2978,6 @@ fn no_path_disables_persistence() {
     );
 }
 
-/// A `restore_windows = false` rule keeps its app's live window out of the
-/// durable save even with the global flag on, while an unruled app's live
-/// window still saves — proving the exclusion is the rule, not a missing
-/// desktop entry or some other blanket ineligibility.
 #[test]
 fn restore_windows_false_rule_excludes_matching_app_from_the_durable_save() {
     let cache = TempDir::new();
@@ -3410,10 +3011,6 @@ fn restore_windows_false_rule_excludes_matching_app_from_the_durable_save() {
     );
 }
 
-/// A `restore_windows = false` rule keeps a pre-existing `Quit` record from
-/// materializing at load, but the record is carried forward inert (re-emitted,
-/// not destroyed) since a carried entry is never itself materialized. The two
-/// non-matching apps flanking it in the file still materialize, in order.
 #[test]
 fn restore_windows_false_rule_quit_record_carries_forward_inert() {
     let tmp = TempDir::new();
@@ -3468,9 +3065,6 @@ fn restore_windows_false_rule_quit_record_carries_forward_inert() {
     }
 }
 
-/// Dropping the rule that excluded a carried `Quit` record lets it materialize
-/// again on the next load: nothing about the earlier exclusion destroyed the
-/// record, it just sat inert in the file.
 #[test]
 fn restore_windows_false_rule_removed_rematerializes_carried_quit() {
     let tmp = TempDir::new();
@@ -3485,7 +3079,6 @@ fn restore_windows_false_rule_removed_rematerializes_carried_quit() {
     };
     session::write(&path, &envelope, false).unwrap();
 
-    // Boot 1: the rule excludes it — carried forward inert, rewritten as-is.
     {
         let config = config_restore_with_rule(
             true,
@@ -3503,8 +3096,6 @@ fn restore_windows_false_rule_removed_rematerializes_carried_quit() {
         f.state().session_store_write_now();
     }
 
-    // Boot 2: the rule is gone — the very same record, untouched in the file,
-    // comes back.
     let mut f = Fixture::with_config(config_restore(true));
     f.add_output(1, (1920, 1080));
     f.state().session_store.path = Some(path.clone());
@@ -3521,11 +3112,6 @@ fn restore_windows_false_rule_removed_rematerializes_carried_quit() {
     f.state().dismiss_suspended(restored[0].0.id);
 }
 
-/// A rule keyed on both `app_id` and `title` is read off `app_id` alone at
-/// load, since a saved record carries no title: the record sits inert instead of
-/// materializing into a stand-in that would save itself again every cycle,
-/// coming back forever against the rule. The title criterion still narrows the
-/// save, where the live title is known.
 #[test]
 fn restore_windows_false_rule_with_title_excludes_records_by_app_id() {
     let cache = TempDir::new();
@@ -3557,9 +3143,6 @@ fn restore_windows_false_rule_with_title_excludes_records_by_app_id() {
         "a record the rule can't tell apart by title is excluded on its app_id"
     );
 
-    // The live window's real title is known at save time, so the same rule keeps
-    // it out of the durable save — and the record is carried forward once, not
-    // re-saved as a stand-in of its own.
     let id = f.add_client();
     map_titled_at(
         &mut f,
@@ -3588,10 +3171,6 @@ fn restore_windows_false_rule_with_title_excludes_records_by_app_id() {
     );
 }
 
-/// A rule matching on `title` alone can't be keyed to a saved record — nothing
-/// in the file carries a title — so it governs the save only and leaves what
-/// comes back to the section key. Consulting it with the title unknown would
-/// make it answer for every app instead.
 #[test]
 fn a_title_only_restore_windows_rule_does_not_govern_what_comes_back() {
     let tmp = TempDir::new();
@@ -3625,11 +3204,6 @@ fn a_title_only_restore_windows_rule_does_not_govern_what_comes_back() {
     f.state().dismiss_suspended(restored[0].0.id);
 }
 
-/// An explicitly suspended stand-in is saved even for an app a
-/// `restore_windows = false` rule keeps out of the save: the rule governs the
-/// automatic save of still-open windows, not an artifact the user deliberately
-/// left on the canvas — which is what the load side's `Explicit` bypass expects
-/// to find in the file.
 #[test]
 fn restore_windows_false_rule_still_saves_an_explicit_stand_in() {
     let cache = TempDir::new();
@@ -3671,9 +3245,6 @@ fn restore_windows_false_rule_still_saves_an_explicit_stand_in() {
     f.state().dismiss_suspended(sid);
 }
 
-/// `restore_windows` is resolved against the live config, not the rule stamped
-/// when a window mapped, so a rule added or dropped by a hot-reload decides the
-/// next durable save without either window remapping.
 #[test]
 fn a_hot_reloaded_restore_windows_rule_decides_the_next_save() {
     let cache = TempDir::new();
@@ -3693,7 +3264,6 @@ fn a_hot_reloaded_restore_windows_rule_decides_the_next_save() {
     let b = f.add_client();
     map_at(&mut f, b, "beta", (400, 300), (800, 300));
 
-    // Swap which app the rule excludes while both windows stay mapped.
     f.state()
         .reload_config_from_contents(&restore_toml(true, &rule_for("beta")));
 
@@ -3709,12 +3279,9 @@ fn a_hot_reloaded_restore_windows_rule_decides_the_next_save() {
         "the app the reload started excluding is not"
     );
 
-    // The headless fixture has no backend to drain a queued mode intent.
     f.state().pending_mode_changes.clear();
 }
 
-/// A `restore_windows = false` rule does not touch `Explicit`-origin records:
-/// a deliberately suspended stand-in for that same app still materializes.
 #[test]
 fn restore_windows_false_rule_still_materializes_explicit_entry() {
     let tmp = TempDir::new();
@@ -3749,16 +3316,12 @@ fn restore_windows_false_rule_still_materializes_explicit_entry() {
     f.state().dismiss_suspended(restored[0].0.id);
 }
 
-/// A `restore_windows = true` rule saves and materializes its app even with
-/// the global flag off, while an unruled app's live window still doesn't
-/// save, and an unrelated pre-existing carried `Quit` record is untouched.
 #[test]
 fn restore_windows_true_rule_saves_and_materializes_with_global_off() {
     let cache = TempDir::new();
     let tmp = TempDir::new();
     let path = tmp.path().join("session.json");
 
-    // A prior session left a quit entry for an app this test never touches.
     let envelope = SessionEnvelope {
         version: session::VERSION,
         bookmarks: BTreeMap::new(),
@@ -3775,8 +3338,6 @@ fn restore_windows_true_rule_saves_and_materializes_with_global_off() {
     f.state().session_store.path = Some(path.clone());
     f.state().load_session();
 
-    // The global flag is off and "untouched" has no rule, so its quit entry
-    // carries forward unmaterialized.
     assert_eq!(
         suspended_in_order(&mut f).len(),
         0,
@@ -3810,7 +3371,6 @@ fn restore_windows_true_rule_saves_and_materializes_with_global_off() {
         "the unrelated carried quit record is preserved"
     );
 
-    // A fresh load materializes the rule-included app from the same file.
     let mut f2 = Fixture::with_config(config_restore_with_rule(false, rules_toml));
     f2.add_output(1, (1920, 1080));
     f2.state().session_store.path = Some(path.clone());
@@ -3828,10 +3388,6 @@ fn restore_windows_true_rule_saves_and_materializes_with_global_off() {
     }
 }
 
-/// A `restore_windows = false` rule's carried record doesn't accumulate across
-/// repeated login/logout cycles: the file always shows exactly the one record
-/// for the ruled app, never growing by one per logout, while an unruled app's
-/// live window keeps saving fresh every cycle.
 #[test]
 fn restore_windows_false_rule_carried_record_does_not_grow_across_cycles() {
     let cache = TempDir::new();
@@ -3856,9 +3412,6 @@ fn restore_windows_false_rule_carried_record_does_not_grow_across_cycles() {
         inject_cache(&mut f, &cache, &["excluded", included_app.as_str()]);
         f.state().session_store.path = Some(path.clone());
         f.state().load_session();
-        // A previous cycle's unruled entry materializes as a dormant stand-in
-        // now that it's a Quit record with the global flag on; dismiss it at
-        // the end of this cycle so the fixture's leak check stays clean.
         let leftover = suspended_in_order(&mut f);
 
         let a = f.add_client();

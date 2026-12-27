@@ -1,52 +1,25 @@
-//! Sharp zoom-in, the decisions without compositor state: when an output's
-//! zoom is at rest, and the scale an output tells a window. While a zoom rests
-//! above 100%, apps draw denser, enough for the zoom up to [`SHARP_ZOOM_CAP`];
-//! while it moves, nothing is asked of them and the picture is stretched.
-
 use std::time::{Duration, Instant};
 
 use crate::canvas::{NATIVE_ZOOM, NATIVE_ZOOM_NOISE};
 
-/// How long a zoom with no hand on it holds still before it is at rest.
 const SHARP_REST_DELAY: Duration = Duration::from_millis(250);
 
-/// How long a zoom with a hand on it holds still before it is at rest:
-/// fingers pausing mid-pinch are no rest, and a hand state left set by mistake
-/// costs a second, never a zoom stuck stretched.
 const SHARP_HELD_DELAY: Duration = Duration::from_secs(1);
 
-/// The zoom up to which a rest makes apps draw denser. Past it the picture is
-/// stretched, or not yet where the scale rounds up to a whole number (a 1.25
-/// output at 2.0 is told 3, sharp up to 2.4).
 pub const SHARP_ZOOM_CAP: f64 = 2.0;
 
-/// The texture side assumed until a backend reports its GPU's.
 pub const DEFAULT_TEXTURE_LIMIT: i32 = 8192;
 
-/// A product whole on paper can land a hair above it in floats (1.5 x 4/3);
-/// within this it rounds to that whole number, not the next. The finest scale
-/// step the fractional-scale protocol carries, 1/120, is far outside it.
 const WHOLE_SLACK: f64 = 1e-3;
 
-/// One output's zoom against the rest rule, and the factor its last rest lent.
-///
-/// The zoom is moving from its first change until it has held still for
-/// [`SHARP_REST_DELAY`], or [`SHARP_HELD_DELAY`] with a hand on it, and is not
-/// flying; then it is at rest. A flight never rests, but the time since its
-/// last change counts, so one that lands that long after it rests at once.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ZoomRest {
-    /// The zoom at the last look.
     seen: f64,
-    /// When the zoom last changed, until it rests.
     changed_at: Option<Instant>,
     factor: f64,
 }
 
 impl ZoomRest {
-    /// At rest at `zoom`, with the factor it lends already set: a new or
-    /// restored view is at rest by definition, and windows that kept a sharp
-    /// scale across it are not told plain and then sharp again.
     pub fn seeded(zoom: f64) -> Self {
         Self {
             seen: zoom,
@@ -55,23 +28,14 @@ impl ZoomRest {
         }
     }
 
-    /// The factor the last rest lent: 1 at or below 100%, else the zoom up to
-    /// [`SHARP_ZOOM_CAP`]. Kept while the zoom moves.
     pub fn factor(&self) -> f64 {
         self.factor
     }
 
-    /// Whether the zoom is moving. `zoom` is the live one, so a change no look
-    /// has seen yet counts: on the frame a zoom starts, membership runs before
-    /// the settle.
     pub fn moving(&self, zoom: f64, flying: bool) -> bool {
         flying || zoom != self.seen || self.changed_at.is_some()
     }
 
-    /// One look at `now`: notes a change and, once the zoom is at rest, sets
-    /// the factor from it, at every look, so a repeat is harmless. `flying`:
-    /// a zoom target differs from the zoom. Returns when the pending rest falls
-    /// due, for a timer: an idle output draws no frame to look again.
     pub fn look(
         &mut self,
         zoom: f64,
@@ -103,7 +67,6 @@ impl ZoomRest {
     }
 }
 
-/// The factor a zoom at rest lends: a zoom a float step above 100% is 100%.
 fn rest_factor(zoom: f64) -> f64 {
     if zoom <= NATIVE_ZOOM + NATIVE_ZOOM_NOISE {
         1.0
@@ -112,11 +75,6 @@ fn rest_factor(zoom: f64) -> f64 {
     }
 }
 
-/// The scale an output with output scale `plain`, resting with `factor`,
-/// tells the windows it shows most of: `plain` times `factor` rounded up to a
-/// whole number when the factor is above 1, else `plain` as it is. A whole
-/// scale never gives a buffer a texel wider than its window paints, which a
-/// fractional one does at half-pixel sizes.
 pub fn sharp_scale(plain: f64, factor: f64) -> f64 {
     if factor <= 1.0 {
         return plain;
@@ -124,10 +82,6 @@ pub fn sharp_scale(plain: f64, factor: f64) -> f64 {
     (plain * factor - WHOLE_SLACK).ceil().max(plain)
 }
 
-/// The scale an output tells a window, before [`fit_texture`]. At rest, its
-/// [`sharp_scale`]. While it moves, nothing rises and nothing drops: the
-/// window keeps `held`, the sharp scale it already holds, unless that is below
-/// `plain`, and is told `plain` otherwise.
 pub fn wanted_scale(plain: f64, factor: f64, moving: bool, held: Option<f64>) -> f64 {
     if moving {
         held.filter(|&held| held >= plain).unwrap_or(plain)
@@ -136,10 +90,6 @@ pub fn wanted_scale(plain: f64, factor: f64, moving: bool, held: Option<f64>) ->
     }
 }
 
-/// `scale` lowered to the largest whole number at which a window `side`
-/// logical px long fits a texture `limit` texels wide, never below `plain`.
-/// Past the limit an shm upload fails and samples black, and a GPU buffer
-/// fails to import.
 pub fn fit_texture(scale: f64, plain: f64, side: i32, limit: i32) -> f64 {
     let fits = (f64::from(limit) / f64::from(side)).floor();
     scale.min(fits).max(plain)
@@ -302,7 +252,6 @@ mod tests {
 
     #[test]
     fn a_product_whole_on_paper_does_not_step_up_through_float_noise() {
-        // A float step above 4/3.
         let factor = 1.333_333_333_333_333_7;
         assert!(1.5 * factor > 2.0, "test setup bug: no float noise");
         assert_eq!(sharp_scale(1.5, factor), 2.0);
@@ -345,13 +294,10 @@ mod tests {
 
         use super::*;
 
-        /// An output scale the protocol can carry, 1 to 5 in steps of 1/120.
         fn output_scale() -> impl Strategy<Value = f64> {
             (120..=600u32).prop_map(|n| f64::from(n) / 120.0)
         }
 
-        /// One look of a zoom: its value, a flight, a hand, and ms since the last.
-        /// Few distinct zooms, so a zoom often holds still across looks.
         fn looks() -> impl Strategy<Value = Vec<(f64, bool, bool, u64)>> {
             let zoom = prop::sample::select(vec![0.5, 1.0, 1.5, 2.0, 3.0]);
             prop::collection::vec((zoom, any::<bool>(), any::<bool>(), 0..600u64), 1..30)

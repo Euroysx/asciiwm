@@ -1,9 +1,3 @@
-//! The ring round a window's frame. The border drawn there is the window's
-//! with `resize_on_border` on or off: it binds on-window, a press raises and
-//! focuses, hover focuses, and with the option on a drag resizes. The invisible
-//! band past it exists only with the option on, so with the option off and no
-//! border, beside a window lies whatever is drawn there.
-
 use asciiwm::config::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BindingContext, Config};
 use asciiwm::stage::PinnedSite;
 use smithay::desktop::Window;
@@ -28,14 +22,12 @@ use super::{
     resizing_edge, server_surface, to_canvas, window_by_app_id, window_position,
 };
 
-/// evdev code, the space `key_press` reports in.
 const KEY_LEFTALT: u32 = 56;
 
 const BORDER_4: &str = "[decorations]\nborder_width = 4\n";
 const BORDER_12: &str = "[decorations]\nborder_width = 12\n";
 const FFM_BORDER_4: &str = "focus_follows_mouse = true\n[decorations]\nborder_width = 4\n";
 
-/// A one-finger tap binding, so a lone finger runs the tap focus pass.
 const ONE_FINGER_TAP: &str = "[touch.anywhere]\n\"1-finger-tap\" = \"center-window\"\n";
 
 const PIN: &str = r#"
@@ -45,8 +37,6 @@ pinned_to_screen = true
 size = [400, 300]
 "#;
 
-/// The rule's size is the frame, which the border grows on every side, so the
-/// pin's content stays 400x300.
 const PIN_BORDER_4: &str = r#"
 [[window_rules]]
 app_id = "pin"
@@ -59,8 +49,6 @@ fn pt(x: f64, y: f64) -> Point<f64, Logical> {
     Point::from((x, y))
 }
 
-/// `toml` with the invisible band switched `on` or off. Appended, so `toml`
-/// may open with top-level keys.
 fn ring_config(on: bool, toml: &str) -> Config {
     config(&format!("{toml}\n[mouse]\nresize_on_border = {on}\n"))
 }
@@ -71,8 +59,6 @@ fn fixture(config: Config) -> Fixture {
     f
 }
 
-/// A 400x300 window on a client of its own, parked at canvas `pos` and
-/// raised.
 fn window_at(f: &mut Fixture, app_id: &str, pos: (i32, i32)) -> (ClientId, Window) {
     let id = f.add_client();
     map_window(f, id, app_id, (400, 300));
@@ -82,8 +68,6 @@ fn window_at(f: &mut Fixture, app_id: &str, pos: (i32, i32)) -> (ClientId, Windo
     (id, window)
 }
 
-/// A window a `pinned_to_screen` rule for `app_id` pins, on a client of its
-/// own.
 fn map_pin(f: &mut Fixture, app_id: &str) -> Window {
     let id = f.add_client();
     map_window(f, id, app_id, (400, 300));
@@ -105,8 +89,6 @@ fn move_pin(f: &mut Fixture, pin: &Window, screen_pos: (i32, i32)) {
     );
 }
 
-/// Canvas on screen 1:1 with nothing in flight, so a canvas point is the
-/// screen point.
 fn origin_view(f: &mut Fixture) {
     park_view(f, pt(0.0, 0.0), 1.0);
 }
@@ -116,7 +98,6 @@ fn focus(f: &mut Fixture, window: &Window) {
     f.state().raise_and_focus(window, serial);
 }
 
-/// Focus `window` without the raise `focus` applies, so the z-order stays.
 fn focus_in_place(f: &mut Fixture, window: &Window) {
     let serial = SERIAL_COUNTER.next_serial();
     f.state()
@@ -133,7 +114,6 @@ fn stand_in_focused(f: &mut Fixture, sid: crate::state::SuspendedId) -> bool {
     matches!(f.state().window_focus, Some(FocusIntent::Suspended(s)) if s == sid)
 }
 
-/// Whether a plain left drag from canvas `from` moves the camera.
 fn left_drag_pans(f: &mut Fixture, from: Point<f64, Logical>) -> bool {
     let mouse = FakeDevice::mouse();
     pointer_to(f, &mouse, from);
@@ -145,7 +125,6 @@ fn left_drag_pans(f: &mut Fixture, from: Point<f64, Logical>) -> bool {
     panned
 }
 
-/// The edge a plain left press at canvas `at` starts resizing `window` by.
 fn press_resizes(f: &mut Fixture, window: &Window, at: Point<f64, Logical>) -> Option<ResizeEdge> {
     let mouse = FakeDevice::mouse();
     pointer_to(f, &mouse, at);
@@ -181,9 +160,6 @@ fn hover(f: &mut Fixture, at: Point<f64, Logical>) {
     f.state().maybe_hover_focus(at);
 }
 
-/// `target` at (500, 400) on a client of its own, and `other` at (1100, 400)
-/// mapped after it, on top and focused, so a press or hover that reaches
-/// `target` shows as a change.
 fn target_beside_other(config: Config) -> (Fixture, ClientId, Window, Window) {
     let mut f = fixture(config);
     let (id, target) = window_at(&mut f, "target", (500, 400));
@@ -193,13 +169,10 @@ fn target_beside_other(config: Config) -> (Fixture, ClientId, Window, Window) {
     (f, id, target, other)
 }
 
-/// The point `out` canvas px left of `target`'s frame, at its mid-height.
 fn left_of_target(out: f64) -> Point<f64, Logical> {
     pt(500.0 - out, 550.0)
 }
 
-/// `lower` at (400, 300) and `upper` at (600, 400) over it, on top and
-/// focused: x = 598 and x = 596 lie left of `upper`, on `lower`'s content.
 fn stacked_pair(config: Config) -> (Fixture, Window, Window) {
     let mut f = fixture(config);
     let (_, lower) = window_at(&mut f, "lower", (400, 300));
@@ -209,9 +182,6 @@ fn stacked_pair(config: Config) -> (Fixture, Window, Window) {
     (f, lower, upper)
 }
 
-/// The "pin" a rule in `config` pins, and `behind`, a canvas window drawn
-/// under the point `out` screen px left of the pin at its mid-height. Returns
-/// that point in canvas space; nothing is focused on purpose.
 fn pin_over_window(config: Config, out: f64) -> (Fixture, Window, Window, Point<f64, Logical>) {
     let mut f = fixture(config);
     let pin = map_pin(&mut f, "pin");
@@ -226,8 +196,6 @@ fn pin_over_window(config: Config, out: f64) -> (Fixture, Window, Window, Point<
     (f, pin, behind, probe)
 }
 
-/// Two snapped windows 12 px apart, `left` at (100, 100) and `right` at
-/// (512, 100): whether a plain left drag from the middle of the gap pans.
 fn gap_drag_pans(on: bool) -> bool {
     let mut f = fixture(ring_config(on, ""));
     window_at(&mut f, "left", (100, 100));
@@ -236,15 +204,11 @@ fn gap_drag_pans(on: bool) -> bool {
     left_drag_pans(&mut f, pt(506.0, 250.0))
 }
 
-/// With the option on each band reaches 8 px into the gap, so its middle is a
-/// window's to resize.
 #[test]
 fn a_drag_in_the_gap_between_snapped_windows_pans_only_without_resize_on_border() {
     assert_eq!((gap_drag_pans(false), gap_drag_pans(true)), (true, false));
 }
 
-/// Whether a plain left drag from 4 px left of a pin pans, with nothing drawn
-/// behind the pin there.
 fn drag_beside_pin_pans(on: bool) -> bool {
     let mut f = fixture(ring_config(on, PIN));
     let pin = map_pin(&mut f, "pin");
@@ -265,8 +229,6 @@ fn a_drag_beside_a_pin_pans_only_without_resize_on_border() {
     );
 }
 
-/// A 400x300 Bottom layer with no anchor, so centred: screen x in [760, 1160),
-/// y in [390, 690). Its input region is the whole surface.
 fn map_bottom_layer(f: &mut Fixture) {
     let id = f.add_client();
     let created = f.client(id).create_layer(None, Layer::Bottom, "desktop");
@@ -295,8 +257,6 @@ fn pointer_lands_on(
     (pointer_focus(f), f.state().pointer_over)
 }
 
-/// A window at (400, 400) over the Bottom layer: whether the pointer 4 px
-/// right of the window lands as it does on the layer well clear of it.
 fn beside_a_window_lands_as_on_the_layer(on: bool) -> bool {
     let mut f = fixture(ring_config(on, ""));
     map_bottom_layer(&mut f);
@@ -355,7 +315,6 @@ fn scroll_beside_a_window_pans(on: bool) -> bool {
     f.state().camera() != camera
 }
 
-/// The canvas binding for a trackpad scroll is a pan.
 #[test]
 fn a_scroll_beside_a_window_runs_the_canvas_binding_only_without_resize_on_border() {
     assert_eq!(
@@ -374,8 +333,6 @@ fn finger_beside_upper_focuses_lower(on: bool) -> bool {
     is_activated(&lower)
 }
 
-/// With the option on the point is the upper window's band, which takes no
-/// focus of its own.
 #[test]
 fn a_finger_beside_a_window_reaches_the_window_drawn_there_only_without_resize_on_border() {
     assert_eq!(
@@ -424,7 +381,6 @@ fn without_resize_on_border_hover_beside_a_pin_focuses_the_canvas_window_behind(
     assert_eq!((is_activated(&behind), is_activated(&pin)), (true, false));
 }
 
-/// The ring is the 4 px border alone: 2 px out lies on it, 6 px out past it.
 #[test]
 fn without_resize_on_border_a_border_binds_as_window_and_past_it_as_canvas() {
     let (mut f, ..) = target_beside_other(ring_config(false, BORDER_4));
@@ -531,7 +487,6 @@ fn with_resize_on_border_a_drag_on_a_border_resizes_under_a_resize_cursor() {
     );
 }
 
-/// The band is 8 px, wider than the 4 px border, so it reaches past it.
 #[test]
 fn with_resize_on_border_the_band_past_a_narrower_border_resizes() {
     let (mut f, _, target, _) = target_beside_other(ring_config(true, BORDER_4));
@@ -557,8 +512,6 @@ fn ring_part(f: &mut Fixture, at: Point<f64, Logical>) -> &'static str {
     }
 }
 
-/// Whichever mode, the drawn 4 px of the ring are the border; the invisible
-/// band past it is there only with the option on.
 #[test]
 fn the_drawn_part_of_a_ring_is_the_border_and_the_rest_the_band() {
     for (on, parts) in [
@@ -613,7 +566,6 @@ fn decoration_none_leaves_a_window_no_ring_under_a_global_border() {
     );
 }
 
-/// 10 px out lies inside a 12 px border, past the 8 px band.
 #[test]
 fn with_resize_on_border_a_wide_border_resizes_all_the_way_out() {
     let (mut f, _, target, _) = target_beside_other(ring_config(true, BORDER_12));
@@ -641,8 +593,6 @@ fn past_a_wide_border_lies_the_canvas_in_both_modes() {
     }
 }
 
-/// At zoom 4 the band is 2 canvas px and the border 3: 2.5 canvas px out is
-/// 10 screen px, past the band and inside the border.
 #[test]
 fn zoomed_in_a_border_wider_than_the_band_resizes_all_the_way_out() {
     let mut f = fixture(ring_config(true, "[decorations]\nborder_width = 3\n"));
@@ -654,8 +604,6 @@ fn zoomed_in_a_border_wider_than_the_band_resizes_all_the_way_out() {
     );
 }
 
-/// The resize cursor shown `out` canvas px left of a window at (500, 100), the
-/// view at `zoom` from the canvas origin, the option on.
 fn band_cursor_beside(toml: &str, zoom: f64, out: f64) -> Option<CursorIcon> {
     let mut f = fixture(ring_config(true, toml));
     window_at(&mut f, "w", (500, 100));
@@ -705,7 +653,6 @@ fn hover_beside_target_focuses_it(out: f64) -> bool {
     is_activated(&target)
 }
 
-/// 1 px out lies on the 2 px border, 5 px out on the invisible band past it.
 #[test]
 fn hover_takes_a_narrow_border_but_not_the_band_past_it() {
     assert_eq!(
@@ -720,7 +667,6 @@ fn hover_takes_a_narrow_border_but_not_the_band_past_it() {
 const WIDE_RULE_OVER_GLOBAL_2: &str =
     "[decorations]\nborder_width = 2\n\n[[window_rules]]\napp_id = \"wide\"\nborder_width = 12\n";
 
-/// 10 px out lies past the global 2 px border, inside the rule's 12.
 #[test]
 fn a_rule_border_wider_than_the_global_one_is_the_windows_all_the_way_out() {
     let mut f = fixture(ring_config(false, WIDE_RULE_OVER_GLOBAL_2));
@@ -732,8 +678,6 @@ fn a_rule_border_wider_than_the_global_one_is_the_windows_all_the_way_out() {
     );
 }
 
-/// A rule applies at map time, so the window keeps its 12 px border once a
-/// reload drops the rule, and the whole of it stays the window's.
 #[test]
 fn a_window_mapped_under_a_wide_rule_keeps_its_whole_ring_after_a_reload_drops_the_rule() {
     let mut f = fixture(ring_config(false, WIDE_RULE_OVER_GLOBAL_2));
@@ -742,7 +686,6 @@ fn a_window_mapped_under_a_wide_rule_keeps_its_whole_ring_after_a_reload_drops_t
     f.state().reload_config_from_contents(
         "[decorations]\nborder_width = 2\n\n[mouse]\nresize_on_border = false\n",
     );
-    // A backend drains the mode change the reload queues; the fixture has none.
     f.state().pending_mode_changes.clear();
     assert!(
         f.state().config.window_rules.is_empty(),
@@ -754,10 +697,6 @@ fn a_window_mapped_under_a_wide_rule_keeps_its_whole_ring_after_a_reload_drops_t
     );
 }
 
-/// Which of two windows a click at `x` on their shared gap's mid-height
-/// focuses, `left` at (100, 100) and `right` at (512, 100), 12 px apart, the
-/// option off. A third window far from both holds focus first, so a click on
-/// the canvas focuses neither.
 fn gap_owner(toml: &str, x: f64, left_on_top: bool) -> Option<&'static str> {
     let mut f = fixture(ring_config(false, toml));
     let (_, left) = window_at(&mut f, "left", (100, 100));
@@ -778,10 +717,6 @@ fn gap_owner(toml: &str, x: f64, left_on_top: bool) -> Option<&'static str> {
 
 const BORDER_8: &str = "[decorations]\nborder_width = 8\n";
 
-/// Each 8 px border reaches 8 px into the 12 px gap: the left one over
-/// [500, 508), the right one over [504, 512). Where one reaches alone the
-/// point is its window's; where both do, the window painted above takes it,
-/// however near the other frame.
 #[test]
 fn without_resize_on_border_where_two_borders_cross_in_a_gap_the_upper_window_takes_the_point() {
     for left_on_top in [true, false] {
@@ -803,7 +738,6 @@ fn without_resize_on_border_where_two_borders_cross_in_a_gap_the_upper_window_ta
     }
 }
 
-/// x = 506 lies 6 px from both frames.
 #[test]
 fn without_resize_on_border_the_middle_of_a_gap_between_borders_goes_to_the_higher_window() {
     assert_eq!(
@@ -815,8 +749,6 @@ fn without_resize_on_border_the_middle_of_a_gap_between_borders_goes_to_the_high
     );
 }
 
-/// Each 2 px border covers [500, 502) and [510, 512); between them lies the
-/// canvas, the left border's outer column included.
 #[test]
 fn without_resize_on_border_narrow_borders_leave_the_middle_of_their_gap_to_the_canvas() {
     let border_2 = "[decorations]\nborder_width = 2\n";
@@ -827,8 +759,6 @@ fn without_resize_on_border_narrow_borders_leave_the_middle_of_their_gap_to_the_
     assert_eq!(gap_owner(border_2, 510.0, true), Some("right"));
 }
 
-/// x = 507 lies 7 px from the bordered window and 5 px from the borderless
-/// one, which has no ring to hold it.
 #[test]
 fn a_border_keeps_a_point_its_borderless_neighbour_is_nearer() {
     let left_border_8 = "[[window_rules]]\napp_id = \"left\"\nborder_width = 8\n";
@@ -841,10 +771,6 @@ fn a_border_keeps_a_point_its_borderless_neighbour_is_nearer() {
     }
 }
 
-/// `left` at (100, 100) with a 12 px border by rule and borderless `right` at
-/// (520, 100), 20 px apart, the option on: the edges a press at `x` on the
-/// gap's mid-height starts resizing `left` and `right` by. `left`'s ring
-/// covers [500, 512), `right`'s 8 px band [512, 520).
 fn unequal_gap_press(x: f64, left_on_top: bool) -> (Option<ResizeEdge>, Option<ResizeEdge>) {
     let mut f = fixture(ring_config(
         true,
@@ -863,8 +789,6 @@ fn unequal_gap_press(x: f64, left_on_top: bool) -> (Option<ResizeEdge>, Option<R
     edges
 }
 
-/// x = 511 lies 11 px from `left` and 9 px from `right`, whose band reaches
-/// only 8.
 #[test]
 fn a_wide_border_keeps_a_point_a_nearer_neighbours_band_does_not_reach() {
     for left_on_top in [true, false] {
@@ -876,7 +800,6 @@ fn a_wide_border_keeps_a_point_a_nearer_neighbours_band_does_not_reach() {
     }
 }
 
-/// x = 514 lies 6 px from `right`, inside its band, past `left`'s ring.
 #[test]
 fn past_a_wide_border_a_nearer_neighbours_band_takes_the_point() {
     for left_on_top in [true, false] {
@@ -888,9 +811,6 @@ fn past_a_wide_border_a_nearer_neighbours_band_takes_the_point() {
     }
 }
 
-/// Frames 16 px apart: x = 508 lies 8 px from both, a tie the higher window
-/// would win, but its ring stops short of 508 (the right side is open) while
-/// the lower one's starts there, so the lower window keeps it.
 #[test]
 fn at_an_exact_tie_on_the_higher_rings_open_edge_the_lower_window_keeps_the_point() {
     let mut f = fixture(ring_config(true, ""));
@@ -923,7 +843,6 @@ fn hover_on_a_border_focuses_its_window() {
     }
 }
 
-/// x = 598 is 2 px into `upper`'s border, over `lower`'s content.
 #[test]
 fn hover_on_a_border_over_a_lower_window_focuses_the_borders_window() {
     for on in [false, true] {
@@ -968,7 +887,6 @@ app_id = "high"
 widget = "movable"
 "#;
 
-/// `high` is mapped after `low`, so a raise of `low` would reorder the two.
 #[test]
 fn without_resize_on_border_a_click_on_a_movable_widgets_border_focuses_it_without_a_raise() {
     let mut f = fixture(ring_config(false, TWO_MOVABLE_WIDGETS_BORDER_4));
@@ -1095,8 +1013,6 @@ app_id = "gadget"
 widget = "movable"
 "#;
 
-/// The binding context 4 px left of `app_id`'s window at (500, 400), inside
-/// its 8 px border, at zoom 0.3, below `interact_min`.
 fn pick_mode_border_context(on: bool, app_id: &str) -> BindingContext {
     let mut f = fixture(ring_config(on, PICK_MODE_BORDER_8));
     window_at(&mut f, app_id, (500, 400));
@@ -1122,10 +1038,6 @@ fn in_pick_mode_a_windows_border_is_not_its_own_but_a_movable_widgets_is() {
     }
 }
 
-/// Below `interact_min` the band a pick resizes by lies inside the frame. A
-/// window whose input region leaves its left 40 px open shows where it is
-/// without content in the way: at zoom 0.25 the band is 32 canvas px, so
-/// 10 px in from the edge lies on it, and with the option off it is canvas.
 fn pick_edge_past_the_input_region(on: bool) -> (Option<CursorIcon>, BindingContext) {
     let mut f = fixture(ring_config(on, "[zoom]\ninteract_min = 0.5\n"));
     let id = f.add_client();
@@ -1169,8 +1081,6 @@ size = [412, 312]
 border_width = 6
 "#;
 
-/// A pin with a 6 px border, the view at zoom 2: the screen point `out` px
-/// left of the pin, at its mid-height.
 fn zoomed_pin(on: bool) -> (Fixture, impl Fn(f64) -> Point<f64, Logical>) {
     let mut f = fixture(ring_config(on, PIN_BORDER_6));
     let pin = map_pin(&mut f, "pin");
@@ -1181,9 +1091,6 @@ fn zoomed_pin(on: bool) -> (Fixture, impl Fn(f64) -> Point<f64, Logical>) {
     })
 }
 
-/// A pin lives in screen space, so its ring is max(8, 6) = 8 screen px at
-/// zoom 2: 7 px out is in it, 9 px out not. Measured in canvas px, 7 would be
-/// outside.
 #[test]
 fn with_resize_on_border_a_pins_ring_is_eight_screen_px_at_zoom_two() {
     let (mut f, beside) = zoomed_pin(true);
@@ -1195,7 +1102,6 @@ fn with_resize_on_border_a_pins_ring_is_eight_screen_px_at_zoom_two() {
     assert_eq!((seven, nine), (Some(CursorIcon::WResize), None));
 }
 
-/// The 6 px border, not 12 as it would be scaled by the zoom.
 #[test]
 fn without_resize_on_border_a_pins_ring_is_its_border_in_screen_px_at_zoom_two() {
     let (mut f, beside) = zoomed_pin(false);
@@ -1245,8 +1151,6 @@ fn without_resize_on_border_a_click_on_a_stand_ins_border_focuses_it() {
     assert!(focused);
 }
 
-/// A stand-in has no surface for a rule to resolve against, so only the
-/// global width dresses it.
 #[test]
 fn a_rule_border_for_a_stand_ins_app_gives_it_no_ring() {
     let mut f = fixture(ring_config(
@@ -1262,8 +1166,6 @@ fn a_rule_border_for_a_stand_ins_app_gives_it_no_ring() {
     assert_eq!(context, BindingContext::OnCanvas);
 }
 
-/// Whether a one-finger tap `out` px left of `target` registered, focused
-/// `target`, and left `other` focused, round a 4 px border.
 fn tap_left_of_target(on: bool, out: f64) -> (bool, bool, bool) {
     let (mut f, _, target, other) =
         target_beside_other(ring_config(on, &format!("{BORDER_4}{ONE_FINGER_TAP}")));
@@ -1276,9 +1178,6 @@ fn tap_left_of_target(on: bool, out: f64) -> (bool, bool, bool) {
     )
 }
 
-/// A finger on a drawn border focuses its window and starts no gesture, so the
-/// tap binding does not run. The invisible band past it starts the canvas
-/// gesture, whose tap focus pass reaches content and drawn borders only.
 #[test]
 fn a_tap_on_a_canvas_windows_drawn_border_focuses_it_while_the_band_runs_the_tap_binding() {
     assert_eq!(
@@ -1341,12 +1240,6 @@ const LEFT_BORDER_10: &str = "[[window_rules]]\napp_id = \"left\"\nborder_width 
 const LEFT_WIDGET: &str = "[[window_rules]]\napp_id = \"left\"\nwidget = true\n";
 const BORDER_10: &str = "[decorations]\nborder_width = 10\n";
 
-/// `left` at (100, 100) and `right` at (504, 100), 4 px apart, with `toml`'s
-/// borders, the one `left_on_top` names raised over the other, and a third
-/// window far from both focused, so a press or hover that reaches either
-/// shows as a change. Probes run along y = 250. With `RIGHT_BORDER_10`,
-/// `right`'s border covers [494, 504): over `left`'s content up to 500, then
-/// the gap.
 fn neighbours(
     on: bool,
     toml: &str,
@@ -1363,7 +1256,6 @@ fn neighbours(
     (f, left, right)
 }
 
-/// Which of `neighbours`' windows a click at x = `x` focuses.
 fn neighbour_owner(on: bool, toml: &str, x: f64, left_on_top: bool) -> Option<&'static str> {
     let (mut f, (_, left), (_, right)) = neighbours(on, toml, left_on_top);
     click(&mut f, &FakeDevice::mouse(), pt(x, 250.0), BTN_LEFT);
@@ -1375,8 +1267,6 @@ fn neighbour_owner(on: bool, toml: &str, x: f64, left_on_top: bool) -> Option<&'
     }
 }
 
-/// x = 497 lies on `left`'s content under `right`'s border, `right` painted
-/// above, whether `left` is a window or a widget.
 #[test]
 fn a_click_on_a_border_drawn_over_a_lower_neighbours_content_is_the_borders() {
     for (left_toml, left_is) in [("", "a window"), (LEFT_WIDGET, "a widget")] {
@@ -1432,8 +1322,6 @@ fn hover_on_a_border_drawn_over_a_lower_neighbours_content_focuses_the_borders_w
     }
 }
 
-/// Clicks `button` on `right`'s border where it is drawn over `left`: whether
-/// each ends activated, whether `right` tops the stage, and `left`'s buttons.
 fn click_on_a_border_over_left(on: bool, button: u32) -> (bool, bool, bool, Vec<(u32, u32)>) {
     let (mut f, (left_id, left), (_, right)) = neighbours(on, RIGHT_BORDER_10, false);
     click(&mut f, &FakeDevice::mouse(), pt(497.0, 250.0), button);
@@ -1468,10 +1356,6 @@ fn a_middle_click_on_a_border_over_a_lower_neighbour_raises_and_focuses_the_bord
 const LEFT_MOVABLE_WIDGET_BORDER_10: &str =
     "[[window_rules]]\napp_id = \"left\"\nwidget = \"movable\"\nborder_width = 10\n";
 
-/// A widget raised above a window in the stage is still painted below it. So
-/// the window's border over the widget's content (x = 497) stays the window's,
-/// and the widget's border over the window's content (x = 507) is no ring's:
-/// the window's content is drawn there.
 #[test]
 fn a_border_between_a_widget_and_a_window_follows_the_paint_order_not_the_stage() {
     for (toml, probe, owners) in [
@@ -1500,8 +1384,6 @@ fn a_border_between_a_widget_and_a_window_follows_the_paint_order_not_the_stage(
     }
 }
 
-/// The edges a press at x = `x` starts resizing `neighbours`' windows by,
-/// the option on.
 fn neighbour_press_edges(toml: &str, x: f64, left_on_top: bool) -> [Option<ResizeEdge>; 2] {
     let (mut f, (_, left), (_, right)) = neighbours(true, toml, left_on_top);
     let mouse = FakeDevice::mouse();
@@ -1512,9 +1394,6 @@ fn neighbour_press_edges(toml: &str, x: f64, left_on_top: bool) -> [Option<Resiz
     edges
 }
 
-/// x = 501 lies in the gap 3 px from `right`, on its 10 px border, and 1 px
-/// from `left`, inside its invisible band; x = 503 is the mirror, `left`
-/// bordered. The nearer band takes neither, whichever window is on top.
 #[test]
 fn with_resize_on_border_a_nearer_neighbours_band_never_takes_a_border_from_either_side() {
     for left_on_top in [false, true] {
@@ -1540,9 +1419,6 @@ fn with_resize_on_border_hover_on_a_border_inside_a_nearer_neighbours_band_focus
     assert_eq!((is_activated(&right), is_activated(&left)), (true, false));
 }
 
-/// Both borders 10 px: `left`'s over [500, 510), `right`'s over [494, 504).
-/// x = 497 lies on `left`'s content under `right`'s border, 502 on both
-/// borders in the gap, 507 on `right`'s content under `left`'s border.
 #[test]
 fn where_two_borders_cross_the_window_painted_above_owns_each_point_from_either_side() {
     for on in [false, true] {
@@ -1559,10 +1435,6 @@ fn where_two_borders_cross_the_window_painted_above_owns_each_point_from_either_
     }
 }
 
-/// A row of points across the gap, in both modes and stacking orders, round
-/// crossing borders and a border against a band from either side: no point
-/// has two ring owners, and where the borders cross the upper window's whole
-/// border is its own.
 #[test]
 fn every_point_across_a_gap_between_neighbours_has_at_most_one_ring_owner() {
     for on in [false, true] {
@@ -1590,8 +1462,6 @@ fn every_point_across_a_gap_between_neighbours_has_at_most_one_ring_owner() {
     }
 }
 
-/// Whether alt+middle (`fit-window-snapped` by default) at `at` fits
-/// `target` and `other`.
 fn alt_middle_fits(
     f: &mut Fixture,
     target: &Window,
@@ -1611,8 +1481,6 @@ fn alt_middle_fits(
     fits
 }
 
-/// The binding resolves on-window over all three, so it acts on the window
-/// they belong to, not on the focused `other`.
 #[test]
 fn an_action_binding_on_a_windows_title_bar_border_or_band_acts_on_that_window() {
     let (mut f, _, target, other) = target_beside_other(ring_config(true, ""));
@@ -1639,7 +1507,6 @@ fn an_action_binding_on_a_windows_title_bar_border_or_band_acts_on_that_window()
     );
 }
 
-/// x = 700 on `upper`'s title bar lies over `lower`'s content.
 #[test]
 fn a_right_click_on_a_title_bar_over_a_lower_window_raises_and_focuses_the_bars_window() {
     for on in [false, true] {
@@ -1665,8 +1532,6 @@ fn a_right_click_on_a_title_bar_over_a_lower_window_raises_and_focuses_the_bars_
     }
 }
 
-/// The menu's window holds the keyboard throughout, so no focus change ends
-/// its grab: the press has to.
 #[test]
 fn without_resize_on_border_a_press_on_a_windows_border_closes_the_menu_open_on_it() {
     let mut f = fixture(ring_config(false, BORDER_4));
@@ -1689,8 +1554,6 @@ fn without_resize_on_border_a_press_on_a_windows_border_closes_the_menu_open_on_
     assert!(f.client(id).popup(&menu).popup_done);
 }
 
-/// Unlike the left press, this one reaches the menu's grab, with no client
-/// under the pointer, and the grab ends there.
 #[test]
 fn without_resize_on_border_a_right_press_on_a_windows_border_closes_the_menu_open_on_it() {
     let mut f = fixture(ring_config(false, BORDER_4));
@@ -1713,8 +1576,6 @@ fn without_resize_on_border_a_right_press_on_a_windows_border_closes_the_menu_op
     assert!(f.client(id).popup(&menu).popup_done);
 }
 
-/// A bar left at its default keyboard interactivity holds its menu with a
-/// pointer-only grab, which no keyboard focus change ends.
 #[test]
 fn without_resize_on_border_a_press_on_a_windows_border_closes_a_bars_pointer_only_menu() {
     let (mut f, ..) = target_beside_other(ring_config(false, BORDER_4));
@@ -1762,8 +1623,6 @@ fn without_resize_on_border_a_press_on_a_windows_border_closes_a_bars_pointer_on
 const AUTO_NAVIGATE_BORDER_4: &str =
     "[navigation]\nauto_navigate_on_click = true\n\n[decorations]\nborder_width = 4\n";
 
-/// `w` at (1700, 400) hangs off the right edge of the output; its left
-/// border is on screen.
 #[test]
 fn without_resize_on_border_a_click_on_a_border_navigates_to_its_window() {
     let mut f = fixture(ring_config(false, AUTO_NAVIGATE_BORDER_4));
@@ -1781,7 +1640,6 @@ fn without_resize_on_border_a_click_on_a_border_navigates_to_its_window() {
     assert!(f.state().camera_target().is_some());
 }
 
-/// Whether a one-finger drag from canvas `from` moves the camera.
 fn finger_drag_pans(f: &mut Fixture, from: Point<f64, Logical>) -> bool {
     let camera = f.state().camera();
     touch_down(f, from, 0);
@@ -1850,7 +1708,6 @@ fn a_finger_drag_from_a_stand_ins_drawn_border_does_not_pan() {
     }
 }
 
-/// The band past a 4 px border, round a canvas window and a pin.
 #[test]
 fn a_finger_drag_from_the_invisible_band_still_pans() {
     let (mut f, ..) = target_beside_other(ring_config(true, BORDER_4));
@@ -1885,9 +1742,6 @@ fn a_touch_on_a_movable_widgets_border_focuses_it_without_a_raise() {
     }
 }
 
-/// The first finger lands on bare canvas, so the default three-finger tap
-/// runs its focus pass at the fingers' centroid: x = 598 on `upper`'s
-/// border, over `lower`'s content.
 #[test]
 fn a_three_finger_tap_centred_on_a_border_focuses_the_borders_window() {
     for on in [false, true] {

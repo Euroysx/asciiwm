@@ -1,11 +1,3 @@
-//! `focus_placement`: a centering navigation parks the focused window against a
-//! viewport edge — its title bar / content edge `snap.outer_gap` in from the
-//! usable area, the border outside that — instead of the usable area's center.
-//! Every assertion here checks the settled **edge**, not the center — a
-//! center-only check can't distinguish a correct placement from a plain,
-//! wrong-by-half-a-window centering (see `align_point_on`'s doc comment on
-//! `AsciiWm` for the math).
-
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
 
@@ -17,9 +9,6 @@ use super::{
     Fixture, PositionOfI32, adopt_last_configure, config, map_window, settle, window_by_app_id,
 };
 
-/// Park the viewport at `camera`/`zoom` with nothing in flight, so a later
-/// settle is a genuine journey rather than a no-op that happens to already
-/// sit at the destination.
 fn park_view(f: &mut Fixture, camera: Point<f64, Logical>, zoom: f64) {
     f.state().with_output_state(|os| {
         os.camera = camera;
@@ -30,8 +19,6 @@ fn park_view(f: &mut Fixture, camera: Point<f64, Logical>, zoom: f64) {
     });
 }
 
-/// Focus `window`, run `center-window`, and settle both viewport animations to
-/// completion — the shape every real frame loop drives them in.
 fn center_window_and_settle(f: &mut Fixture, window: &Window) {
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(window, serial);
@@ -39,8 +26,6 @@ fn center_window_and_settle(f: &mut Fixture, window: &Window) {
     settle(f);
 }
 
-/// `elem`'s visual frame edges (border + SSD title bar + content) in screen
-/// space, at the active output's current camera and zoom.
 fn screen_edges(f: &mut Fixture, elem: &StageWindow) -> (f64, f64, f64, f64) {
     let rect = f.state().visual_frame_rect(elem).unwrap();
     let camera = f.state().camera();
@@ -53,9 +38,6 @@ fn screen_edges(f: &mut Fixture, elem: &StageWindow) -> (f64, f64, f64, f64) {
     )
 }
 
-/// `center-window` under `focus_placement = "left"` parks the frame's left edge
-/// at `usable.loc.x + (snap.outer_gap - border_width) * zoom` — borderless here,
-/// so `snap.outer_gap * zoom` — not merely somewhere left of center.
 #[test]
 fn center_window_left_placement_pins_the_left_edge_at_the_gap() {
     let mut f = Fixture::with_config(config(
@@ -90,7 +72,6 @@ fn center_window_left_placement_pins_the_left_edge_at_the_gap() {
     );
 }
 
-/// The vertical counterpart: `focus_placement = "top"` pins the top edge.
 #[test]
 fn center_window_top_placement_pins_the_top_edge_at_the_gap() {
     let mut f = Fixture::with_config(config(
@@ -125,7 +106,6 @@ fn center_window_top_placement_pins_the_top_edge_at_the_gap() {
     );
 }
 
-/// The corner case: `focus_placement = "top-left"` pins both edges at once.
 #[test]
 fn center_window_top_left_placement_pins_both_edges_at_the_gap() {
     let mut f = Fixture::with_config(config(
@@ -162,9 +142,6 @@ fn center_window_top_left_placement_pins_both_edges_at_the_gap() {
     );
 }
 
-/// `[snap] outer_gap` overrides the pull distance directly: with `gap` at its
-/// default (12) and `outer_gap` set to 40, the frame parks 40 canvas px in,
-/// not 12.
 #[test]
 fn center_window_left_placement_honours_a_custom_outer_gap() {
     let mut f = Fixture::with_config(config(
@@ -197,10 +174,6 @@ fn center_window_left_placement_honours_a_custom_outer_gap() {
     );
 }
 
-/// A border lies outside `outer_gap`, so it pulls the frame's own edge one
-/// border closer to the usable area than the bar/content edge: with
-/// `border_width = 4` and `outer_gap = 12`, the frame parks at `12 - 4 = 8`,
-/// leaving the content edge at the full 12.
 #[test]
 fn center_window_left_placement_with_a_border_pulls_the_frame_edge_in_by_the_border() {
     let mut f = Fixture::with_config(config(
@@ -237,9 +210,6 @@ fn center_window_left_placement_with_a_border_pulls_the_frame_edge_in_by_the_bor
     );
 }
 
-/// A frame whose width plus its two gutters doesn't fit the usable area falls
-/// back to centering on that axis alone; the other axis still places, so a
-/// wide window under "top-left" still goes to the top.
 #[test]
 fn a_too_wide_frame_centers_on_x_but_still_places_on_y() {
     let mut f = Fixture::with_config(config(
@@ -254,8 +224,6 @@ fn a_too_wide_frame_centers_on_x_but_still_places_on_y() {
     f.skip_baseline_check();
     let id = f.add_client();
 
-    // 1900 + 2*12 = 1924 > 1920: the x axis can't fit its two gutters.
-    // 600 + 2*12 = 624 <= 1080: the y axis fits fine.
     let _surface = map_window(&mut f, id, "a", (1900, 600));
     let window = window_by_app_id(&mut f, "a").unwrap();
 
@@ -279,10 +247,6 @@ fn a_too_wide_frame_centers_on_x_but_still_places_on_y() {
     );
 }
 
-/// `NavZoom::Keep` (directional/gesture navigation) settles on the placement
-/// point once the camera animation completes, not just at a coincidental
-/// first tick — `navigate_to_window_on` always arms a zoom target, so the
-/// anchor branch runs for Keep exactly as it does for Reset.
 #[test]
 fn keep_zoom_navigation_settles_at_the_placed_spot() {
     let mut f = Fixture::with_config(config(
@@ -319,8 +283,6 @@ fn keep_zoom_navigation_settles_at_the_placed_spot() {
     );
 }
 
-/// `NavZoom::Reset` (an intentional navigation) settles on the same placement
-/// point once its zoom-to-1.0 animation completes.
 #[test]
 fn reset_zoom_navigation_settles_at_the_placed_spot() {
     let mut f = Fixture::with_config(config(r#"focus_placement = "left""#));
@@ -350,11 +312,6 @@ fn reset_zoom_navigation_settles_at_the_placed_spot() {
     );
 }
 
-/// `center-window` on a filled window replays the camera + zoom the fill was
-/// computed in, and `focus_placement` must not re-aim that: a window filled
-/// beside a left neighbor already sits right of center, and a "left" pull
-/// re-applied on restore would push it toward its own neighbor instead of
-/// back to the fill's own view.
 #[test]
 fn center_window_on_a_filled_window_restores_its_view_ignoring_focus_placement() {
     let mut f = Fixture::with_config(config(r#"focus_placement = "left""#));
@@ -362,8 +319,6 @@ fn center_window_on_a_filled_window_restores_its_view_ignoring_focus_placement()
     f.skip_baseline_check();
     let id = f.add_client();
 
-    // "b" pinned along the left edge so "a" fills only the space to its
-    // right, stopping short of the usable area's own left edge.
     let _b_surface = map_window(&mut f, id, "b", (400, 1056));
     let b = window_by_app_id(&mut f, "b").unwrap();
     let gap = f.state().config.snap_gap as i32;
@@ -395,9 +350,6 @@ fn center_window_on_a_filled_window_restores_its_view_ignoring_focus_placement()
     assert!((zoom - fill_zoom).abs() < 1e-9, "and so does the zoom");
 }
 
-/// A suspended stand-in centered under a placement lands its visual frame on
-/// the same edge a client window would — but not the same center, since a
-/// stand-in always wears a title bar and a CSD client does not.
 #[test]
 fn a_suspended_stand_in_matches_a_clients_frame_edge_but_not_its_center() {
     let mut f = Fixture::with_config(config(r#"focus_placement = "top""#));
@@ -421,7 +373,6 @@ fn a_suspended_stand_in_matches_a_clients_frame_edge_but_not_its_center() {
     );
     let client_center_y = (client_y_low + client_y_high) / 2.0;
 
-    // A suspended stand-in of the same content size, wearing its title bar.
     let sid =
         f.state()
             .insert_suspended_for_test(1, (2000, 2000), Size::from((400, 300)), "s", "S");
@@ -447,9 +398,6 @@ fn a_suspended_stand_in_matches_a_clients_frame_edge_but_not_its_center() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A `[[outputs]]` override applies only to its own output: a window centered
-/// on the unconfigured output still centers, while one centered on the
-/// overridden output lands at its edge instead.
 #[test]
 fn an_output_override_places_a_window_differently_than_the_global_default() {
     let mut f = Fixture::with_config(config(
@@ -497,8 +445,6 @@ fn an_output_override_places_a_window_differently_than_the_global_default() {
     );
 }
 
-/// `center-nearest` inherits `focus_placement` too: the directional step
-/// lands its target at the placement point, not the plain viewport center.
 #[test]
 fn center_nearest_inherits_focus_placement() {
     let mut f = Fixture::with_config(config(r#"focus_placement = "left""#));
@@ -533,9 +479,6 @@ fn center_nearest_inherits_focus_placement() {
     );
 }
 
-/// `fit-window` still fills the whole viewport (edge to edge, ignoring
-/// `outer_gap`) under a non-center placement, and its camera lands on the
-/// plain viewport center — fit is excluded from `focus_placement` entirely.
 #[test]
 fn fit_window_ignores_focus_placement_and_still_fills_the_viewport() {
     let mut f = Fixture::with_config(config(r#"focus_placement = "left""#));
@@ -594,11 +537,6 @@ fn fit_window_ignores_focus_placement_and_still_fills_the_viewport() {
     );
 }
 
-/// A newly mapped window under `window_placement = "center"` seeds directly
-/// under the placement point, leaving the map's own navigate at most the
-/// cascade offset to travel. Pinned at zoom 1.0, where the seed's zoom
-/// conversion agrees with the navigate's target zoom (see the
-/// `center_placement_pos` seed comment for why that only holds there).
 #[test]
 fn a_newly_mapped_window_seeds_under_the_placement_point() {
     let mut f = Fixture::with_config(config(r#"focus_placement = "left""#));
@@ -627,7 +565,6 @@ fn a_newly_mapped_window_seeds_under_the_placement_point() {
     let rect = f.state().visual_frame_rect(&elem).unwrap();
     let usable = f.state().get_usable_area();
     let gap = f.state().config.outer_gap_on(&output.name());
-    // Canvas coords, at the zoom-1.0 camera the window spawned into.
     let expected = camera_before.x + usable.loc.x as f64 + gap;
     assert!(
         (rect.x_low - expected).abs() <= 1.0,
@@ -637,10 +574,6 @@ fn a_newly_mapped_window_seeds_under_the_placement_point() {
     );
 }
 
-/// `[[outputs]] focus_placement = "center"` is not the same as no entry at
-/// all: the explicit value has to beat a non-center global, while an output
-/// with no entry of its own inherits that global. The whole reason the
-/// per-output field is an `Option`.
 #[test]
 fn an_explicit_output_center_beats_a_non_center_global() {
     let mut f = Fixture::with_config(config(
@@ -667,18 +600,12 @@ fn an_explicit_output_center_beats_a_non_center_global() {
     );
 }
 
-/// `send-to-output` is followed by no navigation, so it has to land the window
-/// on the target output's placement point itself — otherwise a window sent to
-/// a monitor sits somewhere no spawn or navigation on that monitor would put
-/// it.
 #[test]
 fn send_to_output_lands_on_the_targets_placement_point() {
     let mut f = Fixture::with_config(config(r#"focus_placement = "right""#));
     let _out1 = f.add_output(1, (1920, 1080));
     let out2 = f.add_output(2, (1280, 720));
     f.skip_baseline_check();
-    // Both outputs default to a camera on the canvas origin, so their viewports
-    // overlap; pan out2 away so the move lands somewhere only out2 covers.
     crate::state::output_state(&out2).camera = Point::from((5000.0, 5000.0));
     let id = f.add_client();
 

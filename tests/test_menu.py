@@ -52,7 +52,7 @@ class MenuTest(unittest.TestCase):
         self.assertEqual(found('owl'), ['Owl'])
         self.assertEqual(found('alt w'), ['Files on screen'])
         self.assertEqual(found('files'), ['Files', 'Files on screen'])
-        self.assertNotIn('Files on screen', found('fos'))  # scattered letters never count for them
+        self.assertNotIn('Files on screen', found('fos'))
 
     def test_sums(self):
         for text, want in (('(12.5+7)*4', '78'), ('2+2=', '4'), ('200*15%', '30'), ('10/4', '2.5')):

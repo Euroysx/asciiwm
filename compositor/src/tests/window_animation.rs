@@ -1,21 +1,3 @@
-//! Window-effects animation bookkeeping. The stage/logical model always
-//! updates instantly; these scenarios pin the *render-only* chase model that
-//! lerps the drawn picture: open scale+fade, geometry chase toward a per-tick
-//! live target, endpoint holds with an injectable deadline, fullscreen
-//! visually-fullscreen gating, per-output scoping, and the crash/conversion
-//! cleanup that drains the map.
-//!
-//! Backend is `None`, so anything that needs a renderer to exist (close
-//! snapshots, crossfade overlays) never materializes — their counters stay 0,
-//! and an assertion on them pins nothing. The capture half of a resize
-//! crossfade is a plain map, though, so the lifecycle scenarios seed one
-//! ([`seed_resize_capture`]) and the drop sites have to earn their zero; the
-//! overlay half needs a texture and stays out of headless reach.
-//! Everything else is driven through compositor-level entry points
-//! (actions, fill/fit/fullscreen, commits, ticks) so the tests survive a refactor
-//! of the private `WindowAnimations` internals. `tick_window_animations_at` takes
-//! an injected `now` so endpoint deadlines are deterministic.
-
 use std::time::{Duration, Instant};
 
 use smithay::utils::{Logical, Point, Rectangle, Size};
@@ -40,7 +22,6 @@ use super::{
 
 const TICK: Duration = Duration::from_millis(16);
 const MAX_TICKS: usize = 600;
-/// Comfortably past the 500ms endpoint-hold cap so an injected `now` releases it.
 const PAST_HOLD: Duration = Duration::from_millis(600);
 
 fn dist(a: Point<f64, Logical>, b: Point<f64, Logical>) -> f64 {
@@ -49,8 +30,6 @@ fn dist(a: Point<f64, Logical>, b: Point<f64, Logical>) -> f64 {
     (dx * dx + dy * dy).sqrt()
 }
 
-/// Active output at camera origin, zoom 1, with every camera animation quieted so
-/// `output_has_active_animations` reflects only window animations.
 fn reset_view(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.camera = Point::from((0.0, 0.0));
@@ -65,8 +44,6 @@ fn reset_view(f: &mut Fixture) {
     f.state().update_output_from_camera();
 }
 
-/// Opacity of the compositor chrome around `window`, exactly as the render loop
-/// resolves it.
 fn chrome_alpha(f: &mut Fixture, window: &Window) -> f32 {
     let id = f.state().stage.id_of(window);
     f.state().chrome_alpha_of(id, window)
@@ -79,7 +56,6 @@ fn element_id(f: &mut Fixture, window: &Window) -> ElementId {
         .expect("window is stage-mapped")
 }
 
-/// The stage element for the stand-in with id `sid`.
 fn standin_element(f: &mut Fixture, sid: SuspendedId) -> StageWindow {
     f.state()
         .stage
@@ -89,19 +65,11 @@ fn standin_element(f: &mut Fixture, sid: SuspendedId) -> StageWindow {
         .expect("the stand-in is on the stage")
 }
 
-/// Stage id of the stand-in for `sid` — the id an adoption hands on to the
-/// window that takes over its slot.
 fn standin_element_id(f: &mut Fixture, sid: SuspendedId) -> ElementId {
     let element = standin_element(f, sid);
     f.state().stage.id_of(&element).expect("and carries an id")
 }
 
-/// Put content in the stash a resize crossfade consumes, standing in for the
-/// capture a headless fixture has no renderer to make. Every `resize_captures`
-/// drop assertion needs this: with the map empty from the start it cannot tell a
-/// working drop site from one that never ran. Stamped with the id's current
-/// capture generation, or 0 when the id has no geometry entry — only the resolve
-/// pairs on the stamp, the drop sites never look at it.
 fn seed_resize_capture(f: &mut Fixture, id: ElementId) {
     let generation = f
         .state()
@@ -125,9 +93,6 @@ fn seed_resize_capture(f: &mut Fixture, id: ElementId) {
     );
 }
 
-/// Put a suspended "myapp" stand-in into the pending-relaunch state (the
-/// "launching…" label) and hand back its id plus a client that has already
-/// presented the relaunch token — one sized commit away from adopting the slot.
 fn arrange_pending_relaunch(
     f: &mut Fixture,
     tmp: &TempDir,
@@ -156,7 +121,6 @@ fn arrange_pending_relaunch(
     win.commit();
     f.roundtrip(cid);
 
-    // Present the compositor-minted token before the first buffer (stash-for-adopt).
     f.client(cid).state.activation_token = Some(token);
     f.client(cid).activate(&surface);
     f.roundtrip(cid);
@@ -164,12 +128,9 @@ fn arrange_pending_relaunch(
     (sid, cid, surface)
 }
 
-/// Relaunch a suspended "myapp" stand-in and adopt a freshly-mapped window into
-/// its slot via the activation-token path. Returns the returning client.
 fn adopt_relaunched(f: &mut Fixture, tmp: &TempDir) -> (ClientId, ClientSurface) {
     let (_sid, cid, surface) = arrange_pending_relaunch(f, tmp);
 
-    // First sized commit adopts the stand-in's slot.
     let w = f.client(cid).window(&surface);
     w.set_size(300, 200);
     w.attach_new_buffer();
@@ -179,8 +140,6 @@ fn adopt_relaunched(f: &mut Fixture, tmp: &TempDir) -> (ClientId, ClientSurface)
     (cid, surface)
 }
 
-/// The first sized commit of a fresh window starts an open scale+fade: one entry,
-/// alpha begins at 0 and the drawn size begins below the live size (scaled in).
 #[test]
 fn open_entry_appears_on_first_sized_commit() {
     let mut f = Fixture::new();
@@ -213,7 +172,6 @@ fn open_entry_appears_on_first_sized_commit() {
         "the window scales in from below its live size"
     );
 
-    // It advances to completion and prunes.
     tick_until_settled(&mut f);
     assert_eq!(
         f.state().window_animations.len(),
@@ -222,8 +180,6 @@ fn open_entry_appears_on_first_sized_commit() {
     );
 }
 
-/// An adopted (relaunched) window inherits the suspend crossfade, not an open
-/// animation: its first sized commit is the adopt commit, which suppresses open.
 #[test]
 fn open_is_suppressed_for_an_adopted_window() {
     let tmp = TempDir::new();
@@ -234,8 +190,6 @@ fn open_is_suppressed_for_an_adopted_window() {
     let adopted = window_by_app_id(&mut f, "myapp").expect("the window adopted the slot");
     let eid = element_id(&mut f, &adopted);
 
-    // The only entry is the geometry hold that keeps it filling the slot — an
-    // open entry would report no geometry rect and would fade the window in.
     assert!(
         f.state()
             .window_animations
@@ -252,10 +206,6 @@ fn open_is_suppressed_for_an_adopted_window() {
     );
 }
 
-/// A second move action mid-flight retargets the same entry (its visual is kept
-/// and only the target changes), so the drawn path never jumps: on every tick the
-/// visual advances no further than the straight-line distance still remaining to
-/// the current live target.
 #[test]
 fn a_second_action_mid_flight_keeps_the_visual_path_continuous() {
     let mut f = Fixture::new();
@@ -266,9 +216,8 @@ fn a_second_action_mid_flight_keeps_the_visual_path_continuous() {
     reset_view(&mut f);
     f.state().map_window(window.clone(), (400, 300), false);
     let eid = element_id(&mut f, &window);
-    tick_until_settled(&mut f); // drain the open entry
+    tick_until_settled(&mut f);
 
-    // First move: (400,300) → (900,300).
     f.state().map_window(window.clone(), (900, 300), false);
     f.state()
         .animate_window_move_from(&window, asciiwm::canvas::CanvasLoc::from((400, 300)), None);
@@ -288,7 +237,7 @@ fn a_second_action_mid_flight_keeps_the_visual_path_continuous() {
             .window_animations
             .geometry_visual_rect(eid)
             .map(|r| r.loc)
-            .unwrap_or(target); // pruned this tick == arrived at target
+            .unwrap_or(target);
         assert!(
             dist(after, before) <= remaining + 1e-6,
             "the visual jumped {:.3} with only {:.3} left to the target — discontinuous",
@@ -301,7 +250,6 @@ fn a_second_action_mid_flight_keeps_the_visual_path_continuous() {
         continuous_tick(&mut f);
     }
 
-    // Interruption: retarget to a far, different point mid-flight.
     f.state().map_window(window.clone(), (200, 700), false);
     f.state()
         .animate_window_move_from(&window, asciiwm::canvas::CanvasLoc::from((900, 300)), None);
@@ -315,8 +263,6 @@ fn a_second_action_mid_flight_keeps_the_visual_path_continuous() {
     panic!("the interrupted animation never converged");
 }
 
-/// The target is re-read every tick: moving the window's stage position mid-flight
-/// bends the visual toward the new target without snapping to it.
 #[test]
 fn mid_flight_map_window_retargets_without_snapping() {
     let mut f = Fixture::new();
@@ -346,7 +292,6 @@ fn mid_flight_map_window_retargets_without_snapping() {
         "mid-flight, the visual sits between start and target"
     );
 
-    // Retarget far the other way; the stage moved, the animate call is not repeated.
     f.state().map_window(window.clone(), (100, 300), false);
     f.state().tick_window_animations(TICK);
     let after = f
@@ -367,10 +312,6 @@ fn mid_flight_map_window_retargets_without_snapping() {
     tick_until_settled(&mut f);
 }
 
-/// Geometry animations run on normalized progress, so their duration is a fixed
-/// number of ticks regardless of how far the window travels — and it matches the
-/// open animation's. A distance-epsilon chase instead grows a log-distance tail,
-/// which is what made fit/fill/fullscreen feel slower than open/close.
 #[test]
 fn geometry_settles_in_the_same_time_regardless_of_distance() {
     let mut f = Fixture::new();
@@ -380,14 +321,11 @@ fn geometry_settles_in_the_same_time_regardless_of_distance() {
     let window = window_by_app_id(&mut f, "a").unwrap();
     reset_view(&mut f);
 
-    // The open animation's duration is the reference.
     f.state().map_window(window.clone(), (100, 300), false);
     f.state().start_window_open_animation(&window);
     let open_ticks = ticks_to_settle(&mut f);
     assert!(open_ticks > 2, "the open animation should take real time");
 
-    // A short hop, then a hop ~60x longer. Both stay inside the viewport so the
-    // travelling visual never loses eligibility (which would end it instantly).
     let mut move_ticks = Vec::new();
     for (from, to) in [((100, 300), (120, 300)), ((100, 300), (1300, 300))] {
         f.state().map_window(window.clone(), from, false);
@@ -413,9 +351,6 @@ fn geometry_settles_in_the_same_time_regardless_of_distance() {
     );
 }
 
-/// A size request equal to the committed size is resolved at the start (never
-/// rides to the endpoint hold) — the entry prunes on convergence like a
-/// position-only move, so `tick_until_settled` returns instead of spinning.
 #[test]
 fn size_request_equal_to_committed_never_holds() {
     let mut f = Fixture::new();
@@ -429,8 +364,6 @@ fn size_request_equal_to_committed_never_holds() {
     tick_until_settled(&mut f);
 
     let committed = window.geometry().size;
-    // Request the size the window already has, then move it — the size request
-    // must be discarded, leaving a pure position chase that settles.
     f.state().animate_window_geometry(&window, committed, None);
     f.state().map_window(window.clone(), (700, 300), false);
     assert!(
@@ -449,10 +382,6 @@ fn size_request_equal_to_committed_never_holds() {
     );
 }
 
-/// A client that never redraws is bounded twice over: the start hold freezes the
-/// window for its budget, the leg then runs with stale (capped) content, and the
-/// endpoint hold bounds the wait at the far end before the entry finally prunes.
-/// Neither deadline can strand an entry.
 #[test]
 fn an_unacked_request_is_bounded_by_both_deadlines() {
     let mut f = Fixture::new();
@@ -471,7 +400,6 @@ fn an_unacked_request_is_bounded_by_both_deadlines() {
     f.state().animate_window_geometry(&window, bigger, None);
     f.state().map_window(window.clone(), (700, 300), false);
 
-    // Frozen: the request is outstanding and nothing has moved.
     let base = Instant::now();
     for _ in 0..60 {
         f.state().tick_window_animations_at(TICK, base);
@@ -491,7 +419,6 @@ fn an_unacked_request_is_bounded_by_both_deadlines() {
         "nothing moved while frozen ({held:?})"
     );
 
-    // Past the start budget the leg runs and parks at the endpoint.
     let after_start = base + PAST_HOLD;
     for _ in 0..MAX_TICKS {
         f.state().tick_window_animations_at(TICK, after_start);
@@ -516,7 +443,6 @@ fn an_unacked_request_is_bounded_by_both_deadlines() {
         "the leg ran to the requested endpoint ({parked:?})"
     );
 
-    // And past the endpoint budget too, it finally prunes.
     let after_endpoint = after_start + PAST_HOLD;
     for _ in 0..MAX_TICKS {
         if !f.state().window_animations.is_active() {
@@ -531,9 +457,6 @@ fn an_unacked_request_is_bounded_by_both_deadlines() {
     );
 }
 
-/// A commit at the requested size is what the freeze is waiting for: it releases
-/// the hold, the leg runs with the client's real new content, and the entry
-/// prunes.
 #[test]
 fn a_commit_resolves_the_outstanding_request() {
     let mut f = Fixture::new();
@@ -544,9 +467,8 @@ fn a_commit_resolves_the_outstanding_request() {
     reset_view(&mut f);
     f.state().map_window(window.clone(), (400, 300), false);
     let eid = element_id(&mut f, &window);
-    tick_until_settled(&mut f); // drain open
+    tick_until_settled(&mut f);
 
-    // An outstanding size request the client has not yet committed.
     let committed = window.geometry().size;
     let requested = Size::from((committed.w + 100, committed.h + 100));
     f.state().animate_window_geometry(&window, requested, None);
@@ -558,10 +480,8 @@ fn a_commit_resolves_the_outstanding_request() {
         f.state().window_animations.is_active(),
         "the entry is frozen, waiting for the client to redraw"
     );
-    // The old picture the freeze has been holding on screen.
     seed_resize_capture(&mut f, eid);
 
-    // The client commits a buffer at the requested size — a clean ack resolves it.
     let w = f.client(id).window(&surface);
     w.set_size(requested.w as u16, requested.h as u16);
     w.attach_new_buffer();
@@ -586,9 +506,6 @@ fn a_commit_resolves_the_outstanding_request() {
     );
 }
 
-/// A commit to a size the compositor never requested (the client chose its own —
-/// reality wins) resolves the request just like a clean ack: the hold ends and
-/// the chase bends to live.
 #[test]
 fn a_client_chosen_size_also_resolves_the_request() {
     let mut f = Fixture::new();
@@ -614,7 +531,6 @@ fn a_client_chosen_size_also_resolves_the_request() {
     );
     seed_resize_capture(&mut f, eid);
 
-    // The client commits a third size — neither the request nor the prior size.
     let chosen: Size<i32, Logical> = Size::from((committed.w + 50, committed.h + 50));
     let w = f.client(id).window(&surface);
     w.set_size(chosen.w as u16, chosen.h as u16);
@@ -635,9 +551,6 @@ fn a_client_chosen_size_also_resolves_the_request() {
     );
 }
 
-/// A pinned window's entry chases in screen space, so a camera pan (which rewrites
-/// a pinned window's canvas stage loc every tick) does not churn it. Driven
-/// through the real fullscreen-exit re-pin path, which seats a screen-space entry.
 #[test]
 fn pinned_entry_chases_in_screen_space_and_survives_a_pan() {
     let mut f = Fixture::with_config(config(
@@ -650,9 +563,6 @@ fn pinned_entry_chases_in_screen_space_and_survives_a_pan() {
     let eid = element_id(&mut f, &window);
     assert!(f.state().is_pinned(&window), "the window pinned via rule");
 
-    // Enter fullscreen (unpins) and let the client ack the viewport size, so the
-    // saved (pre-fullscreen) size differs from the committed one — the exit entry
-    // then carries a real outstanding request and holds rather than pruning.
     f.state().enter_fullscreen(&window, Some(output.clone()));
     assert!(
         !f.state().is_pinned(&window),
@@ -661,7 +571,6 @@ fn pinned_entry_chases_in_screen_space_and_survives_a_pan() {
     f.double_roundtrip(id);
     super::adopt_last_configure(&mut f, id, &surface);
 
-    // Exit re-pins and seats a screen-space geometry entry.
     f.state().exit_fullscreen_on(&output);
     assert!(
         f.state().is_pinned(&window),
@@ -672,7 +581,6 @@ fn pinned_entry_chases_in_screen_space_and_survives_a_pan() {
         "the exit seated a geometry entry"
     );
 
-    // Converge under a fixed now (so the hold never times out), then pan far.
     let base = Instant::now();
     for _ in 0..60 {
         f.state().tick_window_animations_at(TICK, base);
@@ -698,7 +606,6 @@ fn pinned_entry_chases_in_screen_space_and_survives_a_pan() {
     );
 }
 
-/// A position-only nudge starts a geometry chase that prunes once it converges.
 #[test]
 fn position_only_nudge_prunes_on_convergence() {
     let mut f = Fixture::new();
@@ -731,9 +638,6 @@ fn position_only_nudge_prunes_on_convergence() {
     );
 }
 
-/// A window under an active interactive grab gets no animation entry: the grab
-/// guard suppresses the start (the same guard shared by open and every geometry
-/// site).
 #[test]
 fn no_entry_starts_under_an_interactive_grab() {
     let mut f = Fixture::new();
@@ -758,8 +662,6 @@ fn no_entry_starts_under_an_interactive_grab() {
     f.state().disarm_interactive_move(&window);
 }
 
-/// An output is visually fullscreen only once the fullscreen-entry animation
-/// finishes: false mid-entry, true after the client acks and the chase prunes.
 #[test]
 fn output_is_visually_fullscreen_only_after_the_entry_finishes() {
     let mut f = Fixture::new();
@@ -770,8 +672,6 @@ fn output_is_visually_fullscreen_only_after_the_entry_finishes() {
     reset_view(&mut f);
     let eid = element_id(&mut f, &window);
 
-    // Client-requested fullscreen: the enter replaces the open entry with a
-    // fullscreen-entry geometry chase.
     f.client(id).window(&surface).set_fullscreen(None);
     f.double_roundtrip(id);
     assert!(
@@ -787,7 +687,6 @@ fn output_is_visually_fullscreen_only_after_the_entry_finishes() {
         "the output is not YET visually fullscreen mid-entry"
     );
 
-    // Ack the fullscreen size and run the chase to completion.
     super::adopt_last_configure(&mut f, id, &surface);
     tick_until_settled(&mut f);
     assert!(
@@ -798,10 +697,6 @@ fn output_is_visually_fullscreen_only_after_the_entry_finishes() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The settled predicate also carries a camera-scoped claim, mirroring the
-/// frozen picture's: the window is mapped at the camera origin, so a viewport
-/// that has drifted off that origin is one the window no longer covers, and
-/// claiming coverage there would cull the canvas out from under it.
 #[test]
 fn a_camera_drifted_off_the_fullscreen_park_is_no_longer_visually_covered() {
     let mut f = Fixture::new();
@@ -828,9 +723,6 @@ fn a_camera_drifted_off_the_fullscreen_park_is_no_longer_visually_covered() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The park comparison is exact, not epsilon: it writes integers and exactly
-/// 1.0, so even a sub-pixel drift is a real seam to catch, not rounding noise
-/// to tolerate.
 #[test]
 fn a_subpixel_camera_drift_off_the_fullscreen_park_also_ends_coverage() {
     let mut f = Fixture::new();
@@ -853,10 +745,6 @@ fn a_subpixel_camera_drift_off_the_fullscreen_park_also_ends_coverage() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The settled predicate's camera-scoped claim is a conjunction, not just the
-/// camera half of it: a zoom that drifted off 1.0 while the camera stayed
-/// exactly on the park origin must also end the coverage claim — the window is
-/// mapped at zoom 1, so anything else no longer matches what is on screen.
 #[test]
 fn a_zoom_drifted_off_the_fullscreen_park_is_no_longer_visually_covered() {
     let mut f = Fixture::new();
@@ -884,10 +772,6 @@ fn a_zoom_drifted_off_the_fullscreen_park_is_no_longer_visually_covered() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The park to zoom 1 is fullscreen's business, not the scene's: while the
-/// entering window grows, everything behind it keeps rendering through the
-/// pre-fullscreen view, and only follows the park once the window covers the
-/// output — by which point the scene is culled outright and never has to travel.
 #[test]
 fn the_scene_keeps_its_view_until_the_fullscreen_entry_lands() {
     let mut f = Fixture::new();
@@ -935,11 +819,6 @@ fn the_scene_keeps_its_view_until_the_fullscreen_entry_lands() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// A frozen fullscreen picture claims to cover its output, and that claim culls
-/// everything underneath. It is only good while the output still shows the view
-/// the picture froze under: a pan gesture, its momentum or a navigation action
-/// during the exit's freeze slides the picture off that output, and holding the
-/// claim through that would leave the pan crossing black.
 #[test]
 fn a_camera_move_ends_a_frozen_fullscreen_cover() {
     let mut f = Fixture::new();
@@ -966,11 +845,6 @@ fn a_camera_move_ends_a_frozen_fullscreen_cover() {
     );
 }
 
-/// Reversing out of a fullscreen entry mid-flight seeds the exit from the entry's
-/// current visual, frame-converted back to the restored camera space — so the
-/// on-screen picture is continuous (no jump) and the fullscreen-entry role clears.
-/// Driven at a pre-fullscreen zoom ≠ 1, where a keep-the-locked-space-visual bug
-/// (invisible at zoom 1's identity conversion) would jump the window on exit.
 #[test]
 fn exit_from_mid_entry_continues_from_the_current_visual() {
     let mut f = Fixture::new();
@@ -983,17 +857,11 @@ fn exit_from_mid_entry_continues_from_the_current_visual() {
     f.state().update_output_from_camera();
     f.state().map_window(window.clone(), (100, 100), false);
     let eid = element_id(&mut f, &window);
-    // Let the window finish opening: a fullscreen armed while its open fade has
-    // never been drawn takes that fade over and seeds at the fullscreen rect,
-    // which is a different transition from the grow this test drives.
     tick_until_settled(&mut f);
 
     f.client(id).window(&surface).set_fullscreen(None);
     f.double_roundtrip(id);
     let locked_camera = f.state().with_output_state(|os| os.camera).unwrap();
-    // The enter freezes until the client redraws at the fullscreen size. Ack it,
-    // then advance the leg partway, so the exit interrupts a rect in motion
-    // rather than one still sitting on its seed.
     let seed = f
         .state()
         .window_animations
@@ -1012,7 +880,6 @@ fn exit_from_mid_entry_continues_from_the_current_visual() {
         "the entry is genuinely mid-flight ({seed:?} -> {mid:?})"
     );
     assert!(f.state().window_animations.fullscreen_entry_active(eid));
-    // The mid visual's on-screen position in the locked (zoom-1) viewport.
     let mid_screen = mid.loc - locked_camera;
 
     f.state().exit_fullscreen_on(&output);
@@ -1033,7 +900,6 @@ fn exit_from_mid_entry_continues_from_the_current_visual() {
         .window_animations
         .geometry_visual_rect(eid)
         .expect("the exit continues a geometry entry");
-    // Same on-screen position under the restored camera/zoom — continuous.
     let after_screen = Point::from((
         (after.loc.x - restored_camera.x) * restored_zoom,
         (after.loc.y - restored_camera.y) * restored_zoom,
@@ -1044,8 +910,6 @@ fn exit_from_mid_entry_continues_from_the_current_visual() {
     );
 }
 
-/// Converting a live window to a suspended stand-in (suspend action + real close)
-/// drops the window's animation entry — the stand-in inherits the id but no chase.
 #[test]
 fn conversion_drops_the_window_animation_entry() {
     let mut f = Fixture::new();
@@ -1063,7 +927,6 @@ fn conversion_drops_the_window_animation_entry() {
     );
     seed_resize_capture(&mut f, eid);
 
-    // Suspend then close: the destroy converts the window into a stand-in.
     f.state().execute_action(&Action::SuspendWindow);
     f.client(id).window(&surface).destroy();
     f.roundtrip(id);
@@ -1085,7 +948,6 @@ fn conversion_drops_the_window_animation_entry() {
     );
     assert_eq!(counters["resize_crossfades"], 0, "overlay is backend-gated");
 
-    // Tear the stand-in down for the baseline.
     let sid = f
         .state()
         .stage
@@ -1096,10 +958,6 @@ fn conversion_drops_the_window_animation_entry() {
     }
 }
 
-/// Adoption drops both stale window-animation entries and replaces them with a
-/// single hold on the adopted window's slot, and content stashed against the
-/// stand-in's id goes with them — the adopted window inherits that id, so no
-/// sweep would ever collect it.
 #[test]
 fn adoption_drops_entries_and_creates_no_render_transient() {
     let tmp = TempDir::new();
@@ -1110,7 +968,6 @@ fn adoption_drops_entries_and_creates_no_render_transient() {
     let standin_id = standin_element_id(&mut f, sid);
     seed_resize_capture(&mut f, standin_id);
 
-    // The first sized commit adopts the stand-in's slot.
     let w = f.client(cid).window(&surface);
     w.set_size(300, 200);
     w.attach_new_buffer();
@@ -1121,8 +978,6 @@ fn adoption_drops_entries_and_creates_no_render_transient() {
         "the window adopted the slot"
     );
 
-    // Exactly one entry: the adopted window's slot hold. Neither involved id
-    // carried a stale chase across the replace.
     let adopted = window_by_app_id(&mut f, "myapp").unwrap();
     let eid = element_id(&mut f, &adopted);
     assert_eq!(
@@ -1144,8 +999,6 @@ fn adoption_drops_entries_and_creates_no_render_transient() {
     );
     assert_eq!(counters["closing_snapshots"], 0);
     assert_eq!(counters["close_pixels"], 0);
-    // Adoption replaces the stand-in in place, keeping its id: same hazard as
-    // conversion, so both involved ids' crossfade halves go at the replace.
     assert_eq!(
         counters["resize_captures"], 0,
         "the seeded capture went at the replace, not on a sweep that cannot fire"
@@ -1153,13 +1006,6 @@ fn adoption_drops_entries_and_creates_no_render_transient() {
     assert_eq!(counters["resize_crossfades"], 0, "overlay is backend-gated");
 }
 
-/// The stand-in's "launching…" label state is live while the relaunch is pending
-/// and gone the moment the window adopts the slot. The adoption crossfade renders
-/// the departed stand-in's chrome, so it must capture this state when the fade is
-/// created — a live lookup at render time reads the post-adopt value, re-keys the
-/// cached label buffer, and the fade visibly swaps to the plain name before
-/// fading. This pins the ordering the capture depends on; the frozen pixels
-/// themselves are render-only (the fade is backend-gated, none exists headless).
 #[test]
 fn adoption_clears_the_launching_state_the_fade_captures() {
     let tmp = TempDir::new();
@@ -1172,7 +1018,6 @@ fn adoption_clears_the_launching_state_the_fade_captures() {
         "the stand-in shows the launching label while the relaunch is pending"
     );
 
-    // The adopting sized commit ends the relaunch.
     let w = f.client(cid).window(&surface);
     w.set_size(300, 200);
     w.attach_new_buffer();
@@ -1190,8 +1035,6 @@ fn adoption_clears_the_launching_state_the_fade_captures() {
     );
 }
 
-/// Compose one live frame for `output`, the way the backends do before
-/// `post_render`.
 fn compose_one_frame(f: &mut Fixture, output: &smithay::output::Output) {
     let mut backend = f
         .state()
@@ -1202,7 +1045,6 @@ fn compose_one_frame(f: &mut Fixture, output: &smithay::output::Output) {
     f.state().backend = Some(backend);
 }
 
-/// Tick until every stand-in fade has run out.
 fn tick_out_standin_fades(f: &mut Fixture) {
     for _ in 0..super::MAX_TICKS {
         if f.state().standin_fades.is_empty() {
@@ -1213,9 +1055,6 @@ fn tick_out_standin_fades(f: &mut Fixture) {
     panic!("stand-in fades did not finish");
 }
 
-/// A departing stand-in keeps drawing its chrome through its fade, after it
-/// has left the stage. A frame drawn mid-fade must still pass the per-frame
-/// stage check (every pump runs it), and the chrome must go with the fade.
 fn assert_fade_frame_keeps_stage_invariants(
     f: &mut Fixture,
     output: &smithay::output::Output,
@@ -1292,10 +1131,6 @@ fn a_frame_mid_dismiss_fade_keeps_the_stage_invariants() {
     super::gl::uninstall(&mut f);
 }
 
-/// A client that dies without a clean unmap (crash) leaves an animation entry
-/// keyed by a now-dead id; the sweep beside `retain_alive` in
-/// `refresh_and_flush_clients` drains it on the next pump, and the fixture
-/// baseline holds.
 #[test]
 fn crash_path_dead_id_sweep_drains_the_map() {
     let mut f = Fixture::new();
@@ -1308,7 +1143,6 @@ fn crash_path_dead_id_sweep_drains_the_map() {
         "the mapped window has an open entry"
     );
 
-    // Abrupt death: no close request, no unmap_window.
     f.kill_client(id);
     f.pump(5);
 
@@ -1319,8 +1153,6 @@ fn crash_path_dead_id_sweep_drains_the_map() {
     );
 }
 
-/// A window animation activates only the outputs its visual rect intersects: an
-/// animation on output A leaves output B (a far-tiled second output) inactive.
 #[test]
 fn per_output_predicate_scopes_to_the_intersecting_output() {
     let mut f = Fixture::new();
@@ -1330,8 +1162,6 @@ fn per_output_predicate_scopes_to_the_intersecting_output() {
     map_window(&mut f, id, "a", (400, 300));
     let window = window_by_app_id(&mut f, "a").unwrap();
 
-    // Seat the window squarely on output 1, park output 2's camera on a far canvas
-    // region so the window's rect can't reach its viewport, and quiet both cameras.
     {
         let mut os = crate::state::output_state(&out1);
         os.camera = Point::from((0.0, 0.0));
@@ -1357,7 +1187,6 @@ fn per_output_predicate_scopes_to_the_intersecting_output() {
     f.state().map_window(window.clone(), (400, 300), false);
     f.state().update_output_from_camera();
 
-    // The open entry from the map is live and lies on output 1 only.
     assert!(
         f.state().window_animations.is_active(),
         "an open entry is in flight"
@@ -1375,9 +1204,6 @@ fn per_output_predicate_scopes_to_the_intersecting_output() {
     tick_until_settled(&mut f);
 }
 
-/// An animation whose visual rect intersects no drawable output completes
-/// instantly: starting one off every viewport creates no entry, and an in-flight
-/// entry whose rect leaves every viewport is swept on the next tick.
 #[test]
 fn off_screen_animations_complete_instantly() {
     let mut f = Fixture::new();
@@ -1389,8 +1215,6 @@ fn off_screen_animations_complete_instantly() {
     f.state().map_window(window.clone(), (400, 300), false);
     tick_until_settled(&mut f);
 
-    // Pan far so the window's canvas rect intersects no viewport, then try to
-    // start an open animation — it must not start (instant-complete at start).
     f.state().set_camera(Point::from((100_000.0, 100_000.0)));
     f.state().update_output_from_camera();
     f.state().start_window_open_animation(&window);
@@ -1400,7 +1224,6 @@ fn off_screen_animations_complete_instantly() {
         "an off-screen animation never starts (completes instantly)"
     );
 
-    // An in-flight entry that loses eligibility mid-flight is swept on the tick.
     reset_view(&mut f);
     f.state().map_window(window.clone(), (400, 300), false);
     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
@@ -1422,11 +1245,6 @@ fn off_screen_animations_complete_instantly() {
     );
 }
 
-/// Foot-family terminals unmap (null-buffer commit) before destroying their
-/// toplevel, which collapses the window's live geometry — a close animation
-/// sized from `window.geometry()` at teardown got a zero-sized rect and
-/// silently dropped the fade. This pins that hazard directly, since the render
-/// path itself is backend-gated and can't be asserted headlessly.
 #[test]
 fn an_unmapped_window_no_longer_reports_its_geometry() {
     let mut f = Fixture::new();
@@ -1440,7 +1258,6 @@ fn an_unmapped_window_no_longer_reports_its_geometry() {
         "a mapped window reports its size"
     );
 
-    // The unmap commit, exactly as foot sequences it before destroying.
     f.client(id).window(&surface).attach_null();
     f.client(id).window(&surface).commit();
     f.roundtrip(id);
@@ -1454,11 +1271,6 @@ fn an_unmapped_window_no_longer_reports_its_geometry() {
     );
 }
 
-/// Unfill animates as one leg from the filled rect to the restored rect. The
-/// restore position has to be applied up front: if the stage still holds the
-/// fill position while only the size animates, the window shrinks anchored at
-/// the fill rect's top-left and jumps to its real position only when the
-/// settle fires on the client's resized commit.
 #[test]
 fn unfill_animates_straight_to_the_restored_rect() {
     let mut f = Fixture::new();
@@ -1472,7 +1284,6 @@ fn unfill_animates_straight_to_the_restored_rect() {
     tick_until_settled(&mut f);
     let restored_pos = f.state().stage.position_of_i32(&window).unwrap();
 
-    // Fill, let the client catch up, and drain the fill animation.
     f.state().fill_window(&window);
     f.double_roundtrip(id);
     super::adopt_last_configure(&mut f, id, &surface);
@@ -1500,8 +1311,6 @@ fn unfill_animates_straight_to_the_restored_rect() {
         "the chase starts at the filled rect ({from:?} vs {fill_pos:?})"
     );
 
-    // Every intermediate visual sits strictly between the two rects; none lands on
-    // the target corner while still filled-size (the reported top-left jump).
     for _ in 0..4 {
         f.state().tick_window_animations(TICK);
         let v = f
@@ -1518,10 +1327,6 @@ fn unfill_animates_straight_to_the_restored_rect() {
     }
 }
 
-/// An adopted window must occupy the stand-in's slot from the first frame,
-/// since the client is still committing buffers at its own mapped size until
-/// it acks the resize — without a geometry hold it draws undersized beneath
-/// the fading stand-in chrome, reading as a flicker rather than a crossfade.
 #[test]
 fn adoption_holds_the_adopted_rect_until_the_client_catches_up() {
     let tmp = TempDir::new();
@@ -1529,7 +1334,6 @@ fn adoption_holds_the_adopted_rect_until_the_client_catches_up() {
     f.add_output(1, (1920, 1080));
 
     let (_sid, cid, surface) = arrange_pending_relaunch(&mut f, &tmp);
-    // The stand-in is 600x400; the returning client maps at 300x200.
     let w = f.client(cid).window(&surface);
     w.set_size(300, 200);
     w.attach_new_buffer();
@@ -1554,8 +1358,6 @@ fn adoption_holds_the_adopted_rect_until_the_client_catches_up() {
         "the window is drawn at the stand-in's size, not its own 300x200 ({visual:?})"
     );
 
-    // The hold survives ticks while the request is outstanding, so the mismatch
-    // is never visible.
     let base = Instant::now();
     for _ in 0..30 {
         f.state().tick_window_animations_at(TICK, base);
@@ -1570,9 +1372,6 @@ fn adoption_holds_the_adopted_rect_until_the_client_catches_up() {
         "still filling the slot ({held:?})"
     );
 
-    // And the content is actually stretched to fill it. A slot hold is the one
-    // case where a stale buffer must be magnified, or the adopted window
-    // renders undersized at the slot's corner.
     let committed = adopted.geometry().size.to_f64();
     let v = f.state().animated_visual(eid, pos.to_f64(), committed);
     let (sx, sy) = crate::state::window_animation::content_scale(v.size, committed, v.cap_content);
@@ -1582,10 +1381,6 @@ fn adoption_holds_the_adopted_rect_until_the_client_catches_up() {
     );
 }
 
-/// A compositor resize no longer stretches a stale buffer at all: the window is
-/// frozen at its pre-action appearance until the client redraws. Only when the
-/// client misses the budget does the leg run with stale content, and then the old
-/// cap applies — the interface never balloons either way.
 #[test]
 fn a_growing_resize_freezes_rather_than_magnifying() {
     let mut f = Fixture::new();
@@ -1605,7 +1400,6 @@ fn a_growing_resize_freezes_rather_than_magnifying() {
         f.state().tick_window_animations_at(TICK, base);
     }
 
-    // Frozen at the seed: same size as before the action, and drawn 1:1.
     let committed = window.geometry().size.to_f64();
     let loc = f.state().stage.position_of_i32(&window).unwrap().to_f64();
     let v = f.state().animated_visual(eid, loc, committed);
@@ -1623,8 +1417,6 @@ fn a_growing_resize_freezes_rather_than_magnifying() {
         "and nothing is being capped, because nothing is stretched"
     );
 
-    // Degrade: past the budget the leg runs, and now the cap protects the stale
-    // buffer from being blown up to meet the growing rect.
     let past = base + PAST_HOLD;
     for _ in 0..12 {
         f.state().tick_window_animations_at(TICK, past);
@@ -1642,11 +1434,6 @@ fn a_growing_resize_freezes_rather_than_magnifying() {
     );
 }
 
-/// The far end of a fit the client never acks: the endpoint hold's deadline
-/// fires, drops the request, and the rect walks back down to the size the client
-/// still has. Staleness belongs to the buffer, not to the request that release
-/// just dropped, so that last leg stays capped — nothing magnifies on the way
-/// back. Reaching it costs both budgets, hence the two clock steps.
 #[test]
 fn the_hold_deadline_release_stays_capped() {
     let mut f = Fixture::new();
@@ -1663,8 +1450,6 @@ fn the_hold_deadline_release_stays_capped() {
     let base = Instant::now();
     f.state().tick_window_animations_at(TICK, base);
 
-    // Past the start budget the leg degrades and runs to the requested endpoint,
-    // where the endpoint hold anchors its own deadline.
     let after_start = base + PAST_HOLD;
     for _ in 0..MAX_TICKS {
         f.state().tick_window_animations_at(TICK, after_start);
@@ -1681,8 +1466,6 @@ fn the_hold_deadline_release_stays_capped() {
         .geometry_visual_rect(eid)
         .expect("the endpoint hold keeps it alive");
 
-    // Past the endpoint budget too: the request is dropped and the rect shrinks
-    // back toward the live size.
     let after_endpoint = after_start + PAST_HOLD;
     let committed = window.geometry().size.to_f64();
     let loc = f.state().stage.position_of_i32(&window).unwrap().to_f64();
@@ -1713,10 +1496,6 @@ fn the_hold_deadline_release_stays_capped() {
     );
 }
 
-/// A position-only retarget (a nudge, a cluster shift) landing on a frozen resize
-/// keeps the freeze — it is the same wait, just aimed somewhere else. It must not
-/// cancel the wait and start animating with content the client has not
-/// delivered.
 #[test]
 fn a_position_only_retarget_keeps_a_frozen_resize_frozen() {
     let mut f = Fixture::new();
@@ -1740,7 +1519,6 @@ fn a_position_only_retarget_keeps_a_frozen_resize_frozen() {
     );
     let generation = f.state().window_animations.generation_of(eid);
 
-    // Nudge it while frozen.
     let from = f.state().stage.position_of_i32(&window).unwrap();
     f.state()
         .map_window(window.clone(), (from.x + 40, from.y), false);
@@ -1757,7 +1535,6 @@ fn a_position_only_retarget_keeps_a_frozen_resize_frozen() {
         "and does not invalidate the resize — no new request was made"
     );
 
-    // It is still the wait it was, so it still ends when that wait's budget does.
     let past = base + crate::state::window_animation::MAX_START_HOLD + TICK;
     f.state().tick_window_animations_at(TICK, past);
     assert!(
@@ -1766,9 +1543,6 @@ fn a_position_only_retarget_keeps_a_frozen_resize_frozen() {
     );
 }
 
-/// A moving freeze keeps the budget it started with. Re-arming it on every
-/// position-only retarget would let a held nudge key refresh the deadline faster
-/// than it expires and leave the window frozen for as long as the key is down.
 #[test]
 fn repeated_nudges_never_extend_a_freeze() {
     let mut f = Fixture::new();
@@ -1782,7 +1556,6 @@ fn repeated_nudges_never_extend_a_freeze() {
     tick_until_settled(&mut f);
 
     f.state().fit_window(&window);
-    // The first tick anchors the deadline at `base`.
     let base = Instant::now();
     f.state().tick_window_animations_at(TICK, base);
     assert!(
@@ -1790,7 +1563,6 @@ fn repeated_nudges_never_extend_a_freeze() {
         "frozen by the fit"
     );
 
-    // Key repeat: a nudge every 50ms as the clock walks toward the deadline.
     for step in 1..=4 {
         let now = base + Duration::from_millis(50 * step);
         let from = f.state().stage.position_of_i32(&window).unwrap();
@@ -1805,7 +1577,6 @@ fn repeated_nudges_never_extend_a_freeze() {
         );
     }
 
-    // 200ms of nudging bought no extra budget.
     let past = base + crate::state::window_animation::MAX_START_HOLD + TICK;
     f.state().tick_window_animations_at(TICK, past);
     assert!(
@@ -1814,10 +1585,6 @@ fn repeated_nudges_never_extend_a_freeze() {
     );
 }
 
-/// The far end follows the same rule: a nudge at the endpoint moves the wait, it
-/// does not re-open its budget. Otherwise a held nudge key refreshes the endpoint
-/// deadline faster than it expires and parks the window on a size the client
-/// never took, for as long as the key is down.
 #[test]
 fn repeated_nudges_never_extend_an_endpoint_hold() {
     let mut f = Fixture::new();
@@ -1834,8 +1601,6 @@ fn repeated_nudges_never_extend_an_endpoint_hold() {
     let base = Instant::now();
     f.state().tick_window_animations_at(TICK, base);
 
-    // Past the start budget the leg degrades and runs to the requested endpoint,
-    // where the endpoint hold anchors its deadline.
     let parked = base + PAST_HOLD;
     for _ in 0..MAX_TICKS {
         f.state().tick_window_animations_at(TICK, parked);
@@ -1852,7 +1617,6 @@ fn repeated_nudges_never_extend_an_endpoint_hold() {
         .geometry_visual_rect(eid)
         .expect("the endpoint hold keeps it alive");
 
-    // Key repeat: a nudge every 100ms, each re-converging on the requested rect.
     for step in 1..=4 {
         let now = parked + Duration::from_millis(100 * step);
         let from = f.state().stage.position_of_i32(&window).unwrap();
@@ -1875,8 +1639,6 @@ fn repeated_nudges_never_extend_an_endpoint_hold() {
         );
     }
 
-    // 400ms of nudging bought no extra budget: the request is dropped on the
-    // deadline the endpoint hold anchored, and the rect walks back down.
     let past = parked + crate::state::window_animation::MAX_ENDPOINT_HOLD + TICK;
     f.state().tick_window_animations_at(TICK, past);
     f.state().tick_window_animations_at(TICK, past);
@@ -1891,9 +1653,6 @@ fn repeated_nudges_never_extend_an_endpoint_hold() {
     );
 }
 
-/// Sliding an adopted window keeps its slot hold: the same hold, moving. Taking
-/// the mover's policy would flip it to capped and snap the content down to the
-/// client's own size mid-slide.
 #[test]
 fn a_position_only_retarget_keeps_an_adopted_slot_stretching() {
     let tmp = TempDir::new();
@@ -1911,7 +1670,6 @@ fn a_position_only_retarget_keeps_an_adopted_slot_stretching() {
     let eid = element_id(&mut f, &adopted);
     let from = f.state().stage.position_of_i32(&adopted).unwrap();
 
-    // Slide it while the slot hold is still outstanding.
     f.state()
         .map_window(adopted.clone(), (from.x + 40, from.y), false);
     f.state()
@@ -1924,8 +1682,6 @@ fn a_position_only_retarget_keeps_an_adopted_slot_stretching() {
         !v.cap_content,
         "an adopted slot keeps stretching while it slides"
     );
-    // And it keeps filling it as the slide plays out — dropping the hold would
-    // bend the rect down to the client's own size instead.
     let base = Instant::now();
     for _ in 0..8 {
         f.state().tick_window_animations_at(TICK, base);
@@ -1941,11 +1697,6 @@ fn a_position_only_retarget_keeps_an_adopted_slot_stretching() {
     }
 }
 
-/// A commit arriving after both budgets have run out — the request already gone,
-/// dropped by the endpoint release rather than by any commit — is still the
-/// resolution: it clears staleness, so the flag never outlives the buffer it
-/// describes. The arm under test only exists once nothing is outstanding, which
-/// is why the request has to be genuinely dropped first.
 #[test]
 fn a_late_commit_after_the_deadline_clears_staleness() {
     let mut f = Fixture::new();
@@ -1962,7 +1713,6 @@ fn a_late_commit_after_the_deadline_clears_staleness() {
     let base = Instant::now();
     f.state().tick_window_animations_at(TICK, base);
 
-    // Past the start budget the leg degrades and parks at the requested endpoint.
     let after_start = base + PAST_HOLD;
     for _ in 0..MAX_TICKS {
         f.state().tick_window_animations_at(TICK, after_start);
@@ -1979,8 +1729,6 @@ fn a_late_commit_after_the_deadline_clears_staleness() {
         .geometry_visual_rect(eid)
         .expect("the endpoint hold keeps it alive");
 
-    // Past the endpoint budget the request is dropped — still with no commit —
-    // and the rect starts back toward the size the client actually has.
     let after_endpoint = after_start + PAST_HOLD;
     f.state().tick_window_animations_at(TICK, after_endpoint);
     f.state().tick_window_animations_at(TICK, after_endpoint);
@@ -2001,7 +1749,6 @@ fn a_late_commit_after_the_deadline_clears_staleness() {
         "still stale right after the release — no commit yet"
     );
 
-    // The client finally redraws, at a size of its own.
     let w = f.client(id).window(&surface);
     w.set_size(900, 700);
     w.attach_new_buffer();
@@ -2019,13 +1766,7 @@ fn a_late_commit_after_the_deadline_clears_staleness() {
     );
 }
 
-// Dismissing a focused stand-in follows the same tiers a real close does: the
-// spatially-related history entry first (panning to it only when
-// `auto_navigate_on_close` allows), else a visible window on the stand-in's home
-// output — never panning in that arm.
 
-/// Helper: a stand-in at `pos` plus a live client window at `win_pos`, camera at
-/// the origin with animations quiet. Returns the client's window handle.
 fn standin_and_window(
     f: &mut Fixture,
     pos: (i32, i32),
@@ -2055,13 +1796,9 @@ fn standin_and_window(
     (sid, window)
 }
 
-/// (a) A focused stand-in clustered with a window that is scrolled off-screen:
-/// with auto-navigation on, the dismiss pans to it, exactly as a close would.
 #[test]
 fn dismissing_a_focused_stand_in_navigates_to_a_related_off_screen_window() {
     let mut f = Fixture::new();
-    // The window sits immediately right of the stand-in (snapped: same cluster),
-    // and both are far from the camera so the follow target is off-screen.
     let (sid, _window) = standin_and_window(&mut f, (6000, 600), (6412, 600));
 
     f.state().dismiss_suspended(sid);
@@ -2072,12 +1809,9 @@ fn dismissing_a_focused_stand_in_navigates_to_a_related_off_screen_window() {
     );
 }
 
-/// (b) No spatial relation and the only MRU window is off-screen: the dismiss
-/// must not pan. Focus falls to a visible window on the home output, or clears.
 #[test]
 fn dismissing_an_unrelated_focused_stand_in_does_not_pan() {
     let mut f = Fixture::new();
-    // The window is nowhere near the stand-in, and off the stand-in's viewport.
     let (sid, _window) = standin_and_window(&mut f, (300, 300), (40000, 40000));
     let before = f.state().camera();
 
@@ -2090,8 +1824,6 @@ fn dismissing_an_unrelated_focused_stand_in_does_not_pan() {
     );
 }
 
-/// (c) Same shape as (a) but with auto-navigation off: the off-screen follow is
-/// dropped rather than panned to.
 #[test]
 fn dismissing_with_auto_navigate_off_drops_an_off_screen_follow() {
     let mut f = Fixture::with_config(config("[navigation]\nauto_navigate_on_close = false\n"));
@@ -2108,12 +1840,10 @@ fn dismissing_with_auto_navigate_off_drops_an_off_screen_follow() {
     assert!(f.state().camera_target().is_none());
 }
 
-/// (d) Dismissing a stand-in that never held focus leaves focus and camera alone.
 #[test]
 fn dismissing_an_unfocused_stand_in_changes_nothing() {
     let mut f = Fixture::new();
     let (sid, window) = standin_and_window(&mut f, (6000, 600), (6412, 600));
-    // Hand focus to the live window, so the stand-in is not the focused element.
     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&window, serial);
     let before = f.state().camera();
@@ -2128,10 +1858,6 @@ fn dismissing_an_unfocused_stand_in_changes_nothing() {
     );
 }
 
-/// A resize freeze renders the window exactly as it looked before the action —
-/// which for a frame-converted seed (entering fullscreen from a zoomed-in canvas)
-/// is not 1:1. Capping the content there would visibly shrink the "frozen"
-/// window, so the hold is deliberately uncapped at whatever the seed ratio is.
 #[test]
 fn a_frozen_resize_renders_uncapped_at_its_seed_ratio() {
     let mut f = Fixture::new();
@@ -2143,7 +1869,6 @@ fn a_frozen_resize_renders_uncapped_at_its_seed_ratio() {
     let eid = element_id(&mut f, &window);
     tick_until_settled(&mut f);
 
-    // A seed twice the committed size, as a fullscreen enter at zoom 2 produces.
     let committed = window.geometry().size.to_f64();
     let loc = f.state().stage.position_of_i32(&window).unwrap().to_f64();
     let seed = Rectangle::new(loc, Size::from((committed.w * 2.0, committed.h * 2.0)));
@@ -2171,13 +1896,6 @@ fn a_frozen_resize_renders_uncapped_at_its_seed_ratio() {
     );
 }
 
-/// A fullscreen enter flips stage membership at the action, but the freeze holds
-/// the *windowed* picture on screen for the length of its budget after that.
-/// Chrome follows the picture, not the membership — stripping the bar, border and
-/// shadow (and uncropping a CSD client's own shadow) at the action would leave a
-/// motionless frame wearing the wrong dress for the whole freeze. The client's
-/// redraw then starts the exchange rather than finishing it: the chrome fades out
-/// across the grow instead of blinking off while the window is still small.
 #[test]
 fn a_frozen_fullscreen_enter_keeps_its_windowed_chrome() {
     let mut f = Fixture::new();
@@ -2205,8 +1923,6 @@ fn a_frozen_fullscreen_enter_keeps_its_windowed_chrome() {
         "but the picture on screen is still the windowed one, chrome and all"
     );
 
-    // The redraw the freeze was waiting for. The window starts growing here, and
-    // the chrome starts leaving with it — neither is done yet.
     super::adopt_last_configure(&mut f, id, &surface);
     assert_eq!(
         chrome_alpha(&mut f, &window),
@@ -2228,10 +1944,6 @@ fn a_frozen_fullscreen_enter_keeps_its_windowed_chrome() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The mirror case, and the one a user can nudge: an exit's freeze holds the
-/// fullscreen picture after the stage has already let it go, so chrome stays off
-/// until the client redraws at its windowed size. A position-only retarget is the
-/// same freeze moving and must not restate what that picture wore.
 #[test]
 fn a_frozen_fullscreen_exit_keeps_its_fullscreen_chrome() {
     let mut f = Fixture::new();
@@ -2288,10 +2000,6 @@ fn a_frozen_fullscreen_exit_keeps_its_fullscreen_chrome() {
     );
 }
 
-/// The chrome hand-over keeps its own clock. A position-only retarget starts a
-/// fresh leg — a full-duration slide from wherever the window is — while
-/// deliberately leaving the picture that leg started from alone, so chrome that
-/// is already half back must not dip and fade in a second time.
 #[test]
 fn a_nudge_mid_shrink_does_not_re_fade_the_chrome() {
     let mut f = Fixture::new();
@@ -2335,10 +2043,6 @@ fn a_nudge_mid_shrink_does_not_re_fade_the_chrome() {
     assert_eq!(chrome_alpha(&mut f, &window), 1.0);
 }
 
-/// The endpoint hold expiring re-seeds the leg toward the live size — with no
-/// user input at all, on a client that simply never redrew. The picture the
-/// hand-over started from has not changed, so the windowed chrome must not
-/// reappear over a window that has already grown to fill the output.
 #[test]
 fn an_expired_endpoint_hold_does_not_bring_the_chrome_back() {
     let mut f = Fixture::new();
@@ -2355,8 +2059,6 @@ fn an_expired_endpoint_hold_does_not_bring_the_chrome_back() {
     let base = Instant::now();
     f.state().tick_window_animations_at(TICK, base);
 
-    // Nothing acks: the freeze degrades and the leg runs to the fullscreen
-    // endpoint on stale content, with the request still outstanding.
     let degraded = base + Duration::from_millis(400);
     for _ in 0..40 {
         f.state().tick_window_animations_at(TICK, degraded);
@@ -2370,8 +2072,6 @@ fn an_expired_endpoint_hold_does_not_bring_the_chrome_back() {
         "the leg reached the output bounds and the chrome went with it"
     );
 
-    // The endpoint budget expires in turn, dropping the request and re-seeding
-    // the leg back toward the size the client never left.
     let past = degraded + PAST_HOLD;
     for _ in 0..3 {
         f.state().tick_window_animations_at(TICK, past);
@@ -2385,18 +2085,11 @@ fn an_expired_endpoint_hold_does_not_bring_the_chrome_back() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// A *resize* landing on a frozen exit is a new request, so it re-freezes and
-/// re-arms — but the picture on screen is still the fullscreen one it froze on,
-/// so the chrome stamp has to survive. Restating it from the fit's role would pop
-/// a bar, border and shadow onto a motionless fullscreen frame.
 #[test]
 fn a_fit_during_a_fullscreen_exit_freeze_keeps_the_frozen_chrome() {
     let mut f = Fixture::new();
     let output = f.add_output(1, (1920, 1080));
     let id = f.add_client();
-    // The fit has to be a real request: with the usable area the whole output
-    // it would land on the very rect the fullscreen already configured and
-    // change nothing.
     super::map_top_panel(&mut f, id, 100);
     let surface = map_window(&mut f, id, "fs", (800, 600));
     let window = window_by_app_id(&mut f, "fs").unwrap();
@@ -2416,8 +2109,6 @@ fn a_fit_during_a_fullscreen_exit_freeze_keeps_the_frozen_chrome() {
         "the exit froze the fullscreen picture, which wears no chrome"
     );
 
-    // A fit while that frame is still up: a genuinely new request, so the freeze
-    // re-arms — but not on a new picture.
     f.state().fit_window(&window);
     assert!(
         f.state().window_animations.generation_of(eid) > generation,
@@ -2433,8 +2124,6 @@ fn a_fit_during_a_fullscreen_exit_freeze_keeps_the_frozen_chrome() {
         "the picture it is waiting on is still the fullscreen one"
     );
 
-    // Only the client's redraw changes it, and then only gradually — the fit's
-    // leg is where the chrome the frozen picture never had arrives.
     super::adopt_last_configure(&mut f, id, &surface);
     f.state().tick_window_animations(TICK);
     let mid = chrome_alpha(&mut f, &window);
@@ -2443,11 +2132,6 @@ fn a_fit_during_a_fullscreen_exit_freeze_keeps_the_frozen_chrome() {
     assert_eq!(chrome_alpha(&mut f, &window), 1.0);
 }
 
-/// A fullscreen exit lets go of stage membership at the action, but for the
-/// length of its freeze the picture covering the output has not moved. The output
-/// has to keep reporting itself covered until the client's redraw lands —
-/// otherwise the panels, the canvas background and every other window pop back in
-/// over a motionless fullscreen frame.
 #[test]
 fn a_frozen_fullscreen_exit_still_covers_its_output() {
     let mut f = Fixture::new();
@@ -2491,12 +2175,6 @@ fn a_frozen_fullscreen_exit_still_covers_its_output() {
     tick_until_settled(&mut f);
 }
 
-/// Handing one output's fullscreen from one window to another arms both halves
-/// at once: the outgoing window's exit freezes on its fullscreen picture while
-/// the incoming one grows into it. The output stays covered — nothing may pop in
-/// under a motionless fullscreen frame — but its cull has to keep both pictures,
-/// or the incoming window is composed out of every frame of its own growth and
-/// pops in when the freeze drops.
 #[test]
 fn a_fullscreen_handover_draws_both_the_frozen_exit_and_the_growing_entry() {
     let mut f = Fixture::new();
@@ -2537,9 +2215,6 @@ fn a_fullscreen_handover_draws_both_the_frozen_exit_and_the_growing_entry() {
         shown.len()
     );
 
-    // The entry lands well before the exit's 300ms budget does, and the cover
-    // reasserts alone for the rest of it — the incoming window must not vanish.
-    // `now` is pinned so the outgoing client's silence can't expire its freeze.
     super::adopt_last_configure(&mut f, id, &arriving);
     let base = Instant::now();
     for _ in 0..30 {
@@ -2567,12 +2242,6 @@ fn a_fullscreen_handover_draws_both_the_frozen_exit_and_the_growing_entry() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The handover from a *zoomed-out* canvas. Entering fullscreen parks the live
-/// viewport a whole transition ahead of what is on screen, so a claim judged
-/// against the live one is judged in the wrong frame: the outgoing picture has
-/// not moved, and dropping its claim lets the panels and the background back in
-/// over a motionless fullscreen frame for the whole of the incoming window's
-/// growth.
 #[test]
 fn a_fullscreen_handover_keeps_its_cover_across_the_viewport_park() {
     let mut f = Fixture::new();
@@ -2614,12 +2283,6 @@ fn a_fullscreen_handover_keeps_its_cover_across_the_viewport_park() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The z-order half of the same handover. The outgoing window re-pins on its way
-/// out, so its frozen picture claims the screen-pinned bucket that draws above
-/// every normal window — including the one growing into the fullscreen it is
-/// handing over. On a covered output the fullscreen pictures share one bucket
-/// instead, and nothing may reorder the two behind the compositor's back: a
-/// pinned window's per-camera-move re-anchor must not raise it either.
 #[test]
 fn a_fullscreen_handover_from_a_pinned_window_does_not_bury_the_incoming_one() {
     let mut f = Fixture::with_config(config(
@@ -2658,9 +2321,6 @@ fn a_fullscreen_handover_from_a_pinned_window_does_not_bury_the_incoming_one() {
          window taking its fullscreen"
     );
 
-    // A pan on the *other* monitor, mid-handover — momentum keeps these coming
-    // for as long as the freeze lasts, and each one re-anchors every pinned
-    // window on the canvas.
     crate::state::output_state(&other).camera.x += 60.0;
     f.state().update_output_from_camera();
     assert!(
@@ -2678,7 +2338,6 @@ fn a_fullscreen_handover_from_a_pinned_window_does_not_bury_the_incoming_one() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// Where `window` sits in the stage's z-order: higher is closer to the front.
 fn stage_index(f: &mut Fixture, window: &Window) -> usize {
     f.state()
         .stage
@@ -2687,13 +2346,6 @@ fn stage_index(f: &mut Fixture, window: &Window) -> usize {
         .expect("the window is stage-mapped")
 }
 
-/// A frozen fullscreen picture covers its output only while it is still drawn
-/// where it was frozen. Re-entering fullscreen inside the exit's freeze reseeds
-/// the rect that picture was drawn at, so the claim has to go with it —
-/// otherwise the output keeps culling the whole scene while the window it names
-/// is a small one growing from the corner, and the uncovered band renders black.
-/// Driven pinned, where the exit's cover matches under any camera and no pan can
-/// expire it.
 #[test]
 fn a_re_entered_fullscreen_drops_the_exit_freeze_cover() {
     let mut f = Fixture::with_config(config(
@@ -2712,8 +2364,6 @@ fn a_re_entered_fullscreen_drops_the_exit_freeze_cover() {
     super::adopt_last_configure(&mut f, id, &surface);
     tick_until_settled(&mut f);
 
-    // Exit, then straight back in — before the client has drawn anything at its
-    // windowed size, so the exit is still frozen on the fullscreen picture.
     f.state().exit_fullscreen_on(&output);
     assert_eq!(
         f.state().frozen_fullscreen_cover(&output),
@@ -2743,11 +2393,6 @@ fn a_re_entered_fullscreen_drops_the_exit_freeze_cover() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The cross-output form, which no keybinding guard covers: a client already
-/// fullscreen on one monitor asks for fullscreen on another. The enter tears the
-/// first one down, arming an exit cover on the same element, then reseeds that
-/// element onto the second monitor. The first monitor now names a window that
-/// renders nothing there at all, so holding the cover leaves it black.
 #[test]
 fn a_cross_output_fullscreen_drops_the_cover_on_the_output_it_left() {
     let mut f = Fixture::new();
@@ -2786,10 +2431,6 @@ fn a_cross_output_fullscreen_drops_the_cover_on_the_output_it_left() {
     f.state().exit_fullscreen_on(&second);
 }
 
-/// Entering fullscreen unpins at the action, but the freeze then holds the
-/// *pinned* picture on screen. Reading pin membership live restacks a frame that
-/// is not moving: it drops out of the bucket that draws above every normal
-/// window, and its title bar loses the pin marker mid-freeze.
 #[test]
 fn a_frozen_fullscreen_enter_keeps_its_pinned_bucket() {
     let mut f = Fixture::with_config(config(
@@ -2828,11 +2469,6 @@ fn a_frozen_fullscreen_enter_keeps_its_pinned_bucket() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// A compositor resize can move the window as well as resize it, and the freeze
-/// holds the old picture in the old place for its whole budget. Culling on the
-/// window's live rect alone then composes it out of the very frames its own
-/// animation asked for — it vanishes outright, mid-flight, and reappears at the
-/// destination.
 #[test]
 fn a_frozen_resize_that_moves_off_screen_is_still_drawn() {
     let mut f = Fixture::new();
@@ -2845,8 +2481,6 @@ fn a_frozen_resize_that_moves_off_screen_is_still_drawn() {
     let eid = element_id(&mut f, &window);
     tick_until_settled(&mut f);
 
-    // Resize and relocate in one action: the entry freezes on the rect the window
-    // occupies now, while the stage already holds the far-away destination.
     f.state()
         .animate_window_geometry(&window, Size::from((900, 700)), None);
     f.state().map_window(window.clone(), (6000, 6000), false);
@@ -2867,8 +2501,6 @@ fn a_frozen_resize_that_moves_off_screen_is_still_drawn() {
     );
 }
 
-/// A resize below the sub-threshold floor carries no request at all — nothing
-/// worth freezing over (`MIN_ANIMATED_RESIZE` in `state::window_animation`).
 #[test]
 fn a_sub_threshold_resize_carries_no_request() {
     let mut f = Fixture::new();
@@ -2891,8 +2523,6 @@ fn a_sub_threshold_resize_carries_no_request() {
         !f.state().window_animations.start_held(eid),
         "a resize this small has nothing worth waiting for"
     );
-    // No budget was opened, so the leg converges on its own — with a freeze armed
-    // this spins until the deadline instead.
     tick_until_settled(&mut f);
 
     f.state()
@@ -2903,10 +2533,6 @@ fn a_sub_threshold_resize_carries_no_request() {
     );
 }
 
-/// The mirror: an exit armed while the *enter* is still frozen must not strip the
-/// chrome off the windowed picture that freeze is holding. Seeded with a restore
-/// size the client never had, so the exit restores to a size that isn't on screen
-/// and the retarget genuinely carries a request.
 #[test]
 fn a_fullscreen_exit_during_the_enter_freeze_keeps_the_windowed_chrome() {
     let mut f = Fixture::new();
@@ -2919,8 +2545,6 @@ fn a_fullscreen_exit_during_the_enter_freeze_keeps_the_windowed_chrome() {
     let eid = element_id(&mut f, &window);
     tick_until_settled(&mut f);
 
-    // What a resize settle leaves behind once the client shrinks itself again:
-    // the size the exit will restore to is not the one on screen.
     f.state()
         .stage
         .set_restore_size(&window, Size::from((520, 380)));
@@ -2937,7 +2561,6 @@ fn a_fullscreen_exit_during_the_enter_freeze_keeps_the_windowed_chrome() {
         "the picture on screen is still the windowed one"
     );
 
-    // Fullscreen off again, inside the same freeze.
     f.state().exit_fullscreen_on(&output);
     assert!(
         f.state().window_animations.generation_of(eid) > generation,
@@ -2952,10 +2575,6 @@ fn a_fullscreen_exit_during_the_enter_freeze_keeps_the_windowed_chrome() {
     tick_until_settled(&mut f);
 }
 
-/// A frozen window paints the identical picture every frame, so it must not
-/// drive a full compose per tick for half a second. It still has to count as an
-/// active animation, though: the deadline that ends the freeze can only fire from
-/// a tick, and the tick that fires it does move the window.
 #[test]
 fn a_frozen_entry_asks_for_no_redraw_but_keeps_ticking() {
     let mut f = Fixture::new();
@@ -2987,7 +2606,6 @@ fn a_frozen_entry_asks_for_no_redraw_but_keeps_ticking() {
         "but the entry still keeps the loop awake, or its budget could never expire"
     );
 
-    // The tick that lets the budget expire is a real frame: it starts the leg.
     let past = base + PAST_HOLD;
     f.state().tick_window_animations_at(TICK, past);
     assert!(
@@ -2996,8 +2614,6 @@ fn a_frozen_entry_asks_for_no_redraw_but_keeps_ticking() {
     );
 }
 
-/// A request for the size the window already has resolves at the seed, so there is
-/// nothing to wait for: no freeze, and the leg runs immediately.
 #[test]
 fn a_same_size_request_never_freezes() {
     let mut f = Fixture::new();
@@ -3020,9 +2636,6 @@ fn a_same_size_request_never_freezes() {
     tick_until_settled(&mut f);
 }
 
-/// A brand new resize landing mid-anything re-freezes from wherever the window is
-/// and bumps the capture generation, so content captured for the superseded
-/// request can never be paired with the new leg.
 #[test]
 fn a_request_carrying_retarget_refreezes_and_bumps_the_generation() {
     let mut f = Fixture::new();
@@ -3043,9 +2656,6 @@ fn a_request_carrying_retarget_refreezes_and_bumps_the_generation() {
     }
     seed_resize_capture(&mut f, eid);
 
-    // A second, genuinely different resize while the first is still frozen.
-    // (Unfitting back to the size the client still has would be a same-size
-    // request, resolved at the seed with nothing new to wait for.)
     f.state()
         .animate_window_geometry(&window, Size::from((900, 700)), None);
     let second = f.state().window_animations.generation_of(eid).unwrap();
@@ -3069,9 +2679,6 @@ fn a_request_carrying_retarget_refreezes_and_bumps_the_generation() {
     );
 }
 
-/// A freeze whose window scrolls off every viewport instant-completes, and the
-/// content captured for a crossfade that will never play goes with it. The
-/// client's eventual redraw then finds nothing to resolve.
 #[test]
 fn an_off_screen_freeze_drops_its_entry_and_its_capture() {
     let mut f = Fixture::new();
@@ -3093,7 +2700,6 @@ fn an_off_screen_freeze_drops_its_entry_and_its_capture() {
     );
     seed_resize_capture(&mut f, eid);
 
-    // Pan away: the frozen rect now intersects no viewport.
     f.state().set_camera(Point::from((100_000.0, 100_000.0)));
     f.state().update_output_from_camera();
     f.state().tick_window_animations_at(TICK, base);
@@ -3110,7 +2716,6 @@ fn an_off_screen_freeze_drops_its_entry_and_its_capture() {
     );
     assert_eq!(counters["resize_crossfades"], 0, "overlay is backend-gated");
 
-    // The redraw the freeze was waiting for lands late: a no-op, not a revival.
     let w = f.client(id).window(&surface);
     w.set_size(1896, 1056);
     w.attach_new_buffer();
@@ -3126,16 +2731,11 @@ fn an_off_screen_freeze_drops_its_entry_and_its_capture() {
     assert_eq!(counters["resize_crossfades"], 0);
 }
 
-/// Suspending a window mid-freeze converts it into a stand-in that inherits its
-/// `ElementId`, so both crossfade halves have to be dropped at the conversion:
-/// the dead-id sweep can never fire for an id that is still very much alive, and
-/// a surviving overlay would wear the dead client's pixels on the stand-in.
 #[test]
 fn conversion_mid_freeze_drops_the_crossfade_with_the_entry() {
     let tmp = TempDir::new();
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
-    // A stand-in only appears for an app the compositor can relaunch.
     std::fs::write(
         tmp.path().join("myapp.desktop"),
         "[Desktop Entry]\nType=Application\nName=myapp\nExec=myapp\n",
@@ -3184,7 +2784,6 @@ fn conversion_mid_freeze_drops_the_crossfade_with_the_entry() {
     );
     assert_eq!(counters["resize_crossfades"], 0, "overlay is backend-gated");
 
-    // Tear the stand-in down for the baseline.
     let sid = f
         .state()
         .stage
@@ -3195,10 +2794,6 @@ fn conversion_mid_freeze_drops_the_crossfade_with_the_entry() {
     }
 }
 
-/// A window that remaps mid-freeze (a hide-to-tray reshow) gets an open entry
-/// written straight over its geometry entry — there is no remove site to hang
-/// the cleanup on — so the crossfade halves have to go at the open itself.
-/// Otherwise the old picture keeps fading over a window that is scaling in.
 #[test]
 fn an_open_entry_over_a_frozen_resize_drops_the_crossfade() {
     let mut f = Fixture::new();
@@ -3232,14 +2827,6 @@ fn an_open_entry_over_a_frozen_resize_drops_the_crossfade() {
     tick_until_settled(&mut f);
 }
 
-/// The old-content bake is rasterized for the size it will be drawn at: one baked
-/// texel per physical pixel, at every output scale and camera zoom. The render
-/// side draws the bake across the entry's visual rect through the window's own
-/// transform, so the drawn extent is `visual · zoom · output_scale` — flooring
-/// the `output_scale · zoom` half at 1.0 (the close bake's rule) multiplies with
-/// a fullscreen exit's `1/zoom` stretch and bakes a texture several times that:
-/// 4x the pixels at zoom 0.5, 25x at 0.2, past `GL_MAX_TEXTURE_SIZE` below that,
-/// where the allocation fails and the crossfade is silently skipped.
 #[test]
 fn a_resize_bake_carries_one_texel_per_drawn_pixel() {
     for scale in [1.0, 1.5, 2.0] {
@@ -3262,9 +2849,6 @@ fn a_resize_bake_carries_one_texel_per_drawn_pixel() {
             let eid = element_id(&mut f, &window);
             tick_until_settled(&mut f);
 
-            // A fullscreen exit's shape: the captured picture is the fullscreen
-            // buffer (one viewport), frozen on a canvas rect of `viewport / zoom`
-            // while it restores to the windowed size.
             let captured = crate::state::output_logical_size(&output);
             let seed = Rectangle::new(
                 Point::from((100.0, 100.0)),
@@ -3298,9 +2882,6 @@ fn a_resize_bake_carries_one_texel_per_drawn_pixel() {
     }
 }
 
-/// The close bake keeps its floor: the resize bake's unfloored scale is a
-/// sibling, not a replacement. A close fades in canvas space, so a snapshot taken
-/// while zoomed out still rasterizes at full logical resolution.
 #[test]
 fn a_close_bake_never_rasterizes_below_logical_resolution() {
     let mut f = Fixture::new();
@@ -3342,8 +2923,6 @@ fn a_close_bake_never_rasterizes_below_logical_resolution() {
     );
 }
 
-/// Adoption holds a slot rather than requesting a resize, so it is never frozen —
-/// its content is meant to stretch to fill immediately.
 #[test]
 fn an_adopted_slot_is_never_frozen() {
     let tmp = TempDir::new();
@@ -3365,8 +2944,6 @@ fn an_adopted_slot_is_never_frozen() {
     );
 }
 
-/// Fullscreen a window with the camera parked far from the origin, so
-/// `HomeToggle` reads "not at home" and takes its go-home branch.
 fn fullscreen_away_from_home(f: &mut Fixture) -> (ClientId, ClientSurface, Window) {
     let output = f.add_output(1, (1920, 1080));
     let id = f.add_client();
@@ -3386,9 +2963,6 @@ fn fullscreen_away_from_home(f: &mut Fixture) -> (ClientId, ClientSurface, Windo
     (id, surface, window)
 }
 
-/// Going home from fullscreen snaps the camera in one frame, so the window snaps
-/// with it: no geometry entry outlives the action, nothing stays frozen, and the
-/// windowed chrome is there the moment it returns.
 #[test]
 fn home_toggle_leaves_fullscreen_instantly() {
     let mut f = Fixture::new();
@@ -3423,9 +2997,6 @@ fn home_toggle_leaves_fullscreen_instantly() {
     );
 }
 
-/// The return trip is the same deal from the other side: the second HomeToggle
-/// re-enters fullscreen with the camera set directly, so the window arrives at
-/// full size rather than growing into it.
 #[test]
 fn home_toggle_returns_to_fullscreen_instantly() {
     let mut f = Fixture::new();
@@ -3457,16 +3028,12 @@ fn home_toggle_returns_to_fullscreen_instantly() {
     );
 }
 
-/// A touch tier-crossing exits fullscreen before the action is even dispatched,
-/// so the leg it arms is past the guard in `execute_action` by the time
-/// HomeToggle runs. The snap has to take that one down too.
 #[test]
 fn home_toggle_after_a_pre_exited_fullscreen_is_instant() {
     let mut f = Fixture::new();
     let (_id, _surface, window) = fullscreen_away_from_home(&mut f);
     let output = f.state().active_output().unwrap();
 
-    // What the touch grab does ahead of dispatching the threshold action.
     f.state().pre_exited_fullscreen = Some(window.clone());
     f.state().exit_fullscreen_on(&output);
     assert_eq!(
@@ -3489,8 +3056,6 @@ fn home_toggle_after_a_pre_exited_fullscreen_is_instant() {
     );
 }
 
-/// The instant paths are the ones that snap: the plain fullscreen keybinding
-/// still animates in both directions.
 #[test]
 fn toggle_fullscreen_still_animates() {
     let mut f = Fixture::new();
@@ -3524,8 +3089,6 @@ fn toggle_fullscreen_still_animates() {
     tick_until_settled(&mut f);
 }
 
-/// Sending a fullscreen window to the next monitor is a teleport, not a second
-/// fullscreen entry: it is already at full size, so nothing animates.
 #[test]
 fn send_to_output_moves_a_fullscreen_window_instantly() {
     let mut f = Fixture::new();
@@ -3566,15 +3129,11 @@ fn send_to_output_moves_a_fullscreen_window_instantly() {
     );
 }
 
-/// The plain canvas case is a stage reposition and always was instant — pin it so
-/// a future move path can't quietly grow a leg.
 #[test]
 fn send_to_output_moves_a_canvas_window_instantly() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     let out2 = f.add_output(2, (1280, 720));
-    // Both outputs default to a camera on the canvas origin, so their viewports
-    // overlap; pan out2 away so output_for_window can tell where the window landed.
     crate::state::output_state(&out2).camera = Point::from((5000.0, 5000.0));
     let id = f.add_client();
     map_window(&mut f, id, "a", (400, 300));
@@ -3599,10 +3158,6 @@ fn send_to_output_moves_a_canvas_window_instantly() {
     );
 }
 
-/// Pin/unpin flips the window between canvas and screen space — at zoom != 1 its
-/// on-screen size changes outright, so both directions animate the flip instead
-/// of jumping. The window's own content never crossfades: there is no resize to
-/// wait on, so any stashed content goes down with the superseded entry.
 #[test]
 fn pin_toggle_animates_the_space_flip_in_both_directions() {
     let mut f = Fixture::new();
@@ -3648,10 +3203,6 @@ fn pin_toggle_animates_the_space_flip_in_both_directions() {
     );
 }
 
-/// The fit's own destination, computed the same way `compute_fit_geometry` does:
-/// the usable area's center subtracted from the window's pre-fit visual center.
-/// Read before `fit_window` runs, since that is the state its internal
-/// computation sees too.
 fn fit_target_camera(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     let usable = f.state().get_usable_area();
     let usable_center: Point<f64, Logical> = Point::from((
@@ -3665,9 +3216,6 @@ fn fit_target_camera(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     ))
 }
 
-/// The camera pan for an off-center fit is parked behind the window's resize
-/// freeze, not armed at the action — otherwise the pan and the resize read as
-/// two separate motions instead of one.
 #[test]
 fn a_fit_on_an_off_center_window_parks_its_pan_until_the_ack() {
     let mut f = Fixture::new();
@@ -3715,10 +3263,6 @@ fn a_fit_on_an_off_center_window_parks_its_pan_until_the_ack() {
     );
 }
 
-/// The far end a client never acks: the parked pan is still waiting behind the
-/// freeze right up to the budget's edge, and the degrade that finally moves the
-/// leg (with stale content) releases the pan along with it — the same tick, the
-/// same predicate as the commit path.
 #[test]
 fn a_fit_that_is_never_acked_parks_its_pan_until_the_degrade() {
     let mut f = Fixture::new();
@@ -3766,13 +3310,6 @@ fn a_fit_that_is_never_acked_parks_its_pan_until_the_degrade() {
     );
 }
 
-/// Two fits inside one freeze: the second one owns the camera. Both park a pan
-/// on their own window's entry, both stamp the same untouched viewport, and
-/// nothing about the payloads says which came last — so without a sweep the
-/// camera lands wherever the first client to redraw happens to send it, which is
-/// the window the user fitted *before* the one they just fitted. Reachable with
-/// no user timing at all: a client that opens two windows both requesting
-/// maximize produces exactly this.
 #[test]
 fn a_second_fit_supersedes_the_first_fits_parked_pan() {
     let mut f = Fixture::new();
@@ -3803,7 +3340,6 @@ fn a_second_fit_supersedes_the_first_fits_parked_pan() {
         "precondition: both fits froze, so both had a pan to park"
     );
 
-    // The first window redraws first, so its freeze is the first to release.
     f.double_roundtrip(id);
     super::adopt_last_configure(&mut f, id, &first);
     f.state().tick_window_animations(TICK);
@@ -3822,8 +3358,6 @@ fn a_second_fit_supersedes_the_first_fits_parked_pan() {
     );
 }
 
-/// A resize too small to carry a request has nothing to freeze over, so there
-/// is nothing for the pan to wait on either — it arms at the action.
 #[test]
 fn a_sub_threshold_fit_arms_its_pan_immediately() {
     let mut f = Fixture::new();
@@ -3835,16 +3369,12 @@ fn a_sub_threshold_fit_arms_its_pan_immediately() {
     let eid = element_id(&mut f, &window);
     tick_until_settled(&mut f);
 
-    // Fit once for real, and let the client catch up, so the window is already
-    // sitting at the fit's own target size.
     f.state().fit_window(&window);
     f.double_roundtrip(id);
     super::adopt_last_configure(&mut f, id, &surface);
     f.double_roundtrip(id);
     tick_until_settled(&mut f);
 
-    // Fitting an already-fit window asks for the same size it already has: the
-    // resize carries no request at all, so nothing freezes.
     f.state().fit_window(&window);
     assert!(
         !f.state().window_animations.start_held(eid),
@@ -3856,9 +3386,6 @@ fn a_sub_threshold_fit_arms_its_pan_immediately() {
     );
 }
 
-/// A camera move that lands during the freeze — a pan, momentum, a navigation
-/// action — takes ownership of the viewport. The fit's own pan must not yank it
-/// back once the freeze finally releases; it is dropped instead.
 #[test]
 fn a_camera_move_during_a_fit_freeze_drops_the_parked_pan() {
     let mut f = Fixture::new();
@@ -3876,7 +3403,6 @@ fn a_camera_move_during_a_fit_freeze_drops_the_parked_pan() {
         "parked behind the freeze"
     );
 
-    // The user pans mid-freeze: a deliberate move that takes the viewport.
     let moved_to = Point::from((123.0, 45.0));
     f.state().set_camera(moved_to);
 
@@ -3896,11 +3422,6 @@ fn a_camera_move_during_a_fit_freeze_drops_the_parked_pan() {
     );
 }
 
-/// A request-carrying retarget mid-freeze — fullscreen entering, then leaving,
-/// both before the fit's own freeze ever gets acked — supersedes the fit's
-/// request each time, and the second's own action owns the transition from
-/// there: the fit's parked pan does not survive to whatever release finally
-/// comes.
 #[test]
 fn fullscreen_mid_fit_freeze_supersedes_the_parked_pan() {
     let mut f = Fixture::new();
@@ -3931,8 +3452,6 @@ fn fullscreen_mid_fit_freeze_supersedes_the_parked_pan() {
         "back out before ever acking either configure"
     );
 
-    // Neither retarget was ever acked, so only the degrade ends the freeze —
-    // the same predicate that fires the pending pan on a real commit.
     let base = Instant::now();
     for _ in 0..30 {
         f.state().tick_window_animations_at(TICK, base);
@@ -3954,10 +3473,6 @@ fn fullscreen_mid_fit_freeze_supersedes_the_parked_pan() {
     );
 }
 
-/// Cancelling a window's animation outright (`TogglePinToScreen` is one of
-/// several actions that do) takes the geometry entry down with it — and any pan
-/// parked on that entry goes too. A frozen entry cannot complete on its own, so
-/// there is no later moment for the pan to land.
 #[test]
 fn cancelling_a_frozen_fit_drops_its_parked_pan() {
     let mut f = Fixture::new();
@@ -3983,8 +3498,6 @@ fn cancelling_a_frozen_fit_drops_its_parked_pan() {
          with it, so nothing was handed back"
     );
 
-    // The client still eventually redraws at the size the (now-cancelled) fit
-    // requested; that real commit must not resurrect a pan that was dropped.
     f.double_roundtrip(id);
     super::adopt_last_configure(&mut f, id, &surface);
     f.double_roundtrip(id);
@@ -3995,12 +3508,6 @@ fn cancelling_a_frozen_fit_drops_its_parked_pan() {
     );
 }
 
-/// A drag takes over the geometry of what it grabs, so the entry still chasing
-/// that element toward an earlier destination has to go — otherwise the window
-/// sits motionless under the cursor and rubber-bands over a full leg when the
-/// chase releases. The end happens on the first motion, not at grab install:
-/// the SSD title bar installs a move grab on every left press, including plain
-/// focus clicks.
 #[test]
 fn a_resize_drag_ends_the_entry_it_fights() {
     let mut f = Fixture::new();
@@ -4015,7 +3522,6 @@ fn a_resize_drag_ends_the_entry_it_fights() {
     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&window, serial);
 
-    // A nudge leaves the window travelling toward its new position.
     f.state()
         .execute_action(&Action::NudgeWindow(Direction::Right));
     assert_eq!(
@@ -4024,7 +3530,6 @@ fn a_resize_drag_ends_the_entry_it_fights() {
         "precondition: the nudge armed a chase"
     );
 
-    // The user grabs the right edge before it lands.
     let pos = f.state().stage.position_of_i32(&window).unwrap();
     let grab_at = Point::from((pos.x as f64 + 390.0, pos.y as f64 + 150.0));
     assert!(f.state().try_start_gesture_resize(grab_at, false));
@@ -4050,21 +3555,17 @@ fn a_resize_drag_ends_the_entry_it_fights() {
     end_grab(&mut f);
 }
 
-/// The stand-in half of the same rule, through the other grab type.
 #[test]
 fn a_stand_in_drag_ends_the_entry_it_fights() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     reset_view(&mut f);
-    // The stand-in below has no client to close it, so it is still on the
-    // stage at teardown — end off-baseline.
     f.skip_baseline_check();
     let sid = f
         .state()
         .insert_suspended_for_test(1, (200, 200), Size::from((300, 200)), "n", "N");
     let element = standin_element(&mut f, sid);
 
-    // Something displaced it; the slide is still running.
     f.state().map_window(element.clone(), (900, 200), false);
     f.state().animate_element_move_from(
         &element,
@@ -4099,10 +3600,6 @@ fn a_stand_in_drag_ends_the_entry_it_fights() {
     end_grab(&mut f);
 }
 
-/// Ending an entry is not cancelling one: a fit parks its whole camera move on
-/// the entry it freezes, and only that entry can ever hand it back. A drag takes
-/// the *window* away from the fit, not the viewport — so the pan still lands,
-/// unlike the `cancel_window_animation` above, which drops it deliberately.
 #[test]
 fn a_drag_interrupting_a_fit_still_lands_its_parked_pan() {
     let mut f = Fixture::new();
@@ -4120,7 +3617,6 @@ fn a_drag_interrupting_a_fit_still_lands_its_parked_pan() {
         "precondition: the fit parked its pan behind the freeze"
     );
 
-    // The user drags the window inside the freeze.
     let pos = f.state().stage.position_of_i32(&window).unwrap();
     let grab_at = Point::from((pos.x as f64 + 100.0, pos.y as f64 + 100.0));
     assert!(f.state().try_start_gesture_move(grab_at, false));
@@ -4139,10 +3635,6 @@ fn a_drag_interrupting_a_fit_still_lands_its_parked_pan() {
     end_grab(&mut f);
 }
 
-/// The same rule on the other release path. A press with no motion leaves the
-/// entry standing, so the client's own ack is what frees the parked pan — and
-/// the user holding the fitted window is the one who asked for the fit, so it
-/// still lands.
 #[test]
 fn a_fit_lands_its_parked_pan_on_a_commit_under_a_grab_on_its_own_window() {
     let mut f = Fixture::new();
@@ -4184,12 +3676,6 @@ fn a_fit_lands_its_parked_pan_on_a_commit_under_a_grab_on_its_own_window() {
     end_grab(&mut f);
 }
 
-/// A grab on some *other* window is not the fit's heir. Landing the pan under it
-/// would slide the canvas out from under a drag that never asked for it — and it
-/// would land more readily under a grab than with none at all, since the grab
-/// install is what cleared the camera targets `apply_pending_view` treats as a
-/// later action's claim. The pan is only held back, though: it lands once the
-/// unrelated grab lets go.
 #[test]
 fn a_grab_on_another_window_holds_back_a_fits_parked_pan() {
     let mut f = Fixture::new();
@@ -4220,9 +3706,6 @@ fn a_grab_on_another_window_holds_back_a_fits_parked_pan() {
     super::adopt_last_configure(&mut f, id, &surface);
     f.double_roundtrip(id);
 
-    // Past the whole geometry leg, not just the tick that releases the freeze:
-    // convergence takes a fraction of a second and drops the entry the pan was
-    // parked on, so anything merely *skipped* here is gone for good.
     tick_until_settled(&mut f);
     assert!(
         f.state().camera_target().is_none(),
@@ -4239,10 +3722,6 @@ fn a_grab_on_another_window_holds_back_a_fits_parked_pan() {
     );
 }
 
-/// The gate has to answer "is a grab live", not "is an interactive move armed":
-/// a client resize installs a grab measuring against the same frozen canvas
-/// anchor and pushes nothing to `interactive_move`, since the surface's own
-/// `ResizeState` is what witnesses it.
 #[test]
 fn a_client_resize_grab_holds_back_a_fits_parked_pan() {
     let mut f = Fixture::new();
@@ -4303,9 +3782,6 @@ fn a_client_resize_grab_holds_back_a_fits_parked_pan() {
     );
 }
 
-/// A pan staged for another output cannot reach the grab in the first place —
-/// only the active output's camera warps the pointer. Holding it back would be
-/// pure delay on a monitor the drag is not even on.
 #[test]
 fn a_drag_on_one_output_does_not_hold_back_a_pan_staged_for_another() {
     let mut f = Fixture::new();
@@ -4317,9 +3793,6 @@ fn a_drag_on_one_output_does_not_hold_back_a_pan_staged_for_another() {
     let fitted = window_by_app_id(&mut f, "a").unwrap();
     let other = window_by_app_id(&mut f, "b").unwrap();
     reset_view(&mut f);
-    // Both viewports onto the same canvas region — the default, since every
-    // output's camera starts centred on the origin — so the fit's geometry is
-    // the single-output one and only the output it stages for differs.
     {
         let mut os = crate::state::output_state(&second);
         os.camera = Point::from((0.0, 0.0));
@@ -4329,7 +3802,6 @@ fn a_drag_on_one_output_does_not_hold_back_a_pan_staged_for_another() {
     f.state().map_window(other.clone(), (1300, 700), false);
     tick_until_settled(&mut f);
 
-    // Fit against the second output, then hand the pointer back to the first.
     let want_camera = fit_target_camera(&mut f, &fitted);
     f.state().focused_output = Some(second.clone());
     f.state().fit_window(&fitted);
@@ -4359,19 +3831,11 @@ fn a_drag_on_one_output_does_not_hold_back_a_pan_staged_for_another() {
     end_grab(&mut f);
 }
 
-/// The take-down waits for a geometry change, not for a motion *event*. A press
-/// that displaces nothing still gets motion: sub-pixel jitter truncates back to
-/// the same integer canvas position, and `warp_pointer` delivers every camera
-/// animation's compensating motion straight into a live grab. Ending on the
-/// event alone put a plain title-bar focus click back in the business of popping
-/// a running entry.
 #[test]
 fn a_move_motion_that_does_not_move_the_window_leaves_the_entry_alone() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     reset_view(&mut f);
-    // The stand-in below has no client to close it, so it is still on the
-    // stage at teardown — end off-baseline.
     f.skip_baseline_check();
     let sid = f
         .state()
@@ -4409,8 +3873,6 @@ fn a_move_motion_that_does_not_move_the_window_leaves_the_entry_alone() {
     end_grab(&mut f);
 }
 
-/// The resize half of the same rule: a motion too small to change the size sends
-/// no configure, so there is nothing for the entry to be fighting yet.
 #[test]
 fn a_resize_motion_that_does_not_resize_the_window_leaves_the_entry_alone() {
     let mut f = Fixture::new();
@@ -4452,11 +3914,6 @@ fn a_resize_motion_that_does_not_resize_the_window_leaves_the_entry_alone() {
     end_grab(&mut f);
 }
 
-/// A cluster member is repositioned by every tick of the drag exactly as the
-/// primary is, and unlike the primary it is not under `interactive_move` — so an
-/// entry can be armed on it at any time and it has to be taken down on the same
-/// terms. Left running, the member holds its frozen picture still while the drag
-/// moves it, then rubber-bands when the chase releases.
 #[test]
 fn a_cluster_drag_ends_the_entry_a_member_fights() {
     let mut f = Fixture::new();
@@ -4466,7 +3923,6 @@ fn a_cluster_drag_ends_the_entry_a_member_fights() {
     let window = window_by_app_id(&mut f, "a").unwrap();
     let member = StageWindow::Client(window.clone());
 
-    // A stand-in with the client adjacent on its right → one cluster.
     let sid = f
         .state()
         .insert_suspended_for_test(1, (400, 300), Size::from((400, 300)), "s", "S");
@@ -4475,7 +3931,6 @@ fn a_cluster_drag_ends_the_entry_a_member_fights() {
         .map_window(member.clone(), (800 + gap, 300), false);
     reset_view(&mut f);
 
-    // Something displaced the member; its slide is still running.
     f.state().animate_element_move_from(
         &member,
         asciiwm::canvas::CanvasLoc::from((800 + gap, 700)),
@@ -4487,7 +3942,6 @@ fn a_cluster_drag_ends_the_entry_a_member_fights() {
         "precondition: the member carries a chase"
     );
 
-    // Cluster-drag the stand-in; the member rides the same delta.
     let grab_at = Point::from((600.0, 450.0));
     assert!(f.state().try_start_gesture_move(grab_at, true));
     assert_eq!(
@@ -4511,9 +3965,6 @@ fn a_cluster_drag_ends_the_entry_a_member_fights() {
     f.state().dismiss_suspended(sid);
 }
 
-/// The resize half of the member rule: a cascade shifts its members through the
-/// stage directly, so the take-down rides the shifts the cascade reports rather
-/// than the primary's own configure.
 #[test]
 fn a_cluster_resize_ends_the_entry_a_shifted_member_fights() {
     let mut f = Fixture::new();
@@ -4542,7 +3993,6 @@ fn a_cluster_resize_ends_the_entry_a_shifted_member_fights() {
         "precondition: the member carries a chase"
     );
 
-    // Right third of the stand-in → a right-edge resize; the member cascades.
     let grab_at = Point::from((700.0, 450.0));
     assert!(f.state().try_start_gesture_resize(grab_at, true));
     assert_eq!(
@@ -4566,10 +4016,6 @@ fn a_cluster_resize_ends_the_entry_a_shifted_member_fights() {
     f.state().dismiss_suspended(sid);
 }
 
-// A snapped fit's pushed cluster neighbours wait for the window pushing them:
-// `animate_element_move_from`'s `waits_for` parks a follower on whatever entry
-// it names until that entry's own start freeze releases, so the two move as one
-// instead of the neighbour vacating first.
 
 struct ParkedFollower {
     pid: ClientId,
@@ -4582,10 +4028,6 @@ struct ParkedFollower {
     seed: Point<i32, Logical>,
 }
 
-/// Two real windows: a "primary" frozen on a big resize that never acks, and a
-/// "follower" pushed by that resize and parked on the primary's freeze via
-/// `waits_for` — the same shape `animate_cluster_shift` builds for a real
-/// cluster member, without needing a real fit to construct it.
 fn parked_follower(f: &mut Fixture) -> ParkedFollower {
     f.add_output(1, (1920, 1080));
 
@@ -4632,9 +4074,6 @@ fn parked_follower(f: &mut Fixture) -> ParkedFollower {
     }
 }
 
-/// The real wiring: a snapped fit's own pushed neighbour stays at its pre-shift
-/// position while the primary is frozen on the fit's resize, and both converge
-/// once the primary's client acks it.
 #[test]
 fn a_snapped_fits_pushed_neighbour_waits_for_the_fitting_windows_freeze() {
     let mut f = Fixture::new();
@@ -4686,9 +4125,6 @@ fn a_snapped_fits_pushed_neighbour_waits_for_the_fitting_windows_freeze() {
     );
 }
 
-/// The same wiring for an unfit: shrinking the primary back down pushes its
-/// neighbour back too, and the neighbour waits for that freeze exactly as it
-/// does for a fit.
 #[test]
 fn an_unfits_pushed_neighbour_waits_for_the_unfitting_windows_freeze() {
     let mut f = Fixture::new();
@@ -4751,10 +4187,6 @@ fn an_unfits_pushed_neighbour_waits_for_the_unfitting_windows_freeze() {
     assert_eq!(f.state().window_animations.len(), 0);
 }
 
-/// A client that never acks releases its followers at the same degrade
-/// deadline that releases it — the follower's wait resolves against
-/// `frozen_at`, which answers the same "still frozen after a tick at `now`"
-/// question for both.
 #[test]
 fn a_follower_releases_at_the_degrade_deadline_with_the_entry_it_waits_on() {
     let mut f = Fixture::new();
@@ -4797,11 +4229,6 @@ fn a_follower_releases_at_the_degrade_deadline_with_the_entry_it_waits_on() {
     );
 }
 
-/// A follower that is *also* frozen on a resize of its own runs the two budgets
-/// concurrently rather than end to end. Its own freeze anchors on the first tick
-/// that reaches it, ahead of the wait, so it degrades alongside the entry it
-/// waits on instead of starting a fresh budget once that one lets go — twice the
-/// freeze, motionless, with its capture and its parked view held for all of it.
 #[test]
 fn a_frozen_follower_runs_both_budgets_concurrently() {
     let mut f = Fixture::new();
@@ -4813,8 +4240,6 @@ fn a_frozen_follower_runs_both_budgets_concurrently() {
         ..
     } = parked_follower(&mut f);
 
-    // The follower acquires a resize of its own (which drops the wait), and is
-    // then pushed by the primary's, which parks it again on top of its freeze.
     let committed = follower.geometry().size;
     f.state().animate_window_geometry(
         &follower,
@@ -4846,10 +4271,6 @@ fn a_frozen_follower_runs_both_budgets_concurrently() {
     );
 }
 
-/// A window still fading in that gets parked behind someone else's freeze keeps
-/// fading. The wait decides where the follower is drawn, not whether it is drawn
-/// at all — pinning its arrival too would leave a just-launched window entirely
-/// invisible for the length of a freeze that has nothing to do with it.
 #[test]
 fn a_parked_follower_keeps_fading_in() {
     let mut f = Fixture::new();
@@ -4874,8 +4295,6 @@ fn a_parked_follower_keeps_fading_in() {
         "precondition: the primary's resize froze it"
     );
 
-    // The follower is brand new — its open fade has not been drawn yet — and is
-    // pushed by the primary's resize in the same breath.
     let fid = f.add_client();
     map_window(&mut f, fid, "follower", (400, 300));
     let follower = window_by_app_id(&mut f, "follower").unwrap();
@@ -4911,8 +4330,6 @@ fn a_parked_follower_keeps_fading_in() {
     );
 }
 
-/// A follower named against an entry that never freezes (a same-size request,
-/// which carries nothing worth waiting for) advances on the very first tick.
 #[test]
 fn a_follower_advances_immediately_when_the_named_entry_never_freezes() {
     let mut f = Fixture::new();
@@ -4958,9 +4375,6 @@ fn a_follower_advances_immediately_when_the_named_entry_never_freezes() {
     );
 }
 
-/// Cancelling the entry a follower waits on releases the follower too: it has
-/// nothing left to resolve against, so it converges normally on the very next
-/// tick instead of stalling for the rest of the (now nonexistent) budget.
 #[test]
 fn cancelling_the_entry_a_follower_waits_on_releases_it() {
     let mut f = Fixture::new();
@@ -4968,16 +4382,10 @@ fn cancelling_the_entry_a_follower_waits_on_releases_it() {
 
     f.state().cancel_window_animation(&primary);
 
-    // Would spin to a panic if the follower were still parked on an entry that
-    // no longer exists and can never resolve.
     tick_until_settled(&mut f);
     assert_eq!(f.state().window_animations.len(), 0);
 }
 
-/// A second freeze landing on the entry a follower waits on (a second fit
-/// pressed inside the first one's budget) must not break the follower away
-/// early. `frozen_at` asks the live state fresh every tick, so a fresh freeze
-/// holds the follower exactly like the first one did.
 #[test]
 fn a_follower_stays_parked_through_a_second_freeze_on_the_entry_it_waits_on() {
     let mut f = Fixture::new();
@@ -5027,10 +4435,6 @@ fn a_follower_stays_parked_through_a_second_freeze_on_the_entry_it_waits_on() {
     );
 }
 
-/// A hide-to-tray remap writes an open entry straight over the primary's
-/// frozen geometry entry — there is no remove site to hang the cleanup on — and
-/// a follower waiting on it must not stall for the rest of the budget: the wait
-/// stops resolving the moment the named entry is no longer a frozen `Geometry`.
 #[test]
 fn a_follower_proceeds_once_start_open_overwrites_the_entry_it_waits_on() {
     let mut f = Fixture::new();
@@ -5062,9 +4466,6 @@ fn a_follower_proceeds_once_start_open_overwrites_the_entry_it_waits_on() {
     );
 }
 
-/// A client that dies without a clean unmap leaves its window animation entry
-/// for the dead-id sweep (`retain_ids`) to collect, not an eager `remove` — a
-/// follower waiting on it must not stall until that sweep runs.
 #[test]
 fn a_follower_proceeds_once_a_dead_clients_entry_is_swept() {
     let mut f = Fixture::new();
@@ -5088,10 +4489,6 @@ fn a_follower_proceeds_once_a_dead_clients_entry_is_swept() {
     );
 }
 
-/// A follower that acquires its own resize stops waiting on the primary — it is
-/// now a window others can be pushed by. Proven by resolving the follower's own
-/// freeze and letting it converge while the primary stays frozen forever
-/// (never acked): if the wait had survived, the follower could never move.
 #[test]
 fn a_follower_that_acquires_its_own_resize_stops_waiting() {
     let mut f = Fixture::new();
@@ -5148,10 +4545,6 @@ fn a_follower_that_acquires_its_own_resize_stops_waiting() {
     );
 }
 
-/// A follower nudged mid-wait (a position-only retarget naming no one) keeps
-/// waiting: only a request-carrying retarget on the follower's own entry clears
-/// `waits_for`, so the neighbour that is still being pushed keeps behaving like
-/// one.
 #[test]
 fn a_follower_nudged_mid_wait_stays_parked() {
     let mut f = Fixture::new();
@@ -5192,13 +4585,7 @@ fn a_follower_nudged_mid_wait_stays_parked() {
     );
 }
 
-// Suspended stand-ins are cluster members too: a stand-in's entry is
-// position-only and element-based rather than window-based, but it waits,
-// slides, culls and gets swept on dismiss exactly like a client member.
 
-/// A snapped fit slides a stand-in cluster member exactly like a client
-/// member — parked while the primary is frozen, then landing on the stage
-/// position once the shift's own freeze releases.
 #[test]
 fn a_snapped_fit_slides_a_stand_in_cluster_member_and_lands_it_at_its_stage_position() {
     let mut f = Fixture::new();
@@ -5209,8 +4596,6 @@ fn a_snapped_fit_slides_a_stand_in_cluster_member_and_lands_it_at_its_stage_posi
     let psurface = map_window(&mut f, id, "primary", (300, 300));
     let primary = window_by_app_id(&mut f, "primary").unwrap();
     reset_view(&mut f);
-    // The stand-in below has no client to close it, so it is still on the
-    // stage at teardown — end off-baseline.
     f.skip_baseline_check();
     f.state().map_window(primary.clone(), (400, 300), false);
     let peid = element_id(&mut f, &primary);
@@ -5259,17 +4644,11 @@ fn a_snapped_fit_slides_a_stand_in_cluster_member_and_lands_it_at_its_stage_posi
     );
 }
 
-/// A resize that also moves can put the live rect off every viewport while the
-/// picture an animation is still drawing stays on it — `window_cull_rect`
-/// merges the two so the frame composer never culls a stand-in mid-slide, same
-/// as it already does for a client.
 #[test]
 fn a_stand_ins_slide_is_not_culled_when_its_target_leaves_every_viewport() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     reset_view(&mut f);
-    // The stand-in below has no client to close it, so it is still on the
-    // stage at teardown — end off-baseline.
     f.skip_baseline_check();
     let sid = f
         .state()
@@ -5294,26 +4673,17 @@ fn a_stand_ins_slide_is_not_culled_when_its_target_leaves_every_viewport() {
     );
 }
 
-/// The rect a dismiss fades from is where the stand-in's picture is, not where
-/// its slide was headed. Reading the destination both freezes the departing
-/// chrome at the far end and — when that end is off every viewport — judges the
-/// fade undrawable and skips it, losing an animation whose picture is on screen.
 #[test]
 fn a_dismissed_stand_in_departs_from_its_mid_slide_picture_not_its_destination() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     reset_view(&mut f);
-    // The stand-in below has no client to close it, so it is still on the
-    // stage at teardown — end off-baseline.
     f.skip_baseline_check();
     let sid = f
         .state()
         .insert_suspended_for_test(1, (200, 200), Size::from((300, 200)), "n", "N");
     let element = standin_element(&mut f, sid);
 
-    // Slide across the viewport first and stop partway. Reading at t=0 proves
-    // nothing: the seed is still exactly the from-rect on the first frame, so
-    // the picture and either end coincide.
     let start = Point::from((200, 200));
     f.state().map_window(element.clone(), (1500, 200), false);
     f.state()
@@ -5333,8 +4703,6 @@ fn a_dismissed_stand_in_departs_from_its_mid_slide_picture_not_its_destination()
          began and where it is headed: {midway:?}"
     );
 
-    // Now re-aim it off every viewport, which is where reading the destination
-    // costs the animation outright rather than merely misplacing it.
     f.state().map_window(element.clone(), (60000, 60000), false);
     f.state().animate_element_move_from(
         &element,
@@ -5364,9 +4732,6 @@ fn a_dismissed_stand_in_departs_from_its_mid_slide_picture_not_its_destination()
     );
 }
 
-/// Dismissing a stand-in mid-slide drops its window-animation entry
-/// immediately, rather than leaving the next tick's dead-id sweep to reap it a
-/// frame late.
 #[test]
 fn dismissing_a_stand_in_mid_slide_drops_its_entry() {
     let mut f = Fixture::new();
@@ -5398,17 +4763,11 @@ fn dismissing_a_stand_in_mid_slide_drops_its_entry() {
     );
 }
 
-/// A stand-in mid-interactive-drag is guarded exactly like a client window:
-/// the shared `interactive_move` set suppresses any animation start on it,
-/// whether it was armed by a move grab's install or a resize grab's — both
-/// arm the same set.
 #[test]
 fn no_entry_starts_on_a_stand_in_under_an_interactive_grab() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     reset_view(&mut f);
-    // The stand-in below has no client to close it, so it is still on the
-    // stage at teardown — end off-baseline.
     f.skip_baseline_check();
     let sid = f
         .state()
@@ -5430,11 +4789,7 @@ fn no_entry_starts_on_a_stand_in_under_an_interactive_grab() {
     f.state().disarm_interactive_move(&sid);
 }
 
-// Pin/unpin animates the canvas <-> screen flip it makes to the on-screen rect,
-// instead of jumping it in one frame at zoom != 1.
 
-/// Pinning at zoom 0.5 draws the pre-toggle on-screen rect on the very first
-/// frame — a zero jump — and grows from there to the pin site at full size.
 #[test]
 fn pinning_at_zoom_half_grows_from_the_pre_toggle_rect_to_the_pin_site() {
     let mut f = Fixture::new();
@@ -5480,9 +4835,6 @@ fn pinning_at_zoom_half_grows_from_the_pre_toggle_rect_to_the_pin_site() {
         (pre_toggle.loc, pre_toggle.size),
         "the first frame after pinning draws exactly the pre-toggle on-screen rect"
     );
-    // The numbers above are identical in either space at this instant, so the
-    // rect alone would pass with the seed planted in the wrong one and every
-    // later frame drawn through the camera transform instead of the pin's.
     assert_eq!(
         f.state().window_animations.geometry_space(eid),
         Some(AnimSpace::Screen(output.name())),
@@ -5499,8 +4851,6 @@ fn pinning_at_zoom_half_grows_from_the_pre_toggle_rect_to_the_pin_site() {
     );
 }
 
-/// Unpinning at zoom 0.5, in reverse: seeds at the pre-toggle rect expressed in
-/// canvas coordinates, and shrinks from there to the live canvas rect.
 #[test]
 fn unpinning_at_zoom_half_shrinks_from_the_pin_site_to_the_canvas_rect() {
     let mut f = Fixture::new();
@@ -5566,8 +4916,6 @@ fn unpinning_at_zoom_half_shrinks_from_the_pin_site_to_the_canvas_rect() {
     );
 }
 
-/// At zoom 1 the pin site and the pre-toggle canvas rect coincide exactly, so
-/// pinning is visually a no-op — no special-cased skip, just seed == target.
 #[test]
 fn pin_toggle_at_zoom_one_is_visually_a_no_op() {
     let mut f = Fixture::new();
@@ -5599,12 +4947,6 @@ fn pin_toggle_at_zoom_one_is_visually_a_no_op() {
     );
 }
 
-/// A pin toggled while the window is frozen mid-fit cancels the fit's frozen
-/// entry (`cancelling_a_frozen_fit_drops_its_parked_pan`) and starts a pin
-/// entry that carries no request of its own. When the fit's now-orphaned
-/// configure is acked late, the pin entry has nothing outstanding to resolve —
-/// it just reads the window's new (bigger) live size on its next tick, so the
-/// drawn size jumps to it outright rather than freezing a second time.
 #[test]
 fn a_late_fit_ack_after_a_pin_toggle_resizes_the_pin_entry_live() {
     let mut f = Fixture::new();
@@ -5649,9 +4991,6 @@ fn a_late_fit_ack_after_a_pin_toggle_resizes_the_pin_entry_live() {
     );
 }
 
-/// The unpin's seed is the pinned picture read before the pin entry is
-/// cancelled: an unpin while that entry still draws the old size must arm its
-/// own entry, since the live rect it lands on differs on screen.
 #[test]
 fn unpinning_while_the_pin_entry_lags_the_live_size_arms_an_entry() {
     let mut f = Fixture::new();
@@ -5690,15 +5029,7 @@ fn unpinning_while_the_pin_entry_lags_the_live_size_arms_an_entry() {
     );
 }
 
-// A window that opens straight into fullscreen (or fit) fades in already at
-// its destination rect, instead of popping in at the placement rect and then
-// growing — see `map_straight_into_fullscreen` / `map_straight_into_fit`.
 
-/// Map a window that requests fullscreen before its first commit — the
-/// deferred `pending_fullscreen` path a game or xwayland-satellite client
-/// takes. `first_size` is what the client's first (still un-fullscreened)
-/// buffer commits at; the compositor's own fullscreen configure follows in the
-/// same map commit, left un-acked. Returns the surface.
 fn map_straight_into_fullscreen(
     f: &mut Fixture,
     id: ClientId,
@@ -5720,8 +5051,6 @@ fn map_straight_into_fullscreen(
     surface
 }
 
-/// As [`map_straight_into_fullscreen`], but the client self-maximizes before
-/// its first commit instead — the deferred `pending_fit` path.
 fn map_straight_into_fit(
     f: &mut Fixture,
     id: ClientId,
@@ -5743,13 +5072,6 @@ fn map_straight_into_fit(
     surface
 }
 
-/// The scene behind an open-into-fullscreen fade is never culled. A design
-/// that dropped the geometry entry in favour of a bare `fullscreen = true`
-/// stage flag would report the output visually fullscreen from the instant the
-/// stage wrote membership — background freed, every other window culled —
-/// while the entering window itself drew at alpha 0 for the whole freeze.
-/// Extends `output_is_visually_fullscreen_only_after_the_entry_finishes` to the
-/// map-time path.
 #[test]
 fn a_window_that_opens_into_fullscreen_never_reports_the_output_visually_fullscreen_early() {
     let mut f = Fixture::new();
@@ -5797,10 +5119,6 @@ fn a_window_that_opens_into_fullscreen_never_reports_the_output_visually_fullscr
     f.state().exit_fullscreen_on(&output);
 }
 
-/// As `the_scene_keeps_its_view_until_the_fullscreen_entry_lands`, for a window
-/// that maps straight into fullscreen: the pre-map scene keeps rendering behind
-/// the fade for the whole freeze, and only follows the zoom-1 park once the
-/// entry — by then covering the output — lands.
 #[test]
 fn the_scene_keeps_its_pre_map_view_through_an_open_into_fullscreen_fade() {
     let mut f = Fixture::new();
@@ -5852,10 +5170,6 @@ fn the_scene_keeps_its_pre_map_view_through_an_open_into_fullscreen_fade() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// No compositor chrome is drawn over an open-into-fullscreen fade: there was
-/// never a windowed picture to hand the border/shadow ramp over *from*, so
-/// `chrome_ramp` must stay bare for the whole leg instead of fading a ring in
-/// and back out around the growing window.
 #[test]
 fn no_chrome_is_drawn_over_an_open_into_fullscreen_fade() {
     let mut f = Fixture::new();
@@ -5881,9 +5195,6 @@ fn no_chrome_is_drawn_over_an_open_into_fullscreen_fade() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// A window that maps already at output size gets no freeze at all — the
-/// request equals what is already committed — so the fade runs immediately
-/// instead of sitting invisible for a resize that will never arrive.
 #[test]
 fn a_window_mapped_already_at_output_size_fades_in_without_freezing() {
     let mut f = Fixture::new();
@@ -5898,7 +5209,6 @@ fn a_window_mapped_already_at_output_size_fades_in_without_freezing() {
         "the request matched what was already committed, so nothing was worth \
          freezing"
     );
-    // Not held, so — unlike a frozen entry — this one actually advances.
     f.state().tick_window_animations(TICK);
     let loc = f.state().stage.position_of_i32(&window).unwrap().to_f64();
     let size = window.geometry().size.to_f64();
@@ -5912,9 +5222,6 @@ fn a_window_mapped_already_at_output_size_fades_in_without_freezing() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// A client that self-maximizes during map takes the same shortcut for fit:
-/// frozen and invisible while the fade waits, seeded already at the fit rect
-/// (never the placement rect), then fully faded in once it lands.
 #[test]
 fn a_client_that_self_maximizes_during_map_fades_in_at_the_fit_rect() {
     let mut f = Fixture::new();
@@ -5956,9 +5263,6 @@ fn a_client_that_self_maximizes_during_map_fades_in_at_the_fit_rect() {
     assert_eq!(settled.loc, final_loc, "at the fit rect");
 }
 
-/// A client that never redraws still fades in eventually: the freeze degrades
-/// at `MAX_START_HOLD` and the leg starts running with stale (capped) content,
-/// same as any other compositor-initiated resize.
 #[test]
 fn an_open_into_fullscreen_fade_degrades_at_the_start_hold_deadline_if_never_acked() {
     let mut f = Fixture::new();
@@ -6000,11 +5304,6 @@ fn an_open_into_fullscreen_fade_degrades_at_the_start_hold_deadline_if_never_ack
     f.state().exit_fullscreen_on(&output);
 }
 
-/// A window fullscreened after its open fade has already started (progress >
-/// 0) has been seen at its placement rect, so it keeps the ordinary grow leg
-/// from there rather than being put straight at the fullscreen rect. The fade
-/// itself rides along — an arrival interrupted partway is still an arrival, and
-/// dropping it would pop the window to full opacity.
 #[test]
 fn a_window_fullscreened_mid_open_keeps_its_grow_leg() {
     let mut f = Fixture::new();
@@ -6048,11 +5347,6 @@ fn a_window_fullscreened_mid_open_keeps_its_grow_leg() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// A fullscreen request landing on a window whose open fade has already been
-/// drawn must not strip its chrome. The freeze is holding a picture the user has
-/// seen — bar, border and shadow, at the pre-fullscreen rect — so the chrome
-/// leaves across the grow like any other fullscreen enter: in one direction, and
-/// without a step when the fade lands ahead of the leg.
 #[test]
 fn a_fullscreen_enter_over_a_drawn_open_fade_hands_its_chrome_over() {
     let mut f = Fixture::new();
@@ -6108,10 +5402,6 @@ fn a_fullscreen_enter_over_a_drawn_open_fade_hands_its_chrome_over() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// An open fade is one arrival, not a permanent property of the entry carrying
-/// it: it clears the moment it lands. The resize crossfade is suppressed while
-/// it runs, so an entry that kept it forever would deny that to every later leg
-/// on the same window.
 #[test]
 fn an_inherited_open_fade_clears_when_it_lands() {
     let mut f = Fixture::new();
@@ -6123,15 +5413,10 @@ fn an_inherited_open_fade_clears_when_it_lands() {
     let eid = element_id(&mut f, &window);
     let from = f.state().stage.position_of_i32(&window).unwrap();
 
-    // Part-way through the open fade, before it has landed.
     for _ in 0..3 {
         f.state().tick_window_animations(TICK);
     }
 
-    // A plain move replaces the open entry with a geometry chase. The chase
-    // starts its leg from zero while the fade keeps the progress it had, so the
-    // two land on different ticks — which is what leaves the entry alive to be
-    // asked about after the fade is done.
     f.state().map_window(
         window.clone(),
         canvas_loc(from + Point::from((300, 0))),
@@ -6170,8 +5455,6 @@ fn an_inherited_open_fade_clears_when_it_lands() {
     );
 }
 
-/// Tick until `id`'s open fade clears, stopping early if the entry prunes first
-/// (so a fade that never clears fails on the assertion, not on a 600-tick spin).
 fn tick_until_fade_lands(f: &mut Fixture, id: ElementId) {
     for _ in 0..MAX_TICKS {
         let anims = &f.state().window_animations;
@@ -6182,10 +5465,6 @@ fn tick_until_fade_lands(f: &mut Fixture, id: ElementId) {
     }
 }
 
-/// Once the fade has landed, the next leg on the same entry ramps the chrome
-/// from the picture that leg stamped: a fullscreen exit brings the border,
-/// shadow and bar in from the bare fullscreen picture instead of popping them on
-/// at full opacity over a still-fullscreen-sized window.
 #[test]
 fn a_landed_open_fade_hands_the_chrome_ramp_back_to_the_next_leg() {
     let mut f = Fixture::new();
@@ -6196,8 +5475,6 @@ fn a_landed_open_fade_hands_the_chrome_ramp_back_to_the_next_leg() {
     reset_view(&mut f);
     let eid = element_id(&mut f, &window);
 
-    // Fullscreen part-way through the open fade, so the fade rides onto the
-    // fullscreen chase and lands well before that chase does.
     for _ in 0..3 {
         f.state().tick_window_animations(TICK);
     }
@@ -6222,10 +5499,6 @@ fn a_landed_open_fade_hands_the_chrome_ramp_back_to_the_next_leg() {
     );
 }
 
-/// A picture drawn translucent cannot claim to cover its output. Exiting
-/// fullscreen while the open fade is still running restates the entry's frozen
-/// picture; stamping a fullscreen cover there would cull the whole scene behind
-/// a window the user can see through.
 #[test]
 fn a_fullscreen_exit_mid_open_fade_stamps_no_cover() {
     let mut f = Fixture::new();
@@ -6251,11 +5524,6 @@ fn a_fullscreen_exit_mid_open_fade_stamps_no_cover() {
     );
 }
 
-/// A translucent fullscreen picture covers nothing — but it is still a
-/// fullscreen picture, and it still wears no chrome. Exiting while the fade
-/// runs suppresses the cover; reading that suppression as "the frozen picture
-/// was a windowed one" pops a full-opacity bar, border and shadow onto it for
-/// the length of the exit's own freeze.
 #[test]
 fn a_fullscreen_exit_under_a_running_fade_keeps_the_bare_picture_bare() {
     let mut f = Fixture::new();
@@ -6266,8 +5534,6 @@ fn a_fullscreen_exit_under_a_running_fade_keeps_the_bare_picture_bare() {
     reset_view(&mut f);
     let eid = element_id(&mut f, &window);
 
-    // Fullscreen part-way through the open fade, so the chase inherits a fade
-    // the user has already seen — one the chrome ramp is not suppressed for.
     for _ in 0..2 {
         f.state().tick_window_animations(TICK);
     }
@@ -6292,11 +5558,6 @@ fn a_fullscreen_exit_under_a_running_fade_keeps_the_bare_picture_bare() {
     );
 }
 
-/// The open fade's shrink is re-applied every time the entry is drawn, so an
-/// exit has to seed its shrink from the chase rect and not from what is on
-/// screen — seeding from the drawn rect applies the shrink to itself and the
-/// window jumps smaller on the frame the exit arms, for the length of the exit's
-/// own freeze.
 #[test]
 fn a_fullscreen_exit_mid_open_fade_seeds_from_the_undrawn_rect() {
     let mut f = Fixture::new();
@@ -6307,8 +5568,6 @@ fn a_fullscreen_exit_mid_open_fade_seeds_from_the_undrawn_rect() {
     let window = window_by_app_id(&mut f, "fs").unwrap();
     let eid = element_id(&mut f, &window);
 
-    // A geometry entry draws its own rect, so the target passed here is unused —
-    // the same call before and after is a fair comparison of what is on screen.
     let probe = |f: &mut Fixture| {
         f.state()
             .animated_visual(eid, Point::from((0.0, 0.0)), Size::from((0.0, 0.0)))
@@ -6329,9 +5588,6 @@ fn a_fullscreen_exit_mid_open_fade_seeds_from_the_undrawn_rect() {
     );
 }
 
-/// A fit's camera pan is parked behind the freeze rather than firing at the
-/// action; this applies to the open-into-fit shortcut too, exactly as it does
-/// for a fit fired on an already-open window.
 #[test]
 fn an_open_into_fit_still_parks_its_camera_pan_until_the_ack() {
     let mut f = Fixture::new();
@@ -6358,8 +5614,6 @@ fn an_open_into_fit_still_parks_its_camera_pan_until_the_ack() {
     );
 }
 
-/// The fade never seeds at the placement rect: the very first frame drawn for
-/// an open-into-fullscreen is already the fullscreen rect.
 #[test]
 fn an_open_into_fullscreen_fade_seeds_at_the_fullscreen_rect_not_the_placement_rect() {
     let mut f = Fixture::new();
@@ -6385,10 +5639,6 @@ fn an_open_into_fullscreen_fade_seeds_at_the_fullscreen_rect_not_the_placement_r
     f.state().exit_fullscreen_on(&output);
 }
 
-/// Toggling fullscreen off before the client acks an open-into-fullscreen must
-/// not pop the window to full opacity: the exit's retarget carries the open
-/// fade over rather than clearing it, so a window that was never drawn stays
-/// that way through the reversal too.
 #[test]
 fn toggling_fullscreen_off_before_the_ack_does_not_pop_an_open_fade_to_full_opacity() {
     let mut f = Fixture::new();
@@ -6419,8 +5669,6 @@ fn toggling_fullscreen_off_before_the_ack_does_not_pop_an_open_fade_to_full_opac
     );
 }
 
-/// A window pinned to screen by rule at map time is unaffected by any of this:
-/// one ordinary open entry, no start freeze, at the pinned rect.
 #[test]
 fn a_window_pinned_to_screen_by_rule_opens_normally_with_no_hold() {
     let mut f = Fixture::with_config(config(

@@ -66,7 +66,7 @@ graphics = Graphics()
 
 
 def measure():
-    if graphics.scanned is None:  # most cards are measured from one look to the next
+    if graphics.scanned is None:
         graphics.look(time.monotonic(), patient=False)
         time.sleep(.7)
     return sensors(), graphics.look(time.monotonic(), patient=False)

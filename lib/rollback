@@ -25,8 +25,6 @@ def reload():
         if err: raise RuntimeError(err)
 if sys.argv[1:]==['--sync']:
     old=p.read_bytes()
-    # Bring Hyprland's copy back to exactly before + the current binding.lua:
-    # the same bytes --install writes, so --check keeps passing.
     BEGIN=b'-- BEGIN asciiwm'
     i=old.find(BEGIN)
     head=old if i<0 else old[:i]

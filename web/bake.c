@@ -1,5 +1,3 @@
-// Runs on the build machine: draws the letters the scenes need and prints them as C.
-// A browser has neither cairo nor this font, so web/cairo/cairo.h reads these instead.
 #include <cairo/cairo.h>
 #include <math.h>
 #include <stdio.h>

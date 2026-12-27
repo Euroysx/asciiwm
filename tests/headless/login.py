@@ -111,7 +111,7 @@ def exercise(tmp, binary, log, pictures):
             time.sleep(1.5)
             mouse('move:1050,300')
             picture('login-1')
-            keys('-k', 'Down')  # from guest to you, and to the desktop they use
+            keys('-k', 'Down')
             keys('-k', 'Return')
             keys('-k', 'Escape')
             assert greetd.heard == [], 'nothing was typed, nothing is asked'
@@ -124,7 +124,7 @@ def exercise(tmp, binary, log, pictures):
             assert not (s.rt/'awm-login.ok').exists() and awm.poll() is None
             workers = [int(p.name) for p in Path('/proc').glob('[0-9]*') if (p/'comm').exists() and (p/'comm').read_text() == 'awm-login\n']
             for pid in workers:
-                os.kill(pid, signal.SIGUSR1)  # opens the lock screen, never this one
+                os.kill(pid, signal.SIGUSR1)
             time.sleep(.5)
             assert awm.poll() is None and not (s.rt/'awm-login.ok').exists()
             keys('-k', 'F2')
@@ -132,7 +132,6 @@ def exercise(tmp, binary, log, pictures):
             assert 'power' not in said.read_text(), 'once is not enough'
             keys('-k', 'F2')
             until(lambda: 'power reboot' in said.read_text(), 'restart')
-            # The desktops, sorted by name: AsciiWm, Boxes (X11), Zebra.
             keys('-k', 'Left')
             greetd.heard.clear()
             greetd.mode = 'info'

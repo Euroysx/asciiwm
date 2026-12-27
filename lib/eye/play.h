@@ -1,8 +1,4 @@
-// Third set of character-cell scenes: creatures and toys. Included by ascii.h
-// after wild.h. Solid bodies are splatted as lit points into a depth buffer
-// (fields 0-4), then composited over a backdrop.
 static V3 add3(V3 a, V3 b, float s) { return (V3){a.x + b.x * s, a.y + b.y * s, a.z + b.z * s}; }
-// Roll highlights off towards white instead of clipping, which would shift the hue.
 static void tone(float *r, float *g, float *b) {
     float top = fmaxf(*r, fmaxf(*g, *b));
     if (top <= 1)
@@ -14,7 +10,6 @@ static void clear_splats(void) {
     for (int k = 0; k < GW * GH; k++)
         field[0][k] = -1e9f;
 }
-// Soft light from above plus the pointer as a lamp.
 static float lamp(V3 p, V3 n, float reach) {
     float dx = mx - p.x, dy = my - p.y, r = hypotf(dx, dy) + 1, near = expf(-sq(r / (PH * reach)));
     return .32f + .68f * sat(-n.y * .62f + n.z * .50f) + near * (.22f + .95f * sat((n.x * dx + n.y * dy) / r * .75f + n.z * .55f));
@@ -25,7 +20,6 @@ static void dab(V3 p, V3 n, const float *col, float gain) {
     tone(&r, &g, &b);
     splat(p.x, p.y, p.z, r, g, b, l * .95f + .06f);
 }
-// Ellipsoid with orthogonal semi-axes a, b, d.
 static void blob(V3 c0, V3 a, V3 b, V3 d, const float *col, float gain) {
     float la = a.x * a.x + a.y * a.y + a.z * a.z + 1e-3f, lb = b.x * b.x + b.y * b.y + b.z * b.z + 1e-3f, ld = d.x * d.x + d.y * d.y + d.z * d.z + 1e-3f;
     int m = MIN(230, 6 + (int)(sqrtf(fmaxf(la, fmaxf(lb, ld))) * .62f));
@@ -42,7 +36,6 @@ static void blob(V3 c0, V3 a, V3 b, V3 d, const float *col, float gain) {
         }
     }
 }
-// Tapering tube along a quadratic curve.
 static void horn(V3 a, V3 b, V3 d, float r0, float r1, const float *col, float gain) {
     float len = hypotf(b.x - a.x, b.y - a.y) + hypotf(d.x - b.x, d.y - b.y);
     int m = 4 + (int)(len / 3.2f);
@@ -78,8 +71,6 @@ static void put(int i, int j, char ch, float r, float g, float b) {
     if ((unsigned)i < (unsigned)GW && (unsigned)j < (unsigned)GH)
         cell(i, j, ch, r, g, b);
 }
-// Head of a creature: glide to a spot near the pointer with a limited turn rate.
-// Keep `rest` larger than `radius`: otherwise it can orbit the goal for ever.
 static bool chase(Point *p, float *ang, float *vel, Point goal, float rest, float top, float radius, float weave) {
     float dx = goal.x - p->x, dy = goal.y - p->y, far = hypotf(dx, dy), want = far > rest ? fminf((far - rest) * .07f, top) : 0;
     *vel += (want - *vel) * .12f;
@@ -98,7 +89,6 @@ static void follow(Point *p, int n, float gap) {
     }
 }
 
-// ---- dragon: a river dragon hunting the burning pearl on your pointer.
 #define DN 170
 static Point coil[DN];
 static float dra, drv, drt;
@@ -152,12 +142,12 @@ static void dragon(bool first) {
                 col[z] = mixf(mixf(jade[z], dark[z], .5f * (1 - e)), gold[z], belly * .85f + (1 - belly) * step3(.75f, .98f, cu) * .5f);
             dab(add3(c0, m, r), m, col, g * 1.15f);
         }
-        if (q % 9 < 5) { // back fins
+        if (q % 9 < 5) {
             float tall = r * (.95f - .5f * (q % 9) / 5) + 5;
             for (int s = 0; s < 7; s++)
                 dab(add3(c0, U, r + tall * s / 6), (V3){U.x * .5f, U.y * .5f, .8f}, s > 3 ? gold : flame, 1.05f);
         }
-        if (q == 190 || q == 500) // legs
+        if (q == 190 || q == 500)
             for (int side = -1; side <= 1; side += 2) {
                 float g = side * N.z > 0 ? 1.1f : .6f, kick = sinf(drt * 2 + q + side) * .5f;
                 V3 hip = add3(add3(c0, N, side * r * .8f), U, -r * .4f), knee = add3(add3(hip, U, -r * 1.8f), T, -r * (1.1f + kick)), foot = add3(add3(hip, U, -r * 2.5f), T, r * (.9f - kick));
@@ -165,7 +155,7 @@ static void dragon(bool first) {
                 for (int k = -1; k <= 1; k++)
                     horn(foot, add3(add3(foot, T, r * .6f), U, r * (.1f + .35f * k)), add3(add3(foot, T, r * .95f), U, -r * (.35f - .45f * k)), 5, 1.5f, ivory, g);
             }
-        if (t > .955f && q % 4 == 0) // tail plume
+        if (t > .955f && q % 4 == 0)
             for (int k = -2; k <= 2; k++)
                 horn(c0, add3(add3(c0, T, -PH * .035f), U, PH * .014f * k), add3(add3(c0, T, -PH * .075f), U, PH * (.020f * k + .012f * sinf(drt * 2 + k))), 4, 1, k & 1 ? gold : flame, .95f);
     }
@@ -173,7 +163,7 @@ static void dragon(bool first) {
 #define HEAD(t0, u0, n0) add3(add3(add3(c0, T, h * (t0)), U, h * (u0)), N, h * (n0))
 #define AXIS(v0, s0) add3((V3){0}, v0, h * (s0))
     c0.z += PH * .10f;
-    for (int k = 0; k < 17; k++) { // mane
+    for (int k = 0; k < 17; k++) {
         float w = (k / 16.f - .5f) * 4.4f, s = sinf(w), c1 = cosf(w), sway = .5f * sinf(drt * 2.2f + k * 1.7f + flow * 6);
         horn(HEAD(-.5f, c1 * .7f, s * .7f), HEAD(-2.0f, c1 * 1.7f + .2f, s * 1.6f), HEAD(-3.6f - .7f * (k % 3), c1 * 1.5f + sway, s * 1.8f + sway), h * .24f, 1.5f, k % 3 == 1 ? gold : flame, .62f + .5f * (k & 1));
     }
@@ -192,7 +182,7 @@ static void dragon(bool first) {
         for (int k = 0; k < 4; k++)
             horn(HEAD(1.25f + .32f * k, -.36f, side * .40f), HEAD(1.25f + .32f * k, -.5f, side * .42f), HEAD(1.22f + .32f * k, -.68f, side * .42f), 4, 1, ivory, 1.2f);
         V3 e = HEAD(.72f, .36f, side * .66f);
-        for (int y = -2; y <= 2; y++) // a bright eye in a dark socket
+        for (int y = -2; y <= 2; y++)
             for (int x = -4; x <= 4; x++) {
                 bool lit = abs(x) < 3 && abs(y) < 1;
                 splat(e.x + x * 4, e.y + y * 7, e.z + h + lit, lit, lit * .30f, lit * .12f, lit ? 1 : .1f);
@@ -220,7 +210,6 @@ static void dragon(bool first) {
         }
 }
 
-// ---- kraken: you are the little submarine.
 #define KT 9
 #define KN 46
 static Point arm[KT][KN];
@@ -246,7 +235,6 @@ static void kraken(bool first) {
         if (first)
             for (int k = 0; k < KN; k++)
                 arm[a][k] = P(root.x + s * k * gap * .35f, root.y - k * gap * .9f);
-        // each arm closes in from its own side but never quite touches
         float side = (a % 2 ? 1 : -1) * (.6f + .5f * rand1(a + 4)), turn1 = 3.14159f * (.5f + s * .62f) + .5f * sinf(flow * 3 + a * 1.9f) + (a % 3 - 1) * .5f;
         float ring = PH * (.13f + .10f * rand1(a + 31));
         Point goal = P(subx - cosf(turn1) * ring * -1.2f * (s > 0 ? 1 : 1), suby + sinf(turn1) * ring), *p = arm[a];
@@ -266,7 +254,7 @@ static void kraken(bool first) {
             for (int k = 1; k < KN; k++) {
                 float l = gap / fmaxf(separation(p[k], p[k - 1]), .01f);
                 p[k] = lerp(p[k - 1], p[k], l);
-                p[k].x += side * gap * .055f * sinf(k * 3.1416f / KN); // keeps slack bowed outwards
+                p[k].x += side * gap * .055f * sinf(k * 3.1416f / KN);
             }
         }
         drift0 = fmaxf(drift0, separation(was, p[KN - 1]) + separation(mid, p[KN / 2]));
@@ -291,7 +279,6 @@ static void kraken(bool first) {
         }
     }
     alive |= drift0 > .8f;
-    // mantle and brow rise from below
     float hs = PH * .20f;
     V3 c0 = {hx, hy - PH * .02f, PH * .03f};
     blob(add3(c0, (V3){0, -1, 0}, hs * .55f), (V3){hs * 1.05f, 0, 0}, (V3){0, hs * 1.05f, 0}, (V3){0, 0, hs * .8f}, skin, .74f);
@@ -325,7 +312,7 @@ static void kraken(bool first) {
             }
             cell(i, j, ch ? ch : shade(d, g), R, G, B);
         }
-    for (int n = 0; n < 42; n++) { // bubbles from the propeller
+    for (int n = 0; n < 42; n++) {
         float t = rand1(n + 3) + flow * (.5f + rand1(n + 60));
         t -= floorf(t);
         Point p = wake(2 + (int)(t * 15));
@@ -345,7 +332,6 @@ static void kraken(bool first) {
         }
 }
 
-// ---- spider: a dewy web that shakes under the pointer, and its owner.
 #define WS 22
 #define WR 17
 static float webx[WR][WS], weby[WR][WS], wvx[WR][WS], wvy[WR][WS];
@@ -399,7 +385,7 @@ static void spider(bool first) {
             Point a = web_at(r, s), b = web_at(r, s + 1), c1 = r < WR - 1 ? web_at(r + 1, s) : P(web_home(r, s).x + (a.x - PW * .52f) * 1.6f, web_home(r, s).y + (a.y - PH * .49f) * 1.6f);
             float near = expf(-separation(a, P(mx, my)) / PH * 4), shake = sat((fabsf(wvx[r][s]) + fabsf(wvy[r][s])) * .16f), l = .52f + .50f * near + .5f * shake;
             thread(a, c1, l * .80f, l * .92f, l * 1.0f, .25f);
-            if (rand1(r * 91 + s) > .05f) { // sagging threads between spokes
+            if (rand1(r * 91 + s) > .05f) {
                 Point m = P((a.x + b.x) * .5f + (PW * .52f - (a.x + b.x) * .5f) * .035f, (a.y + b.y) * .5f + (PH * .49f - (a.y + b.y) * .5f) * .035f + 2);
                 thread(a, m, l * .66f, l * .80f, l * .92f, .25f), thread(m, b, l * .66f, l * .80f, l * .92f, .25f);
             }
@@ -407,7 +393,6 @@ static void spider(bool first) {
             if (dew > .62f)
                 put(a.x / CW, a.y / CH, dew > .86f ? 'O' : 'o', .55f + near + shake, .75f + near + shake, .9f + near);
         }
-    // eight legs: each foot stays planted until the body has walked away from it
     float ca = cosf(spa), sa = sinf(spa), body = PH * .044f;
     clear_splats();
     static const float fur[] = {.95f, .50f, .16f}, black[] = {.42f, .24f, .20f}, mark[] = {1.3f, .16f, .08f};
@@ -450,7 +435,6 @@ static void spider(bool first) {
             cell(k % GW, k / GW, shade(field[4][k] + .12f, grain[k]), field[1][k], field[2][k], field[3][k]);
 }
 
-// ---- dungeon: an old-school ray caster. The pointer looks, moving walks.
 #define DM 33
 static char maze[DM][DM];
 static float torch0[DM][DM], pxx = 1.5f, pyy = 1.5f, pdir;
@@ -484,7 +468,7 @@ static void dig(void) {
         maze[y + dy][x + dx] = maze[y + dy * 2][x + dx * 2] = 0;
         sx[n] = x + dx * 2, sy[n++] = y + dy * 2;
     }
-    for (int r = 0; r < 17; r++) { // halls and loops
+    for (int r = 0; r < 17; r++) {
         int x = 1 + 2 * (int)(rand1(r * 3 + 900) * 13), y = 1 + 2 * (int)(rand1(r * 3 + 901) * 13), w = 3 + 2 * (r % 2), h = 3 + 2 * (r % 3 == 0);
         for (int j = y; j < MIN(DM - 1, y + h); j++)
             for (int i = x; i < MIN(DM - 1, x + w); i++)
@@ -493,7 +477,7 @@ static void dig(void) {
     for (int j = 1; j < DM - 1; j++)
         for (int i = 1; i < DM - 1; i++)
             if (maze[j][i] == 1 && rand1(j * 77 + i) > .80f)
-                maze[j][i] = 3; // carries a burning sconce
+                maze[j][i] = 3;
     for (int j = 0; j < DM; j++)
         for (int i = 0; i < DM; i++) {
             torch0[j][i] = 0;
@@ -566,7 +550,7 @@ static void dungeon(bool first) {
                     ch = ey * tall / z / 9 / CH < ex * focal / z / 3 / CW ? '_' : '|';
                 if (hit == 2)
                     R = l * .85f, G = l * .82f, B = l * .95f;
-                if (hit == 3) { // iron sconce and flame
+                if (hit == 3) {
                     float fx = (w - .5f) * 1.0f, fy = s - .34f, lean = .02f * sinf(flow * 40 + cy) + fx * 0, fw = .075f * sat((fy + .20f) * 7) * sat((.055f - fy) * 16);
                     float fire = sat(1.6f - fabsf(fx - lean) / fmaxf(fw, 1e-3f)), halo = expf(-(sq(fx) * 14 + sq(fy) * 16)) * .75f * flick;
                     R += halo * .9f, G += halo * .46f, B += halo * .10f, d += halo * .5f;
@@ -591,7 +575,6 @@ static void dungeon(bool first) {
             cell(i, j, ch ? ch : shade(d, g), R, G, B);
         }
     }
-    // ghosts drift in the halls and turn away from your light
     for (int n = 0; n < 26; n++) {
         int gi = 1 + (int)(rand1(n * 5 + 11) * (DM - 2.01f)), gj = 1 + (int)(rand1(n * 5 + 12) * (DM - 2.01f));
         if (maze[gj][gi])
@@ -617,11 +600,10 @@ static void dungeon(bool first) {
     }
 }
 
-// ---- lighthouse: aim the lamp. Something is out there in the storm.
 static float swell(float x, float z, int q) {
     return sinf(x * (5.2f - q * .42f) + flow * (3.1f + .3f * q) + q * 1.7f) * .55f + sinf(x * (11.3f - q * .8f) - flow * 2.3f + q * 4.1f) * .28f + (noise(x * 9 + flow * 1.5f, z + q * 9) - .5f) * .55f;
 }
-static float ghost_ship(float x, float y) { // brightness mask, 0 is empty
+static float ghost_ship(float x, float y) {
     float hull = y > 0 && y < .20f && x > -.62f + y * .75f && x < .60f - y * .45f + (y < .05f) * .1f ? .55f + .3f * (fabsf(y - .07f) < .016f) : 0;
     if (y <= 0 && y > -.10f && x < -.36f && x > -.60f)
         hull = .60f;
@@ -673,8 +655,7 @@ static void lighthouse(bool first) {
                 }
             } else
                 R = .02f, G = .04f, B = .07f, d = .1f;
-            // ranks of waves, far to near
-            for (int q = 7; q >= 0; q--) { // nearest first, so one crest is enough
+            for (int q = 7; q >= 0; q--) {
                 float base = sea + .012f + .0105f * q * (q + 1.2f) * .62f, amp = .008f + .0080f * q, crest = base + amp * swell(x, 0, q);
                 if (y < crest)
                     continue;
@@ -685,7 +666,6 @@ static void lighthouse(bool first) {
                 ch = foam > .42f ? (under < .25f ? '^' : '~') : deep > .72f ? '~' : deep > .5f && g > .6f ? '-' : 0;
                 break;
             }
-            // the rock, the tower and the keeper's house
             float rock = .455f + .55f * sq(fmaxf(0, fabsf(x - lampx + .04f) - .085f)) * 9 + .040f * (noise(x * 13, 4) - .5f) + .024f * (noise(x * 41, 9) - .5f);
             if (x < lampx + .33f && y > rock && y < .93f + .05f * noise(x * 7, 2)) {
                 float face = noise(x * 26, y * 17 + x * 8), rim = expf(-(y - rock) * 42), l = .065f + .150f * face + rim * .15f + flare * .5f + lit * .30f;
@@ -711,7 +691,7 @@ static void lighthouse(bool first) {
             R += flare * .85f + bulb, G += flare * .68f + bulb * .92f, B += flare * .32f + bulb * .7f, d += flare * .5f + bulb;
             cell(i, j, ch ? ch : shade(d, g), R, G, B);
         }
-    for (int n = 0; n < 900; n++) { // driving rain, bright only inside the beam
+    for (int n = 0; n < 900; n++) {
         float z = .5f + .5f * rand1(n + 40), t = rand1(n) + flow * 3.0f * z, x = rand1(n + 5000) * 1.3f - flow * 1.5f * z;
         t -= floorf(t), x -= floorf(x / 1.3f) * 1.3f;
         int i = (x - .15f + (1 - t) * .15f) * GW, j = t * GH;
@@ -725,7 +705,6 @@ static void lighthouse(bool first) {
     }
 }
 
-// ---- gears: a true-meshing brass train; swipe sideways to drive it.
 #define GG 15
 static struct {
     float x, y, r, at;
@@ -733,7 +712,6 @@ static struct {
 } gear[GG];
 static float crank = .13f, crankv = 0;
 static void gears(bool first) {
-    // parent, bearing (degrees) and tooth count; positions follow from the mesh
     static const short plan[GG][3] = {{-1, 0, 40}, {0, -28, 18}, {1, 24, 32}, {2, -62, 14}, {2, 58, 22}, {4, -8, 12}, {0, 152, 24}, {6, 214, 36}, {7, 118, 16}, {8, 62, 28}, {0, 74, 14}, {10, 20, 26}, {0, -112, 20}, {12, -10, 12}, {3, -12, 30}};
     float m = PH * .0128f;
     if (first)
@@ -757,7 +735,7 @@ static void gears(bool first) {
         }
         float at = gear[k].at, phase0 = (at - rot[f]) * gear[f].n / tau;
         rot[k] = at + tau * .5f - tau / gear[k].n * (.5f - phase0);
-        rot[k] = remainderf(rot[k], tau); // keep precision after hours of play
+        rot[k] = remainderf(rot[k], tau);
     }
     if (fabsf(crank) > 400)
         crank = remainderf(crank, tau * 5040);
@@ -778,7 +756,7 @@ static void gears(bool first) {
                 if (dist > rr + m * 5)
                     continue;
                 float a = atan2f(dy, dx) - rot[q], f = a * gear[q].n / tau;
-                f = fabsf(f - roundf(f)) * 2; // 0 on a tooth, 1 in a gap
+                f = fabsf(f - roundf(f)) * 2;
                 float edge = rr + m * 1.0f * (1 - 2 * step3(.36f, .64f, f)), in = edge - dist;
                 if (in < 0) {
                     shadow = fmaxf(shadow, expf(-dist / rr * 0 + in * .10f) * .6f);
@@ -801,7 +779,6 @@ static void gears(bool first) {
                 if (fabsf(dist - hub) < 5)
                     bevel = 1, side = 1;
                 float nx = ux * side * bevel * .8f, ny = uy * side * bevel * .8f, nz = sqrtf(fmaxf(.05f, 1 - nx * nx - ny * ny)), lit = fmaxf(0, (nx * lx0 + ny * ly0 + nz * PH * .20f) / ld);
-                // turned metal catches light in two opposite wedges
                 float la = atan2f(ly0, lx0), sheen = sq(sq(fabsf(cosf((atan2f(dy, dx) - la))))), brushed = .86f + .20f * noise(dist * .33f, q * 9);
                 float l = (.22f + (.42f + .62f * near) * lit + .42f * near * sheen * (1 - bevel)) * brushed + .30f * bevel * lit;
                 const float *c1 = metal[gear[q].metal];
@@ -819,7 +796,6 @@ static void gears(bool first) {
         }
 }
 
-// ---- harp: every string is a real vibrating string. Strum it.
 #define HS 44
 #define HN 96
 static float str[HS][HN], sv[HS][HN], ringing[HS];
@@ -873,7 +849,7 @@ static void harp(bool first) {
             float x = (i + .5f) * CW, y = (j + .5f) * CH, g = grain[k], r = hypotf(x - mx, y - my) / PH, glow = expf(-r * 4.4f);
             float drape = .5f + .5f * sinf(x / PH * 26 + 2.2f * sinf(y / PH * 2.1f + x / PH * 3)), R = .040f + .120f * drape + glow * .16f, G = .016f + .026f * drape + glow * .10f, B = .055f + .110f * drape + glow * .15f, d = .12f + .20f * drape + glow * .22f;
             char ch = 0;
-            for (int n = 0; n < 14; n++) { // each pluck sends a ring of sound
+            for (int n = 0; n < 14; n++) {
                 if (note[n].age >= 90)
                     continue;
                 float q = hypotf(x - note[n].x, y - note[n].y), w = q - note[n].age * 11, a = expf(-sq(w / 20)) * sq(1 - note[n].age / 90) * .75f, c1[3];
@@ -903,7 +879,7 @@ static void harp(bool first) {
             float q = mixf(str[s][n], str[s][n + 1], t - n), dq = (str[s][n + 1] - str[s][n]) * CH / ((bot - top) / (HN - 1)), near = expf(-hypotf(x - mx, (j + .5f) * CH - my) / PH * 5);
             float l = .66f + .75f * e + .5f * near;
             int c0 = (int)floorf((x + q) / CW), wide = (int)(e * 2.6f + .3f);
-            for (int o = -wide; o <= wide; o++) { // glow hugs a sounding string
+            for (int o = -wide; o <= wide; o++) {
                 int i = c0 + o;
                 if (!o || (unsigned)i >= (unsigned)GW)
                     continue;
@@ -917,7 +893,6 @@ static void harp(bool first) {
     }
 }
 
-// ---- letters: a solid word made of loose type. Run through it.
 static struct {
     float x, y, vx, vy, hx, hy, shade0;
     char ch, face;
@@ -926,7 +901,6 @@ static int types;
 static void letters(bool first) {
     if (first) {
         static const char words[] = "infinite_canvas:pan;zoom(camera)=>ascii{x,y,z}/*keep_moving*/";
-        // room for a word that fills the grid, whatever the screen; the rest goes back below
         void *room = realloc(type0, sizeof *type0 * GW * GH);
         if (!room)
             exit(1);
@@ -952,7 +926,7 @@ static void letters(bool first) {
         const int deep = 7;
         for (int j = 0; j < GH; j++)
             for (int i = 0; i < GW; i++) {
-                int layer = -1; // oblique extrusion: down and to the right
+                int layer = -1;
                 for (int q = 0; q <= deep && layer < 0; q++)
                     if (FACE(i - q, j - (q + 1) / 2))
                         layer = q;
@@ -973,9 +947,8 @@ static void letters(bool first) {
     float px = mx - lx, py = my - ly, sp = hypotf(px, py), R0 = PH * (.085f + .075f * sat(sp / 60)), busy = 0;
     for (int k = 0; k < types; k++) {
         typeof(type0) t = type0 + k;
-        // distance to the segment the pointer swept, so fast swipes cut cleanly
         float h = sat(((t->x - lx) * px + (t->y - ly) * py) / (sp * sp + .01f)), dx = t->x - lx - px * h, dy = t->y - ly - py * h, r = hypotf(dx, dy) + .01f;
-        if (r < R0 && coast > 0) { // a parked pointer lets the word heal
+        if (r < R0 && coast > 0) {
             float f = sq(1 - r / R0) * sat(coast * 4), jig = .7f + .7f * rand1(k);
             t->vx += (dx / r * 9 + px * .20f) * f * jig, t->vy += (dy / r * 9 + py * .20f) * f * jig;
         }
@@ -992,11 +965,11 @@ static void letters(bool first) {
     for (int j = 0, k = 0; j < GH; j++)
         for (int i = 0; i < GW; i++, k++) {
             float x = (i + .5f) * CW, y = (j + .5f) * CH, r = hypotf(x - mx, y - my) / PH, glow = expf(-r * 4.2f), v = y / PH, ax = fabsf(remainderf(x - PW * .5f, 84)), ay = fabsf(remainderf(y - PH * .5f, 84));
-            bool dot = ax < CW * .5f && ay < CH * .5f; // the default canvas grid, warped by light
+            bool dot = ax < CW * .5f && ay < CH * .5f;
             float R = .020f + .025f * v + glow * .05f, G = .026f + .018f * v + glow * .09f, B = .058f + .055f * v + glow * .16f;
             cell(i, j, dot ? '+' : glow > .22f ? shade(glow * .22f, grain[k]) : ' ', R + dot * .16f + dot * glow * .5f, G + dot * .20f + dot * glow * .6f, B + dot * .30f + dot * glow * .6f);
         }
-    for (int pass = 0; pass < 2; pass++) // walls first, faces on top
+    for (int pass = 0; pass < 2; pass++)
         for (int k = 0; k < types; k++) {
             typeof(type0) t = type0 + k;
             if ((t->face == 1) == pass)
@@ -1005,7 +978,6 @@ static void letters(bool first) {
             if ((unsigned)i >= (unsigned)GW || (unsigned)j >= (unsigned)GH)
                 continue;
             float away = sat(hypotf(t->x - t->hx, t->y - t->hy) / 160), sp0 = hypotf(t->vx, t->vy), near = expf(-hypotf(t->x - mx, t->y - my) / PH * 4.5f), u = t->hx / PW, v = sat((t->hy / PH - .26f) / .5f);
-            // teal to violet to coral across the word
             float R = .20f + .85f * step3(.25f, .85f, u) + .10f * v, G = .92f - .62f * step3(.10f, .62f, u) + .22f * step3(.70f, 1, u), B = .86f + .14f * sinf(u * 3.1f) - .48f * step3(.60f, .95f, u);
             float l = (t->face == 1 ? t->shade0 * .62f : t->face == 2 ? 1.25f : t->face == 3 ? 1.2f : 1.02f - .22f * v) + near * .45f, w = t->face == 2 ? .30f : 0;
             float hot = sat(sp0 / 16);

@@ -151,8 +151,6 @@ where
                 };
                 let output = output.clone();
 
-                // Read synchronously on the wayland thread, so only from an fd
-                // that can't block it: the protocol hands over a mappable table.
                 let mut gamma = vec![0u16; data.gamma_size as usize * 3];
                 let buf = bytemuck::cast_slice_mut(&mut gamma);
                 let mut file = File::from(fd);

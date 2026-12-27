@@ -87,7 +87,7 @@ finally:
                 program.wait(8)
             except sp.TimeoutExpired:
                 program.kill()
-    for proc in Path('/proc').glob('[0-9]*'):  # what the canvas started outlives it
+    for proc in Path('/proc').glob('[0-9]*'):
         try:
             if int(proc.name) != os.getpid() and b'XDG_CURRENT_DESKTOP=asciiwm' in (proc/'environ').read_bytes():
                 os.kill(int(proc.name), signal.SIGKILL)

@@ -1,8 +1,6 @@
 #!/bin/sh
-# Installs the asciiwm example setup. README.md says what it does.
 set -eu
 
-# The two EXTRAS_FLOTSAM_* variables override these, for a local clone in a test.
 repo=${EXTRAS_FLOTSAM_REPO:-https://github.com/malbiruk/flotsam}
 ref=${EXTRAS_FLOTSAM_REF:-v0.1.3}
 
@@ -61,8 +59,6 @@ if ! have cmp; then
     exit 1
 fi
 
-# place FILE DEST copies FILE to DEST under $config. A copy kept under $state
-# lets a later run tell a file you edited from one it may update.
 place() {
     from=$src/$1
     to=$config/$2
@@ -92,7 +88,6 @@ place() {
     fi
 }
 
-# Through a file beside it, so that an interrupted run leaves no half file.
 install_file() {
     mkdir -p -- "${to%/*}"
     rm -f -- "$to.part"
@@ -110,7 +105,6 @@ island_pinned() {
     [ -x /usr/bin/flotsam ] && [ "$(cat "$state/flotsam-ref" 2>/dev/null)" = "$ref" ]
 }
 
-# Called in an if, where set -e is off: each step returns on failure itself.
 build_island() {
     if [ -e /run/ostree-booted ]; then
         echo "flotsam can't be installed on this system: its /usr is read-only."
@@ -124,8 +118,6 @@ build_island() {
         echo "flotsam needs git first."
         return 1
     fi
-    # The folder of an earlier version stays until this one is here: its
-    # install.sh also uninstalls.
     dir=$cache/flotsam
     rm -rf -- "$dir.new" || return 1
     git init -q "$dir.new" || return 1
@@ -133,14 +125,11 @@ build_island() {
     git -C "$dir.new" checkout -q FETCH_HEAD || return 1
     rm -rf -- "$dir" || return 1
     mv -- "$dir.new" "$dir" || return 1
-    # Before the island's first start, which opens its settings app if it finds
-    # none. Not over yours, nor over Tide Island's: flotsam moves those over then.
     if [ ! -e "$config/flotsam" ] && [ ! -L "$config/flotsam" ] &&
         [ ! -e "$config/tide-island" ]; then
         mkdir -p "$config/flotsam" || return 1
         cp -- "$src/flotsam/userconfig.json" "$config/flotsam/" || return 1
     fi
-    # Extras asked already, so --yes.
     (cd "$dir" && ./install.sh --yes --clean-build-deps) || return 1
     mkdir -p "$state" || return 1
     echo "$ref" >"$state/flotsam-ref" || return 1
@@ -177,7 +166,6 @@ for file in shortcuts.svg swaylock.conf scripts/* wallpapers/* wallpapers/*/*; d
     fi
 done
 place fuzzel/fuzzel.ini fuzzel/fuzzel.ini
-# Last, because a running asciiwm loads it at once, and its wallpaper with it.
 place config.toml asciiwm/config.toml
 config_bak=$bak
 

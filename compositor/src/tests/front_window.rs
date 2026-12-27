@@ -1,11 +1,3 @@
-//! A splash or sign-in window fixed at another size than a relaunched app's
-//! stand-in opens in front of it and the stand-in waits; the app's real window
-//! then takes the stand-in's place behind it.
-//!
-//! The scenes share one layout: zoom 1, camera on the origin of a 1920×1080
-//! output, the stand-in of `app` at [`PLACE`], wholly in view and, unless the
-//! user works elsewhere, focused.
-
 use std::time::{Duration, Instant};
 
 use asciiwm::config::{Action, BTN_LEFT, BTN_RIGHT};
@@ -32,12 +24,10 @@ use super::{
 const PLACE: (i32, i32) = (400, 300);
 const PLACE_SIZE: (i32, i32) = (1000, 600);
 const SPLASH: (u16, u16) = (500, 300);
-/// What the app's real window maps at, before it is told the place's size.
 const MAIN: (u16, u16) = (640, 480);
 const KEY_A: u32 = 30;
 const KEY_LEFTALT: u32 = 56;
 
-/// The server window behind `surface`, one of `app_id`'s.
 fn window_of(f: &mut Fixture, app_id: &str, surface: &ClientSurface) -> Window {
     let id = surface.id().protocol_id();
     f.state()
@@ -52,20 +42,17 @@ fn window_of(f: &mut Fixture, app_id: &str, surface: &ClientSurface) -> Window {
         .expect("mapped")
 }
 
-/// Open the app's next window, one that can be resized.
 fn open(f: &mut Fixture, app: ClientId, size: (u16, u16)) -> (Window, ClientSurface) {
     let surface = map_window(f, app, "app", size);
     (window_of(f, "app", &surface), surface)
 }
 
-/// Open the app's next window, fixed at `size`.
 fn open_fixed(f: &mut Fixture, app: ClientId, size: (u16, u16)) -> (Window, ClientSurface) {
     let limit = (i32::from(size.0), i32::from(size.1));
     let surface = map_window_with_limits(f, app, "app", size, limit, limit);
     (window_of(f, "app", &surface), surface)
 }
 
-/// Start the app's next window, fixed at `size`, up to its first buffer.
 fn begin_fixed(f: &mut Fixture, app: ClientId, app_id: &str, size: (u16, u16)) -> ClientSurface {
     let surface = begin_window(f, app, app_id);
     fix(f, app, &surface, size);
@@ -80,7 +67,6 @@ fn fix(f: &mut Fixture, app: ClientId, surface: &ClientSurface, size: (u16, u16)
     f.roundtrip(app);
 }
 
-/// A stand-in of `app` at `pos`, being relaunched by hand.
 fn relaunching(f: &mut Fixture, id: u64, pos: (i32, i32), size: (i32, i32)) -> SuspendedId {
     let sid = f
         .state()
@@ -89,7 +75,6 @@ fn relaunching(f: &mut Fixture, id: u64, pos: (i32, i32), size: (i32, i32)) -> S
     sid
 }
 
-/// The shared layout: the stand-in focused and being relaunched.
 fn relaunch(f: &mut Fixture, tmp: &TempDir) -> SuspendedId {
     f.add_output(1, (1920, 1080));
     inject_cache(f, tmp, &["app"]);
@@ -99,7 +84,6 @@ fn relaunch(f: &mut Fixture, tmp: &TempDir) -> SuspendedId {
     sid
 }
 
-/// [`relaunch`], but the user has gone on working in a window of another app.
 fn relaunch_while_working_elsewhere(f: &mut Fixture, tmp: &TempDir) -> (SuspendedId, Window) {
     let sid = relaunch(f, tmp);
     let cid = f.add_client();
@@ -136,7 +120,6 @@ fn frame_center(f: &mut Fixture, element: &StageWindow) -> Point<f64, Logical> {
     Point::from(((r.x_low + r.x_high) / 2.0, (r.y_low + r.y_high) / 2.0))
 }
 
-/// `splash` stands at its own size in front of the stand-in `sid`, which waits.
 fn assert_in_front(f: &mut Fixture, splash: &Window, sid: SuspendedId) {
     let standin = standin(f, sid);
     let splash = StageWindow::Client(splash.clone());
@@ -153,7 +136,6 @@ fn assert_in_front(f: &mut Fixture, splash: &Window, sid: SuspendedId) {
     );
 }
 
-/// `element` has the place: the stand-in's position.
 fn assert_place(f: &mut Fixture, element: &StageWindow) {
     assert_eq!(
         f.state().stage.position_of_i32(element),
@@ -162,7 +144,6 @@ fn assert_place(f: &mut Fixture, element: &StageWindow) {
     );
 }
 
-/// `window` took the stand-in's place and was told its size.
 fn assert_took_place(f: &mut Fixture, app: ClientId, window: &Window, surface: &ClientSurface) {
     assert_place(f, &StageWindow::Client(window.clone()));
     assert_eq!(last_configured(f, app, surface), PLACE_SIZE, "at its size");
@@ -177,7 +158,6 @@ fn focus(f: &mut Fixture, window: &Window) {
         .raise_and_focus(window, SERIAL_COUNTER.next_serial());
 }
 
-/// The user clicks into `window` and types.
 fn use_window(f: &mut Fixture, window: &Window) {
     let at = frame_center(f, &StageWindow::Client(window.clone()));
     click(f, &FakeDevice::mouse(), at, BTN_LEFT);
@@ -193,7 +173,6 @@ fn stand_ins(f: &mut Fixture) -> Vec<SuspendedId> {
         .collect()
 }
 
-/// Put `window` on the side of the place given by `left`, snapped to it.
 fn dock_to_place(f: &mut Fixture, window: &Window, left: bool) {
     let window = StageWindow::Client(window.clone());
     let place = f
@@ -216,7 +195,6 @@ fn dock_to_place(f: &mut Fixture, window: &Window, left: bool) {
     f.state().refresh_stable_snap_rect(&window);
 }
 
-/// The window on `surface` draws itself at `size` without being asked.
 fn grow(f: &mut Fixture, app: ClientId, surface: &ClientSurface, size: (i32, i32)) {
     let window = f.client(app).window(surface);
     window.set_size(size.0 as u16, size.1 as u16);
@@ -225,7 +203,6 @@ fn grow(f: &mut Fixture, app: ClientId, surface: &ClientSurface, size: (i32, i32
     f.double_roundtrip(app);
 }
 
-/// Move every clock the compositor sweeps on by `by`.
 fn pass_time(f: &mut Fixture, by: Duration) {
     f.state().sweep_pending_relaunches(Instant::now() + by);
 }
@@ -263,7 +240,6 @@ fn a_fixed_splash_opens_in_front_of_the_stand_in_at_its_own_size() {
     tear_down(&mut f);
 }
 
-/// Also when a rule that goes by its title resizes it before it is placed.
 #[test]
 fn a_splash_without_an_app_id_opens_in_front_by_its_token() {
     for resized in [false, true] {
@@ -311,8 +287,6 @@ fn a_splash_that_takes_its_limits_back_before_it_maps_opens_in_front() {
     tear_down(&mut f);
 }
 
-/// Open the app's next window, fixed at [`SPLASH`], under a `size` rule that
-/// matches at its first commit or, if `late`, by the title set with its first buffer.
 fn open_fixed_under_a_size_rule(
     f: &mut Fixture,
     app: ClientId,
@@ -384,7 +358,6 @@ fn a_fixed_window_of_the_stand_ins_own_size_takes_the_place() {
     tear_down(&mut f);
 }
 
-/// A client-decorated window's stand-in gave the top of its rect to the bar.
 #[test]
 fn a_fixed_client_decorated_window_coming_back_takes_the_place() {
     let tmp = TempDir::new();
@@ -449,7 +422,6 @@ fn a_second_fixed_window_is_an_ordinary_new_one() {
     tear_down(&mut f);
 }
 
-/// The launch token ends with the splash's opening: an app it starts must not pass for the relaunch.
 #[test]
 fn the_stand_in_waits_for_as_long_as_the_splash_is_open() {
     let tmp = TempDir::new();
@@ -509,7 +481,6 @@ fn closing_the_splash_starts_nothing_once_the_stand_in_was_closed() {
     tear_down(&mut f);
 }
 
-/// A splash answers its launch, so the next stand-in of the app starts then.
 #[test]
 fn the_next_window_of_the_app_starts_when_the_splash_opens() {
     let tmp = TempDir::new();
@@ -624,7 +595,6 @@ fn the_real_window_takes_the_place_behind_the_splash() {
     tear_down(&mut f);
 }
 
-/// Another window is in the focus history and must not be picked instead.
 #[test]
 fn a_splash_closing_first_hands_the_keyboard_back_to_the_stand_in() {
     for used in [false, true] {
@@ -654,7 +624,6 @@ fn a_splash_closing_first_hands_the_keyboard_back_to_the_stand_in() {
     }
 }
 
-/// The place reaches past the screen's edge, where the ordinary choice would pan.
 #[test]
 fn a_splash_closing_with_the_keyboard_hands_it_to_the_real_window() {
     let tmp = TempDir::new();
@@ -870,7 +839,6 @@ fn the_splash_stays_in_front_of_a_stand_in_a_growing_neighbour_pushes() {
     }
 }
 
-/// The place stands for the splash as the anchor of a new window.
 #[test]
 fn another_apps_window_opens_beside_the_place_and_off_the_splash() {
     for (focused, taken) in [(true, false), (true, true), (false, false), (false, true)] {
@@ -912,8 +880,6 @@ fn another_apps_window_opens_beside_the_place_and_off_the_splash() {
     }
 }
 
-/// One start of the app is one window after the next login, the focused one if
-/// the splash was.
 #[test]
 fn a_session_saved_with_the_splash_open_holds_the_place_alone() {
     let tmp = TempDir::new();
@@ -958,7 +924,6 @@ fn a_splash_whose_stand_in_was_closed_is_saved_as_itself() {
     tear_down(&mut f);
 }
 
-/// The splash stands inside the real window's rect, so the two overlap whatever it does.
 #[test]
 fn a_real_window_that_grows_behind_the_splash_stays_in_its_place() {
     let tmp = TempDir::new();
@@ -977,7 +942,6 @@ fn a_real_window_that_grows_behind_the_splash_stays_in_its_place() {
     tear_down(&mut f);
 }
 
-/// One that adopts as it maps: only the adoption puts it into the Alt-Tab history, once.
 #[test]
 fn alt_tab_reaches_a_window_that_took_its_place_without_the_keyboard() {
     for behind_a_splash in [false, true] {
@@ -1004,7 +968,6 @@ fn alt_tab_reaches_a_window_that_took_its_place_without_the_keyboard() {
     }
 }
 
-/// A window already open is handed a later launch while another has the keyboard.
 #[test]
 fn a_window_moving_into_a_place_keeps_its_turn_in_alt_tab() {
     let tmp = TempDir::new();
@@ -1042,8 +1005,6 @@ fn assert_centred_on(f: &mut Fixture, window: &Window, place: &StageWindow) {
     );
 }
 
-/// The slot given back by a first window that closed untouched is a stand-in
-/// with no launch token, matched by app id alone.
 #[test]
 fn a_second_fixed_window_leaves_a_stand_in_that_was_given_back_waiting() {
     let tmp = TempDir::new();
@@ -1182,8 +1143,6 @@ fn a_real_window_arriving_while_the_stand_in_is_dragged_takes_the_place_it_is_dr
     tear_down(&mut f);
 }
 
-/// It comes at the stand-in's size and is kept off the screen until the drop. A
-/// rule that goes by its title resizes it meanwhile, as if it were a splash.
 #[test]
 fn a_window_resized_by_a_rule_while_the_stand_in_is_dragged_appears_at_the_drop() {
     let tmp = TempDir::new();
@@ -1244,7 +1203,6 @@ fn a_real_window_after_the_stand_in_was_closed_behind_the_splash_is_an_ordinary_
     tear_down(&mut f);
 }
 
-/// The token is the stand-in's: another app showing it is not the relaunch.
 #[test]
 fn another_apps_window_showing_the_launch_token_is_not_adopted_while_the_splash_is_open() {
     for token_before_it_maps in [true, false] {
@@ -1278,7 +1236,6 @@ fn another_apps_window_showing_the_launch_token_is_not_adopted_while_the_splash_
     }
 }
 
-/// Another window out of view would be the ordinary choice, and the camera would go there.
 #[test]
 fn a_splash_closing_while_nothing_has_the_keyboard_moves_neither_keyboard_nor_camera() {
     for real_window_there in [false, true] {
@@ -1324,8 +1281,6 @@ fn a_fixed_window_whose_stand_in_was_closed_leaves_a_stand_in_of_its_own_when_it
     tear_down(&mut f);
 }
 
-/// The stand-in goes dormant, like one whose app never opened a window, and so does
-/// one an earlier resizable splash took and gave back.
 #[test]
 fn a_fixed_window_long_after_the_splash_closed_leaves_the_stand_in_standing() {
     for given_back in [false, true] {
@@ -1396,7 +1351,6 @@ fn a_splash_that_hides_without_closing_lets_the_stand_in_go() {
     tear_down(&mut f);
 }
 
-/// A game that opens small and grows to the stand-in's size was the real window all along.
 #[test]
 fn a_front_window_that_grows_to_the_stand_ins_size_takes_the_place() {
     let tmp = TempDir::new();
@@ -1422,7 +1376,6 @@ fn a_front_window_that_grows_to_the_stand_ins_size_takes_the_place() {
     tear_down(&mut f);
 }
 
-/// It covered its own place from the start, so growing is no collision to move out of.
 #[test]
 fn a_front_window_snapped_to_the_places_neighbour_grows_where_it_is() {
     let tmp = TempDir::new();
@@ -1442,8 +1395,6 @@ fn a_front_window_snapped_to_the_places_neighbour_grows_where_it_is() {
     tear_down(&mut f);
 }
 
-/// The stand-in stands under the window the user works in, and so does the
-/// window that takes its place, unless the user has gone to it by then.
 #[test]
 fn a_front_window_taking_the_place_stays_above_other_windows_only_with_the_keyboard() {
     for used in [false, true] {
@@ -1484,8 +1435,6 @@ fn a_front_window_that_grows_to_another_size_stays_in_front() {
     tear_down(&mut f);
 }
 
-/// A stand-in can be of the size a maximized or fullscreen window has, and a
-/// pinned window is off the canvas, where the place is.
 #[test]
 fn a_front_window_the_user_maximizes_or_pins_leaves_the_place_free() {
     for action in [
@@ -1516,8 +1465,6 @@ fn a_front_window_the_user_maximizes_or_pins_leaves_the_place_free() {
     }
 }
 
-/// Open a front window that can be resized and maximize it, or make it
-/// fullscreen, over a stand-in of the size it then has.
 fn open_at_the_stand_ins_size_by(
     f: &mut Fixture,
     app: ClientId,
@@ -1535,7 +1482,6 @@ fn open_at_the_stand_ins_size_by(
     (splash, surface)
 }
 
-/// Apps ack the size they go back to and draw another frame at the old one.
 #[test]
 fn a_front_window_leaving_maximized_or_fullscreen_goes_back_to_its_own_size() {
     for action in [Action::FitWindow, Action::ToggleFullscreen] {
@@ -1559,8 +1505,6 @@ fn a_front_window_leaving_maximized_or_fullscreen_goes_back_to_its_own_size() {
     }
 }
 
-/// The drag ends the maximizing, and the window is still of the stand-in's size
-/// when it draws its first frame under it.
 #[test]
 fn a_maximized_front_window_keeps_the_size_its_border_is_dragged_to() {
     let tmp = TempDir::new();
@@ -1592,7 +1536,6 @@ fn a_maximized_front_window_keeps_the_size_its_border_is_dragged_to() {
     tear_down(&mut f);
 }
 
-/// A launcher in front of the stand-in of its game, suspended while the launcher stayed open.
 fn open_launcher_of_a_suspended_game(
     f: &mut Fixture,
     tmp: &TempDir,
@@ -1610,8 +1553,6 @@ fn open_launcher_of_a_suspended_game(
     (app, launcher, launcher_surface, left[0])
 }
 
-/// The launcher that stays open is not the app coming back to the stand-in its
-/// game left, nor what a new relaunch of the game is waiting for.
 #[test]
 fn a_launcher_growing_in_front_of_the_stand_in_its_game_left_stays_in_front() {
     for relaunched in [false, true] {
@@ -1666,7 +1607,6 @@ fn a_front_window_growing_while_the_stand_in_is_dragged_takes_the_place_if_dropp
     }
 }
 
-/// The app answers the relaunch with the window it has open, whatever its size.
 #[test]
 fn a_launcher_given_the_stand_ins_token_during_a_drag_takes_the_place_at_the_drop() {
     let tmp = TempDir::new();
@@ -1723,7 +1663,6 @@ fn a_front_window_that_hides_while_the_stand_in_is_dragged_leaves_it_standing() 
     tear_down(&mut f);
 }
 
-/// Drag `launcher` off to the canvas east of the screen and look at it there.
 fn move_far_away(f: &mut Fixture, launcher: &Window) {
     let launcher = StageWindow::Client(launcher.clone());
     f.state().map_window(launcher.clone(), (5000, 300), false);
@@ -1749,7 +1688,6 @@ fn a_front_window_moved_off_the_stand_in_grows_to_its_size_where_it_is() {
     tear_down(&mut f);
 }
 
-/// The place is out of view, and a window docked to it would take the camera there.
 #[test]
 fn a_new_window_docks_to_a_launcher_moved_away_from_its_place() {
     for focused in [true, false] {
@@ -1780,8 +1718,6 @@ fn a_new_window_docks_to_a_launcher_moved_away_from_its_place() {
     }
 }
 
-/// Another app's window beside the launcher, and the app's own one in the place
-/// the launcher was moved off.
 #[test]
 fn a_window_growing_up_to_a_launcher_moved_away_from_its_place_is_kept_off_it() {
     for own in [false, true] {
@@ -1833,7 +1769,6 @@ fn a_launcher_moved_beside_its_place_is_kept_off_it_as_it_grows() {
     tear_down(&mut f);
 }
 
-/// A second splash, one that can be resized, took the place and was raised.
 #[test]
 fn a_stand_in_coming_back_from_a_window_that_was_raised_stays_behind_the_splash() {
     let tmp = TempDir::new();
@@ -1850,7 +1785,6 @@ fn a_stand_in_coming_back_from_a_window_that_was_raised_stays_behind_the_splash(
     tear_down(&mut f);
 }
 
-/// Fades are drawn above every window, so the stand-in's would flash over the splash.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_stand_in_leaving_behind_a_splash_does_not_fade_over_it() {
@@ -1883,8 +1817,6 @@ fn a_stand_in_leaving_behind_a_splash_does_not_fade_over_it() {
     }
 }
 
-/// A login restarts what ran at the logout, so a stand-in with a splash in front is saved
-/// as running; where windows are not restored it stays the stand-in.
 #[test]
 fn a_stand_in_behind_a_splash_is_saved_as_a_running_app() {
     for (setting, behind_a_splash) in [
@@ -1921,7 +1853,6 @@ fn a_stand_in_behind_a_splash_is_saved_as_a_running_app() {
     }
 }
 
-/// Have stand-in `sid` start its app with `arg`.
 fn set_command(f: &mut Fixture, sid: SuspendedId, arg: &str) -> Option<RelaunchCommand> {
     let command = RelaunchCommand::new(vec!["app".into(), arg.into()], None);
     assert!(command.is_some());
@@ -1930,7 +1861,6 @@ fn set_command(f: &mut Fixture, sid: SuspendedId, arg: &str) -> Option<RelaunchC
     command
 }
 
-/// With the stand-in closed, how the app is started must not go with it.
 #[test]
 fn a_fixed_window_keeps_the_stand_ins_relaunch_command() {
     let tmp = TempDir::new();

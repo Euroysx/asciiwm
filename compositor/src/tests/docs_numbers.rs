@@ -1,9 +1,3 @@
-//! Numbers the pages quote inside a sentence, pinned to the constants of the
-//! code, and a walk that finds every time (`30 seconds`, `50 ms`,
-//! `10 times per second`) outside fences and generated blocks that no row
-//! covers. Such a time needs a row or an [`UNSOURCED`] entry. A bare "a second"
-//! is not a number: "a second window" is an ordinal.
-
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -25,7 +19,6 @@ use asciiwm::config::Config;
 use asciiwm::output_scale::SCALE_STEP;
 use asciiwm::sharp_zoom::SHARP_ZOOM_CAP;
 
-/// What a row compares: a number, or a piece of text.
 #[derive(Debug, PartialEq)]
 enum Value {
     Number(f64),
@@ -47,20 +40,12 @@ impl From<String> for Value {
 impl std::fmt::Display for Value {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            // Rounded, so float noise such as 40.00000000000001 never shows.
             Value::Number(n) => write!(f, "{}", (n * 1e9).round() / 1e9),
             Value::Text(text) => write!(f, "{text}"),
         }
     }
 }
 
-/// One phrase of one page, `times` occurrences, against a code value.
-///
-/// The code value has to equal `expected` (within `tolerance`, a fraction, for a
-/// phrase that rounds it). The phrase has to write `expected`, so that editing
-/// only `expected` cannot silence a row: as one of its digits, or as a word of
-/// [`word_values`] (`five`, `half`, `a third`, `a second`), or, for text, as
-/// itself.
 struct Row {
     page: &'static str,
     phrase: &'static str,
@@ -327,17 +312,10 @@ fn rows() -> Vec<Row> {
     ]
 }
 
-/// Times on a page that nothing in the code gives: `(page, phrase, why)`. The
-/// phrase has to be on the page, so a stale entry fails. Empty today: every time
-/// on the pages has a source.
 const UNSOURCED: &[(&str, &str, &str)] = &[];
 
-/// A number in digits or a word, and the unit after it.
 const NUMBER: &str = r"(?:\d[\d.,]*|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|ninety|hundred|half an?)\b)";
 
-/// A time: a number or a range, `5 to 30 seconds`, a unit after it, with a
-/// space or a hyphen between (`a 30-second wait`); a rate, `10 times per
-/// second` or `3 times a second`; or a frequency in Hz.
 static TIME: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r"(?i)\b{n}(?:\s*(?:to|or|-)\s*{n})?[\s-]*(?:ms|milliseconds?|s|secs?|seconds?|mins?|minutes?|hrs?|hours?)\b|\b{n}\s+(?:\w+\s+){{0,3}}(?:per\s+second|times\s+a\s+second)\b|\b\d+(?:\.\d+)?\s*Hz\b",
@@ -346,7 +324,6 @@ static TIME: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// The numbers a phrase writes in digits, thousands separators read.
 fn digits_in(phrase: &str) -> Vec<f64> {
     static DIGITS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\d{1,3}(?:,\d{3})+|\d[\d.]*(?:e\d+)?").unwrap());
@@ -362,7 +339,6 @@ fn digits_in(phrase: &str) -> Vec<f64> {
         .collect()
 }
 
-/// What the number words of a phrase mean. "a third" is the 0.33 the code has.
 fn word_values(phrase: &str) -> Vec<f64> {
     static WORDS: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
@@ -404,8 +380,6 @@ fn word_values(phrase: &str) -> Vec<f64> {
         .collect()
 }
 
-/// Whether the phrase writes the value the row expects: as digits, as a number
-/// word, or for text as itself.
 fn phrase_writes(phrase: &str, expected: &Value) -> bool {
     match expected {
         Value::Text(text) => phrase.contains(text.as_str()),
@@ -421,9 +395,6 @@ fn same(code: f64, expected: f64, tolerance: f64) -> bool {
     (code - expected).abs() <= (tolerance * expected.abs()).max(1e-9 * expected.abs().max(1.0))
 }
 
-/// `README.md` and every page of `docs/` as the path the rows use, with its
-/// text without generated blocks and whitespace collapsed; `outside_fences`
-/// also drops fenced code.
 fn pages(outside_fences: bool) -> Vec<(String, String)> {
     readme_and_docs()
         .into_iter()

@@ -14,7 +14,6 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'lib'))
 
-# Keep every state write inside a throwaway XDG_STATE_HOME.
 STATE = pathlib.Path(tempfile.mkdtemp(prefix='awm-test-'))
 os.environ['XDG_STATE_HOME'] = str(STATE)
 
@@ -268,7 +267,7 @@ class Switches(unittest.TestCase):
             def set_active(self, on):
                 self.on, self.sets = on, self.sets + 1
         s = Switch()
-        dl.show_switch(s, True)  # setting it again would cancel a click that is still sliding
+        dl.show_switch(s, True)
         self.assertEqual(s.sets, 0)
         dl.show_switch(s, False)
         self.assertEqual((s.on, s.sets), (False, 1))
@@ -278,7 +277,7 @@ class Switches(unittest.TestCase):
         for p in (pathlib.Path(dl.__file__).parent / 'widgets').glob('*.py'):
             for line in p.read_text().splitlines():
                 if re.search(r'\.set_active\(', line):
-                    self.assertIn('idle_add', line, p.name)  # Wi-Fi puts its own switch back
+                    self.assertIn('idle_add', line, p.name)
 
 
 if __name__ == '__main__':

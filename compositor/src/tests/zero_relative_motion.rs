@@ -1,15 +1,3 @@
-//! A pointer motion the compositor makes itself (the pull re-seating a resting
-//! cursor, a camera warp under a grab, the fullscreen entry's re-seat, a scroll
-//! pan) carries a zero `relative_motion` in its frame while the last device
-//! motion was relative, and stays motion-only with only absolute devices.
-//! Before any device motion the pointer devices present decide. Why:
-//! `dev/docs/caveats.md`.
-//!
-//! Scenarios that expect the zero event mostly start with one relative mouse
-//! motion, which arms it. The ones before any device motion rest the cursor
-//! with no device event and set the pointer devices on the state, which the
-//! fixture has no libinput to count.
-
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point};
 use wayland_client::protocol::wl_surface::WlSurface;
@@ -37,10 +25,8 @@ const ZERO: PointerLogEvent = PointerLogEvent::RelativeMotion {
     dy_unaccel: 0.0,
 };
 
-/// evdev code of the left Super key, the default `mod_key`.
 const KEY_LEFTMETA: u32 = 125;
 
-/// What [`cursor_on_a_window`] sets up.
 struct Scene {
     id: ClientId,
     surface: WlSurface,
@@ -48,8 +34,6 @@ struct Scene {
     log: PointerLog,
 }
 
-/// A window with the cursor resting on it, put there by absolute motion, and a
-/// relative pointer log on its client with the setup cleared out of it.
 fn cursor_on_a_window(f: &mut Fixture) -> Scene {
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
@@ -74,8 +58,6 @@ fn cursor_on_a_window(f: &mut Fixture) -> Scene {
     }
 }
 
-/// [`cursor_on_a_window`] without a device event, so the pointer devices
-/// decide the zero event.
 fn cursor_on_a_window_before_any_device_motion(f: &mut Fixture) -> Scene {
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
@@ -110,8 +92,6 @@ fn assert_no_device_motion_yet(f: &mut Fixture) {
     );
 }
 
-/// One relative motion from a mouse, which arms the zero event, cleared out of
-/// the log.
 fn move_the_mouse(f: &mut Fixture, id: ClientId, log: &PointerLog) {
     pointer_relative_motion(f, &FakeDevice::mouse(), Point::from((1.0, 1.0)));
     f.roundtrip(id);
@@ -122,8 +102,6 @@ fn pan_the_camera(f: &mut Fixture, id: ClientId) {
     pan_the_camera_towards(f, id, Direction::Right);
 }
 
-/// Pan one step and tick the flight home, with a loop iteration after every
-/// tick, so each step of the camera reaches the client.
 fn pan_the_camera_towards(f: &mut Fixture, id: ClientId, direction: Direction) {
     f.state().execute_action(&Action::PanViewport(direction));
     tick_the_flight_home(f, id);
@@ -140,7 +118,6 @@ fn tick_the_flight_home(f: &mut Fixture, id: ClientId) {
     panic!("the camera did not land within {MAX_TICKS} ticks");
 }
 
-/// Frames that tell the client where the pointer is: an `enter` or a `motion`.
 fn position_frames(log: &PointerLog) -> Vec<Vec<PointerLogEvent>> {
     log.frames()
         .into_iter()
@@ -197,7 +174,6 @@ fn assert_no_relative_motion(log: &PointerLog, what: &str) {
     );
 }
 
-/// The pull re-seats a cursor the camera slides a window under.
 #[test]
 fn a_camera_pan_under_a_resting_cursor_frames_each_motion_with_a_zero_relative_motion() {
     let mut f = Fixture::new();
@@ -209,8 +185,6 @@ fn a_camera_pan_under_a_resting_cursor_frames_each_motion_with_a_zero_relative_m
     assert_each_position_carries_a_zero_relative_motion(&s.log, "a camera pan");
 }
 
-/// A held button keeps smithay's click grab forwarding to the window, so the
-/// camera's warps reach the client from the warp itself rather than the pull.
 #[test]
 fn a_camera_flight_under_a_held_click_frames_each_warp_with_a_zero_relative_motion() {
     let mut f = Fixture::new();
@@ -236,8 +210,6 @@ fn a_camera_flight_under_a_held_click_frames_each_warp_with_a_zero_relative_moti
     release(&mut f, &mouse, BTN_LEFT);
 }
 
-/// The entry re-seats the window it fullscreens under the cursor; the cursor
-/// already holds focus there, so the re-seat is a motion, not an enter.
 #[test]
 fn a_fullscreen_entry_under_a_resting_cursor_frames_its_re_seat_with_a_zero_relative_motion() {
     let mut f = Fixture::new();
@@ -265,9 +237,6 @@ fn a_scroll_pan_under_a_resting_cursor_frames_its_motion_with_a_zero_relative_mo
     assert_each_position_carries_a_zero_relative_motion(&s.log, "a scroll pan");
 }
 
-/// The map seats the new window under the cursor with an enter, and an odd
-/// size leaves the camera flight that centres it a half-pixel move, which
-/// reaches the client as motion.
 #[test]
 fn a_window_mapped_under_a_resting_cursor_gets_its_enter_and_motion_with_a_zero_relative_motion() {
     let mut f = Fixture::new();
@@ -293,9 +262,6 @@ fn a_window_mapped_under_a_resting_cursor_gets_its_enter_and_motion_with_a_zero_
     assert_each_position_carries_a_zero_relative_motion(&log, "a window mapping");
 }
 
-/// smithay sends relative motion to the surface that has focus once the motion
-/// is through, so the window the cursor left gets its leave alone and the one
-/// it entered gets the zero event, each in its own client's frame.
 #[test]
 fn the_zero_relative_motion_goes_to_the_window_that_slides_under_a_resting_cursor() {
     let mut f = Fixture::new();
@@ -351,10 +317,6 @@ fn the_zero_relative_motion_goes_to_the_window_that_slides_under_a_resting_curso
     );
 }
 
-/// A pen mutes `wl_pointer` motion for a client that took its tool, relative
-/// motion included. A camera warp under a grab hands smithay's relative motion
-/// a focus as well, which becomes the focus the grab's release restores, so
-/// the warps and the release must not reach the client as motion.
 #[test]
 fn a_pan_grab_under_a_pen_sends_the_client_that_takes_its_tool_no_motion() {
     let mut f = Fixture::new();
@@ -381,8 +343,6 @@ fn a_pan_grab_under_a_pen_sends_the_client_that_takes_its_tool_no_motion() {
     );
     log.clear();
 
-    // Super and the tip pan the canvas, as with a mouse; the pan grab's
-    // release restores focus.
     key_press(&mut f, KEY_LEFTMETA);
     pen_tip_down(&mut f, &pen);
     assert!(
@@ -425,11 +385,6 @@ fn a_pan_grab_under_a_pen_sends_the_client_that_takes_its_tool_no_motion() {
     );
 }
 
-/// A menu's grab keeps another client's window under the cursor from pointer
-/// focus, but smithay remembers the pick and restores focus to it when a click
-/// outside the menu ends the grab. The zero relative motion hands smithay a
-/// focus as well, which replaces the remembered one, so it has to be the same
-/// pick or the click that dismisses the menu goes nowhere.
 #[test]
 fn a_click_that_dismisses_a_menu_reaches_the_window_a_camera_pan_slid_under_the_cursor() {
     let mut f = Fixture::new();
@@ -446,7 +401,6 @@ fn a_click_that_dismisses_a_menu_reaches_the_window_a_camera_pan_slid_under_the_
     f.state()
         .map_window(StageWindow::Client(a_window.clone()), (900, 100), false);
 
-    // A click focuses the parent, which a menu's grab requires.
     let mouse = FakeDevice::mouse();
     pointer_to(&mut f, &mouse, Point::from((200.0, 200.0)));
     press(&mut f, &mouse, BTN_LEFT);
@@ -462,8 +416,6 @@ fn a_click_that_dismisses_a_menu_reaches_the_window_a_camera_pan_slid_under_the_
     popup.ack_last_and_commit();
     f.double_roundtrip(menu_owner);
 
-    // Bare canvas beside a, one pan step short of it: nothing but the pan's
-    // dispatch can hand smithay a's pick.
     pointer_to(&mut f, &mouse, Point::from((850.0, 200.0)));
     pointer_relative_motion(&mut f, &mouse, Point::from((1.0, 1.0)));
     f.roundtrip(a);
@@ -506,9 +458,6 @@ fn a_click_that_dismisses_a_menu_reaches_the_window_a_camera_pan_slid_under_the_
     );
 }
 
-/// With only absolute devices the client sees absolute raw motion either way,
-/// and a relative event first would teach it the wrong mode. The pans go back
-/// and forth so the cursor stays on the window.
 #[test]
 fn the_zero_relative_motion_follows_whether_the_last_device_motion_was_relative() {
     let mut f = Fixture::new();
@@ -533,8 +482,6 @@ fn the_zero_relative_motion_follows_whether_the_last_device_motion_was_relative(
     assert_no_relative_motion(&s.log, "a pan after an absolute motion");
 }
 
-/// A game started before any input on a machine with only relative pointers
-/// still gets the zero event.
 #[test]
 fn before_any_device_motion_relative_pointers_alone_arm_the_zero_relative_motion() {
     let mut f = Fixture::new();
@@ -553,8 +500,6 @@ fn before_any_device_motion_relative_pointers_alone_arm_the_zero_relative_motion
     );
 }
 
-/// Either device may be the one the client reads first, so the zero event
-/// waits for a motion to say which.
 #[test]
 fn before_any_device_motion_an_absolute_pointer_beside_a_relative_one_leaves_it_unarmed() {
     let mut f = Fixture::new();
@@ -573,8 +518,6 @@ fn before_any_device_motion_an_absolute_pointer_beside_a_relative_one_leaves_it_
     );
 }
 
-/// The start state counts no pointer device, which is all the nested backend
-/// ever knows.
 #[test]
 fn before_any_device_motion_no_pointer_device_leaves_it_unarmed() {
     let mut f = Fixture::new();
@@ -621,9 +564,6 @@ fn after_a_relative_device_motion_an_absolute_pointer_present_leaves_it_armed() 
     );
 }
 
-/// The devices are read at each motion, so an unplug or a plug-in before any
-/// device motion decides the next pan. The pans go back and forth so the
-/// cursor stays on the window.
 #[test]
 fn before_any_device_motion_losing_the_last_relative_pointer_disarms_it_and_a_new_one_rearms_it() {
     let mut f = Fixture::new();
@@ -654,8 +594,6 @@ fn before_any_device_motion_losing_the_last_relative_pointer_disarms_it_and_a_ne
     );
 }
 
-/// The device path sends its own relative motion, so a zero one beside it
-/// would put two in one frame.
 #[test]
 fn a_relative_device_motion_carries_its_own_delta_and_no_zero_relative_motion() {
     let mut f = Fixture::new();
@@ -680,8 +618,6 @@ fn a_relative_device_motion_carries_its_own_delta_and_no_zero_relative_motion() 
     );
 }
 
-/// A lock that still holds the surface under the cursor is never re-seated, so
-/// a camera pan sends its client nothing at all.
 #[test]
 fn a_locked_pointer_gets_nothing_from_a_camera_pan() {
     let mut f = Fixture::new();

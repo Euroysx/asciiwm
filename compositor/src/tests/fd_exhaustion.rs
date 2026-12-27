@@ -1,10 +1,3 @@
-//! A listener whose `accept` finds no free descriptor leaves the connection
-//! queued: it neither spins on it nor ends the session, and serves it once
-//! descriptors free up.
-//!
-//! Each scenario fills a descriptor table of its own and never moves the
-//! process's open-file limit, so the tests running beside it are not starved.
-
 use std::fs::File;
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::Ordering;
@@ -18,24 +11,13 @@ use super::{Fixture, warnings_during};
 
 static NOFILE_LIMIT: Mutex<()> = Mutex::new(());
 
-/// Held by each test that moves the open-file limit or fills descriptors up to
-/// it: the limit is the whole process's, and a raise under a full table frees a
-/// slot.
 pub(super) fn hold_nofile_limit() -> MutexGuard<'static, ()> {
-    // A failed test poisons the mutex; the next one still needs the lock.
     NOFILE_LIMIT.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// An open-file limit above this is too slow to fill, and costs too much
-/// kernel memory.
 const MAX_FILLABLE: libc::rlim_t = 1 << 21;
 
-/// Run `scenario` on a thread whose descriptor table is its own and starts
-/// with stdio alone, so filling it takes nothing from any other thread.
 fn on_own_fd_table(scenario: impl FnOnce() + Send + 'static) {
-    // A font scan started on that thread would open its files from the table
-    // the scenario fills, and a ping queued behind another test's scan would
-    // be written to this table's fd number in the shared one.
     let (loaded, wait) = std::sync::mpsc::channel();
     asciiwm::text::warm_fonts(move || {
         let _ = loaded.send(());
@@ -47,7 +29,6 @@ fn on_own_fd_table(scenario: impl FnOnce() + Send + 'static) {
         rlim_cur: 0,
         rlim_max: 0,
     };
-    // SAFETY: getrlimit only writes the struct it is handed.
     assert_eq!(
         unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut rlim) },
         0
@@ -61,8 +42,6 @@ fn on_own_fd_table(scenario: impl FnOnce() + Send + 'static) {
     }
 
     let outcome = std::thread::spawn(|| {
-        // SAFETY: changes this thread's descriptors only: it gets a table of
-        // its own, copied from fds 0-2 alone.
         let unshared = unsafe {
             libc::syscall(
                 libc::SYS_close_range,
@@ -80,8 +59,6 @@ fn on_own_fd_table(scenario: impl FnOnce() + Send + 'static) {
     }
 }
 
-/// Every free descriptor below the open-file limit, so the next one asked for
-/// fails with EMFILE until these are dropped.
 fn exhaust() -> Vec<File> {
     let null = File::open("/dev/null").unwrap();
     let mut held = Vec::new();
@@ -96,14 +73,8 @@ fn exhaust() -> Vec<File> {
     held
 }
 
-/// Long enough to span a couple of retries: a resting listener makes a few a
-/// second.
 const SHORTAGE: Duration = Duration::from_millis(600);
 
-/// Hold every free descriptor for [`SHORTAGE`] and return how many times the
-/// compositor's loop woke meanwhile, sleeping whenever nothing was ready, and
-/// the warnings it logged. A dispatch error fails the test: in `main` it ends
-/// the session.
 fn through_a_shortage(f: &mut Fixture) -> (usize, String) {
     let mut wakeups = 0;
     let warnings = warnings_during(|| {

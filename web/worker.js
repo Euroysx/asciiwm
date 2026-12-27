@@ -1,10 +1,8 @@
-// Runs one scene at a time off the page's thread, with the timing of lib/eye/eye.c:
-// a sample every tick() ms while something moves, and nothing at all once it has settled.
 let ctx, code, scene, memory, sheet, w, h, timer = 0, at = null, turn = 0;
 const failed = e => postMessage({ failed: String(e) });
 
 function draw() {
-  const box = scene.paint();              // first: painting can grow the memory and replace its buffer
+  const box = scene.paint();
   const [x0, y0, x1, y1] = new Int32Array(memory.buffer, box, 4);
   if (x1 <= x0 || y1 <= y0) return;
   const px = new Uint8ClampedArray(memory.buffer, sheet, w * h * 4);
@@ -32,7 +30,7 @@ async function open(n, size) {
     },
     wasi_snapshot_preview1: { proc_exit(c) { throw new Error(`the scene stopped (${c})`); } },
   });
-  if (mine !== turn) return;              // another scene was picked meanwhile
+  if (mine !== turn) return;
   clearTimeout(timer);
   timer = 0;
   scene = built.exports;

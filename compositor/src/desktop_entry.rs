@@ -1,21 +1,3 @@
-//! Resolving a window's `app_id` to a launchable `.desktop` entry, and
-//! synthesizing the relaunch command from its `Exec=` line.
-//!
-//! A suspended window needs a stable identity (so it can be titled, matched,
-//! and serialized) and a way to come back (relaunch). Both derive from the
-//! freedesktop desktop-entry database, scanned once into a cache, unless the
-//! window carries a relaunch command, which brings it back under its bare
-//! `app_id`. A window with neither is ineligible — it would leave a suspended
-//! window that can never relaunch, permanently inert on the canvas.
-//!
-//! Resolution never uses substring or glob matching (see [`DesktopEntryCache::resolve`]
-//! for the exact match order) — a wrong app must never launch in place of the
-//! intended one.
-//!
-//! Terminal entries (`Terminal=true`) are treated as non-existent: their
-//! relaunch would open a terminal, not the app, so a suspended window built
-//! from one could never honestly restore itself.
-
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -23,29 +5,13 @@ use std::time::SystemTime;
 
 use freedesktop_desktop_entry::DesktopEntry;
 
-/// A window's resolved identity: the original surface `app_id` (the matching
-/// key), the `.desktop` id that launches it, and the human-readable name shown
-/// in chrome and the centered label.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppIdentity {
-    /// Original surface `app_id` — the key a future window is matched against.
     pub app_id: String,
-    /// Resolved `.desktop` id (filename stem) — the launch key.
     pub desktop_id: String,
-    /// `Name=` from the entry, unlocalized (falls back to the desktop id).
     pub display_name: String,
 }
 
-/// A scanned, deduplicated view of the desktop-entry database.
-///
-/// Built once (ideally on a background thread — the scan reads and parses every
-/// `.desktop` file) and reused for every resolution and relaunch. **Must stay
-/// `Send`** so the startup warmer can build it off the event-loop thread; the
-/// static assertion below enforces it.
-///
-/// Staleness is keyed on the scanned directories' mtimes, which change when an
-/// entry is added or removed. Editing a file in place does not bump its
-/// directory's mtime and so is not detected — an accepted limitation.
 #[derive(Debug)]
 pub struct DesktopEntryCache {
     dirs: Vec<PathBuf>,
@@ -58,34 +24,24 @@ const _: fn() = || {
     assert_send::<DesktopEntryCache>();
 };
 
-/// Far past any real entry, which runs to a few KiB with every translation.
 const MAX_ENTRY_BYTES: u64 = 1 << 20;
 
 #[derive(Debug)]
 struct CachedEntry {
-    /// Filename stem — both the launch key and the exact-match resolution key.
     stem: String,
     startup_wm_class: Option<String>,
     display_name: String,
-    /// Pre-parsed `Exec=` with field codes stripped. Empty when unlaunchable.
     exec: Vec<String>,
     terminal: bool,
 }
 
 impl CachedEntry {
-    /// An entry is only offered to the canvas if relaunching it actually opens
-    /// the app: it must have a runnable command and not be a terminal wrapper.
     fn launchable(&self) -> bool {
         !self.terminal && !self.exec.is_empty()
     }
 }
 
 impl DesktopEntryCache {
-    /// Scan the given application directories (precedence order: earlier dirs
-    /// win, mirroring XDG data-dir precedence). Directories that don't exist or
-    /// can't be read are skipped. Only top-level files are scanned — the menu
-    /// spec's subdirectory ids (`kde4/foo.desktop` → `kde4-foo`) are out of
-    /// scope.
     pub fn new(dirs: Vec<PathBuf>) -> Self {
         let mtimes = dirs.iter().map(|d| dir_mtime(d)).collect();
         let mut entries = Vec::new();
@@ -100,8 +56,6 @@ impl DesktopEntryCache {
                 .map(|e| e.path())
                 .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("desktop"))
                 .collect();
-            // read_dir order is arbitrary; sorted, StartupWMClass ties within
-            // a directory resolve deterministically.
             paths.sort();
             for path in paths {
                 let Some(stem) = path
@@ -111,13 +65,9 @@ impl DesktopEntryCache {
                 else {
                     continue;
                 };
-                // A higher-precedence directory already owns this id — even a
-                // hidden or malformed copy shadows lower-precedence ones.
                 if !claimed.insert(stem.clone()) {
                     continue;
                 }
-                // Read only what an entry can be: a FIFO would block the
-                // scan, and a device or giant file would swallow memory.
                 let readable = std::fs::metadata(&path)
                     .is_ok_and(|m| m.is_file() && m.len() < MAX_ENTRY_BYTES);
                 if !readable {
@@ -126,8 +76,6 @@ impl DesktopEntryCache {
                 let Ok(entry) = DesktopEntry::from_path(&path, None::<&[&str]>) else {
                     continue;
                 };
-                // `Hidden=true` means "treat as if it does not exist" per the
-                // spec — claimed (so it shadows lower copies) but never offered.
                 if entry.hidden() {
                     continue;
                 }
@@ -152,14 +100,10 @@ impl DesktopEntryCache {
         }
     }
 
-    /// Build from the current environment's XDG application directories.
     pub fn from_env() -> Self {
         Self::new(default_application_dirs())
     }
 
-    /// Resolve a surface `app_id` to an identity, or `None` if no launchable
-    /// entry matches. Match order: exact filename stem, then exact
-    /// `StartupWMClass`, then case-insensitive filename stem.
     pub fn resolve(&self, app_id: &str) -> Option<AppIdentity> {
         let entry = self
             .entries
@@ -186,10 +130,6 @@ impl DesktopEntryCache {
         })
     }
 
-    /// The relaunch command (argv, field codes stripped) for a resolved
-    /// `desktop_id`. `None` if the entry vanished from the cache since
-    /// resolution (e.g. uninstalled). Exec the argv directly or re-quote it —
-    /// joining with spaces re-splits arguments that contained whitespace.
     pub fn launch_command(&self, desktop_id: &str) -> Option<Vec<String>> {
         self.entries
             .iter()
@@ -197,8 +137,6 @@ impl DesktopEntryCache {
             .map(|e| e.exec.clone())
     }
 
-    /// True if any scanned directory's mtime differs from the snapshot taken at
-    /// build time — an entry was added or removed.
     pub fn is_stale(&self) -> bool {
         self.dirs
             .iter()
@@ -206,8 +144,6 @@ impl DesktopEntryCache {
             .any(|(dir, snapshot)| dir_mtime(dir) != *snapshot)
     }
 
-    /// Rebuild the cache in place if it has gone stale. Returns whether a
-    /// rebuild happened.
     pub fn refresh(&mut self) -> bool {
         if self.is_stale() {
             *self = Self::new(self.dirs.clone());
@@ -222,9 +158,6 @@ fn dir_mtime(dir: &Path) -> Option<SystemTime> {
     std::fs::metadata(dir).and_then(|m| m.modified()).ok()
 }
 
-/// XDG application directories in precedence order: `$XDG_DATA_HOME/applications`
-/// first, then each `$XDG_DATA_DIRS/applications`, with the spec's defaults when
-/// unset.
 fn default_application_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
 
@@ -246,21 +179,12 @@ fn default_application_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// Parse an `Exec=` value into an argv, honoring the desktop-entry spec's
-/// double-quote quoting and dropping the application field codes
-/// (`%f %F %u %U %i %c %k` plus the deprecated ones). `%%` becomes a literal
-/// `%`. No URIs or icons are substituted — a relaunch opens the app bare.
 fn parse_exec_line(exec: &str) -> Vec<String> {
-    // A malformed Exec yields nothing rather than a half-parsed command —
-    // the entry becomes unlaunchable, never wrong.
     tokenize(exec)
         .map(|tokens| tokens.into_iter().filter_map(field_code).collect())
         .unwrap_or_default()
 }
 
-/// Split on whitespace outside double quotes; inside quotes, a backslash
-/// escapes the spec's reserved characters (`"` `` ` `` `$` `\`). `None` on an
-/// unmatched quote.
 fn tokenize(s: &str) -> Option<Vec<String>> {
     let mut tokens = Vec::new();
     let mut current = String::new();
@@ -311,9 +235,6 @@ fn tokenize(s: &str) -> Option<Vec<String>> {
     Some(tokens)
 }
 
-/// Drop a token that is exactly a field code; inside larger tokens, codes
-/// substitute as empty (glib's lenient handling of spec-violating embeds like
-/// `--open=%u`), and `%%` collapses to a literal `%` — so `%%f` stays `%f`.
 fn field_code(token: String) -> Option<String> {
     match token.as_str() {
         "%f" | "%F" | "%u" | "%U" | "%i" | "%c" | "%k" | "%d" | "%D" | "%n" | "%N" | "%v"
@@ -348,9 +269,6 @@ mod tests {
     use std::io::Write;
     use std::os::unix::ffi::OsStringExt;
 
-    /// Self-cleaning unique temp directory. The bin-crate fixture has its own
-    /// (`src/tests/real.rs`), unreachable from a lib-crate unit test, so this
-    /// mirrors the pattern here.
     struct TempDir {
         path: PathBuf,
     }
@@ -390,16 +308,11 @@ mod tests {
         format!("[Desktop Entry]\nType=Application\n{fields}\n")
     }
 
-    /// foot ships three sibling entries (`foot`, `footclient`, `foot-server`),
-    /// all `Terminal=false` (foot *is* a terminal; it is not launched inside
-    /// one) and none carrying `StartupWMClass`, so resolution relies on the
-    /// app-id matching the filename stem directly.
     #[test]
     fn foot_family_resolves_from_real_world_shapes() {
         let tmp = TempDir::new();
         let home = tmp.subdir("home");
         let system = tmp.subdir("system");
-        // System entries (as shipped by the foot package).
         write_entry(
             &system,
             "foot.desktop",
@@ -419,7 +332,6 @@ mod tests {
                 "Name=Foot Server\nExec=foot --server\nTerminal=false\nCategories=System;TerminalEmulator;",
             ),
         );
-        // A user copy of foot/footclient shadows the system ones (data-home wins).
         write_entry(
             &home,
             "foot.desktop",
@@ -444,7 +356,6 @@ mod tests {
             vec!["footclient"]
         );
 
-        // foot-server lives only in the system dir; its Exec keeps the argument.
         assert_eq!(
             cache.launch_command("foot-server").unwrap(),
             vec!["foot", "--server"]
@@ -564,7 +475,6 @@ mod tests {
         let system = tmp.subdir("system");
         let fifo = std::ffi::CString::new(home.join("editor.desktop").into_os_string().into_vec())
             .unwrap();
-        // SAFETY: a valid NUL-terminated path.
         assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o644) }, 0);
         write_entry(
             &system,
@@ -572,8 +482,6 @@ mod tests {
             &desktop("Name=Editor\nExec=editor"),
         );
 
-        // Opening a FIFO with no writer blocks, so a scan that tried would never
-        // come back.
         let (done, scanned) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let _ = done.send(DesktopEntryCache::new(vec![home, system]));
@@ -581,7 +489,6 @@ mod tests {
         let cache = scanned
             .recv_timeout(std::time::Duration::from_secs(5))
             .expect("the scan finished");
-        // Like a malformed copy, it still shadows the lower directory's.
         assert!(cache.resolve("editor").is_none());
     }
 
@@ -664,7 +571,6 @@ mod tests {
         write_entry(&system, "app.desktop", &desktop("Name=Visible\nExec=app"));
 
         let cache = DesktopEntryCache::new(vec![home, system]);
-        // The higher-precedence Hidden entry removes the id entirely.
         assert!(cache.resolve("app").is_none());
     }
 
@@ -679,7 +585,6 @@ mod tests {
         );
 
         let cache = DesktopEntryCache::new(vec![dir]);
-        // NoDisplay hides from menus but stays launchable.
         assert_eq!(cache.resolve("helper").unwrap().display_name, "Helper");
     }
 
@@ -784,9 +689,6 @@ mod tests {
         assert!(cache.resolve("b").is_none());
         assert!(!cache.is_stale());
 
-        // Adding an entry bumps the directory mtime — but filesystem
-        // timestamp granularity can be coarser than this test's runtime, so
-        // force a distinct mtime instead of trusting the write to produce one.
         write_entry(&dir, "b.desktop", &desktop("Name=B\nExec=b"));
         let past = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1);
         std::fs::File::open(&dir)

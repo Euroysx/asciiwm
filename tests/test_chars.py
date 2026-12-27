@@ -23,7 +23,7 @@ class Signs(unittest.TestCase):
 
     def test_a_sign_is_as_large_as_its_text(self):
         small, big = (chars.plan('PLAN', s) for s in (100, 400))
-        self.assertLess(abs(small[0] - big[0]), 4)  # as many characters, only larger ones
+        self.assertLess(abs(small[0] - big[0]), 4)
         self.assertGreater(chars.cell(400)[0], 3 * chars.cell(100)[0])
 
     def test_a_blank_sign_is_empty(self):

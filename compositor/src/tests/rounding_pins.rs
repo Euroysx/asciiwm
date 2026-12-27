@@ -1,9 +1,3 @@
-//! Every place a float becomes a whole canvas position, pinned at the pixel it
-//! lands on today. Each scenario feeds the site a fractional input, on both
-//! sides of zero and on exact `.5` ties where it can see one, because that is
-//! where rounding, truncating and flooring disagree: a site that changes its
-//! mode, or halves an odd size the other way, lands a pixel off here.
-
 use smithay::desktop::Window;
 use smithay::input::pointer::{Focus, GrabStartData, PointerGrab};
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge;
@@ -40,7 +34,6 @@ fn canvas_at(x: i32, y: i32) -> CanvasLoc {
     CanvasLoc::from((x, y))
 }
 
-/// Map `app_id` at `size` on a client of its own and move it to canvas `pos`.
 fn window_at(
     f: &mut Fixture,
     app_id: &str,
@@ -79,10 +72,6 @@ fn grab_start(location: Point<f64, Logical>) -> GrabStartData<AsciiWm> {
     }
 }
 
-/// A 400x300 `term` pinned at screen (460, 140), which is canvas (-500, -400)
-/// under the default camera, with the camera then moved to `camera` and the
-/// pins re-synced to it. The canvas point a site maps that screen position
-/// to is on a half pixel whenever the camera is.
 fn pinned_then_panned(f: &mut Fixture, camera: (f64, f64)) -> (ClientId, WlSurface, Window) {
     let (id, surface, window) = window_at(f, "term", (400, 300), (-500, -400));
     park_view(f, pt(-960.0, -540.0), 1.0);
@@ -97,19 +86,14 @@ fn pinned_then_panned(f: &mut Fixture, camera: (f64, f64)) -> (ClientId, WlSurfa
     (id, surface, window)
 }
 
-/// The cameras every screen -> canvas pin runs under: `(460, 140)` maps to
-/// (-540.5, -460.5) under the first and (460.5, 140.5) under the second.
 const PIN_CAMERAS: [(f64, f64); 2] = [(-1000.5, -600.5), (0.5, 0.5)];
 
-/// Those two points rounded half away from zero.
 fn pin_landings() -> [Point<i32, Logical>; 2] {
     [at(-541, -461), at(461, 141)]
 }
 
 #[test]
 fn a_fill_rounds_its_location() {
-    // The fill stops outer_gap (12) inside the usable area: at -988.5 / -588.5
-    // and at 0.5 / 0.5 under these cameras.
     let filled_at = |camera: (f64, f64)| {
         let mut f = Fixture::new();
         f.add_output(1, (1920, 1080));
@@ -126,7 +110,6 @@ fn a_fill_rounds_its_location() {
 
 #[test]
 fn a_pin_rounds_its_screen_site() {
-    // Canvas (-500, -400) sits at screen (500.5, 200.5) and (-200.5, -200.5).
     let site_under = |camera: (f64, f64)| {
         let mut f = Fixture::new();
         f.add_output(1, (1920, 1080));
@@ -166,8 +149,6 @@ fn an_unpin_rounds_the_canvas_landing() {
 
 #[test]
 fn a_suspend_rounds_the_unpinned_landing() {
-    // No desktop entry, so the suspend closes the window instead — after it has
-    // landed the pin back on the canvas.
     let suspended_under = |camera: (f64, f64)| {
         let mut f = Fixture::new();
         f.add_output(1, (1920, 1080));
@@ -184,8 +165,6 @@ fn a_suspend_rounds_the_unpinned_landing() {
 
 #[test]
 fn a_session_save_rounds_a_pinned_windows_canvas_rect() {
-    // A CSD window saves the stand-in body under a 25px bar, whose frame is the
-    // window's own 400x300 rect: its centre is the landing plus (200, 150).
     let saved_under = |camera: (f64, f64)| {
         let tmp = TempDir::new();
         let path = tmp.path().join("session.json");
@@ -205,8 +184,6 @@ fn a_session_save_rounds_a_pinned_windows_canvas_rect() {
 
 #[test]
 fn a_pinned_drag_rounds_the_canvas_location() {
-    // The cursor sits on screen (500, 200), canvas (-500.5, -400.5) and
-    // (500.5, 200.5).
     let dragged_under = |camera: (f64, f64)| {
         let mut f = Fixture::new();
         let output = f.add_output(1, (1920, 1080));
@@ -226,8 +203,6 @@ fn a_pinned_drag_rounds_the_canvas_location() {
 
 #[test]
 fn a_pinned_drag_rounds_the_screen_site() {
-    // The cursor sits on screen (500.5, 200.5); the second grab holds the
-    // window (1001, 401) up-left of it, at (-500.5, -200.5).
     let site_after = |offset: (f64, f64)| {
         let mut f = Fixture::new();
         let output = f.add_output(1, (1920, 1080));
@@ -247,8 +222,6 @@ fn a_pinned_drag_rounds_the_screen_site() {
 
 #[test]
 fn a_pinned_left_edge_resize_rounds_the_canvas_location() {
-    // Ten pixels wider from the left moves the site to screen (450, 140):
-    // canvas (-550.5, -460.5) and (450.5, 140.5).
     let resized_under = |camera: (f64, f64)| {
         let mut f = Fixture::new();
         f.add_output(1, (1920, 1080));
@@ -276,8 +249,6 @@ fn a_pinned_left_edge_resize_rounds_the_canvas_location() {
 
 #[test]
 fn a_pin_rule_rounds_the_seeded_canvas_location() {
-    // The rule centres the 400x300 window on screen at (760, 390): canvas
-    // (-240.5, -210.5) and (760.5, 390.5).
     let seeded_under = |camera: (f64, f64)| {
         let mut f = Fixture::with_config(config(
             "[[window_rules]]\napp_id = \"pin\"\npinned_to_screen = true\n",
@@ -315,13 +286,10 @@ fn a_fullscreen_entry_rounds_the_parked_camera_and_location() {
 
 #[test]
 fn a_fullscreen_entry_seed_rounds_the_camera_relative_location() {
-    // At zoom 0.5 under camera (-1001, -601) the window sits half a pixel off
-    // the grid relative to the camera: (250.5, 100.5) and (-99.5, -49.5).
     let seeded_from = |saved: (i32, i32)| {
         let mut f = Fixture::new();
         let output = f.add_output(1, (1920, 1080));
         let (_, _, window) = window_at(&mut f, "fs", (400, 300), saved);
-        // An entry over a window still fading in skips straight to the park.
         tick_until_settled(&mut f);
         park_view(&mut f, pt(-1001.0, -601.0), 0.5);
         f.state().enter_fullscreen(&window, Some(output.clone()));
@@ -343,10 +311,6 @@ fn a_fullscreen_entry_seed_rounds_the_camera_relative_location() {
 
 #[test]
 fn a_tiny_window_going_fullscreen_restores_to_a_truncated_centre() {
-    // Too small to restore, so the exit restores half the 1921x1081 output
-    // (960x540) around the view centre: (-1039.75, -459.75) and
-    // (961.25, 541.25) truncated, minus the integer half size (480, 270). The
-    // centre halves the odd output in floats, to 960.5 / 540.5.
     let restore_under = |camera: (f64, f64)| {
         let mut f = Fixture::new();
         let output = f.add_output(1, (1921, 1081));
@@ -368,7 +332,6 @@ fn a_tiny_window_going_fullscreen_restores_to_a_truncated_centre() {
 
 #[test]
 fn a_short_fullscreen_answer_is_centred_by_whole_half_shortfalls() {
-    // 1119x479 short of the output: integer halves (559, 239).
     let mut f = Fixture::new();
     let output = f.add_output(1, (1920, 1080));
     let (id, surface, window) = window_at(&mut f, "fs", (700, 500), (0, 0));
@@ -388,8 +351,6 @@ fn a_short_fullscreen_answer_is_centred_by_whole_half_shortfalls() {
 
 #[test]
 fn a_fit_rounds_the_camera_its_location_comes_from() {
-    // A 401x301 window's centre sits on a half pixel: the camera that centres
-    // it is (-1259.5, -789.5) and (240.5, 310.5) before rounding.
     let fitted_from = |pos: (i32, i32)| {
         let mut f = Fixture::new();
         f.add_output(1, (1920, 1080));
@@ -405,7 +366,6 @@ fn a_fit_rounds_the_camera_its_location_comes_from() {
 
 #[test]
 fn a_move_to_bookmark_rounds_the_bookmark() {
-    // Rounded to (-101, 201) and (101, -201), then a 400x300 window centred on it.
     let moved_to = |mark: [f64; 2]| {
         let mut f = Fixture::new();
         f.add_output(1, (1920, 1080));
@@ -433,7 +393,6 @@ fn screenshot_origin(camera: (f64, f64), target: ScreenshotTarget) -> CanvasLoc 
 
 #[test]
 fn a_screen_region_screenshot_rounds_its_canvas_origin() {
-    // Screen (100, 100) is canvas (-900.5, 100.5) and (100.5, -900.5).
     let region = || ScreenshotTarget::Region {
         x: 100,
         y: 100,
@@ -467,9 +426,7 @@ fn a_frame_centre_truncates_to_its_location_after_halving_in_floats() {
         [
             loc_for(-100.5, -50.5, 400, 300, 0),
             loc_for(300.5, 250.5, 400, 300, 0),
-            // 401x301 halves to 200.5 / 150.5, not 200 / 150.
             loc_for(1000.0, 1000.0, 401, 301, 0),
-            // The bar comes on after the truncation: -12.5 -> -12, then +25.
             loc_for(0.0, 150.0, 400, 300, 25),
         ],
         [
@@ -493,7 +450,6 @@ fn a_frame_centre_halves_odd_sizes_in_floats() {
 
 #[test]
 fn a_new_toplevel_truncates_its_provisional_position() {
-    // Half the output past a half-pixel camera: (-40.5, -60.5) and (960.5, 540.5).
     assert_eq!(
         [
             provisional_position((1920, 1080), (-1000.5, -600.5)),
@@ -505,14 +461,12 @@ fn a_new_toplevel_truncates_its_provisional_position() {
 
 #[test]
 fn a_new_toplevel_halves_an_odd_output_in_floats() {
-    // Half of 1921x1081 is (960.5, 540.5), not (960, 540).
     assert_eq!(
         provisional_position((1921, 1081), (-2000.0, -1000.0)),
         at(-1039, -459)
     );
 }
 
-/// Where a toplevel sits before its first commit tells the compositor its size.
 fn provisional_position(output: (u16, u16), camera: (f64, f64)) -> Point<i32, Logical> {
     let mut f = Fixture::new();
     f.add_output(1, output);
@@ -526,7 +480,6 @@ fn provisional_position(output: (u16, u16), camera: (f64, f64)) -> Point<i32, Lo
 
 #[test]
 fn a_canvas_point_truncates_before_the_visibility_test() {
-    // The view under camera (-1000, -1000) spans [-1000, 922) x [-1000, 82).
     let mut f = Fixture::new();
     let output = f.add_output(1, (1920, 1080));
     park_view(&mut f, pt(-1000.0, -1000.0), 1.0);
@@ -544,7 +497,6 @@ fn a_canvas_point_truncates_before_the_visibility_test() {
 
 #[test]
 fn the_visibility_test_rounds_the_camera() {
-    // Under (-1000.5, -1000.5) the view starts at -1001; under (0.5, 0.5) at 1.
     let mut f = Fixture::new();
     let output = f.add_output(1, (1920, 1080));
     let mut shows_under = |camera: (f64, f64), point: (f64, f64)| {
@@ -562,8 +514,6 @@ fn the_visibility_test_rounds_the_camera() {
 
 #[test]
 fn a_cursor_spawn_rounds_the_centred_location() {
-    // A 401x301 window centred on the cursor starts at (-300.5, -200.5) and
-    // (99.5, 49.5).
     let spawned_at = |cursor: (f64, f64)| {
         let mut f = Fixture::with_config(config("window_placement = \"cursor\"\n"));
         f.add_output(1, (1920, 1080));
@@ -591,8 +541,6 @@ fn center_spawn(camera: (f64, f64)) -> Point<i32, Logical> {
 
 #[test]
 fn a_center_spawn_rounds_the_view_centre() {
-    // The view centre is (-40.5, -60.5) and (0.5, 0.5); a 401x301 window then
-    // steps back the whole (200, 150).
     assert_eq!(
         [
             center_spawn((-1000.5, -600.5)),
@@ -604,15 +552,11 @@ fn a_center_spawn_rounds_the_view_centre() {
 
 #[test]
 fn a_center_spawn_halves_an_odd_size_as_a_whole_number() {
-    // The centre (-40.25, -60.25) rounds to (-40, -60) first; rounding after
-    // a float half size, (-240.75, -210.75), would land a pixel further out.
     assert_eq!(center_spawn((-1000.25, -600.25)), at(-240, -210));
 }
 
 #[test]
 fn an_auto_spawn_rounds_the_slot_beside_its_anchor() {
-    // A 12.5 gap and a 301-high anchor put the slot right of it at
-    // (512.5, 250.5) and (-287.5, -349.5).
     let placed_beside = |anchor_at: (i32, i32), camera: (f64, f64)| {
         let mut f = Fixture::with_config(config("[snap]\ngap = 12.5\n"));
         f.add_output(1, (1920, 1080));
@@ -639,8 +583,6 @@ fn an_auto_spawn_rounds_the_slot_beside_its_anchor() {
 
 #[test]
 fn a_window_opened_behind_a_fullscreen_one_rounds_its_slot() {
-    // A 201x200 window tucked under the fullscreen window's 400x301 home
-    // across a 12.5 gap: (199.5, 513.5) and (-600.5, -86.5).
     let placed_behind = |home: (i32, i32)| {
         let mut f = Fixture::with_config(config("[snap]\ngap = 12.5\n"));
         let output = f.add_output(1, (1920, 1080));
@@ -661,8 +603,6 @@ fn a_window_opened_behind_a_fullscreen_one_rounds_its_slot() {
 
 #[test]
 fn a_child_centres_on_its_parent_by_whole_half_sizes() {
-    // A 200x200 child over a 401x301 parent sits (100, 50) in: the parent's
-    // half size truncates to (200, 150) before the child's comes off.
     let child_of = |parent_at: (i32, i32)| {
         let mut f = Fixture::new();
         f.add_output(1, (1920, 1080));
@@ -690,8 +630,6 @@ fn a_child_centres_on_its_parent_by_whole_half_sizes() {
 
 #[test]
 fn a_send_to_output_truncates_after_halving_in_floats() {
-    // A 401x301 window centred on the other output's view centre starts at
-    // (-1560.5, -1290.5) and (5439.5, 5209.5).
     let sent_under = |camera: (f64, f64)| {
         let mut f = Fixture::new();
         f.add_output(1, (1920, 1080));
@@ -712,8 +650,6 @@ fn a_send_to_output_truncates_after_halving_in_floats() {
 
 #[test]
 fn a_zoom_to_fit_truncates_each_nav_anchor() {
-    // The anchors truncate to (-100, -50) and (500, 400); zoom 1 then centres
-    // the view on (200, 175).
     let mut f = Fixture::with_config(config(
         "[navigation]\nanchors = [[-100.2, 50.2], [500.7, -400.7]]\n",
     ));
@@ -752,8 +688,6 @@ fn a_drag_truncates_the_dragged_location() {
 
 #[test]
 fn a_drag_onto_another_output_truncates_the_re_anchored_location() {
-    // The window corner is (-200.5, -150.5) from the grab point, wherever the
-    // pointer lands on the second output.
     let teleported_to = |camera: (f64, f64), to: (f64, f64)| {
         let mut f = Fixture::new();
         let out1 = f.add_output(1, (1920, 1080));
@@ -785,7 +719,6 @@ fn a_drag_onto_another_output_truncates_the_re_anchored_location() {
 
 #[test]
 fn a_diagonal_nudge_rounds_the_projected_step() {
-    // A 5px step on the diagonal is 3.54 px per axis.
     let nudged_by = |dir: Direction| {
         let mut f = Fixture::with_config(config("[navigation]\nnudge_step = 5\n"));
         f.add_output(1, (1920, 1080));
@@ -806,7 +739,6 @@ fn a_diagonal_nudge_rounds_the_projected_step() {
 
 #[test]
 fn a_diagonal_resize_step_rounds_the_projected_step() {
-    // A 5px step on the diagonal is 3.54 px per axis.
     let configured_after = |action: Action| {
         let mut f = Fixture::with_config(config("[navigation]\nresize_step = 5\n"));
         f.add_output(1, (1920, 1080));
@@ -826,9 +758,6 @@ fn a_diagonal_resize_step_rounds_the_projected_step() {
 
 #[test]
 fn a_resize_to_snap_rounds_the_distance_to_a_half_pixel_bound() {
-    // Under a half-pixel camera the fill bound (outer_gap 12 in) sits at
-    // 1907.5 and 907.5: a grow from 400 and a pull-back from 1000 cover
-    // 1507.5 and -92.5.
     let width_after = |camera: (f64, f64), pos: (i32, i32), width: u16, dir: Direction| {
         let mut f = Fixture::new();
         f.add_output(1, (1920, 1080));
@@ -846,8 +775,6 @@ fn a_resize_to_snap_rounds_the_distance_to_a_half_pixel_bound() {
     );
 }
 
-/// The sizes a resize grab on each corner asks for after a pointer 10.5 px
-/// off its start, each way. `pinned` runs the screen-pinned grab.
 fn corner_drag_sizes(pinned: bool) -> Vec<(i32, i32)> {
     let mut f = Fixture::new();
     let output = f.add_output(1, (1920, 1080));
@@ -902,7 +829,6 @@ fn corner_drag_sizes(pinned: bool) -> Vec<(i32, i32)> {
     sizes
 }
 
-/// Each edge moves by the pointer travel truncated to 10 px.
 const CORNER_DRAG_SIZES: [(i32, i32); 4] = [(410, 290), (390, 310), (390, 310), (410, 290)];
 
 #[test]

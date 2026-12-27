@@ -15,14 +15,10 @@ from pathlib import Path
 
 LIB = 'libgtk4-layer-shell.so.0'
 if 'libgtk4-layer-shell' not in os.environ.get('LD_PRELOAD', ''):
-    # gtk4-layer-shell refuses to initialise when it is dlopen-ed after
-    # libwayland-client, which is what a plain python import does: re-exec with
-    # it preloaded (the same trick the minimap uses).
     _env = dict(os.environ)
     _env['LD_PRELOAD'] = LIB + (':' + _env['LD_PRELOAD'] if _env.get('LD_PRELOAD') else '')
     os.execve(sys.executable, [sys.executable] + sys.argv, _env)
 
-# Only the dock needs layer-shell. Do not preload it in apps launched here.
 if 'LD_PRELOAD' in os.environ:
     rest = ':'.join(p for p in os.environ['LD_PRELOAD'].split(':') if p != LIB)
     if rest:
@@ -41,8 +37,6 @@ lock.flush()
 
 import gi
 
-# Gtk4LayerShell must be loaded *before* libgtk-4 pulls in libwayland-client,
-# or gtk4-layer-shell refuses to initialise ("linked after libwayland").
 gi.require_version('Gtk4LayerShell', '1.0')
 from gi.repository import Gtk4LayerShell as LS  # noqa: E402
 
@@ -61,9 +55,8 @@ import awmlib as dl  # noqa: E402
 import bar_skin as skin  # noqa: E402
 import lang  # noqa: E402
 
-MARGIN = 8  # from the edge of the screen, as the bar
+MARGIN = 8
 SCENES = dict(dl.BACKDROPS.values())
-# Symbol, the word where the symbol font is missing, what it is, and what `launch` or the dock makes of it.
 APPS = (('terminal', 'TERMINAL', 'Terminal', 'alt+return'), ('folder', 'FILES', 'Files', 'alt+e'),
         ('public', 'BROWSER', 'Browser', 'alt+b'), ('code', 'CODE', 'Code editor', 'alt+v'),
         ('description', 'EDITOR', 'Text editor', 'alt+m'))
@@ -80,8 +73,8 @@ class Dock:
         LS.init_for_window(win)
         LS.set_namespace(win, 'asciiwm-dock')
         LS.set_layer(win, LS.Layer.TOP)
-        LS.set_exclusive_zone(win, -1)  # float over the canvas, reserve no space
-        LS.set_anchor(win, LS.Edge.BOTTOM, True)  # one edge only: that centres it, also after a resize
+        LS.set_exclusive_zone(win, -1)
+        LS.set_anchor(win, LS.Edge.BOTTOM, True)
         LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
         self.symbols = 'Material Symbols Rounded' in {f.get_name() for f in win.get_pango_context().list_families()}
         self.style = Gtk.CssProvider()
@@ -122,7 +115,6 @@ class Dock:
             box.append(b)
         return box
 
-    # ------------------------------------------------------------ actions
     @staticmethod
     def start(*command):
         """In a group of its own, without what this process needed for itself."""
@@ -137,7 +129,7 @@ class Dock:
     def press(self, token):
         if token == 'close':
             sys.exit(0)
-        elif token == 'snip':  # from the compositor, as with its key: clipboard programs outlive the dock
+        elif token == 'snip':
             self.start(str(ROOT / 'asciiwm'), 'msg', 'action', 'exec', AWM, 'snip')
         elif token in ('widgets', 'alt+d'):
             old = self.menus.pop(token, None)
@@ -151,7 +143,6 @@ class Dock:
         else:
             self.start(LAUNCH, token)
 
-    # ------------------------------------------------------------ looks
     def corner(self):
         """Where the dock starts on the screen."""
         surface = self.win.get_surface()

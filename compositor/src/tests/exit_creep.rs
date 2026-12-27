@@ -1,10 +1,3 @@
-//! A fit or a fullscreen and its exit leave the window where it was, however
-//! often they repeat: a client that draws a few px less than asked (a terminal
-//! rounding to whole cells) and a frame of odd size (centred on a camera that
-//! rounds to whole pixels) both come back to the same corner.
-//!
-//! A lone window on a 1920x1080 output with a 12 px outer gap and snap gap.
-
 use asciiwm::config::{Action, BTN_LEFT};
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
@@ -23,7 +16,6 @@ use super::{
 type Surface = wayland_client::protocol::wl_surface::WlSurface;
 
 const START: (i32, i32) = (1300, 1300);
-/// A terminal cell: the client draws whole cells.
 const CELL: (i32, i32) = (19, 31);
 const PAIRS: usize = 4;
 const KEY_LEFTALT: u32 = 56;
@@ -61,8 +53,6 @@ fn cells(f: &mut Fixture, id: ClientId, surface: &Surface) {
     tick_until_settled(f);
 }
 
-/// Map `others` (name, top-left, size) and window "a" of `size` at `loc`, with
-/// the view 100 px up and left of `a`; `a` ends focused.
 fn scene(
     f: &mut Fixture,
     id: ClientId,
@@ -84,8 +74,6 @@ fn scene(
     (a, surface)
 }
 
-/// An 800x600 window at [`START`] whose client rounds: grown 20 px to the right
-/// by the real action, so the size it saved (asked) is not the size it draws.
 fn rounding_scene(f: &mut Fixture, id: ClientId) -> (Window, Surface) {
     let (a, surface) = scene(f, id, &[], START, (800, 600));
     f.state()
@@ -120,8 +108,6 @@ fn is_fullscreen(f: &mut Fixture, window: &Window) -> bool {
     f.state().stage.is_fullscreen(window)
 }
 
-/// One press of `action` that fits, then one that unfits, each answered by
-/// `answer`; the window's position after the pair.
 fn fit_pair(
     f: &mut Fixture,
     id: ClientId,
@@ -149,7 +135,6 @@ fn enter_fullscreen(f: &mut Fixture, id: ClientId, a: &Window, surface: &Surface
     assert!(is_fullscreen(f, a), "precondition: fullscreen");
 }
 
-/// Leave fullscreen; the client answers with `answer`.
 fn exit_fullscreen(f: &mut Fixture, id: ClientId, a: &Window, surface: &Surface, answer: Answer) {
     f.state().execute_action(&Action::ToggleFullscreen);
     answer(f, id, surface);
@@ -193,7 +178,6 @@ fn a_rounding_client_does_not_creep_through_fullscreen_and_back() {
     assert_eq!(after, vec![START; PAIRS]);
 }
 
-/// Windows of odd frame size at positive and negative coordinates.
 const ODD_AT: [(i32, i32); 4] = [(100, 100), (2000, 2000), (-1500, -900), (-1501, -901)];
 const ODD: (u16, u16) = (801, 601);
 
@@ -270,8 +254,6 @@ fn fullscreen_over_a_fit_rounding_window_keeps_its_corner_and_the_unfit_is_exact
     assert_eq!((after_fullscreen, pos(&mut f, &a)), (fit_at, START));
 }
 
-/// A fresh 800x600 window "a" with a server border, widened to 900 by dragging
-/// its right edge; the client rounds the answer. Returns `a`'s surface.
 fn hand_resized_scene(f: &mut Fixture, id: ClientId) -> (Window, Surface) {
     let (a, surface) = scene(f, id, &[], START, (800, 600));
     give_ssd(f, &a);
@@ -421,7 +403,6 @@ fn a_fit_window_dragged_unfits_to_the_start_corner_plus_the_drag() {
     assert_eq!(pos(&mut f, &a), (START.0 + by.0, START.1 + by.1));
 }
 
-/// Window centre on the canvas, from what it draws.
 fn centre(f: &mut Fixture, a: &Window) -> (f64, f64) {
     let (x, y) = pos(f, a);
     let (w, h) = drawn(a);
@@ -479,7 +460,6 @@ fn an_ipc_move_of_a_fit_rounding_window_centres_its_unfit_on_the_rule_point() {
     let (mut f, id) = fixture();
     let (a, surface) = rounding_scene(&mut f, id);
     f.state().execute_action(&Action::FitWindow);
-    // Whole, so that only the size after the unfit is a rounded one.
     adopt(&mut f, id, &surface);
     settle(&mut f);
     assert!(is_fit(&mut f, &a), "precondition: fit");
@@ -560,6 +540,5 @@ fn a_window_under_the_restore_floor_is_centred_in_the_view_after_fullscreen() {
     enter_fullscreen(&mut f, id, &a, &surface);
     exit_fullscreen(&mut f, id, &a, &surface, tiny);
 
-    // View top-left (1200, 1200) plus half the 1920x1080 output, minus half the window.
     assert_eq!(pos(&mut f, &a), (1200 + 960 - 45, 1200 + 540 - 45));
 }

@@ -30,7 +30,6 @@ WIDTH, ROWS, ROW = 600, 10, 36
 MONTH = 30 * 86400
 
 
-# ---------------------------------------------------------------- the list, without a window
 def plain(text):
     """Lower case without accents, so "cafe" finds "Café"."""
     return ''.join(c for c in unicodedata.normalize('NFKD', text or '') if not unicodedata.combining(c)).casefold()
@@ -41,7 +40,7 @@ def rate(word, name, more):
     if name == word:
         return 100
     if name.startswith(word):
-        return 90 - min(9, (len(name) - len(word)) / 4)  # the shorter name is the likelier one
+        return 90 - min(9, (len(name) - len(word)) / 4)
     if re.search(r'(?:^|[^a-z0-9])' + re.escape(word), name):
         return 75
     if word in name:
@@ -75,7 +74,6 @@ def search(apps, text, used, now):
             continue
         found.append((less * len(words) - sum(rates), -habit(used.get(app['id']), now), app.get('foreign', False),
                       app.get('order', 0), app['plain'], app['id'], app))
-    # Scattered letters are a last resort: they only clutter a list that has a real match.
     real = [hit for hit in found if all(rate(word, hit[-1]['plain'], hit[-1]['more']) > 10 for word in words)]
     return [hit[-1] for hit in sorted(real or found, key=lambda hit: hit[:-1])]
 
@@ -112,7 +110,7 @@ def installed(infos):
 
 
 def entry(kind, key, name, about='', mark='', more='', **kw):
-    said = lang.t(name) if kind in ('card', 'key') else name  # found by its English name as well
+    said = lang.t(name) if kind in ('card', 'key') else name
     return {'id': f'{kind}:{key}', 'name': name, 'about': about, 'mark': mark, 'plain': plain(said),
             'more': plain(f'{about} {more}' + (f' {name}' if said != name else '')), **kw}
 
@@ -136,7 +134,7 @@ def everything(st):
     found, tools, commands = [], str(dl.root()/'awmw'), str(dl.root()/'awm')
     for w in st.get('windows', []):
         app = w.get('app_id') or ''
-        if not w.get('is_widget') and not app.startswith('awm-'):  # cards are listed as cards
+        if not w.get('is_widget') and not app.startswith('awm-'):
             title = ' '.join((w.get('title') or app or 'Window').split())
             found.append(entry('window', w['id'], title, 'go to window', '[]', app, less=2, window=w['id']))
     for name, title in widget_tools.WIDGET_TITLES.items():
@@ -187,7 +185,7 @@ def open_app(app, env):
         dl.focus_window(app['window'])
         return
     if 'action' in app:
-        time.sleep(.12)  # the keyboard is back on the window it is meant for
+        time.sleep(.12)
         dl.canvas_msg('action', *app['action'].split(' '))
         return
     info = app['info']
@@ -202,7 +200,6 @@ def open_app(app, env):
              stdout=sp.DEVNULL, stderr=sp.DEVNULL, cwd=where if where and Path(where).is_dir() else Path.home())
 
 
-# ---------------------------------------------------------------- the window
 def css(p, accent):
     return f"""
 window {{ background: transparent; }}
@@ -244,7 +241,7 @@ class Menu:
             self.count = min(self.count, len(spec.get('rows') or []))
 
         win = self.win = Gtk.Window(title=self.name.capitalize(), decorated=False, resizable=False)
-        Gtk.Settings.get_default().set_property('gtk-cursor-blink', False)  # a still menu costs nothing
+        Gtk.Settings.get_default().set_property('gtk-cursor-blink', False)
         LS.init_for_window(win)
         LS.set_namespace(win, 'launcher')
         LS.set_layer(win, LS.Layer.OVERLAY)
@@ -344,7 +341,6 @@ class Menu:
         if words > 0:
             found.append(skin.Item(skin.QUIET, 0, left, y, words, high, .08))
 
-    # ------------------------------------------------------------ showing
     def fill(self, apps):
         self.apps = apps
         self.typed()
@@ -353,7 +349,7 @@ class Menu:
         """The rest is found while the apps already show."""
         try:
             self.others = future.result()
-        except Exception as error:  # the apps still work without it
+        except Exception as error:
             print('App menu:', error, file=sys.stderr)
         if self.entry.get_text().strip() and not self.at:
             self.typed()
@@ -377,7 +373,6 @@ class Menu:
     def show(self):
         for n, b in enumerate(self.rows):
             app = self.found[self.top + n] if self.top + n < len(self.found) else None
-            # Hidden rows keep their room, so the menu never jumps while you type.
             b.set_opacity(1 if app else 0)
             b.set_sensitive(bool(app))
             icon, name, about = b.parts
@@ -410,7 +405,6 @@ class Menu:
             self.top = top
             self.show()
 
-    # ------------------------------------------------------------ input
     def moved(self, _c, x, y):
         """The row under the mouse, but only once it moves: it may just happen to lie there."""
         before, self.mouse = self.mouse, (x, y)
@@ -474,7 +468,7 @@ class Menu:
         self.win.present()
         self.entry.grab_focus()
         self.loop.run()
-        self.win.destroy()  # the keyboard goes back before the app starts
+        self.win.destroy()
         self.win.get_display().sync()
         return self.chosen
 
@@ -508,11 +502,10 @@ def take_turn(lock, title):
 if __name__ == '__main__':
     LIB = 'libgtk4-layer-shell.so.0'
     preload = os.environ.get('LD_PRELOAD', '')
-    asked = sys.argv[1:] == ['--list']  # choose() has its own way back to fuzzel
+    asked = sys.argv[1:] == ['--list']
     if (asked or dl.menu_ascii()) and 'libgtk4-layer-shell' not in preload:
         os.execve(sys.executable, [sys.executable, *sys.argv],
                   dict(os.environ, LD_PRELOAD=LIB + (':' + preload if preload else '')))
-    # Apps started from here get none of this.
     for name in ('AWM_NO_CASCADE', 'LD_PRELOAD'):
         os.environ.pop(name, None)
     rest = ':'.join(p for p in preload.split(':') if p and 'libgtk4-layer-shell' not in p)
@@ -537,7 +530,7 @@ if __name__ == '__main__':
                 gi.require_version('Gtk', '4.0')
                 gi.require_version('Gtk4LayerShell', '1.0')
                 from gi.repository import Gio
-                infos = None if spec else pool.submit(Gio.AppInfo.get_all)  # reads while GTK loads
+                infos = None if spec else pool.submit(Gio.AppInfo.get_all)
                 from gi.repository import Gtk4LayerShell as LS, Gtk, Gdk, GLib, Pango
                 import bar_skin as skin
                 import chars

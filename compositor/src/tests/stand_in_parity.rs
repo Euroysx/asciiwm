@@ -1,13 +1,3 @@
-//! Stand-in drag/action parity: a suspended stand-in and a client window flow
-//! through the one unified [`MoveGrab`], so a stand-in drag gains edge-pan,
-//! cross-output teleport, and fullscreen-output park, and focus, center, nudge
-//! and zoom-to-fit-snapped resolve a focused stand-in the same way they resolve
-//! a focused client.
-//!
-//! Grabs are installed directly via the public `MoveGrab` constructors and
-//! driven with smithay's public `PointerHandle` (motion loop + a synthesized
-//! release), matching the single-motion precedent in `suspended.rs`.
-
 use smithay::backend::input::{ButtonState, InputTime};
 use smithay::input::pointer::{ButtonEvent, Focus, GrabStartData, MotionEvent};
 use smithay::output::Output;
@@ -27,7 +17,6 @@ fn pt(x: f64, y: f64) -> Point<f64, Logical> {
     Point::from((x, y))
 }
 
-/// Camera at the canvas origin, zoom 1, on the active output: canvas == screen.
 fn origin_view(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.zoom = 1.0;
@@ -41,9 +30,6 @@ fn set_view(output: &Output, camera: (f64, f64), zoom: f64) {
     os.zoom = zoom;
 }
 
-/// Install a live [`MoveGrab`] over `target` as if a body/title-bar drag had
-/// just started at canvas-space `start`, with the element currently at
-/// `initial`. Single-window (no cluster), matching a plain move.
 fn install_move_grab(
     f: &mut Fixture,
     target: impl Into<ClusterMember>,
@@ -62,7 +48,6 @@ fn install_move_grab(
     pointer.set_grab(f.state(), grab, serial, Focus::Clear);
 }
 
-/// Deliver one pointer motion at canvas-space `loc` to the active grab.
 fn motion(f: &mut Fixture, loc: Point<f64, Logical>) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let event = MotionEvent {
@@ -73,8 +58,6 @@ fn motion(f: &mut Fixture, loc: Point<f64, Logical>) {
     pointer.motion(f.state(), None, &event);
 }
 
-/// Clear the viewport targets and the fit's toggle-back memory, so the next
-/// `zoom-to-fit-snapped` fits afresh and the targets it leaves are its own.
 fn arm_fresh_fit(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.camera_target = None;
@@ -83,7 +66,6 @@ fn arm_fresh_fit(f: &mut Fixture) {
     });
 }
 
-/// Release the left button, ending the drag through the real grab teardown.
 fn release(f: &mut Fixture) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let event = ButtonEvent {
@@ -95,8 +77,6 @@ fn release(f: &mut Fixture) {
     pointer.button(f.state(), &event);
 }
 
-/// A multi-motion drag lands a client and a stand-in at the same canvas
-/// position: the two targets share one grab's snap/map math.
 #[test]
 fn plain_drag_moves_client_and_stand_in_alike() {
     let start = pt(600.0, 450.0);
@@ -160,8 +140,6 @@ fn plain_drag_moves_client_and_stand_in_alike() {
     }
 }
 
-/// Dragging a stand-in into an output's edge zone arms that output's edge-pan
-/// velocity in the direction of the nearest edge.
 #[test]
 fn suspended_drag_arms_edge_pan_near_the_edge() {
     let mut f = Fixture::new();
@@ -178,7 +156,6 @@ fn suspended_drag_arms_edge_pan_near_the_edge() {
         out.clone(),
     );
 
-    // Within 100 screen px of the left edge (x = 0).
     motion(&mut f, pt(50.0, 500.0));
 
     let v = { output_state(&out).edge_pan_velocity };
@@ -191,12 +168,8 @@ fn suspended_drag_arms_edge_pan_near_the_edge() {
     f.state().dismiss_suspended(sid);
 }
 
-/// The armed edge-pan actually scrolls the camera while the stand-in drag is
-/// live — the same animation-tick path a client drag drives.
 #[test]
 fn suspended_drag_edge_pan_drives_the_camera() {
-    // Panning the camera leaves per-output blur-generation state, exactly as the
-    // camera-animation tests do — that's the behavior under test, not a leak.
     let mut f = Fixture::new();
     f.skip_baseline_check();
     let out = f.add_output(1, (1920, 1080));
@@ -229,7 +202,6 @@ fn suspended_drag_edge_pan_drives_the_camera() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Leaving the edge zone disarms edge-pan on the same drag.
 #[test]
 fn suspended_drag_clears_edge_pan_leaving_the_zone() {
     let mut f = Fixture::new();
@@ -263,9 +235,6 @@ fn suspended_drag_clears_edge_pan_leaving_the_zone() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Regression: a stand-in adopted/dismissed mid-pan clears its output's
-/// edge-pan on the very next motion tick, not just at release — otherwise the
-/// armed velocity would self-sustain and run the camera away.
 #[test]
 fn dismissing_a_stand_in_mid_pan_clears_edge_pan() {
     let mut f = Fixture::new();
@@ -299,10 +268,6 @@ fn dismissing_a_stand_in_mid_pan_clears_edge_pan() {
     release(&mut f);
 }
 
-/// A stand-in drag that crosses onto another output re-anchors under the cursor
-/// there, and a subsequent motion drives edge-pan against the new output's
-/// zoom/camera (the stale-zoom fix): the chosen point is inside the new
-/// output's top edge zone only under its 2x zoom.
 #[test]
 fn suspended_drag_teleports_and_reanchors_on_the_new_output() {
     let mut f = Fixture::new();
@@ -322,8 +287,6 @@ fn suspended_drag_teleports_and_reanchors_on_the_new_output() {
         out1.clone(),
     );
 
-    // Phase-3 routing would have moved focus to out2 and converted the motion
-    // into out2's canvas space; fabricate that here.
     f.state().focused_output = Some(out2.clone());
     motion(&mut f, pt(5300.0, 5300.0));
 
@@ -334,9 +297,6 @@ fn suspended_drag_teleports_and_reanchors_on_the_new_output() {
         "the stand-in re-anchors under the cursor on the new output"
     );
 
-    // The position assertion alone would pass without the teleport branch
-    // (apply_move's delta formula matches the re-anchor); this zoom-sensitive
-    // edge-pan check is what actually pins the output/zoom reassignment.
     motion(&mut f, pt(5300.0, 5030.0));
     let v = { output_state(&out2).edge_pan_velocity };
     assert!(
@@ -348,9 +308,6 @@ fn suspended_drag_teleports_and_reanchors_on_the_new_output() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A stand-in drag over a fullscreen output freezes in place — the same
-/// output-level park a client drag hits, so a window can't vanish into a
-/// culled fullscreen viewport.
 #[test]
 fn suspended_drag_parks_over_a_fullscreen_output() {
     let mut f = Fixture::new();
@@ -390,9 +347,6 @@ fn suspended_drag_parks_over_a_fullscreen_output() {
     f.state().dismiss_suspended(sid);
 }
 
-/// After the stand-in is dismissed mid-drag, further motions no-op the move but
-/// still forward, so the pointer keeps tracking; releasing tears the
-/// pass-through grab down.
 #[test]
 fn dismissing_a_stand_in_mid_drag_forwards_then_release_cleans_up() {
     let mut f = Fixture::new();
@@ -420,8 +374,6 @@ fn dismissing_a_stand_in_mid_drag_forwards_then_release_cleans_up() {
     );
 }
 
-/// Focusing a stand-in clears the previously-active client's xdg `activated`
-/// hint — focus moving to a stand-in must not leave a client looking focused.
 #[test]
 fn focusing_a_stand_in_clears_the_active_clients_hint() {
     let mut f = Fixture::new();
@@ -433,8 +385,6 @@ fn focusing_a_stand_in_clears_the_active_clients_hint() {
     let sid = f
         .state()
         .insert_suspended_for_test(1, (900, 300), Size::from((400, 300)), "s", "S");
-    // Re-focus A so it holds the activated hint right before the stand-in takes
-    // focus (inserting the stand-in already deactivated everyone).
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&a, serial);
     assert!(is_activated(&a), "precondition: A holds the activated hint");
@@ -449,9 +399,6 @@ fn focusing_a_stand_in_clears_the_active_clients_hint() {
     f.state().dismiss_suspended(sid);
 }
 
-/// `CenterWindow` on a focused non-canvas client (pinned) still reaches the
-/// nearest-canvas fallback — the D2 match must keep a catch-all arm, not
-/// no-op on a failed `is_canvas_window` guard.
 #[test]
 fn center_window_falls_through_to_nearest_for_a_pinned_client() {
     let mut f = Fixture::with_config(config(
@@ -494,12 +441,9 @@ size = [320, 240]
     );
 }
 
-/// A nudge steps a client and a stand-in alike: `nudge-window` resolves the
-/// focused *element*, and a stand-in holds no seat keyboard focus.
 #[test]
 fn nudge_moves_client_and_stand_in_alike() {
     let initial = (400, 300);
-    // One step right at the default nudge_step of 20px.
     let expected = Point::from((420, 300));
 
     {
@@ -552,9 +496,6 @@ fn nudge_moves_client_and_stand_in_alike() {
             Some(expected),
             "the stand-in steps by the same nudge_step"
         );
-        // The nudge's own `map_window` already wrote the position asserted
-        // above, so without this the stand-in could teleport there and every
-        // other assertion would still pass.
         assert_eq!(
             f.state().window_animations.len(),
             1,
@@ -565,10 +506,6 @@ fn nudge_moves_client_and_stand_in_alike() {
     }
 }
 
-/// A nudge moves an element on the canvas, and both a live window's and a
-/// stand-in's canvas position are durable session state — the steady-state
-/// flush records live windows — so nudging either one arms the debounced
-/// write.
 #[test]
 fn nudge_marks_the_session_store_dirty_for_live_and_stand_in() {
     let tmp = TempDir::new();
@@ -614,16 +551,10 @@ fn nudge_marks_the_session_store_dirty_for_live_and_stand_in() {
         "the stand-in's new position is queued for the durable write"
     );
 
-    // The dismiss clears the stand-in; the flush cancels the debounce timer the
-    // nudges armed, and `debug_counters` has no entry for event-loop timers, so
-    // the fixture's teardown baseline would not catch one left running.
     f.state().dismiss_suspended(sid);
     f.state().session_store_write_now();
 }
 
-/// `zoom-to-fit-snapped` fired with a stand-in focused frames the very cluster
-/// its snapped client neighbour frames — the stand-in seeds `cluster_of` like
-/// any other member, instead of silently no-opping.
 #[test]
 fn zoom_to_fit_snapped_fires_from_a_focused_stand_in() {
     let mut f = Fixture::new();
@@ -640,8 +571,6 @@ fn zoom_to_fit_snapped_fires_from_a_focused_stand_in() {
     let window = window_by_app_id(&mut f, "c").unwrap();
     let client = StageWindow::Client(window.clone());
 
-    // Park the client flush against the stand-in's right edge, one snap_gap
-    // away and top-aligned, so the two BFS into a single cluster.
     let gap = f.state().config.snap_gap;
     let stand_in_rect = f.state().snap_rect_for(&stand_in).unwrap();
     let client_rect = f.state().snap_rect_for(&client).unwrap();

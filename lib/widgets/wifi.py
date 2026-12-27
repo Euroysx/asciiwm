@@ -152,7 +152,6 @@ def draw(data, done):
     state.set_text(lang.own(f'{active["ssid"]} · {active["signal"]}%') if active else 'Not connected' if net['on'] else 'Wi-Fi is off')
     if time.monotonic() > hold:
         status.set_text(f'{len(net["networks"])} networks' + (f' · {where[0]} on {where[1]}' if where else ' · offline'))
-    # Rows stay put under the pointer, so a click never lands on another network.
     if changed and (done or not hover.contains_pointer() or not items.get_first_child()):
         render()
 

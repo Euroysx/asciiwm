@@ -1,12 +1,3 @@
-//! Which chrome a window's picture actually wears, as opposed to the chrome its
-//! config asks for; how far it paints around the window; and the pushes for the
-//! title bar, border, shadow and a stand-in's body fill.
-//!
-//! The live frame, the capture and the screenshot region all resolve a window's
-//! chrome through [`WindowChrome`] and then have to gate it identically; keeping
-//! the two gates — fullscreen, and how the window's frame covers the output's
-//! usable area — in one pure function is what stops them drifting.
-
 use asciiwm::canvas::Coverage;
 use asciiwm::config::{AppliedWindowRule, AsciiInk, DecorationConfig, DecorationMode};
 use smithay::backend::renderer::element::Kind;
@@ -28,7 +19,6 @@ use super::{
 use crate::decorations::DecorationKey;
 use crate::state::{RenderCache, SuspendedId};
 
-/// The chrome the compositor draws around one window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct DrawnChrome {
     pub ssd_bar: bool,
@@ -45,10 +35,6 @@ impl DrawnChrome {
         shadow: false,
     };
 
-    /// A fullscreen window sheds all of it. One flush with the usable area keeps
-    /// its bar and border but draws square and without shadow; one hanging past
-    /// that edge loses the border too, which would otherwise be drawn under a
-    /// panel or off the output instead of around the window.
     fn drawn(self, is_fullscreen: bool, coverage: Coverage) -> Self {
         if is_fullscreen {
             return Self::NONE;
@@ -69,9 +55,6 @@ impl DrawnChrome {
         }
     }
 
-    /// The border, corners and shadow a rule and `[decorations]` ask for.
-    /// `decoration = "none"` vetoes those but not `ssd_bar`: the decoration map
-    /// decides that, and a stand-in always wears a bar.
     fn for_rule(
         applied: Option<&AppliedWindowRule>,
         config: &DecorationConfig,
@@ -89,8 +72,6 @@ impl DrawnChrome {
         }
     }
 
-    /// `rect` grown to everything this chrome paints around it: the bar,
-    /// `bar_height` tall, above it, the border, and the shadow beyond that.
     pub(super) fn reach_around(
         self,
         mut rect: Rectangle<f64, Logical>,
@@ -110,9 +91,6 @@ impl DrawnChrome {
         rect
     }
 
-    /// The per-corner radii the content is clipped to its geometry with, or
-    /// `None` to pass it through. Without a bar the clip stays on at radius 0,
-    /// so a client's own shadow past its geometry doesn't double up under ours.
     fn content_clip(self, bare: bool, fullscreen: bool) -> Option<[f32; 4]> {
         let r = self.corner_radius as f32;
         if self.ssd_bar {
@@ -133,8 +111,6 @@ impl DrawnChrome {
     }
 }
 
-/// The border and shadow around one frame — a window's, a stand-in's or a
-/// layer surface's.
 pub(crate) struct BorderAndShadow {
     pub border_width: i32,
     pub corner_radius: i32,
@@ -143,20 +119,11 @@ pub(crate) struct BorderAndShadow {
     pub focused: bool,
 }
 
-/// The title-bar band snapped to whole physical pixels: its physical height,
-/// and the logical height that maps back onto it. Bar, border and shadow all
-/// derive from it — each rounding the raw height on its own would put their
-/// shared top edge a pixel apart at fractional scale
-/// (`round(t*s) - round(h*s) != round((t-h)*s)`).
 fn snapped_bar(bar_height: i32, scale: Scale<f64>) -> (f64, f64) {
     let physical = (bar_height as f64 * scale.y).round();
     (physical, physical / scale.y)
 }
 
-/// The rect a barred frame's border wraps: content of `size` at `loc`, plus the
-/// snapped bar band above it. Its top rounds to the content's rounded top less
-/// the bar's px, where [`title_bar_dst`] places the bar, so the ring wraps the
-/// bar's px and the content's to the row.
 pub(super) fn barred_inner(
     loc: Point<f64, Logical>,
     size: Size<i32, Logical>,
@@ -165,9 +132,6 @@ pub(super) fn barred_inner(
 ) -> Rectangle<f64, Logical> {
     let (bar_px, bar) = snapped_bar(bar_height, scale);
     let top_px = (loc.y * scale.y).round() - bar_px;
-    // Rounded on its own, the bar's logical top lands a px off wherever
-    // `loc.y * scale` sits on a tie. Only then is it replaced: the border and
-    // shadow areas round this logical top too, and keep their pixels elsewhere.
     let mut top = loc.y - bar;
     if (top * scale.y).round() != top_px {
         top = top_px / scale.y;
@@ -178,11 +142,6 @@ pub(super) fn barred_inner(
     )
 }
 
-/// Push the border, then the shadow, around `inner` — the content, plus the bar
-/// band when there is one. With a border the shadow grades from its outer edge
-/// and corners, so a square frame keeps a square shadow. Returns how many
-/// shadow elements it pushed, 0 or 1: they come last, and a window's blur
-/// counts them as trailing chrome.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_border_and_shadow<R: AsciiRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
@@ -236,8 +195,6 @@ pub(super) fn push_border_and_shadow<R: AsciiRenderer>(
     1
 }
 
-/// The pre-zoom physical rect the title bar paints: its band ending at the
-/// surface origin `loc_phys`, `width` wide.
 pub(super) fn title_bar_dst(
     loc_phys: Point<i32, Physical>,
     width: i32,
@@ -254,9 +211,6 @@ pub(super) fn title_bar_dst(
     )
 }
 
-/// Push the title bar rasterized in `buffer`, its band ending at the surface
-/// origin `loc_phys` and trimmed to `width` — the border's inner width, so it
-/// stops where the content does instead of covering the ring's inner stroke.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_title_bar<R: AsciiRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
@@ -293,10 +247,6 @@ pub(super) fn push_title_bar<R: AsciiRenderer>(
     );
 }
 
-/// Push a rounded solid fill, cached in `slot`. Trimmed to the painted rect and
-/// pixel-snapped through the zoom like a rasterized chrome buffer, so its edges
-/// land on exactly the pixels such a buffer's would — flush with the bar above
-/// and the ring around.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_fill<R: AsciiRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
@@ -335,9 +285,6 @@ pub(super) fn push_fill<R: AsciiRenderer>(
     );
 }
 
-/// Push one chrome element, wrapped in the window's animation transform when
-/// it has one (an untransformed element keeps its own variant and opaque
-/// regions).
 pub(super) fn push_chrome<R: AsciiRenderer, E>(
     target: &mut Vec<OutputRenderElements<R>>,
     elem: PixelSnapRescaleElement<E>,
@@ -354,24 +301,17 @@ pub(super) fn push_chrome<R: AsciiRenderer, E>(
     }
 }
 
-/// One window's chrome for one compose pass: what its rule and `[decorations]`
-/// ask for, and what the pass draws of it.
 pub(crate) struct WindowChrome {
     applied: Option<AppliedWindowRule>,
     key: DecorationKey,
     configured: DrawnChrome,
-    /// `configured` gated by fullscreen alone: the frame culling and coverage
-    /// measure, even where coverage then trims what is drawn.
     frame: DrawnChrome,
-    /// `frame`, trimmed by coverage once [`Self::cover`] ran.
     drawn: DrawnChrome,
     bar_height: i32,
-    /// `decoration = "none"`: the surfaces pass through without even a clip.
     bare: bool,
     fullscreen: bool,
     border_color: [u8; 4],
     border_color_focused: [u8; 4],
-    /// The characters on the content's empty parts, `None` for the app as it is.
     ink: Option<AsciiInk>,
 }
 
@@ -408,8 +348,6 @@ impl WindowChrome {
         }
     }
 
-    /// A client window's chrome. `fullscreen` is the pass's own reading of it:
-    /// stage membership for a capture, the chrome ramp for a live frame.
     pub(crate) fn resolve(
         state: &crate::state::AsciiWm,
         surface: &WlSurface,
@@ -426,8 +364,6 @@ impl WindowChrome {
         )
     }
 
-    /// A suspended window's stand-in: `[decorations]` defaults and always a bar.
-    /// No rule applies — a stand-in isn't the app its rules target.
     pub(super) fn stand_in(config: &DecorationConfig, id: SuspendedId) -> Self {
         Self::new(None, DecorationKey::Suspended(id), config, true, false)
     }
@@ -444,9 +380,6 @@ impl WindowChrome {
         self.drawn
     }
 
-    /// How the frame around content of `content` at the camera-relative
-    /// `origin`, mapped through `zoom`, covers `usable`. `frame_camera` is the
-    /// camera that placed it, `None` for a pin.
     pub(crate) fn coverage(
         &self,
         origin: Point<f64, Logical>,
@@ -457,10 +390,6 @@ impl WindowChrome {
     ) -> Coverage {
         let bw = self.frame.border_width as f64;
         let bar = self.bar() as f64;
-        // Far out the window and the camera that frames it each sit on the
-        // camera's float grid, a step or two off where flush would put
-        // them; in range four steps stay below the floor. A pin is placed
-        // in screen px and carries none of it.
         let noise = frame_camera.map_or(0.0, |c| {
             4.0 * zoom * asciiwm::canvas::grid_step(c.x.abs().max(c.y.abs()))
         });
@@ -474,8 +403,6 @@ impl WindowChrome {
         asciiwm::canvas::coverage(frame, usable, noise)
     }
 
-    /// Re-decide what is drawn against how the window's frame covers its
-    /// output's usable area.
     pub(crate) fn cover(&mut self, coverage: Coverage) {
         self.drawn = self.configured.drawn(self.fullscreen, coverage);
     }
@@ -484,8 +411,6 @@ impl WindowChrome {
         &self.key
     }
 
-    /// The bar's height while it is drawn, else 0. Coverage never trims the
-    /// bar, so this holds on either side of [`Self::cover`].
     pub(super) fn bar(&self) -> i32 {
         if self.frame.ssd_bar {
             self.bar_height
@@ -494,27 +419,20 @@ impl WindowChrome {
         }
     }
 
-    /// `rect` grown to everything the window's chrome reaches around it, judged
-    /// on the frame: a window covering its output still occupies all of it.
     pub(crate) fn reach_around(&self, rect: Rectangle<f64, Logical>) -> Rectangle<f64, Logical> {
         self.frame.reach_around(rect, self.bar_height)
     }
 
-    /// See [`DrawnChrome::content_clip`].
     pub(crate) fn content_clip(&self) -> Option<[f32; 4]> {
         self.drawn
             .content_clip(self.bare, self.fullscreen)
-            // The characters come with the clip, also where nothing needs cutting.
             .or_else(|| self.ink.map(|_| [0.0; 4]))
     }
 
-    /// The characters on the empty parts of the window's content.
     pub(crate) fn ink(&self) -> Option<AsciiInk> {
         self.ink
     }
 
-    /// What this pass draws of the border and shadow; `focused` picks the
-    /// border colour.
     pub(crate) fn border_and_shadow(&self, focused: bool) -> BorderAndShadow {
         let border_color = if focused {
             self.border_color_focused

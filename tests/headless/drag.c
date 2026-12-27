@@ -1,5 +1,3 @@
-// Fixed gestures on an already-connected, PID-checked private Sway socket.
-// Never open a device or look up the desktop display by name.
 #include <linux/input-event-codes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,7 +52,7 @@ int main(int argc, char **argv) {
         wl_display_disconnect(display);
         return 0;
     }
-    step(300, 20);  // simulated bar, outside the canvas
+    step(300, 20);
     int x, y, n;
     if (sscanf(argv[2], "click:%d,%d", &x, &y) == 2 || sscanf(argv[2], "menu:%d,%d", &x, &y) == 2) {
         int button = argv[2][0] == 'm' ? BTN_RIGHT : BTN_LEFT;

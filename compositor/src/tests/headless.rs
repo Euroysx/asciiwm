@@ -4,19 +4,10 @@ use smithay::utils::{Size, Transform};
 
 use crate::state::AsciiWm;
 
-/// Create a fake `HEADLESS-{n}` output the way the real backends do — mode,
-/// wl_output global — then hand it to [`AsciiWm::output_connected`] for the
-/// backend-independent connect policy (layout position, per-output viewport
-/// state, focus/pointer bootstrap, Space mapping). Skips only the renderer,
-/// dmabuf global, and render timer a real backend also installs. Outputs tile
-/// left-to-right by creation order. Returns the output plus its `GlobalId`, so
-/// the fixture can later disable/remove the global on disconnect.
 pub fn add_output(state: &mut AsciiWm, n: u8, size: (u16, u16)) -> (Output, GlobalId) {
     add_output_with_saved(state, n, size, &std::collections::HashMap::new())
 }
 
-/// Like [`add_output`] but hands `output_connected` a per-output camera seed,
-/// exercising the fresh-boot camera restore the durable session store drives.
 pub fn add_output_with_saved(
     state: &mut AsciiWm,
     n: u8,
@@ -26,7 +17,6 @@ pub fn add_output_with_saved(
     add_output_full(state, n, size, saved, None, None)
 }
 
-/// Like [`add_output`] but at a fractional output scale.
 pub fn add_output_scaled(
     state: &mut AsciiWm,
     n: u8,
@@ -43,8 +33,6 @@ pub fn add_output_scaled(
     )
 }
 
-/// Like [`add_output`] but on a panel `size_mm` large, at the scale the udev
-/// backend connects it at: its config entry's, else the one for its size.
 pub fn add_output_sized(
     state: &mut AsciiWm,
     n: u8,

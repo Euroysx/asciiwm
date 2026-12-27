@@ -1,10 +1,3 @@
-//! The stage element type: a live client window or a suspended stand-in.
-//!
-//! `StageWindow` presents a `Window`-shaped facade (`geometry()`,
-//! `wl_surface()`, `toplevel()`, …) so stage consumers stay mechanical; the
-//! `Suspended` arms answer "no surface" and existing guards do the right
-//! thing.
-
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
@@ -21,61 +14,30 @@ use asciiwm::session::Origin;
 use asciiwm::stage::StageElement;
 use asciiwm::window_ext::WindowExt;
 
-/// Durable session-record key for a suspended window. Distinct from the
-/// per-process stage `ElementId`: this one survives compositor restarts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SuspendedId(pub u64);
 
-/// Compositor-drawn body + centered label, cached across frames so the damage
-/// tracker sees stable element ids. Lives on the `Rc<SuspendedWindow>` (interior
-/// mutability) so the render pass can refresh it without a `&mut AsciiWm`
-/// borrow while the stage iterator is live.
 #[derive(Debug, Default)]
 pub struct SuspendedChrome {
-    /// Body fill in the SSD background color.
     pub body: Option<crate::render::FillCacheEntry>,
-    /// Centered app-name label (transparent background, foreground text).
     pub label: Option<MemoryRenderBuffer>,
-    /// `(body_w, body_h, scale, launching, fonts_ready)` the label buffer was
-    /// built for. `fonts_ready` is tracked so a label built before the
-    /// background font scan completes re-rasters with text once it lands.
     pub label_key: Option<(i32, i32, i32, bool, bool)>,
-    /// Label rect in body-local logical coords, for the `Label` hit region.
     pub label_rect: Option<Rectangle<i32, Logical>>,
-    /// Smaller, fainter line under the label naming what a click relaunches:
-    /// the relaunch command's label, else its words. Absent without a relaunch
-    /// command, and when the body is too short for two lines.
     pub relaunch_line: Option<MemoryRenderBuffer>,
-    /// The relaunch text both lines were laid out for. Kept beside `label_key`
-    /// because a command set over IPC changes nothing that key sees.
     pub relaunch_line_key: Option<String>,
-    /// Relaunch line rect in body-local logical coords; part of the `Label` hit
-    /// region too.
     pub relaunch_line_rect: Option<Rectangle<i32, Logical>>,
 }
 
-/// A window kept on the canvas after its client is gone: size and identity,
-/// no surface. Its canvas position lives in the stage entry, like any other
-/// element's.
 pub struct SuspendedWindow {
     pub id: SuspendedId,
     pub size: Cell<Size<i32, Logical>>,
     pub identity: AppIdentity,
-    /// A live suspend is `Explicit`; one restored from a `Quit` record keeps
-    /// `Quit` across rematerialize→quit cycles. Immutable once set.
     pub origin: Origin,
-    /// Records the origin decoration mode, for geometry reassembly on adopt:
-    /// `true` for a CSD-origin stand-in (whose body was shrunk under the bar so
-    /// the outer footprint still matches the original window), `false` for
-    /// SSD-origin. Every stand-in draws the same textless bar regardless.
     pub csd: bool,
-    /// Relaunch command overriding the `.desktop` entry's `Exec=`.
     pub relaunch_command: RefCell<Option<RelaunchCommand>>,
     pub chrome: RefCell<SuspendedChrome>,
 }
 
-/// The argv a window relaunches with in place of its `.desktop` entry's
-/// `Exec=`, and an optional short name kept with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RelaunchCommand {
     argv: Vec<String>,
@@ -86,10 +48,6 @@ pub struct RelaunchCommand {
 struct WindowRelaunchCommand(RefCell<Option<RelaunchCommand>>);
 
 impl RelaunchCommand {
-    /// `None` when `argv` has no program to spawn: a raw socket client or a
-    /// hand-edited session file can hand over an empty list or an empty first
-    /// word. The label is trimmed, since the stand-in draws it, and one left
-    /// empty is no label.
     pub fn new(argv: Vec<String>, label: Option<String>) -> Option<Self> {
         let runnable = argv.first().is_some_and(|program| !program.is_empty());
         runnable.then(|| Self {
@@ -174,10 +132,6 @@ impl PartialEq for StageWindow {
 
 impl Eq for StageWindow {}
 
-// Hash mirrors the pointer-identity `PartialEq`: a client hashes on its
-// `Window` (Arc pointer identity), a stand-in on its `Rc` pointer, with an arm
-// discriminant so the two never collide. Lets `StageWindow` key the snap /
-// cluster `HashSet`s on pointer identity.
 impl Hash for StageWindow {
     fn hash<H: Hasher>(&self, state: &mut H) {
         match self {
@@ -206,7 +160,6 @@ impl From<Window> for StageWindow {
 }
 
 impl StageWindow {
-    /// The live client window, if this element has one.
     pub fn client(&self) -> Option<&Window> {
         match self {
             Self::Client(w) => Some(w),
@@ -214,7 +167,6 @@ impl StageWindow {
         }
     }
 
-    /// The suspended stand-in, if this element is one.
     pub fn suspended(&self) -> Option<&Rc<SuspendedWindow>> {
         match self {
             Self::Suspended(s) => Some(s),
@@ -257,7 +209,6 @@ impl IsAlive for StageWindow {
     fn alive(&self) -> bool {
         match self {
             Self::Client(w) => w.alive(),
-            // No surface to die: suspended windows leave only on dismissal.
             Self::Suspended(_) => true,
         }
     }
@@ -280,8 +231,6 @@ impl WindowExt for StageWindow {
     fn window_title(&self) -> Option<String> {
         match self {
             Self::Client(w) => w.window_title(),
-            // No live client, and relaunch starts the app fresh — nothing to
-            // truthfully report as the current title.
             Self::Suspended(_) => None,
         }
     }

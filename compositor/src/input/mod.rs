@@ -1,9 +1,3 @@
-//! The input entry points, [`AsciiWm::process_input_batch`] for the hardware
-//! backend's libinput drains and [`AsciiWm::process_input_event`] for single
-//! events, and the helpers shared across input files and with the rest of the
-//! crate. Each device and concern has its own module; a helper only one of
-//! them uses belongs there, not here.
-
 pub(crate) mod actions;
 pub(crate) mod constraint;
 pub(crate) mod gestures;
@@ -36,11 +30,6 @@ use smithay::wayland::seat::WaylandFocus;
 use crate::state::{AsciiWm, StageWindow};
 use asciiwm::protocols::output_power::OutputPowerHandler;
 
-/// The time on the clock libinput stamps its events with, for the events the
-/// compositor synthesises: a client that differences motion times must not
-/// see the compositor's own uptime interleaved with the kernel's. Read to the
-/// microsecond, unlike `InputTime::now()`, so a synthesised `relative_motion`
-/// agrees with the motion beside it.
 pub(crate) fn monotonic_time() -> InputTime {
     InputTime::from_micros(
         smithay::utils::Clock::<smithay::utils::Monotonic>::new()
@@ -49,15 +38,6 @@ pub(crate) fn monotonic_time() -> InputTime {
     )
 }
 
-/// Map an absolute-position event into `output`-local screen space, honouring
-/// the output's rotation.
-///
-/// `Space::output_geometry` reports the size *after* the transform, while the
-/// event scales its own coordinates against the panel-native size — so the
-/// inverse transform recovers that size to sample against, and
-/// `transform_point_in` maps the sampled point back into the rotated frame.
-/// A render-only transform (the nested backend's) is skipped, since it isn't
-/// a rotation of the panel.
 pub(crate) fn event_screen_pos<I, E>(
     output: &smithay::output::Output,
     output_geo_size: smithay::utils::Size<i32, smithay::utils::Logical>,
@@ -77,18 +57,6 @@ where
     transform.transform_point_in(event.position_transformed(size), &size.to_f64())
 }
 
-/// Canvas-space surface origin of the window whose *root* surface is `surface` —
-/// the point surface-local coordinates are measured from. `None` for a
-/// subsurface or popup, which the identity match never finds.
-///
-/// The stage positions a window by its geometry origin, which sits
-/// `geometry().loc` inside the surface of a client drawing its own shadows, so
-/// surface-local values (constraint regions, cursor hints) need that subtracted
-/// back out.
-///
-/// Reads the surface's user data through `Window::geometry`, so it must never
-/// be called from inside a `with_states` closure on the same surface — that
-/// mutex is not re-entrant.
 pub(crate) fn window_origin_for_surface(
     state: &AsciiWm,
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -122,23 +90,12 @@ pub(crate) fn window_origin_for_surface(
     Some(toplevel_origin + offset.to_f64())
 }
 
-/// The tail of an interaction the compositor has already acted on: a key or
-/// button coming back up, a finger lifting, and the frame that closes the touch
-/// batch.
-///
-/// Lighting a DPMS-off panel on one of these would undo whatever the press just
-/// did, so a binding that turns the screen off could never outlive its own
-/// key-up. Idle tracking is deliberately unaffected — a release is still user
-/// activity, it just isn't a reason to wake the panel.
 pub(crate) fn is_interaction_tail<I: InputBackend>(event: &InputEvent<I>) -> bool {
     match event {
         InputEvent::Keyboard { event } => KeyboardKeyEvent::state(event) == KeyState::Released,
         InputEvent::PointerButton { event } => {
             PointerButtonEvent::state(event) == ButtonState::Released
         }
-        // A frame carries no input of its own — it groups the touch events just
-        // delivered, and libinput always emits one right behind the up it
-        // terminates, which would light the panel straight back up.
         InputEvent::TouchUp { .. }
         | InputEvent::TouchCancel { .. }
         | InputEvent::TouchFrame { .. } => true,
@@ -157,18 +114,10 @@ impl AsciiWm {
         }
     }
 
-    /// True when the event is relative motion under a locked pointer (typically a
-    /// fullscreen game). The pointer position is frozen (and the cursor usually
-    /// hidden) and the client redraws via its own surface commits, so a blanket
-    /// mark would only compete with its frames at mouse-poll rate.
     fn is_relative_motion_to_locked_pointer<I: InputBackend>(&self, event: &InputEvent<I>) -> bool {
         matches!(event, InputEvent::PointerMotion { .. }) && self.pointer_constraint_locked()
     }
 
-    /// Process one backend drain in arrival order. `before_each` runs just
-    /// before each event, for the backend's own device bookkeeping. Events are
-    /// judged against the ones still to come, since a press, its release and a
-    /// removal can share a drain.
     pub fn process_input_batch<I: InputBackend>(
         &mut self,
         batch: Vec<InputEvent<I>>,
@@ -188,12 +137,6 @@ impl AsciiWm {
         }
     }
 
-    /// Whether `input` releases the held-back press's button on a device
-    /// removed later in the same drain. That is libinput letting go of the
-    /// device (logind revoking it on a VT switch the compositor did not start),
-    /// not a person lifting the button; resolved as a click it would replay the
-    /// press to the app. The session pause that parks the press only runs
-    /// after the drain.
     fn is_held_release_on_device_removal<I: InputBackend>(
         &self,
         input: &InputEvent<I>,
@@ -217,7 +160,6 @@ impl AsciiWm {
         })
     }
 
-    /// Process a single input event from any backend (winit, libinput, etc).
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>)
     where
         I::Device: 'static,
@@ -226,11 +168,6 @@ impl AsciiWm {
             self.mark_all_dirty();
         }
 
-        // Notify idle tracker of user activity (skip device add/remove metadata events).
-        // Also wake any DPMS-off outputs — without this, recovering from
-        // `wlopm --off` requires a daemon round-trip (swayidle resume command)
-        // and the user perceives a dead-screen frame. Releases are excluded so
-        // the panel survives the key-up of the binding that turned it off.
         if !matches!(
             &event,
             InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }
@@ -241,10 +178,6 @@ impl AsciiWm {
             }
         }
 
-        // Active pointer/gesture input on top of a held modifier chord makes it
-        // a binding prefix, not a tap — cancel any pending tap binding. Motion is
-        // passive (the cursor can drift mid-chord), so it's deliberately excluded.
-        // Before the lock's branch: a tap runs on the lock screen too.
         if matches!(
             event,
             InputEvent::PointerButton { .. }
@@ -259,11 +192,6 @@ impl AsciiWm {
             self.tap.taint();
         }
 
-        // When locked, forward keyboard (VT switch + lock surface input) and
-        // pointer events directly to smithay — no compositor grabs or gestures.
-        // Device add/remove is bookkeeping, not input delivery: a tablet plugged
-        // in behind the lock screen has to reach the seat, or it stays
-        // unregistered until it is physically replugged after unlocking.
         match &event {
             InputEvent::DeviceAdded { device } => {
                 self.on_device_added::<I>(device);

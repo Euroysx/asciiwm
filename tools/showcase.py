@@ -30,10 +30,8 @@ SIZE = (1280, 720)
 MOUSE = ['whale', 'dragon', 'spider', 'ufo', 'koi', 'matrix', 'eye', 'kraken', 'titan', 'angler']
 CHANGE = ['ufo', 'whale', 'eye', 'koi', 'dragon', 'matrix', 'kraken', 'titan']
 HERO = ['dragon', 'titan', 'koi', 'kraken', 'eye']
-# Along the bar and back, then over both title bars: parts of a 1280x720 screen.
 BAR = [(.04, .040), (.22, .034), (.42, .046), (.62, .036), (.80, .046), (.96, .036), (.90, .20), (.72, .222), (.56, .214),
        (.44, .222), (.26, .214), (.08, .222), (.12, .10), (.30, .044), (.52, .040)]
-# Stops the mouse passes, as parts of the screen. The curve between them is smooth.
 PATHS = {
     'whale': [(.74, .34), (.86, .56), (.62, .74), (.34, .60), (.28, .32), (.52, .22), (.76, .36)],
     'spider': [(.60, .40), (.80, .24), (.86, .62), (.58, .80), (.30, .64), (.36, .30), (.62, .44)],
@@ -104,7 +102,7 @@ class Film:
     def record(self, name, seconds):
         proc = sp.Popen([self.s.root/'awm', 'record', self.out/f'{name}.mp4', '--fps', '30', '--seconds', str(seconds)],
                         env=self.s.env, stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
-        proc.stdout.readline()                      # "recording ...": the first frame is next
+        proc.stdout.readline()
 
         def done():
             text = proc.communicate(timeout=seconds + 60)[0]
@@ -131,7 +129,6 @@ class Film:
             dict(id=i, text=t, done=i < 3) for i, t in enumerate(['Zoom out until it makes sense', 'Name the places', 'Film the tour', 'Go outside'], 1)]))
         life = ('av://lavfi:life=s=200x160:mold=12:r=20:ratio=0.12:seed=7:death_color=0x2b4a7a:life_color=0x86e0d1,'
                 'scale=400:320:flags=neighbor')
-        # Two windows to a place, one on each side: the middle belongs to whoever lives behind them.
         x, y, side = 0, 0, 500
         d.at(s.open(demo.term('flight.py', f'exec vim +118 {code}', (400, 400)), 'term'), x-side, y)
         d.at(s.open(demo.term('notes', 'printf "\\n  do not look behind the windows\\n"; exec sleep 9999', (400, 260)), 'term'), x+side, y+60)
@@ -168,7 +165,7 @@ class Film:
 
     def lock(self, seconds=15.0):
         d, s = demo.Demo(self.s), self.s
-        lock.build(s.tmp, s.root/'awm-lock')  # with the password of the tests
+        lock.build(s.tmp, s.root/'awm-lock')
         code = demo.write(s.home/'canvas/flight.py', (demo.REPO/'lib/tour.py').read_text())
         demo.write(s.home/'.vimrc', 'syntax on\nset number noshowmode laststatus=0 noruler\ncolorscheme habamax\n'
                                     'hi Normal ctermbg=NONE guibg=NONE\n')
@@ -244,7 +241,6 @@ class Film:
         code = demo.write(s.home/'canvas/flight.py', (demo.REPO/'lib/tour.py').read_text())
         demo.write(s.home/'.vimrc', 'syntax on\nset number noshowmode laststatus=0 noruler\ncolorscheme habamax\n'
                                     'hi Normal ctermbg=NONE guibg=NONE\n')
-        # Low and to the sides, so the middle of every scene stays in view.
         d.at(s.open(demo.term('flight.py', f'exec vim +118 {code}', (520, 330)), 'term'), -490, -210)
         d.widget('clock', 600, -300)
         s.msg('action', 'exec', f'{s.root}/launch --bar')

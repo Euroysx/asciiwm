@@ -1,9 +1,3 @@
-//! Swipe gesture handlers — pan/move/resize/threshold swipes.
-//!
-//! Includes the swipe-specific setup helpers (`try_start_gesture_move`,
-//! `try_start_gesture_resize`) and threshold-action execution, since they're
-//! only reached through swipe and DoubletapSwipe begin paths.
-
 use smithay::{
     backend::input::{
         Event, GestureBeginEvent, GestureEndEvent, GestureSwipeUpdateEvent, InputBackend, InputTime,
@@ -30,8 +24,6 @@ use crate::state::{ClusterMember, AsciiWm, StageWindow};
 
 use super::{GestureState, adaptive_step, direction_from_vector};
 
-/// What a move or resize gesture landed on. Pinned is always a live client —
-/// see `MoveGrab::apply_pinned_move` / `ResizeGrab::apply_pinned_resize`.
 enum GestureTarget {
     Pinned(Window),
     Canvas(StageWindow),
@@ -46,14 +38,11 @@ impl AsciiWm {
         let mods = keyboard.modifier_state();
         let pointer = self.seat.get_pointer().unwrap();
         let mut pos = pointer.current_location();
-        // The fullscreen window fills the screen; a continuous gesture exits it
-        // eagerly below (the grab needs post-exit geometry).
         let context = if self.is_fullscreen() {
             BindingContext::OnWindow
         } else {
             self.pointer_context(pos)
         };
-        // A doubletap swipe needs no trigger here: its tap's press counted.
         self.touch_young_window_by_gesture(
             context,
             &mods,
@@ -66,7 +55,6 @@ impl AsciiWm {
             ],
         );
 
-        // Priority 1: Pending middle-click (3-finger tap) → check DoubletapSwipe
         if let Some(pending) = self.pending_middle_click.take() {
             self.loop_handle.remove(pending.timer_token);
             let dt_trigger = GestureTrigger::DoubletapSwipe { fingers };
@@ -90,7 +78,6 @@ impl AsciiWm {
                         if self.try_start_gesture_move(pos, cluster) {
                             return;
                         }
-                        // Not over a moveable window — flush and fall through
                         self.flush_middle_click(pending, true);
                     }
                     GestureConfigEntry::Continuous(
@@ -105,21 +92,17 @@ impl AsciiWm {
                         if self.try_start_gesture_resize(pos, want_cluster) {
                             return;
                         }
-                        // Not over a resizable element — flush and fall through
                         self.flush_middle_click(pending, true);
                     }
                     _ => {
-                        // Non-window continuous/threshold: flush middle click, fall through to Swipe lookup
                         self.flush_middle_click(pending, true);
                     }
                 }
             } else {
-                // No DoubletapSwipe binding — flush middle click
                 self.flush_middle_click(pending, true);
             }
         }
 
-        // Priority 2: Look up Swipe { fingers } in config
         let swipe_trigger = GestureTrigger::Swipe { fingers };
         let entry = self
             .config
@@ -141,19 +124,16 @@ impl AsciiWm {
                     ContinuousAction::MoveWindow | ContinuousAction::MoveSnappedWindows => {
                         let cluster = matches!(action, ContinuousAction::MoveSnappedWindows);
                         if !self.try_start_gesture_move(pos, cluster) {
-                            // Not over a moveable element — fall back to pan
                             self.gesture_state = Some(GestureState::SwipePan);
                         }
                     }
                     ContinuousAction::ResizeWindow | ContinuousAction::ResizeWindowSnapped => {
                         let want_cluster = matches!(action, ContinuousAction::ResizeWindowSnapped);
                         if !self.try_start_gesture_resize(pos, want_cluster) {
-                            // Not over a resizable element — fall back to pan
                             self.gesture_state = Some(GestureState::SwipePan);
                         }
                     }
                     ContinuousAction::Zoom => {
-                        // Swipe doesn't produce scale — treat as pan
                         self.gesture_state = Some(GestureState::SwipePan);
                     }
                     ContinuousAction::AdaptivePan(adaptive_action) => {
@@ -172,7 +152,6 @@ impl AsciiWm {
                     Some(self.build_swipe_threshold(fingers, &mods, context, Some(action)));
             }
             None => {
-                // Check if per-direction overrides exist even without a Swipe fallback
                 let has_dirs = self.has_swipe_direction_bindings(fingers, &mods, context);
                 if has_dirs {
                     self.cancel_animations();
@@ -186,7 +165,6 @@ impl AsciiWm {
         }
     }
 
-    /// Build a SwipeThreshold state by resolving per-direction overrides from config.
     fn build_swipe_threshold(
         &self,
         fingers: u32,
@@ -200,7 +178,7 @@ impl AsciiWm {
                 .and_then(|entry| {
                     match entry {
                         GestureConfigEntry::Threshold(a) => Some(a.clone()),
-                        _ => None, // continuous on a directional trigger was rejected at parse time
+                        _ => None,
                     }
                 })
         };
@@ -215,7 +193,6 @@ impl AsciiWm {
         }
     }
 
-    /// Check if any SwipeUp/Down/Left/Right bindings exist for this finger count.
     fn has_swipe_direction_bindings(
         &self,
         fingers: u32,
@@ -237,7 +214,6 @@ impl AsciiWm {
         let time = Event::time(&event);
         let (zoom, _) = self.gesture_camera_zoom();
 
-        // Handle SwipeAdaptivePan separately to avoid borrow conflicts
         if let Some(GestureState::SwipeAdaptivePan { .. }) = self.gesture_state.as_ref() {
             let s = self.config.trackpad_speed;
             let requested: Point<f64, Logical> = (-delta.x * s / zoom, -delta.y * s / zoom).into();
@@ -247,17 +223,12 @@ impl AsciiWm {
                 .map(|o| self.drift_pan_on(requested, time.millis(), &o))
                 .unwrap_or_else(|| Point::from((0.0, 0.0)));
 
-            // Update cumulative after the mutable borrow is done
-            // Negate delta to match AdaptivePanGrab's behavior (pan sense)
             if let Some(GestureState::SwipeAdaptivePan { cumulative, .. }) =
                 self.gesture_state.as_mut()
             {
                 *cumulative -= Point::from((delta.x, delta.y));
             }
 
-            // Skip the warp at zero: it still flags a pointer resync, which
-            // flushes a same-position motion to the focused client every
-            // gesture frame.
             if canvas_delta.x != 0.0 || canvas_delta.y != 0.0 {
                 let pointer = self.seat.get_pointer().unwrap();
                 let pos = pointer.current_location();
@@ -281,9 +252,6 @@ impl AsciiWm {
                     None => Point::from((0.0, 0.0)),
                 };
 
-                // Skip the warp at zero: it still flags a pointer resync, which
-                // flushes a same-position motion to the focused client every
-                // gesture frame.
                 if canvas_delta.x != 0.0 || canvas_delta.y != 0.0 {
                     let pointer = self.seat.get_pointer().unwrap();
                     let pos = pointer.current_location();
@@ -305,7 +273,6 @@ impl AsciiWm {
                 };
                 let output_size = crate::state::output_logical_size(&gesture_output);
 
-                // Current canvas → screen on gesture output, then to layout space
                 let old_screen = canvas_to_screen(CanvasPos(cursor_pos), cur_camera, cur_zoom).0;
                 let new_screen: Point<f64, Logical> =
                     (old_screen.x + delta.x, old_screen.y + delta.y).into();
@@ -329,7 +296,6 @@ impl AsciiWm {
                             (gesture_output.clone(), new_screen)
                         }
                     } else {
-                        // No adjacent output — clamp to gesture output bounds
                         let clamped: Point<f64, Logical> = (
                             new_screen.x.clamp(0.0, output_size.w as f64 - 1.0),
                             new_screen.y.clamp(0.0, output_size.h as f64 - 1.0),
@@ -356,10 +322,6 @@ impl AsciiWm {
                 self.warp_pointer(new_canvas);
             }
             GestureState::SwipeResizeGrab => {
-                // Warp the cursor (clamped to the grab's output); the grab does
-                // the resize math. Unlike SwipeMove there's no cross-output
-                // teleport — the grab forces the pointer back if input routing
-                // crosses, so a resize stays on one output.
                 let Some(output) = self.gesture_output.clone() else {
                     return;
                 };
@@ -393,10 +355,6 @@ impl AsciiWm {
                 if *fired {
                     return;
                 }
-                // Accumulate the physical finger vector: named per-direction
-                // triggers (swipe-up/down/left/right) fire in physical direction.
-                // The bare CenterNearest / FocusNearest negate it back to
-                // content/pan orientation below.
                 *cumulative += Point::from((delta.x, delta.y));
                 let mag_sq = cumulative.x.powi(2) + cumulative.y.powi(2);
                 if mag_sq >= self.config.gesture_thresholds.swipe_distance.powi(2) {
@@ -449,21 +407,16 @@ impl AsciiWm {
                 action,
             } => {
                 let duration = start_time.elapsed();
-                // A cancelled swipe steps nowhere: it ends as a pan swipe does.
                 if !cancelled
                     && duration < std::time::Duration::from_millis(action.threshold_ms as u64)
                 {
-                    // Short gesture: navigate to nearest window
                     if let Some(output) = self.gesture_output.clone() {
-                        // Step or not, the pan stops where it is: the last
-                        // update re-armed the auto-launch, which would fling it.
                         crate::state::output_state(&output).momentum.stop();
                         if let Some(step) = adaptive_step(&action, cumulative) {
                             self.step_adaptive_pan_on(&output, &step);
                         }
                     }
                 } else {
-                    // Long gesture: normal pan with momentum
                     if let Some(output) = self.gesture_output.clone() {
                         self.launch_momentum_on(&output);
                     } else {
@@ -478,26 +431,17 @@ impl AsciiWm {
                 pointer.unset_grab(self, serial, time);
             }
             GestureState::SwipeResizeGrab => {
-                // No button release on a gesture, so unset the grab here; its
-                // `unset` finalizes the resize, same as the button-release path.
                 let serial = SERIAL_COUNTER.next_serial();
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.unset_grab(self, serial, time);
             }
             GestureState::SwipeThreshold { fired: false, .. } if !cancelled => {
-                // Short swipe that didn't reach threshold — no action
             }
             _ => {}
         }
         self.gesture_output = None;
     }
 
-    /// Enter SwipeMove state: focus + raise whatever is under `pos` — a client
-    /// window or a suspended stand-in — and set a MoveGrab on the pointer so
-    /// gesture updates just warp the cursor and the grab handles positioning
-    /// (identical to Alt+click drag). Pinned windows get the screen-space pinned
-    /// grab. Returns `false` when nothing draggable is there, so the caller can
-    /// fall back to pan.
     pub(crate) fn try_start_gesture_move(
         &mut self,
         pos: Point<f64, Logical>,
@@ -507,19 +451,15 @@ impl AsciiWm {
             return false;
         };
         let serial = SERIAL_COUNTER.next_serial();
-        // Screen-pinned windows move in screen space via the same grab as
-        // Alt+drag; the SwipeMove warp drives it.
         let element = match target {
             GestureTarget::Pinned(window) => StageWindow::Client(window),
             GestureTarget::Canvas(element) => element,
         };
         let start = GrabStartData {
             focus: None,
-            button: 0, // no physical button — gesture-initiated
+            button: 0,
             location: pos,
         };
-        // Every bail comes before the raise + focus: a gesture that falls back
-        // to pan must not leave a z-order and focus change behind.
         let Some(grab) = self.begin_move(&element, start, self.active_output(), cluster) else {
             return false;
         };
@@ -531,13 +471,6 @@ impl AsciiWm {
         true
     }
 
-    /// Set up a ResizeGrab on the pointer so gesture updates just warp the cursor
-    /// and the grab handles the resize (mirrors `try_start_gesture_move` /
-    /// Alt+RMB drag). A client window and a suspended stand-in both resize here;
-    /// pinned windows get the screen-space pointer path. Returns `false` when
-    /// nothing resizable is there, so the caller can fall back to pan.
-    ///
-    /// `want_cluster = true` opts into snapped-neighbor propagation.
     pub(crate) fn try_start_gesture_resize(
         &mut self,
         pos: Point<f64, Logical>,
@@ -547,13 +480,6 @@ impl AsciiWm {
             return false;
         };
         let element = match target {
-            // Pinned windows resize in screen space; reuse the pointer resize
-            // path, which infers the edge against the screen rect and threads the
-            // pinned anchor through to the grab and the commit-time reposition.
-            // The picker above already resolved a pin site on the active output,
-            // so that path's bails can't fire here — checking anyway is
-            // defensive, matching the canvas arm's raise-after-grab-is-certain
-            // ordering below in case the picker's guarantee ever loosens.
             GestureTarget::Pinned(window) => {
                 let serial = SERIAL_COUNTER.next_serial();
                 let pointer = self.seat.get_pointer().unwrap();
@@ -574,8 +500,6 @@ impl AsciiWm {
             }
             GestureTarget::Canvas(element) => element,
         };
-        // Every bail comes before the raise + focus: a gesture that falls back
-        // to pan must not leave a z-order and focus change behind.
         let Some(initial_location) = self.stage.position_of(&element) else {
             return false;
         };
@@ -585,9 +509,6 @@ impl AsciiWm {
         let initial_size = element.geometry().size;
         let edges = edges_from_position(pos, initial_location.to_f64(), initial_size);
 
-        // Opt-in cluster propagation: only the `resize-snapped` gesture
-        // variant snapshots the cluster. Plain gesture resize builds an
-        // empty snapshot and behaves as single-window.
         let cluster_resize = if want_cluster {
             self.cluster_snapshot_for_resize(&element, edges)
         } else {
@@ -599,8 +520,6 @@ impl AsciiWm {
                 let Some(wl_surface) = window.wl_surface().map(|s| s.into_owned()) else {
                     return false;
                 };
-                // No pinned anchor: the pinned arm above delegated to the
-                // pointer path and returned, so this is a canvas window.
                 self.begin_client_resize(window, &wl_surface, edges, initial_size, None);
                 (
                     ClusterMember::Client(window.clone()),
@@ -608,8 +527,6 @@ impl AsciiWm {
                     crate::grabs::locked_ratio_for(window, initial_size),
                 )
             }
-            // A stand-in's size is the compositor's own — no configure to send
-            // and no ack to wait for, so no surface state is written.
             StageWindow::Suspended(s) => {
                 self.arm_interactive_move(&s.id);
                 (
@@ -629,7 +546,7 @@ impl AsciiWm {
         let grab = ResizeGrab::new(
             GrabStartData {
                 focus: None,
-                button: 0, // no physical button — gesture-initiated
+                button: 0,
                 location: pos,
             },
             grab_target,
@@ -649,9 +566,6 @@ impl AsciiWm {
         true
     }
 
-    /// Execute a threshold action, injecting direction from the swipe vector for
-    /// the bare CenterNearest / FocusNearest. The vector is physical; those keep
-    /// content/pan orientation (fingers left looks right), so it negates.
     fn execute_threshold_action(
         &mut self,
         action: &ThresholdAction,
@@ -671,11 +585,6 @@ impl AsciiWm {
         }
     }
 
-    /// What a move or resize gesture at `pos` landed on. Pinned windows render
-    /// above the canvas and hit-test in screen space, so they take priority,
-    /// chrome included; everything else goes through the stand-in-aware
-    /// `draggable_element_under`. An immovable widget is grab-proof on both
-    /// channels; `widget = "movable"` opts back in.
     fn gesture_target_under(&self, pos: Point<f64, Logical>) -> Option<GestureTarget> {
         let screen_pos = canvas_to_screen(CanvasPos(pos), self.camera(), self.zoom()).0;
         if let Some(window) = self.pinned_owner_under(screen_pos) {

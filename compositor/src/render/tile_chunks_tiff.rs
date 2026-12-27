@@ -1,13 +1,3 @@
-//! Pyramidal tiled TIFF source for chunked tile-bg rendering.
-//!
-//! Each IFD ("page") in the file is one LOD level. Page 0 is full resolution;
-//! each subsequent page is a downsampled copy. Tiles within a page are read
-//! lazily via `read_block(lod, gx, gy, n)`, which stitches an `n×n` block of
-//! TIFF tiles into a single tightly-packed RGBA buffer for upload.
-//!
-//! Validation refuses stripped TIFFs and unsupported color types (only
-//! RGB8 / RGBA8 are accepted) so we never silently degrade or panic later.
-
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
@@ -29,12 +19,8 @@ enum TiffColor {
     Rgba8,
 }
 
-/// Longest side of a pyramid level decoded whole: 1 GiB of RGBA at the limit,
-/// and past it an allocation that can abort the compositor before it draws.
 pub const MAX_WHOLE_LOD_DIM: u32 = 16384;
 
-/// The level of `lods` to decode whole: the finest at most `preferred` px per
-/// side, else the coarsest, which has to be within [`MAX_WHOLE_LOD_DIM`].
 pub fn whole_lod(lods: &[LodMetadata], preferred: u32) -> Result<usize, String> {
     let longest = |meta: &LodMetadata| meta.image_dims.0.max(meta.image_dims.1);
     if let Some(i) = lods.iter().position(|m| longest(m) <= preferred) {
@@ -60,7 +46,6 @@ pub struct TiffSource {
 
 pub struct DecodedTile {
     pub rgba: Vec<u8>,
-    /// Actual tile dimensions after edge cropping (≤ `LodMetadata.tile_dims`).
     pub width: u32,
     pub height: u32,
 }
@@ -82,15 +67,6 @@ impl TiffSource {
         &self.lods
     }
 
-    /// Read an `n×n` block of TIFF tiles starting at block index `(gx, gy)`
-    /// (TIFF tile range `[gx*n .. gx*n+n) × [gy*n .. gy*n+n)`) and stitch
-    /// into one tightly-packed RGBA buffer. Edge blocks clip both the inner
-    /// tile range and per-tile actual dims, so the returned `DecodedTile`
-    /// carries the cropped block size, not `n * tile_dim`.
-    ///
-    /// Aggregation shrinks per-block element count at the renderer, where
-    /// per-element rescale dominates frame time at fractional zoom. See
-    /// `tile_chunks::TARGET_CHUNK_CANVAS`.
     pub fn read_block(
         &mut self,
         lod: u32,
@@ -123,8 +99,6 @@ impl TiffSource {
         let end_tx = (start_tx + n).min(tiles_across);
         let end_ty = (start_ty + n).min(tiles_down);
 
-        // Block pixel dims: full tile_w/h for each interior tile, partial for
-        // a right/bottom-edge tile that abuts the image boundary.
         let block_w = (end_tx * tile_w).min(img_w) - start_tx * tile_w;
         let block_h = (end_ty * tile_h).min(img_h) - start_ty * tile_h;
 
@@ -178,12 +152,6 @@ impl TiffSource {
         })
     }
 
-    /// Decode the entire LOD `lod` as one tightly-packed RGBA8 image by
-    /// stitching individual tile reads. Used by `BgChunkCache` for the
-    /// always-cached "fallback plane" at the coarsest LOD. Tolerates per-tile
-    /// decode failures (some encoders emit LZW streams that the tiff crate
-    /// flags as malformed) by leaving that tile's region zeroed — better a
-    /// dark patch in the fallback than blocking the whole init.
     pub fn read_whole_lod(&mut self, lod: u32) -> Result<DecodedTile, String> {
         let lod_idx = lod as usize;
         let meta = self
@@ -263,9 +231,6 @@ impl TiffSource {
         })
     }
 
-    /// IFDs are a singly-linked list — no API to seek backward, so a backward
-    /// jump rebuilds the decoder. Cheap for adjacent-LOD access; if a future
-    /// loader randomizes LOD access, cache IFD offsets and seek directly.
     fn navigate_to_lod(&mut self, lod: u32) -> Result<(), String> {
         if lod < self.current_lod {
             self.decoder = make_decoder(&self.path)?;
@@ -305,9 +270,6 @@ fn read_lod_metadata(decoder: &mut Decoder<BufReader<File>>) -> Result<LodMetada
     if decoder.get_chunk_type() != ChunkType::Tile {
         return Err("TIFF is stripped, not tiled — needs a tiled, pyramidal TIFF".into());
     }
-    // PlanarConfiguration is optional; absence = Chunky (TIFF default, samples
-    // interleaved per pixel). Planar puts each sample in its own plane, which
-    // our RGBA-interleaved render path can't consume.
     let planar = decoder
         .find_tag_unsigned::<u16>(Tag::PlanarConfiguration)
         .map_err(|e| format!("PlanarConfiguration tag: {e}"))?
@@ -366,9 +328,6 @@ mod tests {
     use super::*;
     use std::io::{Cursor, Write};
 
-    /// The tiff crate's encoder can't produce tiled output, so only the
-    /// negative path is exercised here; positive open() / read_block() coverage
-    /// needs a real vips-produced tiled fixture.
     fn write_stripped_rgb8_tiff(path: &Path) {
         use tiff::encoder::TiffEncoder;
         use tiff::encoder::colortype::RGB8;

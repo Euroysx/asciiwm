@@ -107,7 +107,6 @@ def exercise(box, package, old):
             package, 'you@127.0.0.1:'], check=True)
     if package.suffix == '.deb':
         box.ssh('sudo apt-get update -q')
-        # Cloud kernels can come without the drivers for a screen.
         box.ssh('. /etc/os-release; if [ $ID = ubuntu ]; then sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy linux-image-generic; fi')
         box.ssh(f'sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends {old}')
         box.ssh(f'sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy ./{package.name}')
@@ -115,7 +114,7 @@ def exercise(box, package, old):
         box.ssh('sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy greetd')
     elif package.name.endswith('.pkg.tar.zst'):
         box.ssh('sudo pacman -Syu --noconfirm')
-        box.restart()  # the modules of the running kernel went with the update
+        box.restart()
         box.ssh(f'sudo pacman -S --noconfirm --needed {old} && sudo pacman -U --noconfirm ./{package.name}')
         box.ssh(f'sudo systemctl enable --force {old.split()[0]}')
         before = box.ssh('basename $(readlink /etc/systemd/system/display-manager.service)')
@@ -126,14 +125,12 @@ def exercise(box, package, old):
         before = box.ssh('basename $(readlink /etc/systemd/system/display-manager.service)')
         box.ssh('sudo dnf install -y greetd')
     box.ssh('sudo systemctl set-default graphical.target')
-    # It has to work before, or its return proves nothing.
     box.ssh('sudo systemctl start display-manager; sleep 8; systemctl is-active display-manager')
     box.picture('0-before')
     print('the login screen before:', before, flush=True)
     print(box.ssh('awm login on 2>&1'), flush=True)
     assert "AsciiWm's own" in box.ssh('awm login status')
 
-    # A real start, a wrong password, the right one.
     box.restart()
     box.until(UP, 'the login screen is up', 180)
     time.sleep(6)
@@ -154,7 +151,6 @@ def exercise(box, package, old):
     print(session, flush=True)
     assert any('Name=you' in s and 'Type=wayland' in s and 'State=active' in s for s in session.splitlines()), 'logind does not know the session'
 
-    # In a window of a desktop: here of the first AsciiWm, with a folder of its own.
     display = box.ssh(INSIDE + 'basename $(ls $XDG_RUNTIME_DIR/asciiwm/ipc-*.sock) .sock').removeprefix('ipc-')
     box.ssh(f'export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY={display} XDG_DATA_HOME=$HOME/second; setsid asciiwm >~/second.log 2>&1 </dev/null &')
     second = f'export XDG_RUNTIME_DIR=/run/user/$(id -u); export ASCIIWM_SOCKET=$(ls $XDG_RUNTIME_DIR/asciiwm/ipc-*.sock | grep -v {display}.sock); asciiwm msg --json state'
@@ -163,7 +159,6 @@ def exercise(box, package, old):
     box.picture('3-window')
     no_crash(box)
 
-    # Logging out leads back to it, and in again.
     box.ssh(INSIDE + 'awm logout', check=False)
     box.until(f'! {SESSION}', 'logged out', 60)
     box.until(UP, 'the login screen is back', 60)
@@ -173,7 +168,6 @@ def exercise(box, package, old):
 
     no_crash(box)
 
-    # The picture is broken: a text login takes its place.
     box.ssh('sudo mv /usr/local/lib/awm-login/awm-login /usr/local/lib/awm-login/awm-login.away')
     box.restart()
     box.until('pgrep -x agreety', 'the text login', 180)
@@ -187,7 +181,6 @@ def exercise(box, package, old):
     box.picture('5-shell')
     box.ssh('sudo mv /usr/local/lib/awm-login/awm-login.away /usr/local/lib/awm-login/awm-login')
 
-    # And back to the login screen from before.
     print(box.ssh('awm login off 2>&1'), flush=True)
     box.restart()
     box.until(f'[ $(basename $(readlink /etc/systemd/system/display-manager.service)) = {before} ] && systemctl is-active -q display-manager',

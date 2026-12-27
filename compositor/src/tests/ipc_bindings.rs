@@ -1,6 +1,3 @@
-//! The IPC `bindings` verb: the effective key, tap, mouse, gesture and touch
-//! bindings, in config syntax, after defaults and the user's config are merged.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Debug;
 use std::hash::Hash;
@@ -158,16 +155,12 @@ fn every_list_is_sorted_by_trigger() {
     }
 }
 
-/// Fails on any warning: the loader drops a line it warns about, so a binding
-/// meant to be covered would never reach the listing.
 fn clean_config(source: &str) -> Config {
     let (config, warnings) = Config::from_toml_collect(source).unwrap();
     assert!(warnings.is_empty(), "source config warns: {warnings:#?}");
     config
 }
 
-/// The config file a listing reads as, with every default turned off so the
-/// listed bindings are all it binds.
 fn listing_as_config(info: &BindingsInfo) -> String {
     fn by_context(list: &[BindingInfo]) -> toml::Value {
         let mut contexts: BTreeMap<&str, toml::Table> = BTreeMap::new();
@@ -198,8 +191,6 @@ fn listing_as_config(info: &BindingsInfo) -> String {
     toml::to_string(&root).unwrap()
 }
 
-/// One line per binding `rebuilt` lost or gained against `original`, so a
-/// failure names the binding instead of dumping both maps.
 fn changed<K: Eq + Hash + Debug, V: PartialEq + Debug>(
     original: impl IntoIterator<Item = (K, V)>,
     rebuilt: impl IntoIterator<Item = (K, V)>,
@@ -235,8 +226,6 @@ fn changed_by_context<K: Eq + Hash + Debug, V: PartialEq + Debug>(
     .collect()
 }
 
-/// Lists `source`'s bindings, loads that listing back as a config file, and
-/// checks it rebuilds exactly the same bindings. Returns the listing.
 fn assert_listing_loads_back(source: &str) -> BindingsInfo {
     let mut f = Fixture::with_config(clean_config(source));
     let listed = bindings(&mut f);
@@ -261,7 +250,6 @@ fn assert_listing_loads_back(source: &str) -> BindingsInfo {
         differences.is_empty(),
         "the listing loads back as other bindings: {differences:#?}\n{rendered}"
     );
-    // The one listed field the bindings above leave unchecked.
     assert_eq!(rebuilt.mod_key, original.mod_key, "{rendered}");
     listed
 }
@@ -368,8 +356,6 @@ fn every_mouse_button_is_listed_by_name_and_loads_back() {
     }
 }
 
-/// The listing looks a button's name up by its code, the parser its code by
-/// name, so either kind of duplicate would make one of them pick the wrong row.
 #[test]
 fn mouse_button_names_and_codes_are_unique() {
     let names: HashSet<_> = MOUSE_BUTTONS.iter().map(|&(name, _)| name).collect();
@@ -381,7 +367,6 @@ fn mouse_button_names_and_codes_are_unique() {
 
 #[test]
 fn every_action_spelling_is_listed_as_written_and_loads_back() {
-    // Argument forms the one-sample-per-action table leaves out.
     let more = [
         "nudge-window up-left",
         "nudge-window up-right",
@@ -404,7 +389,6 @@ fn every_action_spelling_is_listed_as_written_and_loads_back() {
         .iter()
         .flat_map(|mods| ('a'..='z').map(move |key| format!("{mods}+{key}")))
         .collect();
-    // The zip below would quietly skip whatever actions run past the combos.
     assert!(
         combos.len() >= actions.len(),
         "{} combos for {} actions",
@@ -417,13 +401,10 @@ fn every_action_spelling_is_listed_as_written_and_loads_back() {
         .zip(actions)
         .map(|(combo, action)| (combo, action.into()))
         .collect();
-    // No default binds mod3, so it is covered here.
     keys.insert("super+ctrl+alt+shift+mod3+Escape".into(), "quit".into());
     let source = toml::Table::from_iter([("keybindings".to_owned(), keys.clone().into())]);
 
     let listed = assert_listing_loads_back(&toml::to_string(&source).unwrap());
-    // Loading back proves a spelling parses, not that it is the canonical one
-    // (`SUPER+a` would load too); these were written canonically.
     for (combo, action) in &keys {
         assert_eq!(
             action_of(&listed.keys, combo),

@@ -1,7 +1,3 @@
-//! The paths and the fall-back order the pages name, against the code. The pure
-//! variants of the path functions get the strings the pages write (`~`,
-//! `$XDG_CONFIG_HOME`, ...), so no test sets an environment variable.
-
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
@@ -21,7 +17,6 @@ fn page(name: &str) -> String {
 struct Row {
     page: &'static str,
     what: &'static str,
-    /// Where the page speaks of the path, for the line in a message.
     needle: &'static str,
     result: PathBuf,
 }
@@ -105,8 +100,6 @@ fn a_relative_xdg_state_home_is_ignored_and_the_page_says_so() {
         "a relative XDG_STATE_HOME falls back to the home folder"
     );
     assert_eq!(default_session_path_in(None, None), None);
-    // The page tells the home form in full and the other as "below" the variable,
-    // so the two must differ only in the folder.
     let below = |path: PathBuf, base: &str| {
         path.strip_prefix(base)
             .expect("the session file is below its base")
@@ -169,8 +162,6 @@ fn a_window_on_another_desktop_has_no_state_file_as_the_page_says() {
     );
 }
 
-/// The text of the reference as running text: each comment line without its
-/// `# #`, so that the line numbers stay those of the file.
 fn reference_text() -> String {
     REFERENCE
         .lines()
@@ -179,9 +170,6 @@ fn reference_text() -> String {
         .join("\n")
 }
 
-/// The lists that follow `$<variable>` in a text, as `$TERMINAL, a, b and c` or
-/// `$TERMINAL, or the first of a, b, and c`: the line of each and its names. The
-/// list ends at the first thing that is no name after a separator.
 fn lists_after(text: &str, variable: &str) -> Vec<(usize, Vec<String>)> {
     let start = Regex::new(&format!(r"\${variable}`?,\s+(?:or\s+the\s+first\s+of\s+)?")).unwrap();
     let name = Regex::new(r"^`?([a-z][a-z0-9-]*)`?").unwrap();
