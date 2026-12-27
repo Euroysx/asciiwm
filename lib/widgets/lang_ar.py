@@ -186,6 +186,8 @@ WORDS = {
     'Radar': 'الرادار',
     'Title': 'العنوان',
     'System tray': 'علبة النظام',
+    'ASCII icons': 'أيقونات ASCII',
+    'Bar, tray and launcher. Hover to see the original icon.': 'مرّر المؤشر فوق الأيقونة في الشريط أو علبة النظام أو قائمة التطبيقات لرؤية الأصل.',
     'App icons': 'الأيقونات',
     'Background': 'الخلفية',
     'CPU, RAM': 'CPU، RAM',

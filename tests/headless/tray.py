@@ -84,6 +84,9 @@ def probe(out):
             _, r = item.button.compute_bounds(bar.win)
             data['at'] = [round(x + r.get_x() + r.get_width()/2), round(y + r.get_y() + r.get_height()/2)]
             data['icon'] = item.image.get_paintable() is not None
+            view = item.icon_view
+            if view and view.art.get_paintable():
+                data['ascii'] = view.get_visible_child() == view.art
             pop = item.popup
             if pop and pop.get_mapped() and pop.get_child():
                 surface = pop.get_surface()
@@ -135,6 +138,11 @@ def main(binary):
                         time.sleep(.6)
                         snapshot = state()
                         assert snapshot['count'] == 3 and snapshot['visible'] == ['/Test'] and snapshot['icon'], snapshot
+                        assert snapshot.get('ascii'), snapshot
+                        click('move', snapshot['at'])
+                        until(lambda: state().get('ascii') is False, 'native icon on hover')
+                        click('move', (650, 600))
+                        until(lambda: state().get('ascii'), 'ASCII icon on leave')
                         click('click', state()['at'])
                         until((tmp/'activated').exists, 'Activate')
                         click('menu', state()['at'])

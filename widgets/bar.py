@@ -66,6 +66,7 @@ import desktop_data as dd  # noqa: E402
 import gadgets  # noqa: E402
 import bar_date  # noqa: E402
 from pulse_view import Pulse  # noqa: E402
+import app_icons  # noqa: E402
 import tray  # noqa: E402
 import bar_skin as skin  # noqa: E402
 from bar_skin import WARN, ascii_css, css  # noqa: E402
@@ -307,24 +308,21 @@ class App(Gtk.Button):
     def __init__(self, bar, win):
         super().__init__(css_classes=['app'], valign=Gtk.Align.CENTER)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
-        self.mark = None
-        if bar.ascii:
-            name = (win.get('app_id') or 'APP').rsplit('.', 1)[-1]
-            tag = ''.join(c for c in name if c.isascii() and c.isalnum())[:3].upper()
-            box.append(label('word', tag or 'APP'))
-            self.mark = label('word', '...')
-            box.append(self.mark)
+        app_id = win.get('app_id') or ''
+        gicon = bar.icon(app_id)
+        if bar.ascii_icons:
+            image = app_icons.Icon(self, 20)
+            image.original.set_from_gicon(gicon)
+            image.refresh()
         else:
-            image = Gtk.Image.new_from_gicon(bar.icon(win.get('app_id') or ''))
+            image = Gtk.Image.new_from_gicon(gicon)
             image.set_pixel_size(20)
-            box.append(image)
-            box.append(Gtk.Box(css_classes=['dash'], halign=Gtk.Align.CENTER))
+        box.append(image)
+        box.append(Gtk.Box(css_classes=['dash'], halign=Gtk.Align.CENTER))
         self.set_child(box)
         self.connect('clicked', lambda *_: bar.go(win['id']))
 
     def update(self, win):
-        if self.mark:
-            self.mark.set_text('===' if win.get('is_focused') else '...')
         self.set_css_classes(['app'] + ['focused']*bool(win.get('is_focused')) + ['asleep']*bool(win.get('suspended')))
         title = ' '.join((win.get('title') or win.get('app_id') or 'Window').split())
         self.set_tooltip_text(title[:90] + ' · suspended, click to relaunch' if win.get('suspended') else lang.own(title[:90]))
@@ -367,6 +365,7 @@ class Bar:
         row = self.row = line(8)
         lib = skin.load(ROOT / 'bar-strip.so')
         self.ascii = bool(lib) and dl.bar_ascii()
+        self.ascii_icons = self.ascii and dl.prefs().get('ascii_icons', True) is not False
         self.skin = bar_date.Skin(lib, SOCK, self.layout_items) if lib else None
         if self.skin:
             self.skin.origin = self.corner
@@ -1010,7 +1009,8 @@ class Bar:
         if dl.bar_side() != SIDE:
             self.move()
         hidden, chosen = dl.bar_hidden(), bool(self.skin) and dl.bar_ascii()
-        if chosen != self.ascii:
+        icons = chosen and dl.prefs().get('ascii_icons', True) is not False
+        if chosen != self.ascii or icons != self.ascii_icons:
             # The plain and ASCII controls are built with different labels.
             self.move()
         if dl.clock_12() != self.half_days:

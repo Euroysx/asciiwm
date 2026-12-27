@@ -186,6 +186,8 @@ WORDS = {
     'Radar': 'Radar',
     'Title': 'Titre',
     'System tray': 'Zone de notification',
+    'ASCII icons': 'Icônes ASCII',
+    'Bar, tray and launcher. Hover to see the original icon.': 'Barre, zone de notification et lanceur : survolez une icône pour voir l’original.',
     'App icons': 'Icônes',
     'Background': 'Fond',
     'CPU, RAM': 'CPU, RAM',
