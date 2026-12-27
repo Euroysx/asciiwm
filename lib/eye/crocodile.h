@@ -1,32 +1,28 @@
-// ---- crocodile: seen straight from above in black swamp water, stalking the light on your pointer.
-// The body is a height map around a bending spine, sampled 2 x 3 per cell in screen space. The water
-// is a damped wave equation that nose, trunk, tail and pointer push around. Lengths are in body lengths.
-#define CROCODILE_N 81      // spine points from the neck joint to the tail tip
-#define CROCODILE_HL .178f  // snout tip to neck joint: the rigid head
-#define CROCODILE_HK .89f   // body lengths to head table units
-#define CROCODILE_SX 2      // samples per cell
+#define CROCODILE_N 81
+#define CROCODILE_HL .178f
+#define CROCODILE_HK .89f
+#define CROCODILE_SX 2
 #define CROCODILE_SY 3
 #define CROCODILE_SS 6
 #define CROCODILE_WEED 1500
 #define CROCODILE_PADS 8
 #define CROCODILE_DROPS 110
 #define CROCODILE_GLYPHS 29
-typedef struct { float z, base, r, g, b; } crocodile_px; // height over the water in px, the same without relief, own colour
+typedef struct { float z, base, r, g, b; } crocodile_px;
 static crocodile_px *crocodile_buf;
-static float *crocodile_u, *crocodile_v, *crocodile_sky; // water height, its speed; still reflections per cell
+static float *crocodile_u, *crocodile_v, *crocodile_sky;
 static int crocodile_bw, crocodile_bh, crocodile_wx, crocodile_wy, crocodile_box[4];
-static float crocodile_h, crocodile_ink[CROCODILE_GLYPHS][CROCODILE_SS + 1]; // water grid step in px; glyph coverage per sample and mean
+static float crocodile_h, crocodile_ink[CROCODILE_GLYPHS][CROCODILE_SS + 1];
 static const char crocodile_set[CROCODILE_GLYPHS + 1] = " .,:;'`-_=+*/\\|<>^xoezs$#%&8@";
 static Point crocodile_p[CROCODILE_N], crocodile_q[CROCODILE_N], crocodile_t[CROCODILE_N], crocodile_old[CROCODILE_N], crocodile_nose;
 static float crocodile_a[CROCODILE_N], crocodile_wave[CROCODILE_N];
-static int crocodile_plants; // duckweed in use
-static int crocodile_side; // which way round a wide turn goes
+static int crocodile_plants;
+static int crocodile_side;
 static float crocodile_len, crocodile_ba, crocodile_ha, crocodile_s, crocodile_w, crocodile_ph, crocodile_calm, crocodile_act, crocodile_gape, crocodile_ring, crocodile_pend, crocodile_swing, crocodile_rest, crocodile_think, crocodile_open[2], crocodile_dir;
 static struct { float x, y, hx, hy, u, v, tint; } crocodile_weed[CROCODILE_WEED];
 static struct { float x, y, hx, hy, u, v, r, a; } crocodile_pad[CROCODILE_PADS];
 static struct { float x, y, z, u, v, w; } crocodile_drop[CROCODILE_DROPS];
 
-// The library versions of these are calls, and a frame needs a million of them.
 static inline float crocodile_lo(float a, float b) { return a < b ? a : b; }
 static inline float crocodile_hi(float a, float b) { return a > b ? a : b; }
 static inline float crocodile_sat(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
@@ -34,19 +30,16 @@ static inline float crocodile_hyp(float x, float y) { return sqrtf(x * x + y * y
 static inline float crocodile_step(float a, float b, float x) { return x = crocodile_sat((x - a) / (b - a)), x * x * (3 - 2 * x); }
 static float crocodile_wrap(float a) { return atan2f(sinf(a), cosf(a)); }
 static float crocodile_lim(float x, float m) { return crocodile_hi(-m, crocodile_lo(m, x)); }
-// Smooth curve through evenly spaced stations.
 static float crocodile_tab(const float *t, int n, float x) {
     x = crocodile_lo(crocodile_hi(x, 0), n - 1.001f);
     int i = x;
     float f = x - i, a = t[MAX(i - 1, 0)], b = t[i], c = t[i + 1], d = t[MIN(i + 2, n - 1)];
     return b + .5f * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
 }
-// Half width of the head every .01 from the snout tip: nostrils, notch, tooth bulge, waist, jaw corner.
 static float crocodile_head_w(float s) {
     static const float w[] = {.0150f, .0195f, .0195f, .0158f, .0168f, .0194f, .0204f, .0200f, .0216f, .0254f, .0306f, .0364f, .0406f, .0440f, .0464f, .0472f, .0462f, .0446f};
     return crocodile_tab(w, 18, s * 100) * sqrtf(crocodile_sat(s / .010f));
 }
-// Half width and height of neck, trunk and tail, every .05 from .15 on.
 static float crocodile_body_w(float s) {
     static const float w[] = {.0470f, .0465f, .0550f, .0655f, .0700f, .0670f, .0565f, .0535f, .0410f, .0335f, .0285f, .0240f, .0200f, .0165f, .0130f, .0098f, .0066f, .0028f};
     return crocodile_tab(w, 18, (s - .15f) * 20);
@@ -56,7 +49,7 @@ static float crocodile_body_h(float s) {
     return crocodile_tab(h, 18, (s - .15f) * 20);
 }
 static float crocodile_bump(float x, float r) { return x = sq(x / r), x > 9 ? 0 : expf(-x); }
-static float crocodile_saw(float x) { return x - (int)x; } // these three take x, y >= 0 only: no floorf in the inner loops
+static float crocodile_saw(float x) { return x - (int)x; }
 static float crocodile_tex[64][64];
 static float crocodile_noise(float x, float y) {
     int i = x, j = y;
@@ -66,7 +59,7 @@ static float crocodile_noise(float x, float y) {
     float p = mixf(a[i & 63], a[(i + 1) & 63], u), q = mixf(b[i & 63], b[(i + 1) & 63], u);
     return p + (q - p) * v;
 }
-static float crocodile_sin(float turns) { // a cheap wave for the background, period 1
+static float crocodile_sin(float turns) {
     float x = crocodile_saw(turns) * 2 - 1;
     return 4 * x * (1 - fabsf(x));
 }
@@ -80,7 +73,6 @@ static void crocodile_put(int i, int j, float z, float base, float r, float g, f
     crocodile_box[0] = MIN(crocodile_box[0], i), crocodile_box[1] = MIN(crocodile_box[1], j);
     crocodile_box[2] = MAX(crocodile_box[2], i), crocodile_box[3] = MAX(crocodile_box[3], j);
 }
-// Skin of neck, trunk and tail at station s, v to the side. False beside the body.
 static bool crocodile_skin(float s, float v, float w, float hh, float lean, float *z, float *base, float *c) {
     float a = fabsf(v), q = a / w, relief = 0, tan0, dark;
     float n = crocodile_noise(s * 90 + 7, v * 90 + 40), big = crocodile_noise(s * 26 + 3, v * 30 + 9);
@@ -90,12 +82,11 @@ static bool crocodile_skin(float s, float v, float w, float hh, float lean, floa
             return false;
         *base = -.02f;
     }
-    tan0 = .12f + .62f * crocodile_step(.68f, 1, q) * (s < .58f) + .30f * (n - .5f); // paler flanks
-    // Crossbands are old and washed out: blotches that come up from the flanks and thin out over the spine.
+    tan0 = .12f + .62f * crocodile_step(.68f, 1, q) * (s < .58f) + .30f * (n - .5f);
     float band = .5f + .5f * sinf((s - .19f) * tau / (s < .55f ? .088f : .068f) + 5 * (big - .5f) + 1.1f * q);
     dark = crocodile_step(.50f, .95f, band + .45f * (n - .5f)) * (s < .24f ? .2f : s < .55f ? .25f + .55f * crocodile_step(.10f, .75f, q) : .75f);
     float keel = 0, groove = 0;
-    if (s < .235f) { // neck shield: two rows of two big plates, one outrigger each side, small ones behind the skull
+    if (s < .235f) {
         static const float plate[][4] = {{.208f, .0092f, .0092f, .0084f}, {.225f, .0088f, .0085f, .0078f}, {.216f, .0265f, .0085f, .0068f}, {.193f, .0070f, .0042f, .0042f}, {.194f, .0190f, .0042f, .0044f}};
         for (int k = 0; k < 5; k++) {
             float x = (s - plate[k][0]) / plate[k][2], y = (a - plate[k][1]) / plate[k][3], r = sq(x * x) + sq(y * y);
@@ -106,18 +97,17 @@ static bool crocodile_skin(float s, float v, float w, float hh, float lean, floa
             }
         }
     } else {
-        // Eight long rows of keeled plates follow the outline of the trunk; on the tail they run together into two crests.
         float wide = w * mixf(.88f, .80f, crocodile_step(.46f, .54f, s)) * crocodile_step(.215f, .27f, s) + .0001f;
         float rows = s < .52f ? 4 : 2, step = .0225f, b = crocodile_saw((s - .235f) / step), r = a / wide * rows;
         if (r < rows) {
             float f = crocodile_saw(r) - .5f, in = crocodile_step(.0f, .16f, .5f - fabsf(f)), joint = crocodile_step(.12f, .02f, crocodile_lo(b, 1 - b));
             float ridge = crocodile_bump(f, .20f) * (1 - .22f * joint), fade = s < .53f ? 1 : .35f;
             relief = (in * .0014f + ridge * (s < .52f ? .0042f : .0034f + .0016f * b)) * fade, keel = ridge * fade * (.75f + .5f * n), groove = crocodile_hi((1 - in) * .75f, joint * .12f) * (s < .53f ? 1 : .7f);
-        } else { // small round scales on the flanks
+        } else {
             float x = crocodile_saw(s / .0093f) - .5f, y = crocodile_saw(a / .0085f + .5f * ((int)(s / .0093f) & 1)) - .5f;
             relief = .0012f * crocodile_step(.30f, .05f, x * x + y * y), groove = crocodile_step(.12f, .30f, x * x + y * y) * .5f;
         }
-        if (s > .47f) { // upright serrations: two rows that close into one
+        if (s > .47f) {
             float at = .62f * w * sqrtf(crocodile_sat((.765f - s) / .20f)), t = crocodile_saw((s - .235f) / step), tall = .0135f * crocodile_step(.47f, .60f, s) * (s > .765f ? 1.25f * (1 - .65f * crocodile_step(.80f, 1, s)) : 1);
             float tip = t < .78f ? t / .78f : (1 - t) / .22f, side = v - lean * tip * .9f, e = at > .0012f ? fabsf(fabsf(side) - at) : fabsf(side), k = crocodile_bump(e, .0024f + .0024f * (1 - tip));
             float up = tall * tip * k;
@@ -133,12 +123,11 @@ static bool crocodile_skin(float s, float v, float w, float hh, float lean, floa
     c[0] = m * mixf(.245f, .46f, tan0), c[1] = m * mixf(.262f, .445f, tan0), c[2] = m * mixf(.190f, .32f, tan0);
     return true;
 }
-// Top of the head. lookx, looky: where the pupils go, along and across.
 static bool crocodile_face(float s, float v, float gape, float *z, float *base, float *c, float look) {
     float w = crocodile_head_w(s) + .0007f * sinf(s * 560), a = fabsf(v), q = a / crocodile_hi(w, 1e-4f), n = crocodile_noise(s * 170 + 9, v * 170 + 60);
     if (s < -.001f || s > .175f)
         return false;
-    if (q >= 1) { // teeth stand out along the wavy jaw line, big ones at the bulge and in the notch
+    if (q >= 1) {
         if (s > .112f || s < .007f || a > w + .0100f)
             return false;
         float t = s / .0112f, f = fabsf(crocodile_saw(t) - .5f) * 2, big = .0052f + .0036f * crocodile_bump(s - .052f, .012f) + .0040f * crocodile_bump(s - .030f, .006f) + .0014f * (((int)t & 1) == 0);
@@ -148,19 +137,19 @@ static bool crocodile_face(float s, float v, float gape, float *z, float *base, 
         return true;
     }
     float hh = .0165f + .0135f * crocodile_step(.045f, .115f, s), h0 = .0105f + (hh - .0105f) * powf(1 - powf(q, 2.4f), .6f), up = 0, dark = 0, pale = 0;
-    up += .0110f * crocodile_step(1.25f, .55f, (sq((s - .0135f) / .0105f) + sq(v / .0125f)));                                      // nose bump
-    up += .0028f * crocodile_bump(a - (.004f + .085f * (s - .03f)), .0028f) * crocodile_step(.030f, .045f, s) * crocodile_step(.105f, .09f, s); // two low ridges
-    up += .0062f * crocodile_bump(a - .0118f - .05f * fabsf(s - .104f), .0030f) * crocodile_step(.082f, .094f, s) * crocodile_step(.126f, .115f, s); // brows
-    up += .0042f * crocodile_step(.0275f, .0235f, a - .05f * (s - .12f)) * crocodile_step(.114f, .122f, s) * crocodile_step(.158f, .152f, s);         // flat skull table
+    up += .0110f * crocodile_step(1.25f, .55f, (sq((s - .0135f) / .0105f) + sq(v / .0125f)));
+    up += .0028f * crocodile_bump(a - (.004f + .085f * (s - .03f)), .0028f) * crocodile_step(.030f, .045f, s) * crocodile_step(.105f, .09f, s);
+    up += .0062f * crocodile_bump(a - .0118f - .05f * fabsf(s - .104f), .0030f) * crocodile_step(.082f, .094f, s) * crocodile_step(.126f, .115f, s);
+    up += .0042f * crocodile_step(.0275f, .0235f, a - .05f * (s - .12f)) * crocodile_step(.114f, .122f, s) * crocodile_step(.158f, .152f, s);
     up += .0018f * (n - .5f) + .0012f * crocodile_noise(s * 75, v * 75 + 20);
-    dark += .65f * crocodile_bump(crocodile_hyp(s - .134f, a - .0098f), .0042f);                    // openings in the skull
-    dark += .95f * crocodile_step(1.5f, .7f, sq((s - .0125f) / .0042f) + sq((a - .0048f - .25f * (s - .0125f)) / .0021f)); // nostrils
+    dark += .65f * crocodile_bump(crocodile_hyp(s - .134f, a - .0098f), .0042f);
+    dark += .95f * crocodile_step(1.5f, .7f, sq((s - .0125f) / .0042f) + sq((a - .0048f - .25f * (s - .0125f)) / .0021f));
     dark += .55f * crocodile_step(.90f, .97f, q) * (s < .115f) + .45f * crocodile_bump(a - .0265f, .0015f) * crocodile_step(.116f, .124f, s) * crocodile_step(.156f, .150f, s);
     pale += .55f * crocodile_step(.62f, .90f, q) * crocodile_step(.97f, .92f, q) + .5f * crocodile_step(.105f, .125f, s) * crocodile_step(.70f, .92f, q);
     float spots = crocodile_step(.52f, .70f, crocodile_noise(s * 62 + 11, v * 62 + 30)) * .55f, plates = .22f * crocodile_step(.13f, 0, fabsf(crocodile_saw(s / .0125f + .35f * crocodile_noise(s * 90, v * 60 + 20)) - .5f)) * (s < .1f);
     float m = (.49f + .34f * n) * (1 - crocodile_sat(dark)) * (1 - spots) * (1 - plates) * (1 + .85f * crocodile_sat(up / .008f));
     c[0] = m * mixf(.37f, .70f, pale), c[1] = m * mixf(.375f, .64f, pale), c[2] = m * mixf(.26f, .43f, pale);
-    float ex = (s - .1035f) / .0104f, ey = (a - .0205f) / .0084f, e = ex * ex + ey * ey; // eyes on top, pupil across
+    float ex = (s - .1035f) / .0104f, ey = (a - .0205f) / .0084f, e = ex * ex + ey * ey;
     up += .0160f * crocodile_step(2.1f, .3f, e);
     if (e < 1) {
         float slit = fabsf(ex + .30f * look) / (.30f * sqrtf(crocodile_hi(1 - sq(ey * .92f), 0)) + .01f), iris = 1.15f - .45f * e;
@@ -171,7 +160,6 @@ static bool crocodile_face(float s, float v, float gape, float *z, float *base, 
     *base = h0 + up * .6f, *z = h0 + up;
     return true;
 }
-// Lower jaw from inside: pale rim with teeth, pink and yellow lining.
 static bool crocodile_jaw(float s, float v, float *z, float *c) {
     float w = crocodile_head_w(s) * .90f - .0008f, a = fabsf(v), q = a / crocodile_hi(w, 1e-4f), n = crocodile_noise(s * 120, v * 120 + 19);
     if (s < .002f || s > .150f || a > w + .009f)
@@ -187,7 +175,6 @@ static bool crocodile_jaw(float s, float v, float *z, float *c) {
         c[0] = 1.15f, c[1] = 1.08f, c[2] = .84f;
     return true;
 }
-// Tapering limb segment under water.
 static void crocodile_limb(Point a, Point b, float r0, float r1, float z0, float z1, float gain) {
     const float px = CW / (float)CROCODILE_SX, py = CH / (float)CROCODILE_SY, m = crocodile_hi(r0, r1), dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy + 1e-3f;
     int x0 = MAX(0, (int)((crocodile_lo(a.x, b.x) - m) / px)), x1 = MIN(crocodile_bw - 1, (int)((crocodile_hi(a.x, b.x) + m) / px)), y0 = MAX(0, (int)((crocodile_lo(a.y, b.y) - m) / py)), y1 = MIN(crocodile_bh - 1, (int)((crocodile_hi(a.y, b.y) + m) / py));
@@ -207,7 +194,6 @@ static void crocodile_splash(float x, float y, float r, float amp) {
         for (int i = MAX(1, (int)cx - m); i <= MIN(crocodile_wx - 2, (int)cx + m); i++)
             crocodile_u[j * crocodile_wx + i] += amp * expf(-(sq(i - cx) + sq(j - cy)) / (q * q));
 }
-// A moving thing lifts the water in front and leaves a hollow behind.
 static void crocodile_push(Point p, Point from, float r, float gain) {
     float x = p.x - from.x, y = p.y - from.y, l = crocodile_hyp(x, y);
     if (l < .02f || l > PH * .2f)
@@ -227,7 +213,7 @@ static void crocodile_water(float dt) {
                 v[q] = (v[q] + k * (u[q - 1] + u[q + 1] + u[q - X] + u[q + X] - 4 * u[q])) * .988f;
         for (int q = X; q < X * (Y - 1); q++)
             u[q] = (u[q] + v[q]) * .994f;
-        for (int j = 0; j < Y; j++) // soft shores
+        for (int j = 0; j < Y; j++)
             u[j * X] = u[j * X + 1] * .9f, u[j * X + X - 1] = u[j * X + X - 2] * .9f;
         for (int i = 0; i < X; i++)
             u[i] = u[X + i] * .9f, u[(Y - 1) * X + i] = u[(Y - 2) * X + i] * .9f;
@@ -244,7 +230,6 @@ static float crocodile_level(float x, float y, float *sx, float *sy) {
     }
     return (u[0] * (1 - f) + u[1] * f) * (1 - g) + (u[X] * (1 - f) + u[X + 1] * f) * g;
 }
-// Drawn spine: the towed one plus the swimming wave of the tail and the turned head.
 static void crocodile_pose(void) {
     const float L = crocodile_len, gap = L * (1 - CROCODILE_HL) / (CROCODILE_N - 1);
     float fast = crocodile_sat(crocodile_s / (.55f * L)), amp = .13f + .42f * fast, off = crocodile_wrap(crocodile_ha - crocodile_ba);
@@ -259,7 +244,7 @@ static void crocodile_pose(void) {
     }
     crocodile_nose = P(crocodile_q[0].x + cosf(crocodile_ha) * L * CROCODILE_HL, crocodile_q[0].y + sinf(crocodile_ha) * L * CROCODILE_HL);
 }
-static void crocodile_place(void) { // spine points from the angles
+static void crocodile_place(void) {
     const float gap = crocodile_len * (1 - CROCODILE_HL) / (CROCODILE_N - 1);
     for (int k = 1; k < CROCODILE_N; k++)
         crocodile_p[k] = P(crocodile_p[k - 1].x - cosf(crocodile_a[k]) * gap, crocodile_p[k - 1].y - sinf(crocodile_a[k]) * gap);
@@ -272,7 +257,6 @@ static void crocodile_burst(float x, float y, float vx, float vy) {
     }
     crocodile_splash(x, y, PH * .035f, 26);
 }
-// How far a body lying at the pointer with this heading and bend would hang out of the picture, on average, in PH.
 static float crocodile_miss(float a, float curl) {
     float l = crocodile_len, x = mx - cosf(a) * l * (CROCODILE_HL + .03f), y = my - sinf(a) * l * (CROCODILE_HL + .03f), m = PH * .05f, miss = 0;
     l *= (1 - CROCODILE_HL) / 14;
@@ -282,7 +266,6 @@ static float crocodile_miss(float a, float curl) {
     }
     return miss / (14 * PH);
 }
-// The heading to rest with: the whole animal in view, and not far from the way it comes.
 static float crocodile_lie(float from, float last, float turn) {
     float best = 1e9f, pick = from;
     for (int h = 0; h < 40; h++)
@@ -322,11 +305,10 @@ static void crocodile_first(void) {
             float x = i * CW / (float)PH, y = j * CH / (float)PH;
             crocodile_sky[k] = fbm(x * 2.1f + 4 + 1.4f * fbm(x * 1.7f, y * 2.2f + 8), y * 3.1f + 2);
         }
-    // The opening pose keeps the whole animal in view with the snout near the pointer.
     float best = 1e9f, L = crocodile_len, pa = 0, pc = 0;
     for (int h = 0; h < 48; h++)
         for (int c = -4; c <= 4; c++) {
-            float a = h * tau / 48, miss = 9 * crocodile_miss(a, c * .4f) + .06f * abs(c) + .12f * fabsf(sinf(a)) + (c == 0 ? .1f : 0); // a gentle bend, more level than upright
+            float a = h * tau / 48, miss = 9 * crocodile_miss(a, c * .4f) + .06f * abs(c) + .12f * fabsf(sinf(a)) + (c == 0 ? .1f : 0);
             if (miss < best)
                 best = miss, pa = a, pc = c * .4f;
         }
@@ -339,11 +321,11 @@ static void crocodile_first(void) {
     memcpy(crocodile_old, crocodile_q, sizeof crocodile_old);
     for (int k = 0; k < CROCODILE_DROPS; k++)
         crocodile_drop[k].z = -1;
-    for (int k = 0; k < CROCODILE_PADS; k++) { // lily pads keep to the rim
+    for (int k = 0; k < CROCODILE_PADS; k++) {
         static const float at[][3] = {{.06f, .12f, .058f}, {.125f, .045f, .040f}, {.93f, .86f, .062f}, {.865f, .945f, .044f}, {.965f, .70f, .036f}, {.04f, .90f, .046f}, {.90f, .07f, .042f}, {.025f, .27f, .034f}};
         crocodile_pad[k].x = crocodile_pad[k].hx = at[k][0] * PW, crocodile_pad[k].y = crocodile_pad[k].hy = at[k][1] * PH, crocodile_pad[k].r = at[k][2] * PH, crocodile_pad[k].a = k * 2.1f, crocodile_pad[k].u = crocodile_pad[k].v = 0;
     }
-    for (int k = 0; k < CROCODILE_WEED; k++) { // duckweed drifts in rafts
+    for (int k = 0; k < CROCODILE_WEED; k++) {
         float x = 0, y = 0;
         for (int tries = 0; tries < 24; tries++) {
             x = rand1(k * 97 + tries * 7919 + 3), y = rand1(k * 57 + tries * 104729 + 11);
@@ -362,7 +344,6 @@ static void crocodile_move(float dt) {
         float from = d > stop * 1.6f ? atan2f(dy, dx) : crocodile_ba;
         crocodile_think = .1f, crocodile_rest = crocodile_lie(from, crocodile_rest, d > stop * 1.6f ? .07f : .04f);
     }
-    // It swims for a spot behind the light first, so that it arrives with the heading it wants to rest with.
     float lead = crocodile_lo(crocodile_hi(d - stop, 0) * .80f, L * .60f), rim = PH * .13f;
     float ax = crocodile_hi(crocodile_lo(mx, rim), crocodile_lo(crocodile_hi(mx, PW - rim), mx - cosf(crocodile_rest) * lead)), ay = crocodile_hi(crocodile_lo(my, rim), crocodile_lo(crocodile_hi(my, PH - rim), my - sinf(crocodile_rest) * lead));
     float e = crocodile_wrap(atan2f(ay - c->y, ax - c->x) - crocodile_ba);
@@ -376,7 +357,7 @@ static void crocodile_move(float dt) {
             e += crocodile_side * tau;
     }
     float want = crocodile_lim((d - stop) * 3.4f, crocodile_hi(L * 1.05f, crocodile_hyp(PW, PH) * .72f)), gape = 0, quick = 5;
-    if (want > 0) // slow down for a turn, so that it fits
+    if (want > 0)
         want *= mixf(1, .34f, crocodile_step(.5f, 1.7f, fabsf(e)));
     want = crocodile_hi(want, -.20f * L);
     if (crocodile_act >= 0) {
@@ -395,10 +376,10 @@ static void crocodile_move(float dt) {
             crocodile_act = -1;
     }
     if (crocodile_act >= 0 && crocodile_act < .40f && fabsf(e) > .7f)
-        crocodile_act = -1; // it slipped away
+        crocodile_act = -1;
     crocodile_gape += (gape - crocodile_gape) * (1 - expf(-dt * (gape > crocodile_gape ? 13 : 24)));
     crocodile_s += (want - crocodile_s) * (1 - expf(-dt * quick));
-    float still = crocodile_step(.10f, .02f, fabsf(crocodile_s) / L), turnby = e - crocodile_lim(e, .22f * still); // at rest the head alone does the small corrections
+    float still = crocodile_step(.10f, .02f, fabsf(crocodile_s) / L), turnby = e - crocodile_lim(e, .22f * still);
     float most = 1.5f + 1.7f * crocodile_sat(fabsf(crocodile_s) / (.45f * L));
     crocodile_w += (crocodile_lim(turnby * 5, most) - crocodile_w) * (1 - expf(-dt * 9));
     crocodile_ba = crocodile_wrap(crocodile_ba + crocodile_w * dt);
@@ -407,7 +388,6 @@ static void crocodile_move(float dt) {
     crocodile_ha = crocodile_wrap(crocodile_ba + off + crocodile_lim((aim0 - off) * 9, 5) * dt);
     crocodile_calm += ((fabsf(crocodile_s) < .06f * L && fabsf(e) < .4f && crocodile_act < 0) - crocodile_calm) * (1 - expf(-dt * (crocodile_calm > .5f ? 1.6f : 1.3f)));
     crocodile_ph = fmodf(crocodile_ph + dt * tau * (.16f + 1.45f * crocodile_sat(fabsf(crocodile_s) / L) + .25f * fabsf(crocodile_w)), tau * 64);
-    // At rest it swings slowly round the light until all of it lies in the picture.
     int out = 0;
     for (int k = 0; k < CROCODILE_N; k++)
         out += c[k].x < 0 || c[k].y < 0 || c[k].x > PW || c[k].y > PH;
@@ -420,7 +400,6 @@ static void crocodile_move(float dt) {
         }
         crocodile_ba += by, crocodile_ha += by;
     }
-    // Whatever hangs out of the picture is drawn in by a bend of the whole back: torque of an inward pull on every joint.
     float in = PH * .05f, fx = 0, fy = 0, mo = 0, bend[CROCODILE_N], sum = 0;
     for (int k = CROCODILE_N - 1; k > 0; k--) {
         float x = crocodile_lim((crocodile_hi(in - c[k].x, 0) - crocodile_hi(c[k].x - PW + in, 0)) / in, 3), y = crocodile_lim((crocodile_hi(in - c[k].y, 0) - crocodile_hi(c[k].y - PH + in, 0)) / in, 3);
@@ -432,7 +411,6 @@ static void crocodile_move(float dt) {
             crocodile_a[k] += sum += bend[k];
         crocodile_place();
     }
-    // The body slides along its own line; joints bend only so far and slowly straighten.
     c[0] = P(c[0].x + cosf(crocodile_ba) * crocodile_s * dt, c[0].y + sinf(crocodile_ba) * crocodile_s * dt);
     crocodile_a[0] = crocodile_ba;
     for (int k = 1; k < CROCODILE_N; k++) {
@@ -442,7 +420,6 @@ static void crocodile_move(float dt) {
         crocodile_a[k] = a = crocodile_a[k - 1] + crocodile_lim(r, lim);
         c[k] = P(c[k - 1].x - cosf(a) * gap, c[k - 1].y - sinf(a) * gap);
     }
-    // Feet: folded back at speed, spread at rest, and the one inside a turn reaches out as a brake.
     for (int k = 0; k < 2; k++) {
         float o = .16f + .62f * crocodile_step(.30f, .04f, fabsf(crocodile_s) / L) + .75f * crocodile_sat(crocodile_w * (k ? 1 : -1) * .6f);
         crocodile_open[k] += (crocodile_lo(o, 1) - crocodile_open[k]) * (1 - expf(-dt * 3.5f));
@@ -456,7 +433,7 @@ static void crocodile_move(float dt) {
     }
     memcpy(crocodile_old, crocodile_q, sizeof crocodile_old);
     crocodile_ring -= dt;
-    if (crocodile_ring < 0) { // the light touches the water; nostrils and eyes breathe
+    if (crocodile_ring < 0) {
         static int odd;
         crocodile_ring = .75f, odd++;
         crocodile_splash(mx, my, PH * .008f, 1.9f);
@@ -469,7 +446,7 @@ static void crocodile_move(float dt) {
     }
     crocodile_water(dt);
 }
-static void crocodile_float(float dt) { // weed and pads: carried by waves, shoved by the body, slowly home again
+static void crocodile_float(float dt) {
     const float L = crocodile_len, drag = expf(-dt * 1.7f);
     Point c[22];
     float r[22], u[22], w[22];
@@ -530,7 +507,7 @@ static void crocodile_legs(void) {
                 float w = (k / (toes - 1.f) - .5f) * (hind ? .95f : 1.7f), l = ft * (1 - .5f * sq(w * (hind ? 1 : .6f)));
                 Point tip = CROCODILE_AT(heel, a2 + w, l);
                 crocodile_limb(heel, tip, L * .0052f, L * .0026f, -L * .016f, -L * .015f, 1.35f);
-                if (hind && k) // web between the toes
+                if (hind && k)
                     for (int z = 1; z < 4; z++)
                         crocodile_limb(heel, lerp(last0, tip, z * .25f), L * .004f, L * .0045f, -L * .021f, -L * .021f, .62f);
                 last0 = tip;
@@ -558,7 +535,7 @@ static void crocodile_draw(void) {
         float lean = .010f * sinf(crocodile_ph - (s0 - .4f) * 12.5f + .8f) * crocodile_step(.5f, .7f, s0) * (.5f + crocodile_sat(crocodile_s / (.4f * L)));
         float h0 = crocodile_body_h(s0), h1 = crocodile_body_h(s0 + ds);
         for (int j = y0; j <= y1; j++) {
-            float e0 = x0, e1 = x1, yy = (j + .5f) * py; // the part of this row between both joints
+            float e0 = x0, e1 = x1, yy = (j + .5f) * py;
             for (int z = 0; z < 2; z++) {
                 float nx = z ? tb.x : -ta.x, c0 = z ? (yy - b.y) * tb.y - b.x * tb.x : a.x * ta.x - (yy - a.y) * ta.y, at = fabsf(nx) > 1e-4f ? -c0 / nx / px - .5f : -1;
                 if (nx > 1e-4f)
@@ -573,12 +550,11 @@ static void crocodile_draw(void) {
                 float t = d0 / (d0 + d1 + 1e-6f), nx = mixf(ta.x, tb.x, t), ny = mixf(ta.y, tb.y, t), v = ((y - mixf(a.y, b.y, t)) * nx - (x - mixf(a.x, b.x, t)) * ny) / (L * crocodile_hyp(nx, ny) + 1e-6f), s = s0 + ds * t, w = mixf(w0, w1, t), z, base, c[3];
                 if (fabsf(v) > w * 1.5f || !crocodile_skin(s, v, w, mixf(h0, h1, t), lean, &z, &base, c))
                     continue;
-                float lift = .0045f * crocodile_step(.55f, .75f, s) - deep; // the tail rides a little higher
+                float lift = .0045f * crocodile_step(.55f, .75f, s) - deep;
                 crocodile_put(i, j, (z + lift) * L, (base + lift) * L, c[0], c[1], c[2]);
             }
         }
     }
-    // Head: one rigid piece; for the bite it rolls aside, so the jaws open flat like scissors.
     Point o = crocodile_q[0];
     float m = L * (CROCODILE_HL + .02f), g = crocodile_gape, look = crocodile_lim(crocodile_wrap(atan2f(my - crocodile_nose.y, mx - crocodile_nose.x) - crocodile_ha), 1);
     int x0 = MAX(0, (int)((o.x - m) / px)), x1 = MIN(crocodile_bw - 1, (int)((o.x + m) / px)), y0 = MAX(0, (int)((o.y - m) / py)), y1 = MIN(crocodile_bh - 1, (int)((o.y + m) / py));
@@ -612,7 +588,7 @@ static void crocodile(bool first) {
     if (lg_flick(45, 2.6f))
         crocodile_pend = 1.8f;
     crocodile_pend -= dt;
-    if (crocodile_pend > 0 && crocodile_act < 0) { // the bite waits until the light is within reach and ahead
+    if (crocodile_pend > 0 && crocodile_act < 0) {
         float dx = mx - crocodile_p[0].x, dy = my - crocodile_p[0].y, e = crocodile_wrap(atan2f(dy, dx) - crocodile_ha);
         if (crocodile_hyp(mx - lx, my - ly) < PH * .02f && crocodile_hyp(dx, dy) < crocodile_len * .42f && fabsf(e) < .35f)
             crocodile_act = 0, crocodile_pend = 0, crocodile_dir = sinf(lg_time * 9) > 0 ? 1 : -1;
@@ -635,8 +611,7 @@ static void crocodile(bool first) {
         for (int i = 0; i < GW; i++, k++) {
             float x = (i + .5f) * CW, y = (j + .5f) * CH, g = grain[k], sx, sy, r = crocodile_hyp(x - mx, y - my) / PH, glow = r < .4f ? expf(-sq(r / .13f)) : 0, core = r < .05f ? expf(-sq(r / .012f)) : 0;
             float lvl = crocodile_level(x, y, &sx, &sy);
-            float t0 = (int)(clock0 + g) / 7.f; // each cell shimmers seven times a second at its own moment: cheap to redraw
-            // Open water: black-green, a dull sky lying on it, and every slope that faces the light glints.
+            float t0 = (int)(clock0 + g) / 7.f;
             float fx = x / PH, fy = y / PH, sky = crocodile_sky[k], s1 = crocodile_sin(fx * 4.9f + fy * 7.5f + t0 * .14f + sky * 2.2f), s2 = crocodile_sin(fx * 9.1f + (1 - fy) * 13.2f + t0 * .19f + sky * 1.4f);
             float qx = sx + .030f * s1 + .018f * s2, qy = sy + .045f * s1 - .030f * s2, face = -(qx * .55f + qy * .83f);
             float sheen = crocodile_step(.32f, .76f, sky + face * .30f), glint = crocodile_sat(face * .80f - .055f), hollow = crocodile_sat(-face * .55f);
@@ -669,7 +644,7 @@ static void crocodile(bool first) {
                 float wet = sq(sq(sq(crocodile_sat((-nx * .24f - ny * .36f + .90f) * il))));
                 wet *= sq(wet);
                 float under = -(o->z - lvl * .35f), cr = o->r * light, cg = o->g * light, cb = o->b * light;
-                if (under > 0) { // below the surface: dimmer, greener, veiled by the ripples above
+                if (under > 0) {
                     float see = 1 / (1 + under / L * (40 + 900 * under / L)) * (.86f - .35f * hollow + .5f * glint), murk = .55f + .5f * sheen;
                     cr = cr * see * .60f + .014f * murk + glint * .45f, cg = cg * see * .74f + .055f * murk + glint * .62f, cb = cb * see * .66f + .042f * murk + glint * .50f;
                     if (ch)
@@ -687,11 +662,10 @@ static void crocodile(bool first) {
                     top = crocodile_hi(top, lum[q]), bot = crocodile_lo(bot, lum[q]);
                 float rr = sr * 1.9f, gg = sg * 1.9f, bb = sb * 1.9f, plain = sr * .35f + sg * .5f + sb * .25f;
                 tone(&rr, &gg, &bb);
-                if (hit == CROCODILE_SS && top - bot < plain * 1.15f) { // even skin: the usual ramp
+                if (hit == CROCODILE_SS && top - bot < plain * 1.15f) {
                     cell(i, j, shade(.10f + 1.02f * powf(crocodile_sat(plain), .66f), g * .6f), rr, gg, bb);
                     continue;
                 }
-                // An edge, tooth, eye or keel: the glyph whose ink sits where the light is; its colour carries the rest.
                 float mean = plain, full = .05f + .60f * powf(crocodile_sat(mean), .72f), err = 1e9f;
                 int pick = 0;
                 for (int q = 0; q < CROCODILE_SS; q++)
@@ -710,7 +684,7 @@ static void crocodile(bool first) {
             }
             if (!ch && slope > .10f && glint > .05f)
                 ch = along(sx, sy);
-            tone(&R, &G, &B); // few steps, dithered: a cell that keeps its colour costs nothing
+            tone(&R, &G, &B);
             cell(i, j, ch ? ch : shade(d, g), ((int)(R * 40 + g) + .1f) / 40, ((int)(G * 40 + g) + .1f) / 40, ((int)(B * 40 + g) + .1f) / 40);
         }
     for (int k = 0; k < CROCODILE_DROPS; k++)

@@ -1,8 +1,3 @@
-//! Everything one client window draws, as one z-ordered run: popups, title bar,
-//! a resize crossfade's old picture, content, border and shadow. The live frame
-//! and the capture both push windows through [`push_window`], so the two can't
-//! drift.
-
 use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
@@ -20,39 +15,23 @@ use super::{
 };
 use crate::state::RenderCache;
 
-/// Where and how one window is drawn in this pass.
 pub(super) struct WindowPlacement {
-    /// Pre-zoom, output-relative logical origin of the window's surface.
     pub render_loc: Point<f64, Logical>,
     pub scale: Scale<f64>,
     pub zoom: f64,
     pub animation: Option<WindowRenderAnimation>,
-    /// Alpha of the window's surfaces.
     pub opacity: f64,
-    /// Alpha of its bar, border and shadow.
     pub chrome_opacity: f64,
     pub focused: bool,
 }
 
-/// Where a window's run landed in its bucket, for the blur splice: `head`
-/// elements from `start` (popups, bar, crossfade, content, border), then
-/// `trailing` ones (the shadow) that the frost goes above.
 pub(super) struct WindowRun {
     pub start: usize,
     pub head: usize,
     pub trailing: usize,
-    /// The output px the window's content shows in, offset as the run is: the
-    /// bar band and body under a title bar, the corner clip, or the client's
-    /// geometry inside its surface where nothing clips it. Only the magnified
-    /// frost reads it: at or under 100% `compose_frame` places the frost by its
-    /// own truncating formula, and frosting from this there would move pixels.
     pub shown: Rectangle<i32, Physical>,
 }
 
-/// Push `window`'s whole run into `target`. `title_bar` is the window's
-/// rasterized bar, drawn when its chrome wears one; `overlay` is a resize
-/// crossfade's old picture, which goes above the live content and below the
-/// bar and popups.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_window<R: AsciiRenderer>(
     target: &mut Vec<OutputRenderElements<R>>,
@@ -75,8 +54,6 @@ pub(super) fn push_window<R: AsciiRenderer>(
     );
     let geo = window.geometry();
 
-    // Popups push first (earlier in vec = on-top in smithay z-order) so they sit
-    // above the title bar and clipped window content.
     push_plain_elements(target, popups, place.zoom, place.animation);
     if chrome.drawn().ssd_bar
         && let Some(buffer) = title_bar
@@ -123,9 +100,6 @@ pub(super) fn push_window<R: AsciiRenderer>(
         }
     };
 
-    // A client-decorated window that can't be clipped keeps its own shadow,
-    // which ours would only double up. A barred window's frame hangs off its
-    // surface origin, a client-decorated one's off its geometry.
     let framed = chrome.drawn().ssd_bar || clipped;
     let inner = if chrome.drawn().ssd_bar {
         barred_inner(place.render_loc, geo.size, chrome.bar(), place.scale)
@@ -148,8 +122,6 @@ pub(super) fn push_window<R: AsciiRenderer>(
         0
     };
 
-    // Inside the head, ahead of the trailing shadow, so the blur's element
-    // counts stay valid.
     if let Some(overlay) = overlay {
         target.insert(overlay_at, overlay);
     }
@@ -158,9 +130,6 @@ pub(super) fn push_window<R: AsciiRenderer>(
     let shown = if framed {
         painted_rect(inner, place.scale).to_f64()
     } else {
-        // The client draws its geometry inside a surface placed on the whole
-        // pre-zoom px, so at a fractional scale it can sit a px off where the
-        // geometry alone rounds to.
         Rectangle::new(
             loc_phys.to_f64() + geo.loc.to_f64().to_physical(place.scale),
             geo.size.to_f64().to_physical(place.scale),
@@ -176,11 +145,6 @@ pub(super) fn push_window<R: AsciiRenderer>(
     }
 }
 
-/// A window's surface tree as two runs: the toplevel and its subsurfaces, which
-/// get corner-clipped, and its popups, which don't — they can legitimately
-/// extend outside the parent's geometry (GTK menus, tooltips, autocomplete).
-/// smithay's `Window::render_elements` bundles the popups in, which is why it
-/// only serves a window with no toplevel.
 fn surface_elements<R: AsciiRenderer>(
     renderer: &mut R,
     window: &Window,

@@ -5,10 +5,6 @@ use smithay::{
     utils::{Logical, Point},
 };
 
-/// Click grab for screen-space targets (wlr layers, pinned windows):
-/// recomputes the canvas-adjusted focus location on every motion so the client
-/// sees screen-space coords at any zoom, where the default click grab would
-/// freeze the offset captured at press.
 pub struct ScreenSpaceClickGrab {
     pub start_data: GrabStartData<AsciiWm>,
     pub screen_loc: Point<f64, Logical>,

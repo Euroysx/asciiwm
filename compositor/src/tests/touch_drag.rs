@@ -1,9 +1,3 @@
-//! Drag-and-drop started by a finger. A held-back down must reach the window
-//! with the serial the touch grab holds, or no drag can start. That serial
-//! outlives its finger and does not name one, so a drag starts only while the
-//! grab's own finger is the one finger down, a client got that finger's down
-//! under the serial, and no gesture has claimed it; and never under a lock.
-
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -35,9 +29,6 @@ const ON_A: Point<f64, Logical> = Point::new(300.0, 250.0);
 const ON_B: Point<f64, Logical> = Point::new(1200.0, 250.0);
 const ON_CANVAS: Point<f64, Logical> = Point::new(700.0, 700.0);
 
-/// Two clients with a 400×300 window each, `a` at [`A_AT`] and `b` at
-/// [`B_AT`], both with a data device, under a camera that makes canvas and
-/// screen points the same.
 struct Scene {
     f: Fixture,
     a: ClientId,
@@ -72,21 +63,17 @@ fn scene(config: Config) -> Scene {
     }
 }
 
-/// No finger-count tier bound at all, so a finger on a window reaches it at
-/// once instead of being held back.
 fn touch_unbound() -> Config {
     config("[bindings]\ndisable_defaults = [\"touch\"]\n")
 }
 
 impl Scene {
-    /// Wait out the hold-back, so the fingers down so far reach `a`.
     fn past_holdback(&mut self) {
         std::thread::sleep(Duration::from_millis(80));
         self.f.pump(5);
         self.f.roundtrip(self.a);
     }
 
-    /// The serial `a` got with the latest down of touch point `id`.
     fn down_serial(&mut self, id: i32) -> u32 {
         let serials = &self.f.client(self.a).state.touch_down_serials;
         serials
@@ -98,7 +85,6 @@ impl Scene {
             })
     }
 
-    /// `a` starts dragging out of its window with an icon, citing `serial`.
     fn start_drag(&mut self, serial: u32) {
         let surface = self.a_surface.clone();
         let icon = self.f.client(self.a).create_icon_surface();
@@ -108,15 +94,12 @@ impl Scene {
         self.f.roundtrip(self.a);
     }
 
-    /// The finger in slot 0 moves to `to`. Two roundtrips for `b`, so its
-    /// answer to an `enter` is back before the next event.
     fn finger_to(&mut self, to: Point<f64, Logical>) {
         touch_motion(&mut self.f, to, 0);
         self.f.state().frame_touch_if_owed();
         self.f.double_roundtrip(self.b);
     }
 
-    /// The finger in slot 0 lifts.
     fn lift(&mut self) {
         touch_up(&mut self.f, 0);
         self.f.state().frame_touch_if_owed();
@@ -130,12 +113,10 @@ impl Scene {
         }
     }
 
-    /// Every `wl_data_device` enter, leave and drop `b` has received.
     fn b_drag_events(&mut self) -> Vec<DataDeviceEvent> {
         self.f.client(self.b).state.data_device_events.clone()
     }
 
-    /// The drag is over: no touch grab is left, and no icon to draw.
     fn assert_drag_over(&mut self) {
         assert!(
             !self.f.state().seat.get_touch().unwrap().is_grabbed(),
@@ -147,10 +128,6 @@ impl Scene {
         );
     }
 
-    /// The drag `a` asked for was refused: its source is cancelled at once and
-    /// no icon is drawn, and the finger in `slot` moving over `b` and lifting
-    /// there offers no window a drop. Returns the touch events `a` got from
-    /// that motion and lift.
     fn assert_refused(&mut self, slot: u32) -> Vec<(TouchEvent, i32)> {
         assert_eq!(
             self.f.client(self.a).state.data_source_events,
@@ -183,8 +160,6 @@ impl Scene {
         self.f.client(self.a).state.touch_ids[seen..].to_vec()
     }
 
-    /// A finger lands on `a`, `a` drags from it once it has the down, and the
-    /// finger moves over `b`.
     fn drag_over_b(&mut self) {
         touch_down(&mut self.f, ON_A, 0);
         self.past_holdback();
@@ -193,7 +168,6 @@ impl Scene {
         self.finger_to(ON_B);
     }
 
-    /// `a` starts a drag with an icon and no data source, citing `serial`.
     fn start_local_drag(&mut self, serial: u32) {
         let surface = self.a_surface.clone();
         let icon = self.f.client(self.a).create_icon_surface();
@@ -203,7 +177,6 @@ impl Scene {
         self.f.roundtrip(self.a);
     }
 
-    /// Every point any output draws a touch drag's icon at.
     fn icons_drawn(&mut self) -> Vec<Point<i32, Physical>> {
         let state = self.f.state();
         let outputs: Vec<Output> = state.space.outputs().cloned().collect();
@@ -213,8 +186,6 @@ impl Scene {
             .collect()
     }
 
-    /// The drag over `b` ended without a drop: its source heard so, `b` was
-    /// left, and nothing of the drag is left to draw or to hold the touch.
     fn assert_drag_cancelled(&mut self) {
         self.f.roundtrip(self.a);
         self.f.roundtrip(self.b);
@@ -232,8 +203,6 @@ impl Scene {
         self.assert_drag_over();
     }
 
-    /// A finger lands on `a` and lifts: `a` gets its down and its up, and no
-    /// icon is drawn under it.
     fn assert_a_tap_is_plain(&mut self) {
         let seen = self.f.client(self.a).state.touch_ids.len();
         touch_down(&mut self.f, ON_A, 0);
@@ -254,7 +223,6 @@ impl Scene {
     }
 }
 
-/// The slot the live touch drag follows; `None` when no drag holds the touch.
 fn drag_slot(f: &mut Fixture) -> Option<TouchSlot> {
     f.state()
         .seat
@@ -310,8 +278,6 @@ fn a_held_back_finger_drags_from_one_window_and_drops_on_another() {
     s.assert_drag_over();
 }
 
-/// With no gesture bound, nothing is held back and the serial matched before
-/// any of this; the drop target is what has to be found.
 #[test]
 fn a_finger_drags_and_drops_with_no_gesture_bound() {
     let mut s = scene(touch_unbound());
@@ -334,8 +300,6 @@ fn a_finger_drags_and_drops_with_no_gesture_bound() {
     s.assert_drag_over();
 }
 
-/// A target the finger left is not dropped on: the lift over bare canvas
-/// cancels the drag.
 #[test]
 fn a_drag_lifted_over_bare_canvas_is_cancelled() {
     let mut s = scene(Config::default());
@@ -356,8 +320,6 @@ fn a_drag_lifted_over_bare_canvas_is_cancelled() {
     s.assert_drag_over();
 }
 
-/// The drag's lift ends the touch point the window started it from, so the
-/// next finger there is a fresh sequence, and can drag again.
 #[test]
 fn a_drags_lift_ends_the_touch_point_it_started_from() {
     let mut s = scene(Config::default());
@@ -401,9 +363,6 @@ fn a_drags_lift_ends_the_touch_point_it_started_from() {
     );
 }
 
-/// Two touchscreens on two outputs, and a client with a window at [`A_AT`]
-/// and a data device. The first output's canvas and screen points are the
-/// same; the second looks at canvas far away.
 struct Panels {
     f: Fixture,
     out1: Output,
@@ -437,8 +396,6 @@ fn panels() -> Panels {
     }
 }
 
-/// A bar is found by the output the pick runs for. The mouse took that to the
-/// other output mid-drag; the finger's own output must still be searched.
 #[test]
 fn a_drag_finds_a_bar_on_the_fingers_output_while_the_mouse_is_on_another() {
     let Panels {
@@ -498,10 +455,6 @@ fn a_drag_finds_a_bar_on_the_fingers_output_while_the_mouse_is_on_another() {
     );
 }
 
-/// The icon is drawn under the finger the drag follows, on that finger's
-/// output alone, and not at the pointer: a mouse moving elsewhere shows the
-/// pointer again but does not take the icon along, and a camera moving under
-/// a finger that holds still does not move it either.
 #[test]
 fn a_touch_drags_icon_stays_under_its_finger() {
     let Panels {
@@ -575,8 +528,6 @@ fn a_touch_drags_icon_stays_under_its_finger() {
     );
 }
 
-/// A mouse drag keeps its icon at the pointer while a finger rests on the
-/// screen.
 #[test]
 fn a_pointer_drags_icon_is_not_drawn_at_a_finger() {
     let mut s = scene(touch_unbound());
@@ -604,8 +555,6 @@ fn a_pointer_drags_icon_is_not_drawn_at_a_finger() {
     );
 }
 
-/// A second finger that comes and goes mid-drag takes neither the drag nor
-/// its icon.
 #[test]
 fn a_second_finger_during_a_drag_leaves_it_with_the_first() {
     let mut s = scene(Config::default());
@@ -631,8 +580,6 @@ fn a_second_finger_during_a_drag_leaves_it_with_the_first() {
     );
 }
 
-/// A lift sends what was held back at once. The first finger's down keeps its
-/// serial on that path too, and the drag that cites it follows that finger.
 #[test]
 fn a_finger_held_back_until_another_lifts_can_start_a_drag() {
     let mut s = scene(Config::default());
@@ -651,8 +598,6 @@ fn a_finger_held_back_until_another_lifts_can_start_a_drag() {
     );
 }
 
-/// The first of two fingers lifts. Its serial still names the gesture grab,
-/// but a drag citing it would follow a finger that is gone.
 #[test]
 fn a_drag_citing_a_lifted_finger_is_refused() {
     let mut s = scene(Config::default());
@@ -688,9 +633,6 @@ fn a_drag_while_a_second_finger_is_down_is_refused() {
     );
 }
 
-/// A new finger lands while the first lifts, and takes its slot. The first
-/// finger's serial still names the grab, but the one finger down is not the
-/// finger it was minted for.
 #[test]
 fn a_drag_citing_a_finger_whose_slot_a_new_finger_took_is_refused() {
     let mut s = scene(Config::default());
@@ -717,10 +659,6 @@ fn a_drag_citing_a_finger_whose_slot_a_new_finger_took_is_refused() {
     );
 }
 
-/// A third finger makes the sequence a system gesture, which cancels it for
-/// the window. Once the other two lift, the first finger is the one finger
-/// down again and its serial still names the grab, but the finger is the
-/// gesture's.
 #[test]
 fn a_drag_from_the_last_finger_of_a_claimed_gesture_is_refused() {
     let mut s = scene(Config::default());
@@ -749,16 +687,12 @@ fn a_drag_from_the_last_finger_of_a_claimed_gesture_is_refused() {
     );
 }
 
-/// A finger on a pinned window's title bar moves the window, and focuses it
-/// with the finger's serial, the one the move grab holds. The window never got
-/// the finger's down, so a drag citing that focus must leave the move alone.
 #[test]
 fn a_drag_citing_the_focus_a_pinned_title_bar_touch_gave_is_refused() {
     let mut s = scene(Config::default());
     let window = window_by_app_id(&mut s.f, "a").unwrap();
     give_ssd(&mut s.f, &window);
     s.f.state().pin_window(&window).unwrap();
-    // The bar is 25px tall, above the window's top edge at A_AT.
     touch_down(&mut s.f, Point::from((200.0, 88.0)), 0);
     s.f.roundtrip(s.a);
     let serial =
@@ -790,10 +724,6 @@ fn a_drag_citing_the_focus_a_pinned_title_bar_touch_gave_is_refused() {
     );
 }
 
-/// A window asking to move off a touch grab names the new grab's serial
-/// itself, and the grab keeps the start finger of the one it replaces. With
-/// the first finger lifted, a move and a drag both citing the second finger's
-/// serial would leave the drag following the finger that is gone.
 #[test]
 fn a_drag_citing_the_serial_a_move_request_gave_another_fingers_grab_is_refused() {
     let mut s = scene(Config::default());
@@ -826,8 +756,6 @@ fn a_drag_citing_the_serial_a_move_request_gave_another_fingers_grab_is_refused(
     );
 }
 
-/// The lock screen's own finger installs a touch grab holding its serial; a
-/// drag from there would look for drop targets behind the lock.
 #[test]
 fn a_drag_from_the_lock_screen_is_refused() {
     let mut f = Fixture::new();
@@ -880,16 +808,10 @@ fn a_drag_from_the_lock_screen_is_refused() {
     );
 }
 
-/// A camera far from the origin at zoom 0.5, so a finger's screen point, its
-/// canvas point (twice the screen point, plus this) and its point on a surface
-/// all differ. `a` shows at screen (1050, 550) and `b` at (1500, 550), each
-/// 200×150 on screen.
 const AWAY: Point<f64, Logical> = Point::new(-2000.0, -1000.0);
 const ON_A_AWAY: Point<f64, Logical> = Point::new(1100.0, 600.0);
 
 impl Scene {
-    /// A finger lands on `a` under the [`AWAY`] view, and `a` drags from it
-    /// once it has the down.
     fn drag_from_a_away(&mut self) {
         park_view(&mut self.f, AWAY, 0.5);
         touch_down_screen_at(&mut self.f, ON_A_AWAY, 0, 1000);
@@ -899,8 +821,6 @@ impl Scene {
     }
 }
 
-/// The finger in slot 0 moves to the screen point `to` at `time`, and
-/// `target`'s answer to an `enter` is back before the next event.
 fn finger_to_screen(f: &mut Fixture, to: Point<f64, Logical>, time: u32, target: ClientId) {
     touch_motion_screen_at(f, to, 0, time);
     f.state().frame_touch_if_owed();
@@ -912,7 +832,6 @@ fn a_zoomed_out_drag_tells_a_window_where_the_finger_is_on_it() {
     let mut s = scene(Config::default());
     s.drag_from_a_away();
 
-    // Canvas (1040, 120) and (1200, 300), on `b` at canvas (1000, 100).
     finger_to_screen(&mut s.f, Point::from((1520.0, 560.0)), 1100, s.b);
     finger_to_screen(&mut s.f, Point::from((1600.0, 650.0)), 1200, s.b);
 
@@ -923,8 +842,6 @@ fn a_zoomed_out_drag_tells_a_window_where_the_finger_is_on_it() {
     );
 }
 
-/// A bar is not zoomed with the canvas: the finger's point on it is its
-/// screen point less the bar's.
 #[test]
 fn a_zoomed_out_drag_tells_a_bar_where_the_finger_is_on_it() {
     let mut s = scene(Config::default());
@@ -935,8 +852,6 @@ fn a_zoomed_out_drag_tells_a_bar_where_the_finger_is_on_it() {
     s.f.double_roundtrip(bar);
     s.drag_from_a_away();
 
-    // The bar spans screen (1520, 1030) to the corner; canvas (1200, 1100)
-    // and (1400, 1140).
     finger_to_screen(&mut s.f, Point::from((1600.0, 1050.0)), 1100, bar);
     finger_to_screen(&mut s.f, Point::from((1700.0, 1070.0)), 1200, bar);
 
@@ -947,7 +862,6 @@ fn a_zoomed_out_drag_tells_a_bar_where_the_finger_is_on_it() {
     );
 }
 
-/// A pinned window is not zoomed with the canvas either, and takes the drop.
 #[test]
 fn a_zoomed_out_drag_tells_a_pinned_window_where_the_finger_is_on_it_and_drops_there() {
     let mut s = scene(Config::default());
@@ -967,7 +881,6 @@ fn a_zoomed_out_drag_tells_a_pinned_window_where_the_finger_is_on_it_and_drops_t
     );
     s.drag_from_a_away();
 
-    // Canvas (-1500, -740) and (-1100, -340).
     finger_to_screen(&mut s.f, Point::from((250.0, 130.0)), 1100, c);
     finger_to_screen(&mut s.f, Point::from((450.0, 330.0)), 1200, c);
     assert_eq!(
@@ -989,9 +902,6 @@ fn a_zoomed_out_drag_tells_a_pinned_window_where_the_finger_is_on_it_and_drops_t
     );
 }
 
-/// The lock ends the drag: nothing behind the lock may be offered a drop, and
-/// no icon may hang over the lock screen. `cancelled` runs with the touch
-/// handle locked, so a call in it that locks the handle again hangs here.
 #[test]
 fn a_lock_cancels_a_touch_drag() {
     let mut s = scene(Config::default());
@@ -1033,10 +943,6 @@ fn after_a_lock_cancelled_a_touch_drag_a_tap_and_a_new_drag_work() {
     s.assert_drag_over();
 }
 
-/// A hardware cancel between a drag's motion and that motion's frame. The
-/// revoke of the unframed motion and the grab's teardown each end the drag
-/// the same way on their own, so this checks the outcome, not which of the
-/// two reaches the drag first.
 #[test]
 fn a_hardware_cancel_before_a_drags_motion_is_framed_ends_the_drag() {
     let mut s = scene(Config::default());
@@ -1056,8 +962,6 @@ fn a_hardware_cancel_before_a_drags_motion_is_framed_ends_the_drag() {
     s.assert_a_tap_is_plain();
 }
 
-/// A hardware cancel with every motion framed: nothing is left to revoke, and
-/// the grab's teardown is what ends the drag.
 #[test]
 fn a_hardware_cancel_ends_a_touch_drag_with_no_frame_owed() {
     let mut s = scene(Config::default());
@@ -1076,9 +980,6 @@ fn a_hardware_cancel_ends_a_touch_drag_with_no_frame_owed() {
     s.assert_a_tap_is_plain();
 }
 
-/// With no data source the client keeps the drag to itself: it is offered to
-/// the window it started in, its icon follows the finger, and the lift ends
-/// the window's touch point once.
 #[test]
 fn a_held_back_finger_drags_with_no_data_source() {
     let mut s = scene(Config::default());
@@ -1110,9 +1011,6 @@ fn a_held_back_finger_drags_with_no_data_source() {
     assert_eq!(ups, 1, "the touch point must end once: {ids:?}");
 }
 
-/// Refused like a drag with a source. With no source to cancel, the refusal
-/// shows only as no icon and no offer to any window: an admitted drag would
-/// give the window the finger's motion and lift too.
 #[test]
 fn a_drag_with_no_data_source_while_a_second_finger_is_down_is_refused() {
     let mut s = scene(Config::default());
@@ -1148,8 +1046,6 @@ fn a_drag_with_no_data_source_while_a_second_finger_is_down_is_refused() {
 }
 
 impl Scene {
-    /// `a`'s client goes away, icon and source with it, while its drag is over
-    /// `b` and the finger still down.
     fn drag_over_b_from_a_client_that_goes_away(&mut self) {
         self.drag_over_b();
         self.f.kill_client(self.a);
@@ -1161,9 +1057,6 @@ impl Scene {
         );
     }
 
-    /// Once the finger of a drag whose client went away has lifted: `b` was
-    /// left, not dropped on, nothing of the drag is left, and a new finger on
-    /// `b` reaches it like any other.
     fn assert_gone_clients_drag_over(&mut self) {
         self.f.roundtrip(self.b);
         assert_eq!(
@@ -1207,9 +1100,6 @@ fn a_drag_whose_client_goes_away_ends_when_its_finger_moves() {
     s.assert_gone_clients_drag_over();
 }
 
-/// Nothing has reached the drag since its client went, so the lift takes the
-/// path of a drag's own lift, which ends the touch point of a window that is
-/// gone.
 #[test]
 fn a_drag_whose_client_goes_away_ends_when_its_finger_lifts() {
     let mut s = scene(Config::default());

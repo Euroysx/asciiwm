@@ -1,12 +1,3 @@
-//! `focus-nearest <dir>`: the directional search of `center-nearest` with
-//! reveal semantics. A target already fully on screen only takes the keyboard
-//! and the top of the z-order; a clipped one in the focused window's snap
-//! cluster, or overlapping it, pans in only as far as it takes to show it
-//! whole, `outer_gap` in from the edge, and any other parks on
-//! `focus_placement` as a jump does; a bare `navigation.anchors` point still
-//! centers. `center-nearest` itself parks unconditionally — it is the
-//! walk-through for a non-center `focus_placement`.
-
 use asciiwm::config::{Action, BTN_LEFT, Direction};
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
@@ -24,12 +15,8 @@ use super::{
 const GAP_CONFIG: &str = "[snap]\nouter_gap = 20.0\n";
 const GAP: f64 = 20.0;
 
-/// The default `snap.gap`: windows this far apart are one cluster, so a step
-/// between them walks.
 const SNAP_GAP: i32 = 12;
 
-/// Park the viewport at the canvas origin, zoom 1, nothing in flight: the
-/// usable area is then the canvas rect (0,0)–(1920,1080).
 fn origin_view(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.camera = Point::from((0.0, 0.0));
@@ -40,7 +27,6 @@ fn origin_view(f: &mut Fixture) {
     });
 }
 
-/// Map a 300×200 window and put it at `pos` on the canvas.
 fn window_at(f: &mut Fixture, id: ClientId, app_id: &str, pos: (i32, i32)) -> Window {
     sized_window_at(f, id, app_id, pos, (300, 200))
 }
@@ -59,8 +45,6 @@ fn sized_window_at(
     window
 }
 
-/// `a` (300×200) focused at `a_pos` and `b` (`size`) at `b_pos`, in the origin
-/// view with nothing in flight.
 fn focused_a_and_b(
     f: &mut Fixture,
     a_pos: (i32, i32),
@@ -76,8 +60,6 @@ fn focused_a_and_b(
     (a, b)
 }
 
-/// Three windows in a row — `a` at x=100, `b` at x=700, `c` at x=1300 — all
-/// fully inside the origin view, with focus on `a` and nothing in flight.
 fn row_of_three(f: &mut Fixture) -> (Window, Window, Window) {
     let id = f.add_client();
     let a = window_at(f, id, "a", (100, 400));
@@ -98,7 +80,6 @@ fn topmost(f: &mut Fixture) -> Option<Window> {
         .cloned()
 }
 
-/// A visual frame's edges in screen px.
 #[derive(Debug)]
 struct ScreenFrame {
     left: f64,
@@ -116,7 +97,6 @@ impl ScreenFrame {
     }
 }
 
-/// Where `elem`'s visual frame sits on screen at the current camera and zoom.
 fn frame_on_screen(f: &mut Fixture, elem: &StageWindow) -> ScreenFrame {
     let rect = f.state().visual_frame_rect(elem).unwrap();
     let camera = f.state().camera();
@@ -138,8 +118,6 @@ fn assert_near(actual: f64, expected: f64, what: &str) {
     );
 }
 
-/// The scenario the action exists for: every window already on screen, so a
-/// directional step moves the keyboard, not the view.
 #[test]
 fn a_fully_visible_target_takes_focus_without_moving_the_camera() {
     let mut f = Fixture::new();
@@ -165,14 +143,8 @@ fn a_fully_visible_target_takes_focus_without_moving_the_camera() {
     assert_eq!(f.state().camera(), camera, "and the camera stayed put");
 }
 
-/// A target in the focused window's cluster hanging off the viewport edge
-/// still pans in — a half-visible window is never left where it is, matching
-/// click-to-navigate — but only as far as it takes to show it whole,
-/// `outer_gap` in from the edge it hung past. The other axis holds.
 #[test]
 fn a_clipped_target_pans_in_just_far_enough_to_show_it() {
-    // Each target sits off the view's center on the other axis, so a pan that
-    // centered it there would show.
     let cases: [(Direction, (i32, i32), Edge, f64); 4] = [
         (Direction::Right, (1750, 100), |s| s.right, 1920.0 - GAP),
         (Direction::Left, (-130, 700), |s| s.left, GAP),
@@ -183,7 +155,6 @@ fn a_clipped_target_pans_in_just_far_enough_to_show_it() {
         let mut f = Fixture::with_config(config(GAP_CONFIG));
         f.add_output(1, (1920, 1080));
         f.skip_baseline_check();
-        // One snap gap short of b, on the side the step leaves from.
         let (x, y) = b_pos;
         let a_pos = match dir {
             Direction::Right => (x - SNAP_GAP - 300, y),
@@ -222,9 +193,6 @@ fn a_clipped_target_pans_in_just_far_enough_to_show_it() {
     }
 }
 
-/// Two snapped pairs: `a` focused in the middle of the origin view with `a2`
-/// docked under it, and `b` at `b_pos` with `b2` docked to its right. The pairs
-/// sit apart, so a step from `a` to `b` leaves `a`'s cluster.
 fn two_clusters(f: &mut Fixture, b_pos: (i32, i32)) -> Window {
     let id = f.add_client();
     let a = window_at(f, id, "a", (810, 440));
@@ -237,8 +205,6 @@ fn two_clusters(f: &mut Fixture, b_pos: (i32, i32)) -> Window {
     b
 }
 
-/// Where the camera rests after a `center-nearest` step `dir` on the layout
-/// `setup` builds: the `focus_placement` park.
 fn center_nearest_rest(
     setup: impl FnOnce(&mut Fixture) -> Window,
     dir: Direction,
@@ -252,8 +218,6 @@ fn center_nearest_rest(
     f.state().camera()
 }
 
-/// A step out of the focused window's cluster is a jump: a clipped target in
-/// another cluster parks on `focus_placement`, as `center-nearest` lands it.
 #[test]
 fn a_step_to_a_clipped_window_in_another_cluster_parks_it() {
     let mut f = Fixture::new();
@@ -276,9 +240,6 @@ fn a_step_to_a_clipped_window_in_another_cluster_parks_it() {
     assert_near(camera.y, parked.y, "camera y");
 }
 
-/// A clipped target the focused window reaches through its snap cluster is a
-/// walk, though the two aren't neighbours: `m` runs under both, one snap gap
-/// below, and the step scrolls `b` just far enough to show it whole.
 #[test]
 fn a_step_to_a_clipped_window_in_the_same_cluster_pans_minimally() {
     let mut f = Fixture::with_config(config(GAP_CONFIG));
@@ -307,8 +268,6 @@ fn a_step_to_a_clipped_window_in_the_same_cluster_pans_minimally() {
     assert_eq!(f.state().camera().y, camera.y, "the other axis held");
 }
 
-/// A target in another cluster that is already fully on screen takes focus
-/// with no camera move, the jump's park only applying to a clipped one.
 #[test]
 fn a_step_to_a_visible_window_in_another_cluster_only_focuses_it() {
     let mut f = Fixture::new();
@@ -329,8 +288,6 @@ fn a_step_to_a_visible_window_in_another_cluster_only_focuses_it() {
     assert_eq!(f.state().camera(), camera, "and the camera stayed put");
 }
 
-/// `b` with `b2` docked to its right, `b` hanging past the right edge of the
-/// origin view, and nothing focused.
 fn unfocused_pair_past_the_right_edge(f: &mut Fixture) -> Window {
     let id = f.add_client();
     let b = window_at(f, id, "b", (1750, 440));
@@ -341,8 +298,6 @@ fn unfocused_pair_past_the_right_edge(f: &mut Fixture) -> Window {
     b
 }
 
-/// With nothing focused the step starts from the view center and has no
-/// cluster to walk in, so it parks its target like any jump.
 #[test]
 fn a_step_with_nothing_focused_parks_its_target() {
     let mut f = Fixture::new();
@@ -365,8 +320,6 @@ fn a_step_with_nothing_focused_parks_its_target() {
     assert_near(camera.y, parked.y, "camera y");
 }
 
-/// A clipped target overlapping the focused window, with no snap gap joining
-/// them, is related by the overlap alone, so the step walks.
 #[test]
 fn a_step_to_a_clipped_window_overlapping_the_focused_one_pans_minimally() {
     let mut f = Fixture::with_config(config(GAP_CONFIG));
@@ -387,8 +340,6 @@ fn a_step_to_a_clipped_window_overlapping_the_focused_one_pans_minimally() {
     assert_near(frame.right, 1920.0 - GAP, "b's right edge");
 }
 
-/// `two_clusters` with `b` further out, below-right of `a`, and `a`
-/// fullscreen, its client committed to the fullscreen size.
 fn fullscreen_a_and_another_cluster(f: &mut Fixture) -> Window {
     let id = f.add_client();
     let a_surface = map_window(f, id, "a", (300, 200));
@@ -413,9 +364,6 @@ fn fullscreen_a_and_another_cluster(f: &mut Fixture) -> Window {
     b
 }
 
-/// A step out of fullscreen measures the window that left it at the size the
-/// exit restores, not the fullscreen size its client still commits until it
-/// acks: `b` overlaps only that fullscreen-sized frame, so the step parks it.
 #[test]
 fn a_step_out_of_fullscreen_judges_the_cluster_at_the_restored_size() {
     let mut f = Fixture::new();
@@ -435,10 +383,6 @@ fn a_step_out_of_fullscreen_judges_the_cluster_at_the_restored_size() {
     assert_near(camera.y, parked.y, "camera y");
 }
 
-/// A touch swipe exits fullscreen at touch-down and steps on a later motion,
-/// so the client may have answered the exit by then, with a size of its own.
-/// The step then judges the cluster at the frame the window took: `b` is
-/// docked to it, and the step walks.
 #[test]
 fn a_touch_step_after_the_fullscreen_exit_settled_judges_the_live_frame() {
     let mut f = Fixture::with_config(config(GAP_CONFIG));
@@ -449,7 +393,6 @@ fn a_touch_step_after_the_fullscreen_exit_settled_judges_the_live_frame() {
     let a = window_by_app_id(&mut f, "a").unwrap();
     f.state()
         .map_window(StageWindow::Client(a.clone()), (810, 440), false);
-    // One snap gap right of where `a` recenters at the 600 px it will take.
     let b = sized_window_at(&mut f, id, "b", (1260 + SNAP_GAP, 440), (800, 200));
     origin_view(&mut f);
     let serial = SERIAL_COUNTER.next_serial();
@@ -485,9 +428,6 @@ fn a_touch_step_after_the_fullscreen_exit_settled_judges_the_live_frame() {
     assert_near(frame.right, 1920.0 - GAP, "b's right edge");
 }
 
-/// `focus_placement` is where jumps land, not walks: a directional step onto
-/// a clipped window under `"left"` still stops as soon as the window is whole
-/// rather than carrying it across to the left edge.
 #[test]
 fn focus_placement_does_not_move_where_focus_nearest_lands() {
     let mut f = Fixture::with_config(config(&format!("focus_placement = \"left\"\n{GAP_CONFIG}")));
@@ -508,9 +448,6 @@ fn focus_placement_does_not_move_where_focus_nearest_lands() {
     assert_near(frame.right, 1920.0 - GAP, "b's right edge");
 }
 
-/// On an axis where the frame and its two gaps don't fit, the step centers
-/// the target, as a park does on that axis; the other axis still pans
-/// minimally.
 #[test]
 fn a_target_taller_than_the_view_centers_vertically_and_pans_minimally_across() {
     let mut f = Fixture::with_config(config(GAP_CONFIG));
@@ -537,15 +474,11 @@ fn a_target_taller_than_the_view_centers_vertically_and_pans_minimally_across() 
     assert_near(frame.center().y, 540.0, "b's vertical center");
 }
 
-/// The gap is canvas px, like the placement inset: zoomed out to 0.5 it
-/// shows half as wide, and the step leaves the zoom alone.
 #[test]
 fn the_gap_scales_with_zoom() {
     let mut f = Fixture::with_config(config(GAP_CONFIG));
     f.add_output(1, (1920, 1080));
     f.skip_baseline_check();
-    // At zoom 0.5 the view spans canvas (0,0)–(3840,2160); b's right edge at
-    // canvas 4000 hangs past it.
     let (_a, b) = focused_a_and_b(
         &mut f,
         (3700 - SNAP_GAP - 300, 980),
@@ -567,9 +500,6 @@ fn the_gap_scales_with_zoom() {
     assert_near(frame.right, 1920.0 - GAP * 0.5, "b's right edge");
 }
 
-/// `outer_gap` measures to the content edge with the border outside it, so a
-/// border wider than the gap would put the frame's inset past the usable
-/// edge. The step clamps it there, so the frame still lands whole.
 #[test]
 fn a_border_wider_than_the_gap_lands_the_frame_on_the_edge() {
     let mut f = Fixture::with_config(config(
@@ -577,7 +507,6 @@ fn a_border_wider_than_the_gap_lands_the_frame_on_the_edge() {
     ));
     f.add_output(1, (1920, 1080));
     f.skip_baseline_check();
-    // The snap gap runs border to border, each 6 px outside its window.
     let (_a, b) = focused_a_and_b(
         &mut f,
         (1750 - 6 - SNAP_GAP - 6 - 300, 440),
@@ -600,7 +529,6 @@ fn a_border_wider_than_the_gap_lands_the_frame_on_the_edge() {
     assert!(f.state().window_fully_in_viewport(&b));
 }
 
-/// `center-nearest` parks a target that is already fully on screen.
 #[test]
 fn center_nearest_still_parks_a_fully_visible_target() {
     let mut f = Fixture::new();
@@ -626,8 +554,6 @@ fn center_nearest_still_parks_a_fully_visible_target() {
     );
 }
 
-/// `center-nearest` onto a clipped target parks it on `focus_placement`, not
-/// the minimal pan `focus-nearest` takes.
 #[test]
 fn center_nearest_still_parks_a_clipped_target_on_the_placement_point() {
     let mut f = Fixture::with_config(config(&format!("focus_placement = \"left\"\n{GAP_CONFIG}")));
@@ -643,9 +569,6 @@ fn center_nearest_still_parks_a_clipped_target_on_the_placement_point() {
     assert_near(frame.left, GAP, "b's left edge");
 }
 
-/// A bare `navigation.anchors` point is handled as `center-nearest` handles
-/// it: the camera centers on the anchor and focus clears, so the next step
-/// searches from the viewport center — the anchor.
 #[test]
 fn an_anchor_target_centers_and_clears_focus_like_center_nearest() {
     let mut f = Fixture::with_config(config("[navigation]\nanchors = [[2000, -400]]\n"));
@@ -667,7 +590,6 @@ fn an_anchor_target_centers_and_clears_focus_like_center_nearest() {
         .expect("the camera heads for the anchor");
     let zoom = f.state().zoom();
     let vc = f.state().usable_center_screen();
-    // The Y-up anchor (2000, -400) is canvas (2000, 400).
     let on_screen = ((2000.0 - target.x) * zoom, (400.0 - target.y) * zoom);
     assert!(
         (on_screen.0 - vc.x).abs() < 1e-6 && (on_screen.1 - vc.y).abs() < 1e-6,
@@ -675,9 +597,6 @@ fn an_anchor_target_centers_and_clears_focus_like_center_nearest() {
     );
 }
 
-/// An anchor step taken while the view is flying overrides the flight: the
-/// anchor still lands on the viewport center, at the zoom the view is heading
-/// to.
 #[test]
 fn an_anchor_step_during_a_zoom_out_lands_on_the_anchor() {
     let mut f = Fixture::with_config(config("[navigation]\nanchors = [[2000, -400]]\n"));
@@ -707,8 +626,6 @@ fn an_anchor_step_during_a_zoom_out_lands_on_the_anchor() {
     assert_eq!(zoom, heading, "and the zoom-out landed");
 }
 
-/// A suspended stand-in fully on screen is focused in place, the way a live
-/// window is; the camera holds.
 #[test]
 fn a_fully_visible_stand_in_is_focused_in_place() {
     let mut f = Fixture::new();
@@ -741,16 +658,12 @@ fn a_fully_visible_stand_in_is_focused_in_place() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A clipped stand-in pans in like a clipped window: just far enough to show
-/// its frame, `outer_gap` in from the edge. Its content is on screen and only
-/// its title bar hangs off the top, so the pan has to count the bar.
 #[test]
 fn a_clipped_stand_in_pans_in_just_far_enough() {
     let mut f = Fixture::with_config(config(GAP_CONFIG));
     f.add_output(1, (1920, 1080));
     f.skip_baseline_check();
     let id = f.add_client();
-    // One snap gap under the stand-in's body.
     let a = window_at(&mut f, id, "a", (810, 200 + SNAP_GAP));
     origin_view(&mut f);
     let sid = f
@@ -779,9 +692,6 @@ fn a_clipped_stand_in_pans_in_just_far_enough() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A step taken while the previous step's pan is still in flight re-targets
-/// the pan rather than focusing in place, so its target is never left behind
-/// off screen while the camera carries on to the previous one.
 #[test]
 fn a_step_mid_pan_retargets_the_pan_instead_of_focusing_in_place() {
     let mut f = Fixture::new();
@@ -789,7 +699,6 @@ fn a_step_mid_pan_retargets_the_pan_instead_of_focusing_in_place() {
     f.skip_baseline_check();
     let id = f.add_client();
     let a = window_at(&mut f, id, "a", (1300, 400));
-    // Docked to a and wide enough that revealing it clips a.
     let b = sized_window_at(&mut f, id, "b", (1600 + SNAP_GAP, 400), (1700, 200));
     origin_view(&mut f);
     let serial = SERIAL_COUNTER.next_serial();
@@ -801,8 +710,6 @@ fn a_step_mid_pan_retargets_the_pan_instead_of_focusing_in_place() {
         .state()
         .camera_target()
         .expect("the pan toward b is armed");
-    // One frame in: the zoom tick driving a navigation pan has cleared
-    // `camera_target`, though the flight is still under way.
     f.state().tick_viewports(TICK);
     assert_eq!(f.state().camera_target(), None);
     assert!(f.state().zoom_target().is_some(), "still in flight");
@@ -825,16 +732,12 @@ fn a_step_mid_pan_retargets_the_pan_instead_of_focusing_in_place() {
     assert!(!f.state().window_fully_in_viewport(&b));
 }
 
-/// A step out of fullscreen searches from the window that just left it, even
-/// when the restored view clips that window.
 #[test]
 fn a_step_out_of_fullscreen_searches_from_the_window_that_left_it() {
     let mut f = Fixture::new();
     let output = f.add_output(1, (1920, 1080));
     f.skip_baseline_check();
     let id = f.add_client();
-    // From the viewport center (960, 540), c is the nearest window to the
-    // right; from a, only b is.
     let c = window_at(&mut f, id, "c", (1000, 400));
     let a = window_at(&mut f, id, "a", (1750, 400));
     let b = window_at(&mut f, id, "b", (2200, 400));
@@ -858,17 +761,12 @@ fn a_step_out_of_fullscreen_searches_from_the_window_that_left_it() {
     );
 }
 
-/// A window too tall for the view never reads as fully on screen. Once a step
-/// has shown it as fully as it fits, the next step walks on past it rather
-/// than finding it again from the viewport center.
 #[test]
 fn a_walk_steps_on_past_a_window_too_tall_to_show_whole() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     f.skip_baseline_check();
     let id = f.add_client();
-    // One cluster, each window a snap gap from the next; `c` is level with
-    // `t`'s center, where the step from `t` searches.
     let a = window_at(&mut f, id, "a", (1750 - SNAP_GAP - 300, 440));
     let t = sized_window_at(&mut f, id, "t", (1750, -500), (300, 1200));
     let c = window_at(&mut f, id, "c", (2050 + SNAP_GAP, 0));
@@ -888,9 +786,6 @@ fn a_walk_steps_on_past_a_window_too_tall_to_show_whole() {
     assert!(f.state().window_fully_in_viewport(&c));
 }
 
-/// At a fractional zoom, a frame landed flush on the usable edge carries
-/// float rounding from the pan. It still reads as fully on screen, and the
-/// next step walks on from it.
 #[test]
 fn a_frame_revealed_flush_at_a_fractional_zoom_reads_as_on_screen() {
     let mut f = Fixture::with_config(config("[snap]\nouter_gap = 0.0\n"));
@@ -928,9 +823,6 @@ fn a_frame_revealed_flush_at_a_fractional_zoom_reads_as_on_screen() {
     assert_eq!(f.state().focused_window(), Some(c));
 }
 
-/// A step during a zoom animation onto a window still on screen where the
-/// zoom lands takes focus and lets the zoom finish, rather than stopping it
-/// partway.
 #[test]
 fn a_step_during_a_zoom_animation_lets_the_zoom_land() {
     let mut f = Fixture::new();
@@ -954,9 +846,6 @@ fn a_step_during_a_zoom_animation_lets_the_zoom_land() {
     assert!(f.state().window_fully_in_viewport(&b));
 }
 
-/// A step during a zoom-out onto a window clipped where the zoom lands pans at
-/// the zoom the view is heading to, so the zoom lands instead of freezing
-/// where this frame caught it.
 #[test]
 fn a_clipped_step_during_a_zoom_out_lets_the_zoom_land() {
     let mut f = Fixture::new();
@@ -988,16 +877,12 @@ fn a_clipped_step_during_a_zoom_out_lets_the_zoom_land() {
     assert!(f.state().window_fully_in_viewport(&b));
 }
 
-/// Whether a too-big window counts as shown is judged on the frame the reveal
-/// moves: a window whose committed size lags the size it was configured to
-/// still counts once revealed, so the next step walks on past it.
 #[test]
 fn a_walk_steps_on_past_a_too_tall_window_whose_size_lags_its_configure() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     f.skip_baseline_check();
     let id = f.add_client();
-    // Laid out as in `a_walk_steps_on_past_a_window_too_tall_to_show_whole`.
     let a = window_at(&mut f, id, "a", (1750 - SNAP_GAP - 300, 440));
     let t_surface = map_window(&mut f, id, "t", (300, 1200));
     let t = window_by_app_id(&mut f, "t").unwrap();
@@ -1028,9 +913,6 @@ fn a_walk_steps_on_past_a_too_tall_window_whose_size_lags_its_configure() {
     assert_eq!(f.state().focused_window(), Some(c));
 }
 
-/// A second step taken while the first one's pan is still under way searches
-/// from where that pan lands, so it walks on rather than finding the window
-/// the pan is revealing again.
 #[test]
 fn a_quick_second_step_walks_on_from_where_the_first_pan_lands() {
     let mut f = Fixture::new();
@@ -1055,8 +937,6 @@ fn a_quick_second_step_walks_on_from_where_the_first_pan_lands() {
     assert!(f.state().window_fully_in_viewport(&c));
 }
 
-/// A step during a zoom-in onto a window the landing zoom clips pans from
-/// where the zoom lands, and lets it land.
 #[test]
 fn a_step_during_a_zoom_in_pans_from_where_the_zoom_lands() {
     let mut f = Fixture::new();
@@ -1068,8 +948,6 @@ fn a_step_during_a_zoom_in_pans_from_where_the_zoom_lands() {
     origin_view(&mut f);
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&b, serial);
-    // Zoomed to 2 on the viewport center the view spans canvas x 480–1440:
-    // b stays whole, c at 1012–1512 is cut off.
     f.state().zoom_to_anchored(2.0);
     f.state().tick_viewports(TICK);
     assert!(
@@ -1086,13 +964,9 @@ fn a_step_during_a_zoom_in_pans_from_where_the_zoom_lands() {
     assert!(f.state().window_fully_in_viewport(&c));
 }
 
-/// evdev codes, the space `key_press` reports in. Super is the default
-/// `mod_key`.
 const KEY_LEFTMETA: u32 = 125;
 const KEY_LEFTCTRL: u32 = 29;
 
-/// `row_of_three` with focus on the middle window, so a step either way has a
-/// target.
 fn focused_middle_of_three(f: &mut Fixture) -> (Window, Window, Window) {
     let (a, b, c) = row_of_three(f);
     let serial = SERIAL_COUNTER.next_serial();
@@ -1100,9 +974,6 @@ fn focused_middle_of_three(f: &mut Fixture) -> (Window, Window, Window) {
     (a, b, c)
 }
 
-/// A swipe bound to bare `focus-nearest` takes its direction from the swipe in
-/// the bare `center-nearest`'s pan sense: fingers left look right. The target
-/// is on screen, so the view holds — what tells it from `center-nearest`.
 #[test]
 fn a_swipe_bound_to_bare_focus_nearest_steps_against_the_fingers() {
     let mut f = Fixture::with_config(config(
@@ -1124,8 +995,6 @@ fn a_swipe_bound_to_bare_focus_nearest_steps_against_the_fingers() {
     assert_eq!(f.state().camera(), camera);
 }
 
-/// A mod+ctrl drag bound to bare `focus-nearest` steps in the drag's pan sense,
-/// as the bare `center-nearest` drag does.
 #[test]
 fn a_drag_bound_to_bare_focus_nearest_steps_in_the_pan_sense() {
     let mut f = Fixture::with_config(config(
@@ -1142,7 +1011,6 @@ fn a_drag_bound_to_bare_focus_nearest_steps_in_the_pan_sense() {
     key_press(&mut f, KEY_LEFTCTRL);
     press(&mut f, &mouse, BTN_LEFT);
     pointer_relative_motion(&mut f, &mouse, Point::from((40.0, 0.0)));
-    // The grab fires its action from an idle callback.
     f.pump(1);
     release(&mut f, &mouse, BTN_LEFT);
     key_release(&mut f, KEY_LEFTCTRL);

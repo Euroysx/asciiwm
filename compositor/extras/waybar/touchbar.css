@@ -1,5 +1,4 @@
 * {
-    /* Text font first, Nerd Font for the glyphs (Pango falls through per-glyph). */
     font-family: "DejaVu Sans", "Symbols Nerd Font", sans-serif;
     font-size: 20px;
     min-height: 0;
@@ -21,7 +20,6 @@ window#waybar {
     background: transparent;
 }
 
-/* Big tap target for the keyboard toggle */
 #custom-keyboard {
     font-size: 28px;
     padding: 0 26px;

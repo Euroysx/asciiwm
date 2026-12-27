@@ -37,7 +37,6 @@ def measure(stage, awm, log, seconds, move):
     with open(log.name, 'rb') as f:
         f.seek(start)
         text = f.read().decode(errors='replace')
-    # Only the canvas draws with EGL here, so its frames stand out in the protocol log.
     stamps = [1000 * (int(h) * 3600 + int(m) * 60 + float(s)) for h, m, s in
               re.findall(r'\[(\d+):(\d+):([\d.]+)\] \{[^}]*(?:egl|EGL)[^}]*\}\s+-> wl_surface#\d+\.commit', text)]
     gaps = sorted(b - a for a, b in zip(stamps, stamps[1:]) if b > a)

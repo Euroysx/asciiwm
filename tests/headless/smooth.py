@@ -54,7 +54,6 @@ def exercise(tmp, binary, log, pictures):
         assert awm.poll() is None
         print('Scene detail: light, full OK')
 
-        # Each needs the layer-shell library loaded first, from wherever this distribution keeps it.
         for command, layer in ((f'{stage.root}/awmw toggle settings', 'settings'), (f'{stage.root}/launch alt+d', 'menu'),
                                (f'{stage.root}/awmw toggle mission', 'jump')):
             before = set(stage.state()['layers'])

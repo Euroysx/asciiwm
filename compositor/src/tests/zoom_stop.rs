@@ -1,6 +1,3 @@
-//! The stop at native zoom: one zoom gesture (a pinch, a wheel run, a held
-//! key) stops at 1 on its way through, and the next gesture goes on.
-
 use std::time::Instant;
 
 use smithay::backend::input::AxisSource;
@@ -34,8 +31,6 @@ fn fixture(toml: &str, zoom: f64) -> Fixture {
     f
 }
 
-/// `notches` wheel notches at `time`, `time + gap`, ..., upward (`up`: zoom
-/// in) or downward. Returns the time of the last one.
 fn wheel(f: &mut Fixture, up: bool, notches: u32, time: u32, gap: u32) -> u32 {
     let sign = if up { -1.0 } else { 1.0 };
     let mut t = time;
@@ -53,7 +48,6 @@ fn wheel(f: &mut Fixture, up: bool, notches: u32, time: u32, gap: u32) -> u32 {
     t
 }
 
-/// Where the active output's view is heading: its zoom target, or its zoom.
 fn heading_zoom(f: &mut Fixture) -> f64 {
     f.state().landing_view().1
 }
@@ -91,10 +85,6 @@ fn a_wheel_run_from_native_stops_there_on_its_way_back() {
     assert_eq!(heading_zoom(&mut f), 1.0);
 }
 
-/// With `max = 1` a spin in from 1 goes nowhere, and the same run can still
-/// zoom out. The spin in is one event of three notches, as a fast spin
-/// arrives: its unclamped step leaves the 5 % band, so the stop would pick
-/// the side above if it ran before the clamp.
 #[test]
 fn by_default_a_wheel_run_in_from_native_can_still_zoom_out() {
     let mut f = fixture("", 1.0);
@@ -215,14 +205,11 @@ fn a_zoom_key_lands_on_native_and_the_next_press_crosses() {
     assert_eq!(heading_zoom(&mut f), 1.1);
 }
 
-/// Fire the held key's next repeat now, whatever the repeat clock says.
 fn repeat(f: &mut Fixture) {
     f.state().held_action.as_mut().unwrap().2 = Instant::now();
     f.state().apply_key_repeat();
 }
 
-/// Two frames between repeats: the live zoom the repeats build on lags the
-/// target, as it does at the default repeat rate.
 fn repeat_after_two_frames(f: &mut Fixture) {
     f.state().tick_viewports(TICK);
     f.state().tick_viewports(TICK);
@@ -251,8 +238,6 @@ fn a_held_zoom_key_stops_at_native_until_released() {
     key_release(&mut f, KEY_Z);
 }
 
-/// A press that crossed 1 while the live zoom still trails below it: the first
-/// repeat builds on that live zoom, and the gesture is still the one above 1.
 #[test]
 fn a_held_zoom_key_that_crossed_native_keeps_its_side_while_the_view_catches_up() {
     let mut f = zoom_key_fixture(MAX_4, "zoom-in", 0.97);
@@ -267,8 +252,6 @@ fn a_held_zoom_key_that_crossed_native_keeps_its_side_while_the_view_catches_up(
     key_release(&mut f, KEY_Z);
 }
 
-/// A held key's pace, pinned: repeats build on the live zoom, which trails the
-/// target, not on the zoom the view is heading to.
 #[test]
 fn by_default_a_held_zoom_key_keeps_its_pace() {
     let mut f = zoom_key_fixture("", "zoom-out", 1.0);
@@ -332,8 +315,6 @@ fn wheel_notches_bound_to_zoom_in_stop_at_native_until_a_pause() {
     assert_eq!(heading_zoom(&mut f), 1.1);
 }
 
-/// A high-resolution wheel turned slowly: tenth-of-a-notch events 30 ms apart
-/// add up to whole notches about 300 ms apart, longer than the pause.
 #[test]
 fn a_slow_high_resolution_spin_bound_to_zoom_in_is_one_run() {
     let mut f = ctrl_wheel_fixture(0.7);
@@ -352,8 +333,6 @@ fn a_slow_high_resolution_spin_bound_to_zoom_in_is_one_run() {
     assert_eq!(heading_zoom(&mut f), 1.0);
 }
 
-/// Eighth-of-a-notch events 30 ms apart from `time`, upward (`up`: zoom in)
-/// or downward; returns the last one's time.
 fn sub_notch_spin(f: &mut Fixture, up: bool, events: u32, time: u32) -> u32 {
     let sign = if up { -1.0 } else { 1.0 };
     let mut t = time;
@@ -371,8 +350,6 @@ fn sub_notch_spin(f: &mut Fixture, up: bool, events: u32, time: u32) -> u32 {
     t
 }
 
-/// The spin after a pause starts with an event too small to fire a notch; it
-/// is still a new run, free to go past 1.
 #[test]
 fn a_high_resolution_spin_after_a_pause_crosses_native() {
     let mut f = ctrl_wheel_fixture(0.7);
@@ -384,9 +361,6 @@ fn a_high_resolution_spin_after_a_pause_crosses_native() {
     assert!(heading_zoom(&mut f) > 1.0, "got {}", heading_zoom(&mut f));
 }
 
-/// A run that goes in and comes back out by as much, all inside the band, ends
-/// a float step under 1. That is within float noise of 1, which counts as on
-/// it, so the next run is free to cross.
 #[test]
 fn a_wheel_run_that_comes_back_to_native_leaves_the_next_one_free() {
     let mut f = fixture(MAX_4, 1.0);
@@ -403,8 +377,6 @@ fn a_wheel_run_that_comes_back_to_native_leaves_the_next_one_free() {
     assert!(heading_zoom(&mut f) > 1.0, "got {}", heading_zoom(&mut f));
 }
 
-/// At `max = 1` a run that goes out and comes back keeps the float noise it
-/// gathered on the way: the stop leaves the default config's arithmetic alone.
 #[test]
 fn by_default_a_wheel_run_that_comes_back_keeps_its_arithmetic() {
     let mut f = fixture("", 1.0);
@@ -453,9 +425,6 @@ fn a_pinch_ending_just_past_native_lands_on_it() {
     assert_eq!(f.state().zoom(), 1.0);
 }
 
-/// A key flight toward 1 that a pinch interrupts: the pinch starts where the
-/// view was heading, so just short of 1 it starts "at 1" and may go either way;
-/// further off it stops at 1.
 #[test]
 fn a_pinch_interrupting_a_flight_to_native_starts_where_the_view_was_heading() {
     let mut f = fixture(MAX_4, 0.97);
@@ -492,13 +461,10 @@ fn a_pinch_interrupting_a_flight_to_native_starts_where_the_view_was_heading() {
     trackpad_pinch_end(&mut f);
 }
 
-/// A screen point on the row the touch scenarios use.
 fn row_at(x: f64) -> Point<f64, Logical> {
     Point::from((x, 500.0))
 }
 
-/// Two fingers land 300 px apart around the screen centre and spread to most
-/// of its width, 10 ms per step, starting at `time`. They stay down.
 fn spread_two_fingers(f: &mut Fixture, time: u32) {
     touch_down_screen_at(f, row_at(810.0), 0, time);
     touch_down_screen_at(f, row_at(1110.0), 1, time);
@@ -510,7 +476,6 @@ fn spread_two_fingers(f: &mut Fixture, time: u32) {
     }
 }
 
-/// [`spread_two_fingers`], then both lift.
 fn touch_spread(f: &mut Fixture, time: u32) {
     spread_two_fingers(f, time);
     touch_up(f, 0);
@@ -528,8 +493,6 @@ fn a_touch_spread_from_below_stops_at_native_and_the_next_one_crosses() {
     assert!(f.state().zoom() > 1.0, "got {}", f.state().zoom());
 }
 
-/// A touch pinch that cuts into a flight to 1 from just short of it starts
-/// where the view was heading, as a trackpad pinch does.
 #[test]
 fn a_touch_spread_interrupting_a_flight_to_native_goes_past_it() {
     let mut f = fixture(MAX_4, 0.97);
@@ -545,8 +508,6 @@ fn a_touch_spread_interrupting_a_flight_to_native_goes_past_it() {
     assert!(f.state().zoom() > 1.0, "got {}", f.state().zoom());
 }
 
-/// One finger of two lifting ends the pinch: put back down, it starts a new
-/// one.
 #[test]
 fn a_finger_put_back_during_a_touch_pinch_starts_a_new_pinch() {
     let mut f = fixture(MAX_4, 0.6);
@@ -569,10 +530,6 @@ fn a_finger_put_back_during_a_touch_pinch_starts_a_new_pinch() {
     touch_up(&mut f, 1);
 }
 
-/// A finger rests on a window over a view at `zoom` while a zoom-out key sends
-/// the view to 1, a flight that lands first when `settled`. Then two more
-/// fingers land and the three pinch in; returns the zoom the pinch leaves.
-/// `toml` is added to the config.
 fn pinch_in_after_a_zoom_key_under_a_resting_finger(toml: &str, zoom: f64, settled: bool) -> f64 {
     let mut f = zoom_key_fixture(&format!("{MAX_4}{toml}"), "zoom-out", 1.0);
     let id = f.add_client();
@@ -606,8 +563,6 @@ fn pinch_in_after_a_zoom_key_under_a_resting_finger(toml: &str, zoom: f64, settl
     pinched
 }
 
-/// The pinch starts from 1, where the key took the view, not from where the
-/// view was heading when the first finger landed.
 #[test]
 fn a_touch_pinch_after_a_zoom_key_moved_the_view_starts_where_it_went() {
     let zoom = pinch_in_after_a_zoom_key_under_a_resting_finger("", 1.08, true);
@@ -615,11 +570,6 @@ fn a_touch_pinch_after_a_zoom_key_moved_the_view_starts_where_it_went() {
     assert!(zoom < 1.0, "got {zoom}");
 }
 
-/// The key's flight has not run a frame when the pinch starts: the pinch
-/// still starts from where the key sends the view. With the three-finger pan
-/// bound, the pan ends the flight before the first zoomed frame, so only a
-/// pinch on its own meets the flight still armed. From inside the band, where
-/// the live zoom alone picks no side.
 #[test]
 fn a_touch_pinch_before_a_zoom_key_flight_runs_starts_where_it_heads() {
     let pinch_alone = "[touch.anywhere]\n\"3-finger-swipe\" = \"none\"\n";
@@ -658,7 +608,6 @@ fn quick_zoom_presses_compound() {
     assert!((heading - 1.0 / 1.21).abs() < 1e-12, "got {heading}");
 }
 
-/// The usable centre's canvas point once the view settles.
 fn settled_centre(f: &mut Fixture) -> Point<f64, Logical> {
     settle(f);
     f.state().viewport_center_canvas()
@@ -708,7 +657,6 @@ fn msg_camera_and_msg_zoom_sent_together_land_as_with_a_pause() {
     assert_eq!(together.state().zoom(), paused.state().zoom());
 }
 
-/// A fling under way, one frame in.
 fn fling(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.momentum.velocity = Point::from((3000.0, 1500.0));
@@ -717,9 +665,6 @@ fn fling(f: &mut Fixture) {
     f.state().tick_viewports(TICK);
 }
 
-/// Fly the zoom to its landing, checking every frame that the usable centre
-/// stays on `centre`, where the zoom holds it: a fling still running carries
-/// it off until the anchor pulls it back.
 fn assert_the_zoom_holds_the_centre(f: &mut Fixture, centre: Point<f64, Logical>) {
     let live = f.state().zoom();
     let target = f
@@ -778,7 +723,6 @@ fn quick_wheel_notches_bound_to_zoom_out_compound() {
     assert!((heading - 1.0 / 1.21).abs() < 1e-12, "got {heading}");
 }
 
-/// A zoom given as a number is not a gesture: it goes past 1 in one go.
 #[test]
 fn msg_zoom_past_native_lands_there_in_one_go() {
     let mut f = fixture(MAX_4, 0.6);
@@ -789,14 +733,11 @@ fn msg_zoom_past_native_lands_there_in_one_go() {
     assert_eq!(f.state().zoom(), 2.0);
 }
 
-/// The pointer is placed in the view before it magnifies: a magnified view
-/// does not show the canvas point `fixture` puts it on.
 fn magnified(mut f: Fixture, zoom: f64) -> Fixture {
     park_view(&mut f, Point::from((0.0, 0.0)), zoom);
     f
 }
 
-/// Wheel in once on a fresh run, after `toml` replaced the config.
 fn reload_then_wheel_in(f: &mut Fixture, toml: &str) {
     f.state().reload_config_from_contents(toml);
     wheel(f, true, 1, 1000, 0);

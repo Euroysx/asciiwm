@@ -13,7 +13,7 @@ import tempfile
 import time
 
 HERE = Path(__file__).resolve()
-SIZE = 1440, 944  # what drag.c counts on
+SIZE = 1440, 944
 FAKE = '''#!/bin/sh
 echo "${0##*/} $* preload=$LD_PRELOAD renderer=$GSK_RENDERER" >>%s
 case "$*" in alt+d|pick) exec sleep 60;; esac
@@ -93,13 +93,12 @@ def main(binary, pictures=None):
             time.sleep(1)
             picture('rest')
 
-            # Every scene brings its own colour, without a click.
             for scene, accent in (('letters', '#5fd8d0'), ('dragon', None)):
                 s.awm('bg', 'set', scene)
                 before = now()['accent']
                 until(lambda: now()['accent'] == accent if accent else now()['accent'] != before, 'the colour of ' + scene, 8)
 
-            for name in ('launch', 'awm', 'awmw'):  # note what is asked for instead of doing it
+            for name in ('launch', 'awm', 'awmw'):
                 (s.root/name).rename(s.root/(name + '.real'))
                 (s.root/name).write_text(FAKE % done)
                 (s.root/name).chmod(0o755)
@@ -118,7 +117,7 @@ def main(binary, pictures=None):
                 press(n, expect)
             press(5, 'awm shot --copy', 'menu')
             picture('pointer')
-            for n, expect in ((6, 'awmw pick'), (7, 'launch alt+d')):  # these close with a second click
+            for n, expect in ((6, 'awmw pick'), (7, 'launch alt+d')):
                 press(n, expect)
                 press(n, None)
                 press(n, expect)
@@ -132,7 +131,7 @@ def main(binary, pictures=None):
             picture('plain')
             choose(bar_side='bottom')
             until(lambda: now()['ascii'] and now()['corner'][1] + tall <= SIZE[1] - 58, 'the dock over a bar at the bottom')
-            time.sleep(2.5)  # the bar moves
+            time.sleep(2.5)
             picture('bottom')
             press(1, 'launch alt+e')
             choose(bar_side='left')

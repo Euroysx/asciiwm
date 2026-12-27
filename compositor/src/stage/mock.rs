@@ -1,7 +1,3 @@
-//! `TestWindow` — a `Cell`-based mock window for stage unit tests and the
-//! proptest harness. Identity is `Rc` pointer equality, like smithay's
-//! `Window` (Arc identity).
-
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Size};
 use std::cell::{Cell, RefCell};
@@ -11,8 +7,6 @@ use crate::window_ext::WindowExt;
 
 use super::StageElement;
 
-/// Configure requests the stage/compositor sent to this window, recorded for
-/// assertions. Real windows would answer these with a commit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SentConfigure {
     EnterFullscreen(Size<i32, Logical>),
@@ -26,8 +20,6 @@ struct Inner {
     label: u64,
     size: Cell<Size<i32, Logical>>,
     alive: Cell<bool>,
-    /// Models a surfaceless suspended element: alive until dismissed
-    /// (removed), regardless of the backing `alive` cell.
     suspended: Cell<bool>,
     widget: Cell<bool>,
     modal: Cell<bool>,
@@ -69,9 +61,6 @@ impl TestWindow {
         w
     }
 
-    /// A surfaceless suspended element (`StageWindow::Suspended` in
-    /// production): permanently `is_alive`, so it survives `retain_alive`
-    /// even after its former client dies.
     pub fn new_suspended(label: u64) -> Self {
         let w = Self::new(label);
         w.0.suspended.set(true);

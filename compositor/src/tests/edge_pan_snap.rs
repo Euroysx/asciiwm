@@ -1,7 +1,3 @@
-//! A window held in the edge zone while the view pans stays under the pointer
-//! or finger instead of snapping to each window that slides past. Snapping
-//! comes back with the first motion out of the zone.
-
 use smithay::backend::input::{ButtonState, InputTime};
 use smithay::input::pointer::{ButtonEvent, Focus, GrabStartData, MotionEvent};
 use smithay::input::touch::{
@@ -20,22 +16,16 @@ use super::{Fixture, TICK, canvas_loc, config, map_window, park_view, window_by_
 
 const KEY_LEFTALT: u32 = 56;
 
-/// Screen row of every pointer and finger position in this file.
 const ROW: f64 = 450.0;
-/// The held stand-in's size, and the gap a snap leaves between two windows.
 const WIDTH: f64 = 401.0;
 const GAP: f64 = 12.0;
 
-/// The values the snap tests depend on, written out so a changed default cannot
-/// empty them. The latency is long enough that a slow runner never ends the wait
-/// at an edge shared with a monitor.
 const PINNED: &str = "[snap]\ngap = 12.0\ndistance = 24.0\nbreak_force = 32.0\n\n[navigation.edge_pan]\nzone = 100.0\nlatency_ms = 3600000\n";
 
 fn pt(x: f64, y: f64) -> Point<f64, Logical> {
     Point::from((x, y))
 }
 
-/// Canvas point under screen point (`x`, [`ROW`]).
 fn canvas_at(f: &mut Fixture, x: f64) -> Point<f64, Logical> {
     f.state().camera() + pt(x, ROW)
 }
@@ -44,8 +34,6 @@ fn place_at_origin(f: &mut Fixture) {
     park_view(f, pt(0.0, 0.0), 1.0);
 }
 
-/// Three windows whose tops and edges pass within snap distance of a window
-/// held at (1700, 300) while the view pans right under it.
 fn windows_to_slide_past(f: &mut Fixture) {
     for (app_id, at) in [
         ("p1", (2400, 310)),
@@ -59,7 +47,6 @@ fn windows_to_slide_past(f: &mut Fixture) {
     }
 }
 
-/// Where `held` sits relative to a pointer at screen (`pointer_x`, [`ROW`]).
 fn offset_from_pointer(f: &mut Fixture, held: &StageWindow, pointer_x: f64) -> (f64, f64) {
     let loc = f.state().stage.position_of(held).unwrap();
     let camera = f.state().camera();
@@ -73,9 +60,6 @@ fn assert_offset(actual: (f64, f64), expected: (f64, f64), when: &str) {
     );
 }
 
-/// Hold `held` in the right edge zone for 90 ticks with periodic motions inside
-/// it. `move_to` puts the pointer or finger at a screen x on [`ROW`]. Returns
-/// the window's offset from the pointer and the pointer's last x.
 fn hold_in_the_zone(
     f: &mut Fixture,
     held: &StageWindow,
@@ -104,8 +88,6 @@ fn hold_in_the_zone(
     (before, x)
 }
 
-/// A stand-in at `at` grabbed at screen (1100, [`ROW`]) on `output`; the pointer
-/// at screen x puts it at canvas x - 100.
 fn drag_stand_in(f: &mut Fixture, at: (i32, i32), output: Output) -> (SuspendedId, StageWindow) {
     let sid = f
         .state()
@@ -122,7 +104,6 @@ fn drag_stand_in(f: &mut Fixture, at: (i32, i32), output: Output) -> (SuspendedI
     (sid, stand_in)
 }
 
-/// A stand-in for the drag to snap to.
 fn add_target(f: &mut Fixture, at: (i32, i32)) -> SuspendedId {
     f.state()
         .insert_suspended_for_test(2, at, Size::from((301, 301)), "t", "T")
@@ -282,7 +263,6 @@ fn a_snap_is_let_go_by_the_motion_that_enters_the_edge_zone() {
         "precondition: snapped to the target outside the zone"
     );
 
-    // 12 px, inside the break force: only the zone lets the snap go.
     stand_in_pointer_to(&mut f, 1822.0);
     assert_eq!(canvas_x(&mut f, &held), 1722.0);
 

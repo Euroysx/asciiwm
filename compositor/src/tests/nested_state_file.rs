@@ -1,7 +1,3 @@
-//! The state file belongs to the session: only the udev backend gets a
-//! directory for it (`state_file_dir_for`). An instance without one still
-//! feeds its `msg subscribe` clients, which the same writer serves.
-
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -13,7 +9,6 @@ use super::Fixture;
 use super::real::TempDir;
 use crate::ipc::protocol::Request;
 
-/// Lines readable on `stream` right now, without waiting for more.
 fn lines_ready(stream: &mut UnixStream) -> usize {
     stream.set_nonblocking(true).unwrap();
     let mut count = 0;
@@ -29,8 +24,6 @@ fn lines_ready(stream: &mut UnixStream) -> usize {
     count
 }
 
-/// Connect a subscriber and drain its acknowledgement and initial snapshot, so
-/// any line it reads next was pushed afterwards.
 fn subscribe_and_drain(f: &mut Fixture, ipc: &Path) -> UnixStream {
     let mut subscriber = UnixStream::connect(ipc).expect("connect ipc socket");
     let mut line = serde_json::to_vec(&Request::Subscribe).unwrap();
@@ -48,20 +41,15 @@ fn subscribe_and_drain(f: &mut Fixture, ipc: &Path) -> UnixStream {
     subscriber
 }
 
-/// A fixture with one subscriber that has drained its acknowledgement and
-/// initial snapshot, so any line it reads next was pushed by a state change.
 fn subscribed_fixture(socket_dir: &TempDir) -> (Fixture, UnixStream) {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
-    // The writer's camera baseline outlives the scenario by design.
     f.skip_baseline_check();
     let ipc = f.start_ipc(socket_dir.path());
     let subscriber = subscribe_and_drain(&mut f, &ipc);
     (f, subscriber)
 }
 
-/// Move the camera, then let the writer's 100 ms file throttle elapse before
-/// the render loop would call it.
 fn change_state_and_write(f: &mut Fixture) {
     f.state().set_camera(Point::from((700.0, 400.0)));
     std::thread::sleep(Duration::from_millis(110));
@@ -102,7 +90,6 @@ fn a_write_leaves_only_the_state_file_and_the_removal_leaves_nothing() {
     change_state_and_write(&mut f);
     assert_eq!(names_in(state_dir.path()), ["state"]);
 
-    // What an interrupted write of this process leaves behind.
     std::fs::write(
         state_dir
             .path()
@@ -142,9 +129,6 @@ fn another_instances_temp_file_is_neither_used_nor_deleted() {
     }
 }
 
-/// With nothing to write, the writer still records the change as written;
-/// otherwise its dirty checks never settle, and every pass past the throttle
-/// rebuilds the file's content.
 #[test]
 fn an_instance_with_no_state_directory_records_each_change_and_still_feeds_subscribers() {
     let socket_dir = TempDir::new();
@@ -182,9 +166,6 @@ fn an_instance_with_no_state_directory_records_each_change_and_still_feeds_subsc
     );
 }
 
-/// A client that subscribes after the last broadcast, with nothing changed
-/// since, still gets the next broadcast: the repeat of an unchanged state is
-/// suppressed only between subscribers who already hold it.
 #[test]
 fn a_later_subscriber_gets_the_next_event_though_the_state_is_unchanged() {
     let socket_dir = TempDir::new();

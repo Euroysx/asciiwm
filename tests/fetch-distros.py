@@ -25,7 +25,6 @@ import urllib.request
 
 SCRIPT = Path(__file__).resolve().parent.parent / 'bin' / 'awmfetch'
 HUB = 'registry-1.docker.io'
-# name: (image, what the os row has to contain)
 IMAGES = {
     'alma-8': ('almalinux:8', 'AlmaLinux'), 'alma-10': ('almalinux:10', 'AlmaLinux'),
     'alpine-3.3': ('alpine:3.3', 'Alpine'), 'alpine': ('alpine:latest', 'Alpine'), 'alpine-edge': ('alpine:edge', 'Alpine'),
@@ -53,7 +52,6 @@ IMAGES = {
     'void': ('ghcr.io/void-linux/void-glibc-full:latest', 'Void'), 'void-musl': ('ghcr.io/void-linux/void-musl-busybox:latest', 'Void'),
     'wolfi': ('cgr.dev/chainguard/wolfi-base:latest', 'Wolfi'),
 }
-# The distribution's own answer, for the row "packages".
 TRUTH = r'''
 c() { n=$(cat | wc -l); [ "$n" -gt 0 ] && echo "$1 $((n))"; }
 { command -v pacman && pacman -Qq 2>/dev/null | c pacman
@@ -131,7 +129,6 @@ def pull(image, root):
                       if m['platform']['architecture'] == 'amd64' and m['platform']['os'] == 'linux')
         manifest = json.load(get(url + 'manifests/' + digest, headers))
     for layer in manifest['layers']:
-        # The token is for the registry, not for the storage it sends us on to.
         request = urllib.request.Request(url + 'blobs/' + layer['digest'])
         if 'Authorization' in headers:
             request.add_unredirected_header('Authorization', headers['Authorization'])
@@ -182,7 +179,7 @@ def check(name, keep):
         root.mkdir(parents=True)
         try:
             pull(image, root)
-        except Exception as exc:  # a mirror that is away says nothing about the script
+        except Exception as exc:
             return name, None, f'no image: {exc}'
         (keep / (name + '.ok')).touch()
     switch_on(root)

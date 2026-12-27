@@ -18,7 +18,7 @@ from check import until  # noqa: E402
 from rig import Stage, quiet_config  # noqa: E402
 
 SIZE = (1600, 900)
-SCENE = 'torii'  # what a new installation starts with
+SCENE = 'torii'
 FOOT = '''font=DejaVu Sans Mono:size=11
 pad=14x10
 [colors-dark]
@@ -102,23 +102,23 @@ def build(stage):
             ('Zoom out until it makes sense', True), ('Name the places', True), ('Film the tour', False),
             ('Water the plants', False), ('Go outside', False)], 1)]))
 
-    x, y = 0, 0                                                             # BUILD
+    x, y = 0, 0
     d.at(stage.open(term('flight.py', f'exec vim +118 {code}', (860, 640)), 'term'), x-330, y)
     d.at(stage.open(term('git log', 'cd ~/canvas; git log --color --graph --format="%C(yellow)%h %C(reset)%s %C(cyan)%an"; exec sleep 9999', (560, 300)), 'term'), x+430, y+190)
     d.at(stage.open(term('checks', f'cd {REPO}; printf "\\033[1;36m> python -m unittest discover -s tests\\033[0m\\n"; /usr/bin/python3 -B -m unittest discover -s tests 2>&1 | grep -v showing | tail -4; exec sleep 9999', (560, 290)), 'term'), x+430, y-170)
     d.sign('BUILD', x, y+500)
-    x, y = 2700, 60                                                         # PLAN
+    x, y = 2700, 60
     for name, wx, wy in (('todo', -380, 0), ('focus', 0, 30), ('calendar', 390, 0)):
         d.widget(name, x+wx, y+wy)
     d.sign('PLAN', x, y+430)
-    x, y = 120, -1750                                                       # PLAY
+    x, y = 120, -1750
     life = ('av://lavfi:life=s=240x160:mold=12:r=20:ratio=0.12:seed=7:death_color=0x2b4a7a:life_color=0x86e0d1,'
             'scale=720:480:flags=neighbor')
     d.at(stage.open(f'mpv --no-config --osc=no --ao=null --vo=wlshm --title=Life {life}', 'mpv', 25), x-420, y)
     d.widget('calc', x+80, y)
     d.widget('stopwatch', x+440, y)
     d.sign('PLAY', x, y+430)
-    x, y = 2700, -1700                                                      # WATCH
+    x, y = 2700, -1700
     for name, wx, wy in (('sysmon', -370, 0), ('world', 0, 0), ('clock', 340, 40)):
         d.widget(name, x+wx, y+wy)
     d.sign('WATCH', x, y+400)

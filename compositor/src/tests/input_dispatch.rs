@@ -1,12 +1,3 @@
-//! Input driven through the real `process_input_event` entry point with the
-//! synthetic backend (`input_backend`). The sub-handlers are directly callable
-//! but generic over the backend, so a scenario needs a backend impl regardless;
-//! going in at the top then keeps the event whole, which is what the
-//! device-capability gate on a buffered middle click reads. Covered here: that
-//! gate, the hardcoded click-to-focus fallback that runs when no mouse binding
-//! matched, the screen→canvas mapping applied to what a device reports, and the
-//! key-repeat latch a held binding leaves behind.
-
 use std::time::Duration;
 
 use asciiwm::config::{BTN_LEFT, BTN_MIDDLE, Config};
@@ -28,7 +19,6 @@ use super::{
     warnings_during, window_by_app_id,
 };
 
-/// Canvas-space center of `window`'s current geometry.
 fn center_of(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     let pos = f.state().stage.position_of_i32(window).unwrap();
     let size = window.geometry().size;
@@ -38,11 +28,6 @@ fn center_of(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     ))
 }
 
-/// Two windows far enough apart to aim at unambiguously, with focus on the
-/// second and the camera at the canvas origin (so canvas == screen). Auto
-/// placement alone doesn't guarantee where two same-size windows land, and a
-/// freshly mapped window is already focused — so a scenario asking "did this
-/// input move focus?" needs both pinned down. Returns `(first, second)`.
 fn two_windows(f: &mut Fixture, id: ClientId) -> (Window, Window) {
     map_window(f, id, "first", (400, 300));
     let first = window_by_app_id(f, "first").unwrap();
@@ -65,8 +50,6 @@ fn two_windows(f: &mut Fixture, id: ClientId) -> (Window, Window) {
     (first, second)
 }
 
-/// An unmodified left click on a window matches no mouse binding, so it lands in
-/// the hardcoded fallback: raise + focus.
 #[test]
 fn click_focuses_the_window_under_the_pointer() {
     let mut f = Fixture::new();
@@ -90,11 +73,6 @@ fn click_focuses_the_window_under_the_pointer() {
     );
 }
 
-/// A touchpad's middle click may be the tap half of a 3-finger swipe, so it is
-/// held back rather than dispatched. The press-time bookkeeping ahead of the
-/// buffer — held buttons, tap taint, the cancelled navigate/pick/momentum — has
-/// already run; what waits is everything downstream of it. The 300 ms timer
-/// that would release the buffer outlives the scenario, which never pumps it.
 #[test]
 fn touchpad_middle_press_is_buffered() {
     let mut f = Fixture::new();
@@ -118,8 +96,6 @@ fn touchpad_middle_press_is_buffered() {
     );
 }
 
-/// A mouse has no 3-finger swipe to wait for, so its middle click dispatches
-/// immediately — down the same fallback an unmodified click takes.
 #[test]
 fn mouse_middle_press_is_never_buffered() {
     let mut f = Fixture::new();
@@ -147,9 +123,6 @@ fn mouse_middle_press_is_never_buffered() {
     );
 }
 
-/// A finger landing on a window focuses it, down the same fallback a click
-/// takes. The finger is never lifted, so the scenario ends inside smithay's
-/// touch-down grab — the fake has no frame event to close the sequence with.
 #[test]
 fn touch_down_focuses_the_window_under_the_finger() {
     let mut f = Fixture::new();
@@ -173,10 +146,6 @@ fn touch_down_focuses_the_window_under_the_finger() {
     );
 }
 
-/// A hardware cancel revokes what the app holds since the last frame, and the
-/// frame libinput sends right behind it has nothing to close. Neither may warn
-/// — smithay's `cancel` and `frame` each do when they have nothing to act on.
-/// The fake has no frame event, so the frame is the handler's own body.
 #[test]
 fn a_hardware_touch_cancel_and_the_frame_behind_it_log_no_warning() {
     let mut f = Fixture::new();
@@ -186,7 +155,6 @@ fn a_hardware_touch_cancel_and_the_frame_behind_it_log_no_warning() {
     let target = center_of(&mut f, &first);
 
     touch_down(&mut f, target, 0);
-    // Past the holdback: the down is replayed to the app and framed.
     std::thread::sleep(Duration::from_millis(80));
     f.pump(5);
     f.roundtrip(id);
@@ -216,11 +184,6 @@ fn a_hardware_touch_cancel_and_the_frame_behind_it_log_no_warning() {
     );
 }
 
-/// The fake reports raw screen coordinates, so this is what pins down the
-/// screen→canvas mapping the handler puts them through. The expected point is
-/// worked out by hand: running it back through `canvas_to_screen` would let a
-/// bug shared by both directions round-trip clean, and at the default camera
-/// and zoom the mapping is the identity, which any sign flip survives.
 #[test]
 fn absolute_motion_maps_screen_through_camera_and_zoom() {
     let mut f = Fixture::new();
@@ -234,7 +197,6 @@ fn absolute_motion_maps_screen_through_camera_and_zoom() {
 
     pointer_to_screen(&mut f, &FakeDevice::mouse(), Point::from((640.0, 360.0)));
 
-    // canvas = screen / zoom + camera = (640/2 + 300, 360/2 - 200)
     assert_eq!(
         f.state().seat.get_pointer().unwrap().current_location(),
         Point::from((620.0, -20.0)),
@@ -242,8 +204,6 @@ fn absolute_motion_maps_screen_through_camera_and_zoom() {
     );
 }
 
-/// A physical panel mounted flipped mirrors where a finger or cursor lands, so
-/// `Flipped180` maps absolute input to `(x, h - y)`.
 #[test]
 fn a_flipped_panel_mirrors_absolute_input_vertically() {
     let mut f = Fixture::new();
@@ -265,9 +225,6 @@ fn a_flipped_panel_mirrors_absolute_input_vertically() {
     );
 }
 
-/// The nested backend's `Flipped180` only cancels the renderer's Y-flip; it is
-/// not a rotation of the panel, so absolute input must map through as if the
-/// transform were `Normal`.
 #[test]
 fn a_render_only_transform_leaves_absolute_input_unrotated() {
     let mut f = Fixture::new();
@@ -290,10 +247,6 @@ fn a_render_only_transform_leaves_absolute_input_unrotated() {
     );
 }
 
-/// A binding that turns the screen off runs on the press; the release that
-/// follows must not light the panel straight back up. `set_dpms` is inert
-/// without a seat session, so the fixture can only reach the classification the
-/// wake is gated on — the DPMS transition itself is hardware-only.
 #[test]
 fn a_release_is_not_a_reason_to_wake_a_dark_panel() {
     let mouse = FakeDevice::mouse();
@@ -312,14 +265,11 @@ fn a_release_is_not_a_reason_to_wake_a_dark_panel() {
     );
 }
 
-/// evdev codes, the space `key_press` reports in.
 const KEY_Z: u32 = 44;
 const KEY_LEFTCTRL: u32 = 29;
 const KEY_LEFTALT: u32 = 56;
 const KEY_F1: u32 = 59;
 
-/// `z` grows the focused window, and holding it repeats with no initial delay
-/// and 10ms between repeats.
 fn held_grow_config() -> Config {
     config(
         r#"
@@ -332,8 +282,6 @@ fn held_grow_config() -> Config {
     )
 }
 
-/// One repeat, waited out rather than faked: `apply_key_repeat` reads the wall
-/// clock, and the config above puts repeats 10ms apart.
 fn repeat_tick(f: &mut Fixture) {
     std::thread::sleep(Duration::from_millis(15));
     f.state().apply_key_repeat();
@@ -360,9 +308,6 @@ fn releasing_the_key_ends_a_repeated_action() {
     assert_eq!(last_configured(&mut f, id, &surface), (440, 300));
 }
 
-/// A VT switch is the case where the release never arrives — it lands on the VT
-/// we left. Left latched, the action goes on resizing the window at the repeat
-/// rate, redrawing every output per frame, on a session nobody is looking at.
 #[test]
 fn a_vt_switch_ends_a_repeated_action() {
     let mut f = Fixture::with_config(held_grow_config());
@@ -374,8 +319,6 @@ fn a_vt_switch_ends_a_repeated_action() {
     repeat_tick(&mut f);
     assert_eq!(last_configured(&mut f, id, &surface), (440, 300));
 
-    // Ctrl+Alt+F1, which xkb turns into XF86Switch_VT_1. No release follows for
-    // any of the three.
     key_press(&mut f, KEY_LEFTCTRL);
     key_press(&mut f, KEY_LEFTALT);
     key_press(&mut f, KEY_F1);

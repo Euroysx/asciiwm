@@ -1,12 +1,3 @@
-//! A background a long way from the origin is drawn as it is near it. The dot
-//! grid, a tiled image and a baked shader keep their phase against the canvas,
-//! so a scene moved far out by a whole number of the background's periods
-//! draws the same frame, and one moved by any other distance draws the frame
-//! of the scene moved by the remainder only. Every background composes, without
-//! panicking, at any distance.
-//!
-//! `#[ignore]`d like the other GL scenarios; each takes [`gl::lock`] first.
-
 use std::path::Path;
 
 use image::{Rgba, RgbaImage};
@@ -25,25 +16,18 @@ use super::{Fixture, config, gl, map_window_shm, park_view, tick_until_settled, 
 
 const OUTPUT: (u16, u16) = (800, 600);
 const WINDOW: (u16, u16) = (300, 200);
-/// Where the window sits against the camera.
 const WINDOW_AT: (f64, f64) = (200.0, 150.0);
-/// The built-in dot grid's period.
 const DOT: f64 = 80.0;
-/// The tiled image's size; it repeats every twice that (the mirrored block).
 const IMAGE: (u32, u32) = (37, 23);
 
 const DEFAULT: &str = "type = \"default\"";
 
-/// What a frame is checked against: the live frame, a viewport screenshot,
-/// and how many of the frame's elements are baked chunks.
 struct Views {
     frame: RgbaImage,
     screenshot: RgbaImage,
     chunks: usize,
 }
 
-/// A fixture with a renderer and `background` as its `[background]` table,
-/// its one output's camera at `camera`. `None` when this machine has no EGL.
 fn scene(background: &str, camera: Point<f64, Logical>) -> Option<(Fixture, Output)> {
     let renderer = gl::surfaceless_renderer("far background pixels")?;
     let mut f = Fixture::with_config(config(&format!(
@@ -60,14 +44,12 @@ fn scene(background: &str, camera: Point<f64, Logical>) -> Option<(Fixture, Outp
     Some((f, output))
 }
 
-/// An opaque window at [`WINDOW_AT`] past `camera`.
 fn map_window(f: &mut Fixture, camera: Point<f64, Logical>) {
     let id = f.add_client();
     let texels = (i32::from(WINDOW.0), i32::from(WINDOW.1));
     let pixels = solid_bgra(texels.0, texels.1, [0x30, 0x60, 0xC0, 0xFF], false);
     map_window_shm(f, id, "window", WINDOW, texels, &pixels);
     let window = window_by_app_id(f, "window").unwrap();
-    // Mapping may have armed a flight toward the window.
     park_view(f, camera, 1.0);
     let at = CanvasLoc::rounded(camera + Point::from(WINDOW_AT));
     f.state().map_window(window, at, false);
@@ -115,8 +97,6 @@ fn teardown(mut f: Fixture, output: &Output) {
     gl::uninstall(&mut f);
 }
 
-/// The scene with `background`, its camera at `camera`, with a window at
-/// [`WINDOW_AT`] past the camera when `window`.
 fn views_at(background: &str, camera: (f64, f64), window: bool, dir: &Path) -> Option<Views> {
     let camera = Point::from(camera);
     let (mut f, output) = scene(background, camera)?;
@@ -157,12 +137,10 @@ fn assert_same_views(near: &Views, far: &Views, what: &str) {
     );
 }
 
-/// The whole number of `period`s nearest `distance`.
 fn periods_near(distance: f64, period: f64) -> f64 {
     (distance / period).round() * period
 }
 
-/// A 37x23 image with no two texels alike, so any shift shows.
 fn write_image(dir: &Path) -> String {
     let img = RgbaImage::from_fn(IMAGE.0, IMAGE.1, |x, y| {
         Rgba([(x * 6) as u8, (y * 11) as u8, ((x + y) * 3) as u8, 255])
@@ -179,8 +157,6 @@ fn tile_background(dir: &Path, mirror: bool) -> String {
     )
 }
 
-/// `source` written to `dir` as `name`, as a `type = "shader"` table baked by
-/// `cache_shader` when `baked`.
 fn shader_background(dir: &Path, name: &str, source: &str, baked: bool) -> String {
     let path = dir.join(name);
     std::fs::write(&path, source).unwrap();
@@ -190,7 +166,6 @@ fn shader_background(dir: &Path, name: &str, source: &str, baked: bool) -> Strin
     )
 }
 
-/// Stripes fixed to the canvas, with no period the compositor knows.
 const STRIPES: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -202,7 +177,6 @@ void main() {
 }
 "#;
 
-/// A texture shader scrolling its image with the camera.
 const TEXTURED: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -240,8 +214,6 @@ fn a_far_dot_grid_keeps_its_phase_against_a_window() {
     );
 }
 
-/// Under the f32 whole-number limit the dot grid gets the raw camera, over it
-/// the reduced one; both draw the frame of the same phase near the origin.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn the_dot_grid_keeps_its_phase_across_the_f32_limit() {
@@ -303,8 +275,6 @@ fn a_far_tiled_image_keeps_its_phase_against_a_window() {
     }
 }
 
-/// Past 2.2e12 a chunk index leaves i32. The baked dot grid draws there from
-/// its chunks, the same frame as at the origin.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_far_baked_dot_grid_draws_the_frame_at_the_origin() {
@@ -316,8 +286,6 @@ fn a_far_baked_dot_grid_draws_the_frame_at_the_origin() {
         asciiwm::config::DEFAULT_SHADER,
         true,
     );
-    // Whole dot periods and whole coarsest chunks, so the chunks also fall
-    // where they do at the origin.
     let far = periods_near(3e12, 5.0 * 131_072.0);
     assert_eq!(far.rem_euclid(DOT), 0.0);
     let views = |camera| views_at(&background, camera, false, temp.path());
@@ -331,8 +299,6 @@ fn a_far_baked_dot_grid_draws_the_frame_at_the_origin() {
     assert_same_views(&origin, &far, "3e12 out");
 }
 
-/// A baked shader with no known period draws from its chunks there too:
-/// coarse, but drawn.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_far_baked_shader_without_a_period_draws() {
@@ -346,9 +312,6 @@ fn a_far_baked_shader_without_a_period_draws() {
     assert!(far.frame.pixels().all(|p| p[3] == 255), "every pixel drawn");
 }
 
-/// Every background the fixture can set up composes a whole frame at 1e17,
-/// past where chunk indices are exact, and at 1e24, past where an i64 index
-/// would saturate. A baked shader draws live there.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn every_background_composes_at_any_distance() {

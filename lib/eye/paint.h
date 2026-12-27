@@ -1,5 +1,3 @@
-// Everything that turns a pointer position into pixels, and nothing about windows.
-// eye.c puts it under your desktop; web/scene.c runs the same code in a browser.
 #include <cairo/cairo.h>
 #include <math.h>
 #include <stdbool.h>
@@ -69,7 +67,6 @@ static void render(struct slot *s) {
     for (int j = 0; j < h; j += CH)
         for (int i = 0; i < w; i += CW) {
             float x = (i + CW * .5f - w * .5f) * scale, y = (j + CH * .5f - h * .5f) * scale;
-            // Update only cells crossed by the old or new iris. Cache the lids and backdrop.
             if (!first && (fabsf(y) > .42f || (sq(x - before_x) + sq(y - before_y) > .154f &&
                                                sq(x - .4f * gx) + sq(y - .122f * gy) > .154f)))
                 continue;
@@ -141,7 +138,6 @@ static void render(struct slot *s) {
     s->x = .4f * gx;
     s->y = .122f * gy;
 }
-// Feed one pointer sample, 0 to 1 across the output. True when a new frame is due.
 static bool aim(float x, float y) {
     if (mode != EYE)
         return track(x, y) || alive;

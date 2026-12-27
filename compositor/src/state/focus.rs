@@ -1,9 +1,3 @@
-//! FocusTarget newtype — the SeatHandler focus type for keyboard, pointer, and touch.
-//!
-//! Required because `PopupGrab` needs `KeyboardFocus: From<PopupKind>`, and we
-//! can't impl `From<PopupKind> for WlSurface` (orphan rule). All input-target
-//! methods delegate to the inner `WlSurface`.
-
 use std::borrow::Cow;
 
 use smithay::{
@@ -35,26 +29,17 @@ use smithay::{
 
 use crate::state::AsciiWm;
 
-/// What `PointerTarget for FocusTarget` owes a client the pen mutes on `wl_pointer`.
 #[derive(Debug, Default)]
 pub struct PointerMute {
-    /// Buttons whose press was muted, so their release is muted too.
     muted_presses: Vec<u32>,
-    /// Something reached the focus since its last `wl_pointer.frame`.
     frame_owed: bool,
 }
 
-// --- FocusTarget ---
-// Newtype over WlSurface for use as SeatHandler focus types.
-// Required because PopupGrab needs `KeyboardFocus: From<PopupKind>`,
-// and we can't impl `From<PopupKind> for WlSurface` (orphan rule).
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FocusTarget(pub WlSurface);
 
 impl FocusTarget {
-    /// Whether this surface's client has `tool` bound, and so takes the pen on
-    /// tablet-v2 rather than `wl_pointer`.
     pub fn takes_tool(&self, tool: &TabletToolHandle<AsciiWm>) -> bool {
         self.0
             .client()
@@ -62,9 +47,6 @@ impl FocusTarget {
     }
 }
 
-/// Window-level keyboard-focus intent: either a real surface, or a suspended
-/// window (which holds no seat keyboard focus — the actual focus derives to
-/// `None` while a suspended window is the intended target).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FocusIntent {
     Surface(FocusTarget),
@@ -89,8 +71,6 @@ impl WaylandFocus for FocusTarget {
     }
 }
 
-// Delegate all KeyboardTarget methods to the inner WlSurface using
-// fully-qualified syntax to avoid clash with WlSurface::enter() protocol method.
 impl KeyboardTarget<AsciiWm> for FocusTarget {
     fn enter(
         &self,
@@ -277,7 +257,6 @@ impl PointerTarget<AsciiWm> for FocusTarget {
 impl TouchTarget<AsciiWm> for FocusTarget {
     fn down(&self, seat: &Seat<AsciiWm>, data: &mut AsciiWm, event: &TouchDownEvent) {
         data.touch_state.frame_owed = true;
-        // Every down a client gets passes here, at once or from the hold-back.
         data.touch_state
             .record_down_serial(event.slot, event.serial);
         <WlSurface as TouchTarget<AsciiWm>>::down(&self.0, seat, data, event);
@@ -357,12 +336,6 @@ impl TabletToolTarget<AsciiWm> for FocusTarget {
             data,
             tool_descriptor,
         );
-        // smithay drops a client's cursor on the `wl_pointer` leave, which the
-        // re-seat after proximity-out may not send (it is skipped while a grab
-        // holds the pointer); the image its tool set — hidden, for a drawing
-        // canvas — would outlive the pen's visit. A client without the tool
-        // still holds `wl_pointer` and its own cursor, which no pull would set
-        // again.
         if seat
             .tablet_seat()
             .get_tool(tool_descriptor)

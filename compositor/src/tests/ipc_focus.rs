@@ -1,8 +1,3 @@
-//! `asciiwm msg focus <window>` focuses and raises the window, and pans to it
-//! only when it is not already fully on screen. "On screen" is judged where
-//! the view lands, not at the frame a flight still under way happens to be
-//! in, for a live client and for a stand-in alike.
-
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
 
 use crate::ipc::dispatch;
@@ -13,8 +8,6 @@ use super::{
     Fixture, canvas_loc, keyboard_focus, map_window, server_surface, settle, window_by_app_id,
 };
 
-/// Where an unrelated pan flight is heading: far enough right that a window
-/// near the canvas origin is off screen once it lands.
 const FAR_CAMERA: (f64, f64) = (5000.0, 0.0);
 
 fn origin_view(f: &mut Fixture) {
@@ -27,8 +20,6 @@ fn origin_view(f: &mut Fixture) {
     });
 }
 
-/// Start a pan flight toward [`FAR_CAMERA`], and confirm `element` is on screen
-/// now but will not be once the flight lands.
 fn pan_away_from(f: &mut Fixture, element: &StageWindow) {
     f.state().set_camera_target(Some(FAR_CAMERA.into()));
     assert!(
@@ -99,10 +90,6 @@ fn focus_on_a_stand_in_a_pan_flight_is_leaving_behind_pans_to_it() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A toplevel can carry its app_id before its first buffer, so a selector
-/// reaches it while it is drawn nowhere. A keyboard enter there is unusable, so
-/// `msg focus` refuses and the client is never told it is activated; the window
-/// takes the keyboard when it arrives.
 #[test]
 fn focus_on_a_window_that_is_not_on_screen_yet_is_refused() {
     let mut f = Fixture::new();

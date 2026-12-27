@@ -27,15 +27,6 @@ use crate::state::{AsciiWm, FocusTarget, StageWindow, output_state};
 
 use super::touch_recognizer::{Decision, TapOutcome, TouchInput, TouchKind, TouchRecognizer};
 
-/// Logical pixels per millimetre for `output`, used to convert physical gesture
-/// thresholds (dead zone, nav swipe) into the panel's pixel space. Touch points
-/// already arrive in logical px, so only the panel's physical size is needed.
-///
-/// Prefers the touch digitizer's own physical size (`device_mm`) over the output's
-/// EDID: the finger travels across the digitizer, so its mm size is the right
-/// denominator, and cheap USB touch monitors often report a bogus EDID size (e.g. a
-/// cloned ~2× value) while the digitizer reports the truth. Falls back to EDID, then
-/// to ~96 dpi (nested backend, or no usable size anywhere).
 fn output_px_per_mm(output: &Output, device_mm: Option<(f64, f64)>) -> f64 {
     const FALLBACK: f64 = 4.0;
     let Some(mode) = output.current_mode() else {
@@ -47,9 +38,6 @@ fn output_px_per_mm(output: &Output, device_mm: Option<(f64, f64)>) -> f64 {
     let scale = output.current_scale().fractional_scale();
     let mode_area = mode.size.w as f64 * mode.size.h as f64;
 
-    // Density via area (geometric mean of both axes) so axis orientation doesn't
-    // matter — EDID axes align with the panel's native orientation, a digitizer's
-    // may not. `None` on a missing size or an out-of-range (bogus) density.
     let density = |phys_w: f64, phys_h: f64| {
         (phys_w > 0.0 && phys_h > 0.0)
             .then(|| (mode_area / (phys_w * phys_h)).sqrt() / scale)
@@ -63,10 +51,6 @@ fn output_px_per_mm(output: &Output, device_mm: Option<(f64, f64)>) -> f64 {
         .unwrap_or(FALLBACK)
 }
 
-/// Map where the fingers landed within a window to a resize edge via a 3×3 grid
-/// (`origin` is canvas-space, `loc`/`size` are the window's canvas rect). The
-/// center cell — and any window too small for the fingers to land off-center —
-/// falls back to the bottom-right corner.
 pub(crate) fn edge_from_origin(
     origin: Point<f64, Logical>,
     loc: Point<f64, Logical>,
@@ -100,51 +84,23 @@ pub(crate) fn edge_from_origin(
     }
 }
 
-/// Surface focus captured at a slot's touch-down (canvas-origin), for app
-/// forwarding and the escalation replay.
 type SlotFocus = Option<(FocusTarget, Point<f64, Logical>)>;
 
-/// Per-slot state captured at touch-down.
 struct SlotDown {
     focus: SlotFocus,
-    /// (canvas - screen) at down, `Some` only for screen-space targets whose
-    /// frozen focus offset makes smithay expect screen-basis locations.
     screen_delta: Option<Point<f64, Logical>>,
 }
 
-/// Touch grab that owns the whole multi-finger canvas-gesture lifecycle. The
-/// classification — which action each recognized gesture drives — lives in the
-/// clock-free, compositor-free [`TouchRecognizer`]; this adapter converts
-/// canvas↔screen, applies the recognizer's [`Decision`]s against compositor state
-/// (camera, actions, window-grab handoff, holdback delivery), and manages the
-/// per-slot app focus for forwarding. The default bindings reproduce the classic
-/// behavior: app forwarding (1–2 fingers on a window), simultaneous pan + pinch-zoom
-/// (1–2 fingers on empty canvas or 3 fingers anywhere), one-shot 4-finger
-/// navigation, and 3-finger tap / double-tap / double-tap-drag / hold-drag. Set on
-/// the first touch-down; tracks all slots and unsets itself when the last finger
-/// lifts. Parallel to `PanGrab`.
 pub struct TouchGestureGrab {
     start_data: TouchGrabStartData<AsciiWm>,
     output: Output,
-    /// Keyed by slot; the recognizer owns geometry (screen positions), so this
-    /// holds only the per-slot [`SlotDown`] state for app forwarding and the
-    /// escalation replay.
     focus: HashMap<TouchSlot, SlotDown>,
     core: TouchRecognizer,
-    /// Stops the pinch at native zoom on its way through. Built at the first
-    /// zoomed frame, and again when a pinch starts after a lift left one
-    /// finger.
     zoom_detent: Option<canvas::ZoomDetent>,
-    /// The zoom the view was heading to as the first finger landed, and the
-    /// zoom it was at. The first zoomed frame builds from that heading only if
-    /// the zoom has not moved since and nothing is in flight: whatever moved
-    /// the zoom or armed a flight set a heading of its own.
     first_down_heading: Option<(f64, f64)>,
 }
 
 impl TouchGestureGrab {
-    /// `heading_zoom`: the zoom `output`'s view was heading to as the first
-    /// finger landed, read before a touch on empty canvas cancels a flight.
     pub fn new(
         start_data: TouchGrabStartData<AsciiWm>,
         output: Output,
@@ -163,8 +119,6 @@ impl TouchGestureGrab {
         }
     }
 
-    /// Whether two fingers are zooming the view: from the pinch's first
-    /// zoomed frame until fewer than two are down.
     pub fn pinches(&self) -> bool {
         self.zoom_detent.is_some()
     }
@@ -174,9 +128,6 @@ impl TouchGestureGrab {
         (os.camera, os.zoom)
     }
 
-    /// Camera and zoom of the output `slot`'s touchscreen maps to: its canvas
-    /// location was produced through that output's camera, which can differ
-    /// from this grab's.
     fn slot_camera_zoom(&self, data: &AsciiWm, slot: TouchSlot) -> (Point<f64, Logical>, f64) {
         let output = data
             .touch_state
@@ -186,9 +137,6 @@ impl TouchGestureGrab {
         (os.camera, os.zoom)
     }
 
-    /// Hand a translation drag to a window move/resize grab per the resolved
-    /// continuous action. Returns false (keep panning) if it isn't a window-grab
-    /// action or there's no canvas window under the finger.
     fn start_window_grab(
         &mut self,
         action: ContinuousAction,
@@ -207,9 +155,6 @@ impl TouchGestureGrab {
         }
     }
 
-    /// Double-tap-drag: hand off to a touch move grab on the window under the
-    /// dragging finger. `cluster` extends the move to the window's snap-cluster
-    /// (the hold variant). Returns false (and keeps panning) if there's no window.
     fn try_start_move(
         &mut self,
         data: &mut AsciiWm,
@@ -217,9 +162,6 @@ impl TouchGestureGrab {
         event: &MotionEvent,
         cluster: bool,
     ) -> bool {
-        // Pinned windows sit above canvas content and drag in screen space;
-        // cluster doesn't apply (they don't participate in snap), and an
-        // immovable widget stays grab-proof like on the canvas.
         let (camera, zoom) = self.camera_zoom();
         let finger_screen = canvas_to_screen(CanvasPos(event.location), camera, zoom).0;
         if let Some(window) = data.pinned_owner_under(finger_screen) {
@@ -246,8 +188,6 @@ impl TouchGestureGrab {
             slot: event.slot,
             location: event.location,
         };
-        // All current fingers are already down; seed the count so the move grab
-        // stays alive until every one of them lifts.
         let slots = self.core.finger_count();
         let Some(grab) =
             data.build_touch_move_grab(event.location, start, self.output.clone(), slots, cluster)
@@ -258,12 +198,6 @@ impl TouchGestureGrab {
         true
     }
 
-    /// Hold-then-drag resize: pick the edge from where the fingers landed (a 3×3
-    /// grid over the element) and hand off to a touch resize grab. A suspended
-    /// stand-in resizes like a live window — the picker and the grab are both
-    /// element-generic. `snapped` extends the resize to the element's
-    /// snap-cluster. Returns false (and keeps panning) if there's nothing
-    /// resizable under the landing point.
     fn try_start_resize(
         &mut self,
         data: &mut AsciiWm,
@@ -271,15 +205,9 @@ impl TouchGestureGrab {
         event: &MotionEvent,
         snapped: bool,
     ) -> bool {
-        // Use the live finger centroid with the live camera (not the landing
-        // `start_centroid`, which is screen-space and goes stale if a momentum
-        // coast moves the camera during the hold). It's within the dead zone of
-        // the landing point, so the 3×3 cell is unchanged.
         let (camera, zoom) = self.camera_zoom();
         let screen_centroid = self.core.centroid();
 
-        // Pinned windows resize in screen space; `build_touch_resize_grab`
-        // resolves the pinned anchor itself (snapped is moot — no cluster).
         if let Some(window) = data.pinned_owner_under(screen_centroid) {
             if window.widget_is_immovable() {
                 return false;
@@ -321,8 +249,6 @@ impl TouchGestureGrab {
             location: event.location,
         };
         let slots = self.core.finger_count();
-        // The builder raises only after it commits to a grab, so a fall-through
-        // to pan leaves no stray focus change.
         let Some(grab) = data.build_touch_gesture_resize_grab(
             origin,
             start,
@@ -336,9 +262,6 @@ impl TouchGestureGrab {
         true
     }
 
-    /// Deliver the withheld events in order through the inner handle — inside
-    /// grab dispatch the public `TouchHandle` would re-enter the grab and
-    /// panic, and the inner handle forwards without re-processing.
     fn flush_holdback_inner(&self, data: &mut AsciiWm, handle: &mut TouchInnerHandle<'_, AsciiWm>) {
         let Some(buffer) = data.touch_state.holdback.take() else {
             return;
@@ -396,9 +319,6 @@ impl TouchGestureGrab {
         }
     }
 
-    /// Apply the recognizer's continuous-pan decision: scale the raw screen
-    /// centroid delta by `touch_speed` and the live zoom (inverted, like the
-    /// trackpad swipe), then drive the camera.
     fn apply_pan(&self, data: &mut AsciiWm, delta: Point<f64, Logical>, time: u32) {
         let zoom = output_state(&self.output).zoom;
         let pan = Point::from((
@@ -408,12 +328,7 @@ impl TouchGestureGrab {
         data.drift_pan_on(pan, time, &self.output);
     }
 
-    /// Apply the recognizer's zoom decision: turn the spread ratio into a new zoom
-    /// via `zoom_touch_speed`, clamp it, and re-anchor the camera at the screen
-    /// anchor so the point under the fingers stays put.
     fn apply_zoom(&mut self, data: &mut AsciiWm, scale: f64, anchor: Point<f64, Logical>) {
-        // Fullscreen locks the camera and zoom (see `set_camera_on`); a pinch
-        // that started before the fullscreen just goes inert.
         if data.is_output_fullscreen(&self.output) {
             return;
         }
@@ -450,8 +365,6 @@ impl TouchGestureGrab {
         data.update_output_from_camera();
     }
 
-    /// Apply a clean-tap decision: raise+focus the window under the tap, record the
-    /// last 3-finger tap, then fire (or defer) the resolved action.
     fn apply_tap(
         &self,
         data: &mut AsciiWm,
@@ -462,21 +375,6 @@ impl TouchGestureGrab {
         let (camera, zoom) = self.camera_zoom();
         let canvas = screen_to_canvas(ScreenPos(focus_at), camera, zoom).0;
         let serial = SERIAL_COUNTER.next_serial();
-        // Pinned windows hit-test in screen space and the canvas walk skips
-        // them, so check them first. Unlike the move and resize siblings a
-        // pinned widget is not excluded: a tap only raises and focuses, and
-        // every other widget this function reaches gets the same treatment.
-        //
-        // `focus_at` is screen space against `self.output`, captured at grab
-        // start, while `pinned_owner_under` filters pins by the *active*
-        // output. They agree because touch-down sets the active output to the
-        // one under the finger; a pointer motion to another output, or a finger
-        // landing on another touchscreen, between the finger's down and up
-        // would break that.
-        //
-        // A canvas window's drawn border is its window's whatever lies under
-        // it, so it comes before the content beneath; its invisible band does
-        // not.
         let under = data
             .pinned_owner_under(focus_at)
             .or_else(|| match data.decoration_under(canvas) {
@@ -517,10 +415,6 @@ impl TouchGrab<AsciiWm> for TouchGestureGrab {
         }
         let (slot_camera, slot_zoom) = self.slot_camera_zoom(data, event.slot);
         let screen = canvas_to_screen(CanvasPos(event.location), slot_camera, slot_zoom).0;
-        // The hit-test that produced `focus` ran in this same dispatch, so
-        // `pointer_over` still reflects this touch's target. Capture
-        // (canvas - screen) now to rewrite later motion into the screen basis
-        // smithay freezes at down.
         let screen_delta = (focus.is_some() && data.pointer_over.is_screen_space())
             .then(|| event.location - screen);
         self.focus.insert(
@@ -561,18 +455,10 @@ impl TouchGrab<AsciiWm> for TouchGestureGrab {
                     serial: event.serial,
                     time: event.time,
                 }),
-                // Every claim discards first. Claimed fingers belong to the
-                // gesture and may not start a drag.
                 Decision::Discard => {
                     data.discard_touch_holdback();
                     data.touch_state.forget_down_serials();
                 }
-                // Escalation from app-forwarding to a system gesture: revoke the app's
-                // in-flight touch sequence so it sees no dangling points. smithay's touch
-                // cancel skips any slot already framed (current >= pending) — i.e. every
-                // finger that landed in an earlier frame, the common case for a 3-finger
-                // gesture. Replay a no-op motion on those slots first to bump pending past
-                // current, so the cancel that follows actually revokes them.
                 Decision::CancelAppSequence => {
                     let replays: Vec<(TouchSlot, Point<f64, Logical>)> = self
                         .focus
@@ -604,9 +490,6 @@ impl TouchGrab<AsciiWm> for TouchGestureGrab {
                     }
                     handle.cancel(data);
                 }
-                // Stash the exiting window so a nav firing right after can still
-                // anchor to it. Uses the touch output, which may differ from the
-                // active/pointer output.
                 Decision::PreExitFullscreen => {
                     if let Some(window) = data.fullscreen_window_on(&self.output) {
                         data.pre_exited_fullscreen = Some(window);
@@ -641,8 +524,6 @@ impl TouchGrab<AsciiWm> for TouchGestureGrab {
             data.touch_state.last_three_finger_tap,
             data.touch_state.holdback.is_some(),
         );
-        // One finger left cannot pinch: a finger put back starts a new pinch,
-        // free to go past native zoom.
         if self.core.finger_count() < 2 {
             self.zoom_detent = None;
             output_state(&self.output).touch_hand_on = false;
@@ -663,8 +544,6 @@ impl TouchGrab<AsciiWm> for TouchGestureGrab {
                     outcome,
                 } => self.apply_tap(data, focus_at, set_last_tap, outcome),
                 Decision::AdaptiveQuickLift(step) => {
-                    // The last motion re-armed the auto-launch, which would
-                    // fling the pan after the lift.
                     output_state(&self.output).momentum.stop();
                     if let Some(step) = step {
                         data.step_adaptive_pan_on(&self.output, &step);
@@ -708,10 +587,6 @@ impl TouchGrab<AsciiWm> for TouchGestureGrab {
             data.touch_state.holdback.is_some(),
         );
 
-        // smithay froze this slot's focus offset at down, and the inner
-        // handle's motion ignores the focus it is passed, so a screen-space
-        // target only gets correct coords if the delivered location is shifted
-        // into that same screen basis.
         let forward_location = match screen_delta {
             Some(delta) => screen + delta,
             None => event.location,
@@ -776,18 +651,11 @@ impl TouchGrab<AsciiWm> for TouchGestureGrab {
     }
 
     fn unset(&mut self, data: &mut AsciiWm) {
-        // Normally the buffer is already flushed (lift) or discarded (claim)
-        // by now; this catches a grab torn down mid-hold, e.g. on a dead
-        // start-data surface, so a stale timer can't replay into the next
-        // sequence.
         if let Some(buffer) = data.touch_state.holdback.take()
             && let Some(token) = buffer.timer
         {
             data.loop_handle.remove(token);
         }
-        // unset runs on every teardown, including replacement by a move/resize
-        // grab, and after any tap fired — so an unconsumed tier-crossing stash
-        // can't leak into a later unrelated action.
         data.pre_exited_fullscreen = None;
         output_state(&self.output).touch_hand_on = false;
     }

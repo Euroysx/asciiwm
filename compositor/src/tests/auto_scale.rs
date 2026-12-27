@@ -4,7 +4,6 @@ use smithay::output::{Mode, Output};
 use super::output_management::set_enabled;
 use super::*;
 
-/// A 14-inch laptop panel: 1.75 at 2880x1800, 1.25 at 1920x1200.
 const PANEL_MM: (i32, i32) = (301, 188);
 const NATIVE: (u16, u16) = (2880, 1800);
 
@@ -58,7 +57,6 @@ fn a_reload_that_drops_the_scale_lands_on_the_one_for_the_size_and_one_that_adds
         .reload_config_from_contents("[[outputs]]\nname = \"HEADLESS-0\"\nscale = 2.0\n");
     assert_eq!(scale_of(&output), 2.0);
 
-    // Only the udev render loop drains the queued mode pick.
     f.state().pending_mode_changes.clear();
 }
 
@@ -100,7 +98,6 @@ fn a_request_sending_back_a_scale_that_is_no_multiple_of_1_256_leaves_it_as_conf
     let mut f = Fixture::with_config(config("[[outputs]]\nname = \"HEADLESS-0\"\nscale = 1.33\n"));
     let output = f.add_output_sized(0, NATIVE, PANEL_MM);
 
-    // 1.33 is no multiple of 1/256: the head told its tool 1.328125.
     set_scale(&mut f, "HEADLESS-0", 1.328125);
 
     assert_eq!(scale_of(&output), 1.33);
@@ -115,7 +112,6 @@ fn a_reload_that_adds_a_scale_ends_the_following_and_one_that_drops_it_starts_it
         f.state().pending_mode_changes.clear();
     };
 
-    // The same value the rule gives, so only the config can hold it.
     reload(&mut f, "[[outputs]]\nname = \"HEADLESS-0\"\nscale = 1.75\n");
     f.state().mode_landed(&output, lower());
     assert_eq!(scale_of(&output), 1.75);
@@ -175,7 +171,6 @@ fn gap_error(f: &mut Fixture) -> Option<String> {
         .cloned()
 }
 
-/// A panel that guesses 1.25 at the left, a plain 1080p monitor right of it.
 fn gap_fixture(toml: &str) -> Fixture {
     let mut f = Fixture::with_config(config(toml));
     f.add_output_sized(0, ONE_PANEL_1_25, PANEL_MM);
@@ -198,8 +193,6 @@ fn an_automatic_scale_that_cuts_two_outputs_apart_shows_in_the_error_bar() {
 
 #[test]
 fn with_both_scales_automatic_the_message_names_the_output_whose_edge_moved() {
-    // Two 27in 4K panels, both at 1.5: HEADLESS-1's right edge moved away
-    // from HEADLESS-0, whose left edge stayed where it is fixed.
     let mut f = Fixture::with_config(config(
         "[[outputs]]\nname = \"HEADLESS-0\"\nposition = [3840, 0]\n\n\
          [[outputs]]\nname = \"HEADLESS-1\"\nposition = [0, 0]\n",
@@ -230,11 +223,9 @@ fn a_gap_that_is_there_at_scale_1_too_is_not_reported() {
     let mut f = gap_fixture(&POSITIONS_FOR_1.replace("[1920, 0]", "[2100, 0]"));
     assert_eq!(gap_error(&mut f), None);
 
-    // The same outputs, touching at scale 1: the check does report there.
     f.state().reload_config_from_contents(POSITIONS_FOR_1);
     assert!(gap_error(&mut f).is_some());
 
-    // Only the udev render loop drains the queued mode pick.
     f.state().pending_mode_changes.clear();
 }
 
@@ -260,7 +251,6 @@ fn a_reload_that_moves_the_position_to_close_the_gap_clears_the_message() {
 
     assert_eq!(gap_error(&mut f), None);
 
-    // Only the udev render loop drains the queued mode pick.
     f.state().pending_mode_changes.clear();
 }
 
@@ -275,7 +265,6 @@ fn a_reload_that_adds_the_scale_clears_the_message() {
 
     assert_eq!(gap_error(&mut f), None);
 
-    // Only the udev render loop drains the queued mode pick.
     f.state().pending_mode_changes.clear();
 }
 
@@ -326,7 +315,6 @@ fn an_output_on_auto_position_that_no_longer_reaches_a_fixed_one_is_reported() {
 
 #[test]
 fn a_mode_that_brings_a_scale_opens_the_gap_and_one_that_takes_it_away_closes_it() {
-    // 15.6in at 1080p guesses 1, at 1600p 1.5.
     let mut f = Fixture::with_config(config(POSITIONS_FOR_1));
     let panel = f.add_output_sized(0, (1920, 1080), (344, 194));
     f.add_output(1, (1920, 1080));

@@ -63,8 +63,6 @@ def on_activate(app):
     win.present()
 
 
-# NON_UNIQUE so each invocation is its own window (otherwise GTK's
-# single-instance handoff makes the 2nd call activate the 1st and exit).
 app = Gtk.Application(
     application_id="org.asciiwm.Decal", flags=Gio.ApplicationFlags.NON_UNIQUE
 )

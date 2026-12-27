@@ -20,18 +20,9 @@ struct CachedBlurRegionInner {
     pending_dirty: bool,
     dirty: bool,
     hook_registered: bool,
-    /// Non-overlapping rects in surface-local logical coords. `None` = no
-    /// region set (or unset). Empty `Vec` = explicit empty region (client
-    /// opted out of blur).
     rects: Option<Arc<Vec<Rectangle<i32, Logical>>>>,
 }
 
-/// Get the cached blur region for a surface. Lazily recomputes when dirty.
-///
-/// Limitation: this is per-surface. The render path uses the toplevel
-/// wl_surface only, so blur regions on subsurfaces are silently ignored —
-/// matches asciiwm's whole-surface-tree alpha-mask flow today. Most expected
-/// clients (mako, swaync, custom shells) use a single toplevel.
 pub fn get_cached_blur_region(states: &SurfaceData) -> Option<Arc<Vec<Rectangle<i32, Logical>>>> {
     let cache = states
         .data_map
@@ -102,9 +93,6 @@ fn mark_blur_region_pending_dirty(wl_surface: &WlSurface) {
                 }
             });
 
-            // The region-only commit doesn't damage the surface's drawn
-            // content — we have to ask for a redraw explicitly, otherwise
-            // a still surface that swaps its blur rect won't repaint.
             if became_dirty {
                 state.mark_dirty_for_surface(surface);
             }

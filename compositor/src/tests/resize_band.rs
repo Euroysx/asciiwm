@@ -1,7 +1,3 @@
-//! The resize band: `RESIZE_BORDER_WIDTH` screen px wide at every zoom,
-//! outside a window's frame, and split with a neighbour across a shared gap
-//! so it never covers that neighbour's frame.
-
 use asciiwm::config::{BTN_LEFT, BTN_RIGHT};
 use smithay::desktop::Window;
 use smithay::input::pointer::{CursorIcon, CursorImageStatus};
@@ -20,7 +16,6 @@ fn pt(x: f64, y: f64) -> Point<f64, Logical> {
     Point::from((x, y))
 }
 
-/// Hold the active output's view at `camera` and `zoom`.
 fn view(f: &mut Fixture, camera: (f64, f64), zoom: f64) {
     f.state().with_output_state(|os| {
         os.camera = Point::from(camera);
@@ -30,12 +25,10 @@ fn view(f: &mut Fixture, camera: (f64, f64), zoom: f64) {
     });
 }
 
-/// A 400x300 client window parked at canvas `pos`.
 fn window_at(f: &mut Fixture, app_id: &str, pos: (i32, i32)) -> Window {
     window_sized_at(f, app_id, (400, 300), pos)
 }
 
-/// A client window of `size` parked at canvas `pos`.
 fn window_sized_at(f: &mut Fixture, app_id: &str, size: (u16, u16), pos: (i32, i32)) -> Window {
     let id = f.add_client();
     map_window(f, id, app_id, size);
@@ -45,8 +38,6 @@ fn window_sized_at(f: &mut Fixture, app_id: &str, size: (u16, u16), pos: (i32, i
     window
 }
 
-/// The resize cursor the pointer shows once moved onto canvas `at`, or `None`
-/// off every band.
 fn band_cursor_at(f: &mut Fixture, at: Point<f64, Logical>) -> Option<CursorIcon> {
     pointer_to(f, &FakeDevice::mouse(), at);
     shown_resize_cursor(f)
@@ -68,7 +59,6 @@ fn shown_resize_cursor(f: &mut Fixture) -> Option<CursorIcon> {
     }
 }
 
-/// A lone window at (500, 400); its right edge is at x = 900.
 fn lone_window() -> Fixture {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
@@ -117,9 +107,6 @@ fn zoomed_in_the_band_shrinks_on_the_canvas() {
     assert_eq!(band_cursor_at(&mut f, pt(902.0, 550.0)), None);
 }
 
-/// Two windows a snap gap apart at zoom 0.5, where each band crosses the
-/// whole gap: which band shows at `x` on the gap's mid-height, with the left
-/// window on top or the right one.
 fn gap_band_at(x: f64, left_on_top: bool) -> Option<CursorIcon> {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
@@ -153,8 +140,6 @@ fn the_middle_of_a_shared_gap_goes_to_the_higher_window() {
     assert_eq!(gap_band_at(406.0, false), Some(CursorIcon::WResize));
 }
 
-/// Three windows around a junction of snap gaps, `top` raised over the
-/// others: which band shows at `at`.
 fn junction_band_at(at: Point<f64, Logical>, top: &str) -> Option<CursorIcon> {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
@@ -167,8 +152,6 @@ fn junction_band_at(at: Point<f64, Logical>, top: &str) -> Option<CursorIcon> {
     band_cursor_at(&mut f, at)
 }
 
-/// Each point has exactly one owner: the nearest window, or at a three-way
-/// tie the highest.
 #[test]
 fn around_a_junction_of_three_the_nearest_owns_and_a_tie_goes_to_the_highest() {
     for top in ["a", "b", "c"] {
@@ -194,9 +177,6 @@ fn around_a_junction_of_three_the_nearest_owns_and_a_tie_goes_to_the_highest() {
     assert_eq!(junction_band_at(tie, "c"), Some(CursorIcon::NResize));
 }
 
-/// A dialog's band reaching past its parent's edge, beside the parent's
-/// neighbour: that neighbour is nearer the point, but its own band would lose
-/// it to the parent's frame, so it does not take it from the dialog.
 #[test]
 fn a_neighbour_takes_by_distance_only_a_point_it_would_own() {
     let mut f = Fixture::new();
@@ -217,8 +197,6 @@ fn a_neighbour_takes_by_distance_only_a_point_it_would_own() {
     release(&mut f, &FakeDevice::mouse(), BTN_LEFT);
 }
 
-/// An immovable widget cannot be resized by hand, in our frame or not: it has
-/// no band, so it takes none of a neighbour's and shows no resize cursor.
 #[test]
 fn an_immovable_widget_in_our_frame_has_no_band() {
     let mut f = Fixture::with_config(config(
@@ -246,8 +224,6 @@ widget = true
     );
 }
 
-/// A window before its first buffer sits on the stage as an empty frame: it
-/// has no band and takes none of a neighbour's.
 #[test]
 fn a_window_not_on_screen_yet_is_nobodys_neighbour() {
     let mut f = Fixture::new();
@@ -269,8 +245,6 @@ fn a_window_not_on_screen_yet_is_nobodys_neighbour() {
     );
 }
 
-/// Two windows beside each other with a 4 px gap, the right one on top: its
-/// band at zoom 1 reaches 4 px into the left one's frame, at x in [396, 400).
 fn band_over_a_neighbour() -> (Fixture, Window, Window) {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
@@ -317,8 +291,6 @@ fn a_window_with_a_neighbour_on_one_side_keeps_its_full_band_on_the_others() {
     );
 }
 
-/// A window stacked on another keeps the z-order answer: its band over the
-/// lower window's content is still its own.
 #[test]
 fn a_band_over_a_window_it_is_stacked_on_still_resizes() {
     let mut f = Fixture::new();
@@ -463,10 +435,6 @@ fn on_two_outputs_at_different_zooms_the_band_is_eight_screen_px_on_each() {
     );
 }
 
-/// A finger on the second output, at zoom 2 there and 0.5 on the first: the
-/// band it meets is 8 screen px at the second's zoom. Read through what a
-/// tap focuses, since a finger cannot drag a band: on the higher window's
-/// band the lower window beneath it stays unfocused.
 #[test]
 fn a_finger_on_a_second_output_meets_that_outputs_band() {
     let (mut f, first, second) = super::touch_output::two_panels();
@@ -484,18 +452,15 @@ fn a_finger_on_a_second_output_meets_that_outputs_band() {
     }
     let panel = super::touch_output::right_panel();
 
-    // Canvas (3097, 250), 3 px left of top's edge: 6 screen px at zoom 2.
     touch_down_screen_from(&mut f, &panel, pt(194.0, 500.0), 0, 1000);
     touch_up_from(&mut f, &panel, 0);
     assert!(!is_activated(&under), "3 canvas px out is top's band");
 
-    // Canvas (3094, 250): 12 screen px, under's content.
     touch_down_screen_from(&mut f, &panel, pt(188.0, 500.0), 0, 5000);
     touch_up_from(&mut f, &panel, 0);
     assert!(is_activated(&under), "6 canvas px out is past the band");
 }
 
-/// A pin lives in screen space, so its band is 8 screen px whatever the zoom.
 #[test]
 fn a_pinned_windows_band_ignores_the_zoom() {
     let mut f = Fixture::with_config(config(
@@ -546,8 +511,6 @@ fn with_pick_mode_off_the_band_stays_outside_however_far_out() {
     assert_eq!(band_cursor_at(&mut f, pt(880.0, 550.0)), None);
 }
 
-/// A zoom moves the band under a cursor that never moved, and the pull that
-/// follows the zoom must show it.
 #[test]
 fn the_cursor_follows_the_band_when_a_zoom_moves_it_under_a_resting_pointer() {
     let mut f = lone_window();

@@ -1,6 +1,3 @@
-/// Generates the 13 forwarding methods that every PointerGrab impl needs
-/// but never customizes. Each grab only provides custom `motion()` and `button()`.
-/// Assumes `self.start_data: GrabStartData<AsciiWm>`.
 macro_rules! forward_pointer_grab_methods {
     () => {
         fn relative_motion(
@@ -112,16 +109,6 @@ macro_rules! forward_pointer_grab_methods {
 }
 pub(crate) use forward_pointer_grab_methods;
 
-/// Map `element` at `pos` on behalf of a drag, ending the animation entry the
-/// drag is taking its geometry away from, and telling `end_fill_and_reaim`
-/// that the user put it there — but only when the map actually moves it.
-///
-/// Neither at grab install nor on the first motion event: the SSD title bar
-/// installs a `MoveGrab` on every left press, and `warp_pointer` delivers a
-/// camera animation's compensating motion straight into a live grab, so either
-/// would take down an entry that nothing has displaced yet. Waiting for the
-/// geometry to actually change costs one frame of the drag and the entry
-/// fighting each other, which beats popping a plain focus click's open fade.
 pub(crate) fn drag_map_window(
     data: &mut crate::state::AsciiWm,
     element: crate::state::StageWindow,

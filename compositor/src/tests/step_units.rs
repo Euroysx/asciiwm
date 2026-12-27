@@ -1,7 +1,3 @@
-//! `nudge_step` and `resize_step` are screen px: a step covers `step / zoom`
-//! canvas px at the zoom the view showing the element lands at, never rounds
-//! down to nothing, and a step of 0 stays a no-op.
-
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Point, SERIAL_COUNTER};
@@ -15,9 +11,6 @@ use super::{
 use crate::state::{StageWindow, output_state};
 use asciiwm::config::{Action, Direction};
 
-/// Park the viewport at the origin at `zoom` with nothing in flight, so the
-/// landing zoom is `zoom` rather than the `Some(1.0)` a map leaves behind. A
-/// zoom above 1 is reachable only this way: input clamps to the default `max` of 1.
 fn park_view(f: &mut Fixture, zoom: f64) {
     f.state().with_output_state(|os| {
         os.camera = Point::from((0.0, 0.0));
@@ -59,8 +52,6 @@ fn act(f: &mut Fixture, action: Action) {
     f.state().execute_action(&action);
 }
 
-/// One focused 400x300 window at (100, 100) on a 1920x1080 output parked at
-/// `zoom`.
 fn scene(toml: &str, zoom: f64) -> (Fixture, ClientId, Window, ClientSurface) {
     scene_sized(toml, zoom, (400, 300))
 }
@@ -87,7 +78,6 @@ fn moved_by(f: &mut Fixture, window: &Window, from: (i32, i32)) -> (i32, i32) {
     (now.x - from.0, now.y - from.1)
 }
 
-/// Zoomed out a step covers more canvas, zoomed in less, the same on screen.
 #[test]
 fn nudge_window_moves_step_over_zoom_canvas_px() {
     for (zoom, step) in [(0.5, 40), (1.0, 20), (2.0, 10)] {
@@ -103,9 +93,6 @@ fn nudge_window_moves_step_over_zoom_canvas_px() {
     }
 }
 
-/// The diagonal converts the step to canvas px first, then projects it: 5 px
-/// at zoom 0.5 is 10 canvas px, 7 per axis, where projecting first would
-/// round to 4 screen px, 8 canvas.
 #[test]
 fn nudge_window_diagonal_projects_the_canvas_step() {
     let (mut f, _, a, _) = scene("[navigation]\nnudge_step = 5\n", 0.5);
@@ -113,8 +100,6 @@ fn nudge_window_diagonal_projects_the_canvas_step() {
     assert_eq!(moved_by(&mut f, &a, (100, 100)), (7, 7));
 }
 
-/// 7 px at zoom 2 rounds to 4 canvas px, 3 per axis, where dividing the
-/// projected step by the zoom would give 2.
 #[test]
 fn nudge_window_diagonal_at_zoom_two_projects_the_canvas_step() {
     let (mut f, _, a, _) = scene("[navigation]\nnudge_step = 7\n", 2.0);
@@ -122,7 +107,6 @@ fn nudge_window_diagonal_at_zoom_two_projects_the_canvas_step() {
     assert_eq!(moved_by(&mut f, &a, (100, 100)), (-3, -3));
 }
 
-/// The nudge fallback steps in screen px like `nudge-window`.
 #[test]
 fn move_to_snap_without_a_stop_moves_step_over_zoom_canvas_px() {
     for (zoom, step) in [(0.5, 40), (1.0, 20), (2.0, 10)] {
@@ -138,8 +122,6 @@ fn move_to_snap_without_a_stop_moves_step_over_zoom_canvas_px() {
     }
 }
 
-/// Both directions of a resize step convert alike: a shrink keeps its sign
-/// through the conversion rather than clamping up to a 1 px grow.
 #[test]
 fn grow_and_shrink_window_change_size_by_step_over_zoom() {
     for (zoom, step) in [(0.5, 40), (1.0, 20), (2.0, 10)] {
@@ -160,7 +142,6 @@ fn grow_and_shrink_window_change_size_by_step_over_zoom() {
     }
 }
 
-/// The shrink fallback steps in screen px like `shrink-window`.
 #[test]
 fn resize_to_snap_shrinks_by_step_over_zoom_with_no_stop_inside() {
     for (zoom, step) in [(0.5, 40), (2.0, 10)] {
@@ -181,8 +162,6 @@ fn resize_to_snap_shrinks_by_step_over_zoom_with_no_stop_inside() {
     }
 }
 
-/// A zoom out armed but barely ticked: the live zoom is still between 1 and
-/// the target, and a step must already be sized for the target.
 fn zoom_out_in_flight(toml: &str) -> (Fixture, ClientId, Window, ClientSurface, f64) {
     let (mut f, id, a, surface) = scene(toml, 1.0);
     act(&mut f, Action::ZoomOut);
@@ -213,7 +192,6 @@ fn grow_window_mid_zoom_flight_uses_the_target_zoom() {
     assert_eq!(last_configured(&mut f, id, &surface), (440, 300));
 }
 
-/// A quarter px rounds to nothing, but a configured step always moves.
 #[test]
 fn a_one_px_nudge_step_still_moves_one_canvas_px_at_high_zoom() {
     let (mut f, _, a, _) = scene_sized("[navigation]\nnudge_step = 1\n", 4.0, (200, 100));
@@ -223,7 +201,6 @@ fn a_one_px_nudge_step_still_moves_one_canvas_px_at_high_zoom() {
     assert_eq!(moved_by(&mut f, &a, (100, 100)), (1, 1), "move-to-snap");
 }
 
-/// As for the nudge, for both resize steps.
 #[test]
 fn a_one_px_resize_step_still_resizes_one_canvas_px_at_high_zoom() {
     let (mut f, id, _, surface) = scene_sized("[navigation]\nresize_step = 1\n", 4.0, (200, 100));
@@ -238,7 +215,6 @@ fn a_one_px_resize_step_still_resizes_one_canvas_px_at_high_zoom() {
     );
 }
 
-/// The at-least-1 clamp never turns a configured 0 into a step.
 #[test]
 fn a_zero_nudge_step_moves_nothing_zoomed_out() {
     let (mut f, _, a, _) = scene("[navigation]\nnudge_step = 0\n", 0.5);
@@ -270,8 +246,6 @@ fn two_outputs(toml: &str) -> (Fixture, Output, Output, Window) {
     (f, first, second, window)
 }
 
-/// Both views show the window; the active output's zoom wins over the one
-/// registered first.
 #[test]
 fn nudge_prefers_the_active_output_when_it_shows_the_window() {
     let (mut f, first, second, a) = two_outputs(NUDGE_20);
@@ -281,8 +255,6 @@ fn nudge_prefers_the_active_output_when_it_shows_the_window() {
     assert_eq!(moved_by(&mut f, &a, (100, 100)), (40, 0));
 }
 
-/// The active output looks elsewhere, so the output that does show the window
-/// sizes the step.
 #[test]
 fn nudge_uses_the_output_showing_the_window_when_the_active_one_does_not() {
     let (mut f, first, second, a) = two_outputs(NUDGE_20);
@@ -292,8 +264,6 @@ fn nudge_uses_the_output_showing_the_window_when_the_active_one_does_not() {
     assert_eq!(moved_by(&mut f, &a, (100, 100)), (40, 0));
 }
 
-/// The active output counts as showing the window where its pan lands, not
-/// where this frame caught it: a held key outruns the camera riding it.
 #[test]
 fn nudge_judges_the_active_output_where_its_pan_lands() {
     let (mut f, first, second, a) = two_outputs(NUDGE_20);
@@ -304,10 +274,6 @@ fn nudge_judges_the_active_output_where_its_pan_lands() {
     assert_eq!(moved_by(&mut f, &a, (100, 100)), (40, 0));
 }
 
-/// The window is judged at the size its placement assumes, as move-to-snap
-/// frames it: asked to shrink from 2000 to 400 wide and not yet acked, its
-/// centre is at x 1200, which the active output shows, not at the committed
-/// 2000, which only the other one does.
 #[test]
 fn the_active_output_is_judged_at_the_size_the_placement_assumes() {
     let mut f = Fixture::with_config(config(

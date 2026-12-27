@@ -1,14 +1,9 @@
-//! What a child spawned through `spawn_command` gets from the compositor: the
-//! open-file limit asciiwm started with, not the one it raised for itself, no
-//! fd asciiwm left open, and the compositor's own session.
-
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use super::fixture::Fixture;
 use super::real::TempDir;
 
-/// Run `cmd` through `spawn_command` and return what it printed.
 fn output_of(cmd: &str) -> String {
     output_with_env(cmd, &HashMap::new())
 }
@@ -41,7 +36,6 @@ fn nofile() -> libc::rlimit {
         rlim_cur: 0,
         rlim_max: 0,
     };
-    // SAFETY: getrlimit only writes the struct it is handed.
     assert_eq!(
         unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut rlim) },
         0
@@ -52,15 +46,12 @@ fn nofile() -> libc::rlimit {
 #[test]
 fn a_child_gets_the_open_file_limit_asciiwm_started_with() {
     let _limit = super::fd_exhaustion::hold_nofile_limit();
-    // Start one under the hard limit, so the raise shows whatever this machine
-    // hands the test.
     let hard = nofile().rlim_max;
     let started = hard - 1;
     let lowered = libc::rlimit {
         rlim_cur: started,
         rlim_max: hard,
     };
-    // SAFETY: setrlimit only reads the struct it is handed.
     assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lowered) }, 0);
 
     crate::state::raise_nofile_limit();
@@ -75,13 +66,10 @@ fn a_child_gets_the_open_file_limit_asciiwm_started_with() {
 #[test]
 fn a_child_inherits_no_fd_the_compositor_left_open() {
     let file = std::fs::File::open("/dev/null").unwrap();
-    // A dup drops CLOEXEC, like an fd a library opened without it.
-    // SAFETY: duplicating a valid open fd.
     let leaky = unsafe { libc::dup(std::os::fd::AsRawFd::as_raw_fd(&file)) };
     assert!(leaky > 2);
 
     let fds = output_of("ls /proc/$$/fd");
-    // SAFETY: closing the fd dup'd above, which nothing else owns.
     unsafe { libc::close(leaky) };
     assert!(
         !fds.lines().any(|fd| fd.trim() == leaky.to_string()),
@@ -89,15 +77,11 @@ fn a_child_inherits_no_fd_the_compositor_left_open() {
     );
 }
 
-/// The session field of a `/proc/<pid>/stat` line.
 fn session_of(stat: &str) -> String {
-    // `pid (comm) state ppid pgrp session ...`; comm may hold spaces.
     let after_comm = &stat[stat.rfind(')').unwrap() + 1..];
     after_comm.split_whitespace().nth(3).unwrap().to_owned()
 }
 
-/// A child left in the compositor's session is hung up with it, so a TTY
-/// logout still ends autostarted daemons.
 #[test]
 fn a_child_stays_in_the_compositors_session() {
     let child = output_of("cat /proc/$$/stat");

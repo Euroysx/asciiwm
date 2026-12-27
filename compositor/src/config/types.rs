@@ -14,8 +14,6 @@ pub const BTN_EXTRA: u32 = 0x114;
 pub const BTN_FORWARD: u32 = 0x115;
 pub const BTN_BACK: u32 = 0x116;
 
-/// Every mouse button a binding can name, by its config spelling. The parser
-/// and the bindings listing both read it, so the two cannot disagree.
 pub const MOUSE_BUTTONS: &[(&str, u32)] = &[
     ("left", BTN_LEFT),
     ("right", BTN_RIGHT),
@@ -36,7 +34,6 @@ pub enum Direction {
     DownRight,
 }
 
-/// Cycle relative to the active keyboard layout, or jump to a keymap index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayoutSwitch {
     Next,
@@ -45,7 +42,6 @@ pub enum LayoutSwitch {
 }
 
 impl Direction {
-    /// Normalized direction vector for this direction.
     pub fn to_unit_vec(&self) -> (f64, f64) {
         match self {
             Direction::Up => (0.0, -1.0),
@@ -104,19 +100,14 @@ pub enum Action {
     Quit,
 }
 
-/// Desired trackpad send-events state, as set by `set-trackpad`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TrackpadState {
-    /// Flip between enabled and disabled.
     Toggle,
-    /// Force the trackpad enabled.
     On,
-    /// Force the trackpad disabled.
     Off,
 }
 
 impl Action {
-    /// Actions that should auto-repeat when their key is held.
     pub fn is_repeatable(&self) -> bool {
         matches!(
             self,
@@ -134,8 +125,6 @@ impl Action {
         )
     }
 
-    /// Actions the fullscreen guard lets run in place — everything else
-    /// exits fullscreen before executing.
     pub fn runs_during_fullscreen(&self) -> bool {
         matches!(
             self,
@@ -148,14 +137,10 @@ impl Action {
                 | Action::SetTrackpad(_)
                 | Action::SendToOutput(_)
                 | Action::ToggleDecoration(_)
-                // Its session write saves the windowed rect from the fullscreen
-                // record, which an exit would drop before the client resizes.
                 | Action::Quit
         )
     }
 
-    /// Whether dispatching this during fullscreen ends it — either the guard
-    /// exits first, or the action itself does (ToggleFullscreen).
     pub fn ends_fullscreen(&self) -> bool {
         !self.runs_during_fullscreen() || matches!(self, Action::ToggleFullscreen)
     }
@@ -167,8 +152,6 @@ pub struct Modifiers {
     pub alt: bool,
     pub shift: bool,
     pub logo: bool,
-    /// xkb's Mod3 slot. smithay surfaces it under the (misnamed)
-    /// `iso_level5_shift` field of `ModifiersState`.
     pub mod3: bool,
 }
 
@@ -195,7 +178,6 @@ impl Modifiers {
         *self == Self::EMPTY
     }
 
-    /// Accumulates the high-water mark of a held chord for tap-modifier bindings.
     pub fn union(&self, other: &Self) -> Self {
         Self {
             ctrl: self.ctrl || other.ctrl,
@@ -206,8 +188,6 @@ impl Modifiers {
         }
     }
 
-    /// True if every modifier set in `self` is currently held in `state`. The
-    /// Alt-Tab cycle commits once its hold modifier is no longer all held.
     pub fn all_held(&self, state: &ModifiersState) -> bool {
         (!self.ctrl || state.ctrl)
             && (!self.alt || state.alt)
@@ -217,7 +197,6 @@ impl Modifiers {
     }
 }
 
-/// Which physical key acts as the window-manager modifier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModKey {
     Alt,
@@ -225,23 +204,15 @@ pub enum ModKey {
     Mod3,
 }
 
-/// How a new window is placed on the canvas when no window rule positions it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum WindowPlacement {
-    /// Center on the active output's viewport (and trigger navigate-to).
     Center,
-    /// Center on the cursor, clamped to the active output's usable canvas rect.
-    /// Skips the auto-navigate so the camera stays where the user pointed.
     Cursor,
-    /// Snap-place adjacent to the focused window's cluster: try focused's
-    /// edges (CW from viewport-nearest), then BFS to neighbors. Falls back
-    /// to `Center` when no focused window or no valid placement was found.
     #[default]
     Auto,
 }
 
 impl ModKey {
-    /// Base modifier pattern with only the WM mod key set.
     pub(crate) fn base(self) -> Modifiers {
         match self {
             ModKey::Alt => Modifiers {
@@ -259,7 +230,6 @@ impl ModKey {
         }
     }
 
-    /// Check if this mod key is pressed in the given modifier state.
     pub fn is_pressed(self, state: &ModifiersState) -> bool {
         match self {
             ModKey::Alt => state.alt,
@@ -276,9 +246,6 @@ pub struct KeyCombo {
 }
 
 impl KeyCombo {
-    /// Normalize keysym quirks so bindings match intuitively:
-    /// - Uppercase letters (A-Z) → lowercase (a-z), Shift untouched
-    /// - ISO_Left_Tab → Tab + Shift (XKB emits ISO_Left_Tab for Shift+Tab)
     pub fn normalize(&mut self) {
         use smithay::input::keyboard::keysyms;
         let raw = self.sym.raw();
@@ -303,17 +270,11 @@ pub enum MouseTrigger {
     Button(u32),
     TrackpadScroll,
     WheelScroll,
-    /// One discrete wheel notch away from the user. Unlike WheelScroll
-    /// (continuous pan/zoom), notch triggers can run any Action.
     WheelUp,
-    /// One discrete wheel notch toward the user.
     WheelDown,
 }
 
 impl MouseTrigger {
-    /// The continuous-scroll trigger an axis source scrolls as. Shared by the
-    /// binding lookup and the `pass_mouse` claim so the two can't disagree on
-    /// what a trackpad reports.
     pub fn for_axis_source(source: AxisSource) -> Self {
         match source {
             AxisSource::Finger => Self::TrackpadScroll,
@@ -321,14 +282,10 @@ impl MouseTrigger {
         }
     }
 
-    /// The discrete notch trigger for a wheel step, shared by the binding
-    /// lookup and the `pass_mouse` claim for the same reason.
     pub fn for_wheel_step(up: bool) -> Self {
         if up { Self::WheelUp } else { Self::WheelDown }
     }
 
-    /// The trigger a button code presses. Mice report back and forward under
-    /// either of two codes, and `back` / `forward` each name both.
     pub fn for_button(code: u32) -> Self {
         Self::Button(match code {
             BTN_BACK => BTN_SIDE,
@@ -347,16 +304,8 @@ pub struct MouseBinding {
 #[derive(Clone, Debug, PartialEq)]
 pub enum MouseAction {
     MoveWindow,
-    /// Drag every window connected to the focused one via snap adjacency
-    /// (edge-flush with `snap_gap`). The cluster is computed on demand at
-    /// drag start; use a separate binding from `MoveWindow` so that grabbing
-    /// a window never implicitly drags neighbors.
     MoveSnappedWindows,
     ResizeWindow,
-    /// Resize the focused window and propagate the delta to every snapped
-    /// neighbor in its cluster. Same opt-in shape as `MoveSnappedWindows`:
-    /// grabbing a window never implicitly resizes neighbors — the user
-    /// must bind this action explicitly.
     ResizeWindowSnapped,
     PanViewport,
     Zoom,
@@ -367,7 +316,6 @@ pub enum MouseAction {
 }
 
 impl MouseAction {
-    /// Whether the button follows the pointer from press to release.
     pub fn is_drag(&self) -> bool {
         matches!(
             self,
@@ -383,8 +331,6 @@ impl MouseAction {
     }
 }
 
-// ── Gesture types ────────────────────────────────────────────────────
-
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum GestureTrigger {
     Swipe { fingers: u32 },
@@ -397,7 +343,6 @@ pub enum GestureTrigger {
     PinchIn { fingers: u32 },
     PinchOut { fingers: u32 },
     Hold { fingers: u32 },
-    // Touch-only triggers (never produced by the trackpad gesture parser).
     Tap { fingers: u32 },
     Doubletap { fingers: u32 },
     HoldSwipe { fingers: u32 },
@@ -410,37 +355,29 @@ pub struct GestureBinding {
     pub trigger: GestureTrigger,
 }
 
-/// Type of adaptive pan action: center the window or just focus it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AdaptivePanType {
     Center,
     Focus,
 }
 
-/// Adaptive pan action with time threshold.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdaptivePanAction {
     pub pan_type: AdaptivePanType,
     pub threshold_ms: u32,
 }
 
-/// Actions for continuous gesture/mouse triggers (per-frame updates).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ContinuousAction {
     PanViewport,
     Zoom,
     MoveWindow,
-    /// Same as `MoveWindow` plus cluster drag: every snapped neighbor moves
-    /// with the grabbed window. Opt-in via explicit binding.
     MoveSnappedWindows,
     ResizeWindow,
-    /// Same as `ResizeWindow` plus cluster propagation: delta applies to the
-    /// focused window's snap-cluster neighbors. Opt-in via explicit binding.
     ResizeWindowSnapped,
     AdaptivePan(AdaptivePanAction),
 }
 
-/// Actions for threshold gesture triggers (fire once after accumulation).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ThresholdAction {
     CenterNearest,
@@ -451,21 +388,18 @@ pub enum ThresholdAction {
 impl ThresholdAction {
     pub fn ends_fullscreen(&self) -> bool {
         match self {
-            ThresholdAction::CenterNearest => true, // fires Action::CenterNearest
-            ThresholdAction::FocusNearest => true,  // fires Action::FocusNearest
+            ThresholdAction::CenterNearest => true,
+            ThresholdAction::FocusNearest => true,
             ThresholdAction::Fixed(a) => a.ends_fullscreen(),
         }
     }
 }
 
-/// Resolved at parse time from trigger + action combination.
 #[derive(Clone, Debug, PartialEq)]
 pub enum GestureConfigEntry {
     Continuous(ContinuousAction),
     Threshold(ThresholdAction),
 }
-
-// ── Context bindings container ───────────────────────────────────────
 
 #[derive(Debug, PartialEq)]
 pub struct ContextBindings<K: Eq + Hash, V> {
@@ -515,8 +449,6 @@ pub enum AccelProfile {
     Adaptive,
 }
 
-/// Whether the trackpad delivers events at all, resolved from the `enable` and
-/// `disable_on_external_mouse` config fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SendEvents {
     Enabled,
@@ -534,8 +466,6 @@ pub struct TrackpadSettings {
     pub click_method: Option<String>,
     pub disable_while_typing: bool,
     pub send_events: SendEvents,
-    /// Damp the delta burst a trackpad emits as contact breaks. Off by
-    /// default; only pads that report the burst need it.
     pub scroll_liftoff_damping: bool,
 }
 
@@ -558,12 +488,7 @@ impl Default for TrackpadSettings {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TouchSettings {
     pub enable: bool,
-    /// Pin every touchscreen that no [`Self::devices`] entry matches to the
-    /// output with this connector name. `None` = auto-detect each
-    /// touchscreen's output.
     pub map_to_output: Option<String>,
-    /// Per-device overrides (`[[input.touch.devices]]`), first match wins.
-    /// A matched device never consults [`Self::map_to_output`].
     pub devices: Vec<TouchDeviceMapping>,
 }
 
@@ -583,16 +508,9 @@ impl TouchSettings {
     }
 }
 
-/// One `[[input.touch.devices]]` entry: pin one touchscreen to an output
-/// without pinning every touchscreen to it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TouchDeviceMapping {
-    /// Input device name, window-rule pattern syntax: a glob (`*` wildcards)
-    /// or a `/regex/`, case-sensitive.
     pub name: Pattern,
-    /// Connector name this device pins to; `None` = auto-detect. The `"none"`
-    /// config value normalizes to `None`, so an entry can opt a device out of
-    /// the global `map_to_output`.
     pub map_to_output: Option<String>,
 }
 
@@ -632,34 +550,14 @@ impl Default for GestureThresholds {
     }
 }
 
-/// Every threshold the touch recognizer arbitrates on. The first three are the
-/// touch equivalents of [`GestureThresholds`], kept separate because a
-/// touchscreen is a display: swipe travel is measured in millimetres and scaled
-/// by the panel's `px_per_mm`, so a command gesture feels the same on a phone
-/// panel and a 15" tablet. A trackpad has no such physical anchor and measures
-/// its swipe in px, so the two knobs cannot share a value. The rest are the
-/// tap/hold timings, which a trackpad has no counterpart for at all — a
-/// touchscreen tap is a whole finger landing on glass, not a pad click.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TouchThresholds {
     pub swipe_distance_mm: f64,
     pub pinch_in_scale: f64,
     pub pinch_out_scale: f64,
-    /// Max duration of a tap (center / fit trigger). A lift later than this is a
-    /// slow press, not a tap, and fires nothing.
     pub tap_max_ms: u32,
-    /// Window for a second tap to count as a double-tap. Also how long a single
-    /// tap's action is *deferred*, since the recognizer can't know a second tap
-    /// isn't coming until the window closes.
     pub double_tap_ms: u32,
-    /// Dwell before a drag commits that turns it into a hold gesture: hold-swipe
-    /// (no prior tap) or doubletap-hold-swipe (after a double-tap). Long enough
-    /// that a normal pan, which drags promptly, never trips it.
     pub hold_ms: u32,
-    /// Finger travel before a pan/zoom gesture leaves the dead zone and starts to
-    /// pan, in millimetres (converted to px per panel via `px_per_mm` so the feel
-    /// is the same on any touchscreen). Below this — and below the zoom slop — a
-    /// contact stays a candidate tap.
     pub dead_zone_mm: f64,
 }
 
@@ -681,15 +579,11 @@ impl Default for TouchThresholds {
 pub struct KeyboardLayout {
     pub layout: String,
     pub variant: String,
-    /// `None` leaves the options to `XKB_DEFAULT_OPTIONS`; `Some("")` is none.
     pub options: Option<String>,
     pub model: String,
 }
 
 impl KeyboardLayout {
-    /// Whether a field holds a NUL, which no xkb name can: xkbcommon's wrapper
-    /// panics on one in the layout, variant or model, and cuts the options short
-    /// at it.
     pub fn contains_nul(&self) -> bool {
         [
             &self.layout,
@@ -702,23 +596,15 @@ impl KeyboardLayout {
     }
 }
 
-/// Decoration mode for a window. Drives both the xdg-decoration hint we send
-/// the client and what the compositor renders on top.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum DecorationMode {
-    /// CSD: client draws its own decorations. Compositor still draws shadow + corner clip.
     #[default]
     Client,
-    /// SSD: compositor draws a title bar with close button, plus shadow + corner clip.
     Server,
-    /// SSD: no title bar, but compositor still draws shadow + corner clip.
     Minimal,
-    /// SSD: nothing at all — bare client surface, no shadow, no corner clip.
     None,
 }
 
-/// Font weight for SSD title bar text. The renderer asks fontconfig for the
-/// nearest weight the chosen family actually ships.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FontWeight {
     Thin,
@@ -733,7 +619,6 @@ pub enum FontWeight {
     Black,
 }
 
-/// Horizontal placement of SSD title bar text.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TitleAlign {
     Left,
@@ -741,32 +626,20 @@ pub enum TitleAlign {
     Center,
 }
 
-/// How asciiwm's own title bar is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TitleBarStyle {
-    /// The title and a drawn cross.
     #[default]
     Plain,
-    /// One line of characters: `+==[ title ]=====[x]`, `=` with the focus and `-` without.
     Ascii,
 }
 
-/// What the empty parts of an app show: where it draws one flat colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AppBackground {
-    /// What the app draws.
     #[default]
     Plain,
-    /// Characters in the app's own colour, lighter on a dark app and darker on a light one.
     Ascii,
 }
 
-/// Where a centering navigation parks the focused window in the viewport.
-///
-/// Deliberately not [`Direction`]'s vocabulary: `[outputs.hot_corners]` already
-/// spells corners `top_left`/`top_right`/…, and every `Direction` in a binding
-/// is *motion* (`nudge-window up` moves a window) where this is a resting
-/// position.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FocusPlacement {
     #[default]
@@ -782,8 +655,6 @@ pub enum FocusPlacement {
 }
 
 impl FocusPlacement {
-    /// Per-axis pull in y-down screen space: -1 toward the low edge, 0 centered,
-    /// 1 toward the high edge.
     pub fn pull(self) -> (i8, i8) {
         match self {
             Self::Center => (0, 0),
@@ -799,11 +670,6 @@ impl FocusPlacement {
     }
 }
 
-// ── Window-rule pattern matching ────────────────────────────────────
-
-/// A match pattern for a window rule field.
-/// - `Glob`: simple wildcard matching (`*` matches any sequence of chars).
-/// - `Regex`: full regular expression (wrap in `/…/` in config).
 #[derive(Clone, Debug)]
 pub enum Pattern {
     Glob(String),
@@ -811,7 +677,6 @@ pub enum Pattern {
 }
 
 impl Pattern {
-    /// Returns true if `value` matches this pattern.
     pub fn matches(&self, value: &str) -> bool {
         match self {
             Pattern::Glob(pat) => glob_matches(pat, value),
@@ -820,8 +685,6 @@ impl Pattern {
     }
 }
 
-// `regex::Regex` isn't `PartialEq`; compare by source so `Pattern` (hence
-// `WindowRule`/`Config`) can derive equality.
 impl PartialEq for Pattern {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -832,8 +695,6 @@ impl PartialEq for Pattern {
     }
 }
 
-/// Simple glob match — `*` matches any sequence of characters (including empty).
-/// Multiple `*` wildcards are supported. Case-sensitive.
 pub fn glob_matches(pat: &str, val: &str) -> bool {
     let parts: Vec<&str> = pat.split('*').collect();
     if parts.len() == 1 {
@@ -845,16 +706,13 @@ pub fn glob_matches(pat: &str, val: &str) -> bool {
             continue;
         }
         if i == 0 {
-            // first segment must be an exact prefix
             if !remaining.starts_with(part) {
                 return false;
             }
             remaining = &remaining[part.len()..];
         } else if i == parts.len() - 1 {
-            // last segment must be an exact suffix
             return remaining.ends_with(part);
         } else {
-            // middle segments: find anywhere in the remaining string
             if let Some(pos) = remaining.find(part) {
                 remaining = &remaining[pos + part.len()..];
             } else {
@@ -865,12 +723,6 @@ pub fn glob_matches(pat: &str, val: &str) -> bool {
     true
 }
 
-/// Controls which compositor bindings of one kind are forwarded to the app
-/// instead of being handled by the compositor.
-///
-/// - `None`  — default; compositor handles everything.
-/// - `All`   — every binding of that kind is forwarded (game-friendly).
-/// - `Only`  — only the listed combos are forwarded; all others stay active.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum PassList<C> {
     #[default]
@@ -883,12 +735,10 @@ pub type PassKeys = PassList<KeyCombo>;
 pub type PassMouse = PassList<MouseBinding>;
 
 impl<C: Clone + PartialEq> PassList<C> {
-    /// Merge `other` into `self`.
-    /// `All` is sticky-on; `Only` lists are unioned; `None` is a no-op.
     pub fn merge_from(&mut self, other: &PassList<C>) {
         match (&*self, other) {
-            (_, PassList::None) => {} // other adds nothing
-            (PassList::All, _) => {}  // already maximally permissive
+            (_, PassList::None) => {}
+            (PassList::All, _) => {}
             (_, PassList::All) => *self = PassList::All,
             (PassList::None, PassList::Only(v)) => *self = PassList::Only(v.clone()),
             (PassList::Only(existing), PassList::Only(extra)) => {
@@ -905,8 +755,6 @@ impl<C: Clone + PartialEq> PassList<C> {
 }
 
 impl PassList<KeyCombo> {
-    /// Returns `true` if the given raw key event should be forwarded to the app.
-    /// Constructs and normalises a `KeyCombo` internally — no import needed at call sites.
     pub fn allows_raw(&self, modifiers: &ModifiersState, sym: Keysym) -> bool {
         match self {
             PassList::None => false,
@@ -924,10 +772,6 @@ impl PassList<KeyCombo> {
 }
 
 impl PassList<MouseBinding> {
-    /// Returns `true` if a mouse binding with these modifiers and trigger should
-    /// be forwarded to the app. `MouseBinding` has no normalisation step, and the
-    /// `Config::mouse_*_lookup_ctx` methods build the same key verbatim, so exact
-    /// equality is the right test.
     pub fn allows(&self, modifiers: &ModifiersState, trigger: MouseTrigger) -> bool {
         match self {
             PassList::None => false,
@@ -940,45 +784,32 @@ impl PassList<MouseBinding> {
     }
 }
 
-/// What a `widget` window rule makes of a window. Ordered so that merging rules
-/// keeps the greater: `Movable` beats `Fixed`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum WidgetKind {
-    /// `widget = true`: no drag, gesture, resize border or nudge reaches it.
     Fixed,
-    /// `widget = "movable"`: takes hand moves and resizes like a normal window.
     Movable,
 }
 
-/// What `restore_windows` does with the windows still open at the last save.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RestoreWindows {
-    /// `false`: left out of the save, so they don't come back.
     Off,
-    /// `true`: back as dormant stand-ins.
     StandIn,
-    /// `"relaunch"`: back as stand-ins that relaunch at session start.
     Relaunch,
 }
 
 impl RestoreWindows {
-    /// Whether open windows are saved and come back at all.
     pub fn restores(self) -> bool {
         self != RestoreWindows::Off
     }
 }
 
-/// How far out the view zooms: `[zoom] min`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ZoomMin {
-    /// `"fit"`: half the zoom that shows every window.
     Fit,
-    /// A number: a fixed floor; 0 is the hard floor.
     Fixed(f64),
 }
 
 impl ZoomMin {
-    /// The fixed floor if one is set, held above the hard floor.
     pub fn fixed_floor(self) -> Option<f64> {
         match self {
             ZoomMin::Fit => None,
@@ -987,107 +818,53 @@ impl ZoomMin {
     }
 }
 
-/// How far the canvas reaches: `[canvas] size`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CanvasSize {
-    /// `"infinite"`: no edges.
     Infinite,
-    /// `[w, h]`: a fixed rect around the origin.
     Fixed(crate::canvas::CanvasBounds),
-    /// `"windows"`: the box around the windows and the anchors.
     Windows,
 }
 
-/// Parsed window rule from config.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowRule {
-    // ── Match criteria (all that are Some must match) ─────────────────
-    /// Wayland `app_id`. X11 apps proxied via xwayland-satellite arrive
-    /// with `app_id` set from `WM_CLASS` instance (typically lowercase).
     pub app_id: Option<Pattern>,
-    /// Window title.
     pub title: Option<Pattern>,
-    // ── One-time placement effects ────────────────────────────────────
     pub position: Option<(i64, i64)>,
     pub size: Option<(i32, i32)>,
     pub fullscreen: Option<bool>,
-    /// `Some(false)` maps the window without focusing it or moving the camera
-    /// to it. `None` keeps the default focus-on-map behavior.
     pub focus_on_open: Option<bool>,
-    /// `Some` makes the window a widget: excluded from navigation/alt-tab,
-    /// always stacked below normal windows, and repositioned by
-    /// `asciiwm msg move` whatever its kind. The kind says whether it also
-    /// takes hand moves and resizes.
     pub widget: Option<WidgetKind>,
-    /// Pin the window to one output's screen space (ignores pan/zoom, renders
-    /// above normal windows). When set, `position` is output-relative
-    /// (center, Y-up). Combine with `widget = true` to make it immovable.
     pub pinned_to_screen: bool,
-    /// Override the global `suspend_on_close` for matched windows. `None`
-    /// inherits the global setting.
     pub suspend_on_close: Option<bool>,
-    /// Override the global `restore_windows` for matched windows. `None`
-    /// inherits the global setting. Independent of `suspend_on_close`; an
-    /// explicitly suspended stand-in always comes back, and never relaunches
-    /// by itself, regardless of this.
     pub restore_windows: Option<RestoreWindows>,
-    /// Preserve the window's aspect ratio during interactive resizes. The
-    /// locked ratio is snapshotted from the window's size at each resize start.
     pub preserve_aspect_ratio: bool,
-    /// `None` means "inherit `[decorations] default_mode`". Explicit
-    /// `decoration = "client"` resolves to `Some(Client)` and overrides default.
     pub decoration: Option<DecorationMode>,
     pub blur: bool,
     pub opacity: Option<f64>,
-    /// `None` means inherit `[decorations] app_background`.
     pub app_background: Option<AppBackground>,
     pub pass_keys: PassKeys,
-    /// Which compositor `[mouse.*]` bindings are forwarded to the app instead
-    /// of being handled by the compositor. Resolved against the window under
-    /// the pointer, not the focused one.
     pub pass_mouse: PassMouse,
-    /// Per-window border overrides. Ignored for `decoration = "none"` —
-    /// use `minimal` mode for a titlebar-less window that still wants a
-    /// border. `None` means inherit the global value.
     pub border_width: Option<i32>,
     pub border_color: Option<[u8; 4]>,
     pub border_color_focused: Option<[u8; 4]>,
-    /// Per-window corner radius override. Ignored for `decoration = "none"`.
-    /// `None` means inherit the global value.
     pub corner_radius: Option<i32>,
-    /// Per-window shadow toggle. Ignored for `decoration = "none"`. `None`
-    /// means inherit `[decorations] shadow`.
     pub shadow: Option<bool>,
-    /// Output name (e.g. `"DP-1"`) this window should fullscreen onto. Overrides
-    /// the client-requested output; `None` defers to the client's request, then
-    /// the active output.
     pub output: Option<String>,
-    /// Stacking order among layer-shell surfaces sharing the same wlr-layer
-    /// (the protocol has no z-index within a layer, so map order decides by
-    /// default). Higher stacks on top; ties keep map order. Ignored for
-    /// regular windows.
     pub layer_order: Option<i32>,
 }
 
 impl WindowRule {
-    /// Returns true if this rule matches all of the supplied window identifiers.
-    /// Fields that are `None` are treated as wildcards (match anything).
     pub fn matches(&self, app_id: &str, title: &str) -> bool {
         let app_ok = self.app_id.as_ref().is_none_or(|p| p.matches(app_id));
         let ttl_ok = self.title.as_ref().is_none_or(|p| p.matches(title));
         app_ok && ttl_ok
     }
 
-    /// True if at least one match criterion is set (rules with no criteria are rejected).
     pub fn has_criteria(&self) -> bool {
         self.app_id.is_some() || self.title.is_some()
     }
 }
 
-/// Runtime rule state stored in a surface's data_map after matching.
-/// Built by merging ALL matching `WindowRule`s in config order
-/// (later rules override earlier ones for scalar fields; boolean flags
-/// are sticky-on).
 #[derive(Clone, Debug, Default)]
 pub struct AppliedWindowRule {
     pub fullscreen: Option<bool>,
@@ -1100,13 +877,10 @@ pub struct AppliedWindowRule {
     pub decoration: Option<DecorationMode>,
     pub blur: bool,
     pub opacity: Option<f64>,
-    /// `None` means inherit `[decorations] app_background`.
     pub app_background: Option<AppBackground>,
     pub pass_keys: PassKeys,
     pub pass_mouse: PassMouse,
-    /// Explicit window position requested by the matching rule(s).
     pub position: Option<(i64, i64)>,
-    /// Explicit window size requested by the matching rule(s).
     pub size: Option<(i32, i32)>,
     pub border_width: Option<i32>,
     pub border_color: Option<[u8; 4]>,
@@ -1115,28 +889,16 @@ pub struct AppliedWindowRule {
     pub shadow: Option<bool>,
     pub output: Option<String>,
     pub layer_order: Option<i32>,
-    /// Runtime only: set while `toggle-decoration` has the window away from the
-    /// mode it opened with.
     pub opened_decoration: Option<OpenedDecoration>,
 }
 
-/// What a window had before `toggle-decoration` first switched it, so
-/// switching back can restore it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenedDecoration {
-    /// The mode it was shown in.
     pub mode: DecorationMode,
-    /// Its own `decoration` value; `None` when no rule set one.
     pub rule: Option<DecorationMode>,
 }
 
 impl AppliedWindowRule {
-    /// Overlay `rule`'s effects on top of `self`.
-    /// Boolean flags (widget, blur) are sticky-on; a movable widget beats a
-    /// fixed one whatever the rule order.
-    /// `pass_keys` / `pass_mouse`: `All` is sticky-on; `Only` lists are unioned
-    /// (see `PassList::merge_from`).
-    /// Scalar fields (decoration, opacity, position, size) use last-wins.
     pub fn merge_from(&mut self, rule: &WindowRule) {
         self.widget = self.widget.max(rule.widget);
         if rule.pinned_to_screen {
@@ -1204,8 +966,6 @@ impl AppliedWindowRule {
         self.widget.is_some()
     }
 
-    /// True for a widget the user may not reposition or resize by hand — drags,
-    /// gestures, resize borders and keyboard nudges all decline it.
     pub fn widget_is_immovable(&self) -> bool {
         self.widget == Some(WidgetKind::Fixed)
     }
@@ -1241,10 +1001,6 @@ impl From<&WindowRule> for AppliedWindowRule {
     }
 }
 
-/// Resolve the effective decoration mode for a window: rule-specified mode wins;
-/// otherwise fall back to the global `default_mode` from `[decorations]`.
-/// Accepts the decoration field directly (works with both `WindowRule` and
-/// `AppliedWindowRule`).
 pub fn effective_decoration_mode<'a>(
     rule_decoration: Option<&'a DecorationMode>,
     default_mode: &'a DecorationMode,
@@ -1252,27 +1008,19 @@ pub fn effective_decoration_mode<'a>(
     rule_decoration.unwrap_or(default_mode)
 }
 
-/// Which GPU composites frames on the udev backend.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum RenderGpu {
-    /// The first GPU with a connected display, the system's boot GPU first.
     #[default]
     Auto,
     Integrated,
     Discrete,
-    /// A DRM node path such as `/dev/dri/card1`.
     Path(String),
 }
 
-/// Which GPUs' monitors the udev backend drives.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GpuScope {
-    /// Every GPU with a connected monitor; secondary GPUs scan out frames
-    /// composited on the render GPU.
     #[default]
     All,
-    /// Only the render GPU. Other GPUs are never opened, so an idle discrete
-    /// GPU stays fully powered down (its monitors stay dark).
     RenderOnly,
 }
 
@@ -1283,10 +1031,6 @@ pub struct BackendConfig {
     pub wait_for_frame_completion: bool,
     pub disable_direct_scanout: bool,
     pub disable_hardware_cursor: bool,
-    /// Max frames per second delivered to continuous screen-capture clients
-    /// (screen recorders / casts). 0 = unlimited. Caps the extra full-scene
-    /// re-composite a capture forces, which otherwise rides the compositor's
-    /// render rate and competes with a fullscreen client behind it.
     pub max_capture_fps: u32,
 }
 
@@ -1294,16 +1038,8 @@ pub struct BackendConfig {
 pub struct EffectsConfig {
     pub blur_radius: u32,
     pub blur_strength: f64,
-    /// Refresh rate of the shared animated-background blur; `0` disables the
-    /// live refresh (the frost freezes over an animated wallpaper). Animated
-    /// wallpapers evolve slowly; re-blurring at a fraction of the output
-    /// rate looks continuous through frosted glass at a fraction of the cost.
     pub animate_blur_fps: u32,
-    /// Base lerp factor for window open/close/move/resize animations
-    /// (frame-rate independent), in (0, 1]. Lower = smoother; 1 = instant.
     pub animation_speed: f64,
-    /// Open/close scale amplitude: windows grow in from this scale and shrink
-    /// out to it, in (0, 1]. 1 = pure fade, no scaling.
     pub animation_scale: f64,
 }
 
@@ -1319,7 +1055,6 @@ impl Default for EffectsConfig {
     }
 }
 
-/// Read the applied window rule from a surface's data_map (if any).
 pub fn applied_rule(
     surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
 ) -> Option<AppliedWindowRule> {
@@ -1332,41 +1067,27 @@ pub fn applied_rule(
     })
 }
 
-/// Server-side decoration configuration.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DecorationConfig {
     pub bg_color: [u8; 4],
     pub fg_color: [u8; 4],
     pub corner_radius: i32,
-    /// Default decoration mode for windows without a matching rule.
     pub default_mode: DecorationMode,
-    /// Border width in pixels. `0` disables the border. Applies to `client`,
-    /// `server`, and `minimal` modes; `none` always renders without a border.
     pub border_width: i32,
     pub border_color: [u8; 4],
     pub border_color_focused: [u8; 4],
-    /// Opacity for unfocused windows that carry no `opacity` of their own.
     pub opacity: f64,
-    /// Opacity for the focused window when it carries no `opacity` of its own.
     pub opacity_focused: f64,
-    /// Global backdrop-frost toggle for windows whose rules never set `blur`.
     pub blur: bool,
-    /// Global drop-shadow toggle. Per-window `shadow` rules override this.
     pub shadow: bool,
-    /// SSD title bar height in logical pixels.
     pub title_bar_height: i32,
-    /// Font family for the SSD title text (resolved via fontconfig).
     pub font: String,
-    /// Title text size in points (96 dpi reference, like GTK/pango).
     pub font_size: u32,
     pub font_weight: FontWeight,
     pub title_align: TitleAlign,
     pub title_bar_style: TitleBarStyle,
-    /// Colour of the glow that follows the pointer along an ASCII title bar. `None` is no glow.
     pub title_bar_glow: Option<[u8; 4]>,
-    /// What the empty parts of an app show. Per-window `app_background` rules override this.
     pub app_background: AppBackground,
-    /// How strong the characters of [`AppBackground::Ascii`] are, from 0.0 to 1.0.
     pub app_background_strength: f64,
 }
 
@@ -1397,23 +1118,16 @@ impl Default for DecorationConfig {
     }
 }
 
-/// The two colours characters are drawn in on an app, and how strongly.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AsciiInk {
-    /// On a dark app.
     pub light: [u8; 4],
-    /// On a light app.
     pub dark: [u8; 4],
     pub strength: f32,
 }
 
 impl AsciiInk {
-    /// How far a change in the app reaches, in logical px: a cell and its margin
-    /// in `corner_clip.glsl`, plus the pixel its samples blend in.
     pub const REACH: (f64, f64) = (22.0, 28.0);
 
-    /// A small number that tells two inks apart, 1 to 251. Two strengths a percent
-    /// apart or more never share one, so the slider in the settings always repaints.
     pub fn mark(&self) -> u8 {
         let colours = (self.light.iter().chain(&self.dark))
             .fold(7u32, |sum, &v| (sum * 31 + u32::from(v)) % 251);
@@ -1422,9 +1136,6 @@ impl AsciiInk {
     }
 }
 
-/// The characters on an app's empty parts, or `None` to leave it as it is.
-/// Fullscreen windows and widgets always are: a game or a video there keeps
-/// its direct way to the screen, and a widget draws itself.
 pub fn effective_ascii_ink(
     applied: Option<&AppliedWindowRule>,
     decorations: &DecorationConfig,
@@ -1454,9 +1165,6 @@ pub fn effective_ascii_ink(
     })
 }
 
-/// Effective border width for a window. `decoration = "none"` hard-vetoes the
-/// border — use `minimal` if you want a borderless titlebar but still want to
-/// opt into a per-window border. Otherwise per-window rule wins, then global.
 pub fn effective_border_width(
     applied: Option<&AppliedWindowRule>,
     mode: &DecorationMode,
@@ -1471,8 +1179,6 @@ pub fn effective_border_width(
     decorations.border_width
 }
 
-/// Effective border color: per-window rule wins, else fall back to global.
-/// Mode-independent because color is only consulted when `border_width > 0`.
 pub fn effective_border_color(
     applied: Option<&AppliedWindowRule>,
     decorations: &DecorationConfig,
@@ -1482,7 +1188,6 @@ pub fn effective_border_color(
         .unwrap_or(decorations.border_color)
 }
 
-/// Effective focused-border color: per-window rule wins, else fall back to global.
 pub fn effective_border_color_focused(
     applied: Option<&AppliedWindowRule>,
     decorations: &DecorationConfig,
@@ -1492,10 +1197,6 @@ pub fn effective_border_color_focused(
         .unwrap_or(decorations.border_color_focused)
 }
 
-/// The opacity a window is drawn at. A rule or IPC-set `opacity` pins the
-/// window at that value in both focus states; otherwise fullscreen windows and
-/// widgets draw opaque and everything else takes the `[decorations]`
-/// focus-dependent default.
 pub fn effective_opacity(
     applied: Option<&AppliedWindowRule>,
     decorations: &DecorationConfig,
@@ -1515,9 +1216,6 @@ pub fn effective_opacity(
     }
 }
 
-/// Whether a window's backdrop is frosted: its rules' sticky `blur`, else the
-/// `[decorations]` default — which never reaches a fullscreen window, where the
-/// frost would cost the output its direct scan-out for a blur of the clear color.
 pub fn effective_blur(
     applied: Option<&AppliedWindowRule>,
     decorations: &DecorationConfig,
@@ -1526,9 +1224,6 @@ pub fn effective_blur(
     applied.is_some_and(|r| r.blur) || (decorations.blur && !is_fullscreen)
 }
 
-/// Effective corner radius for a window. `decoration = "none"` hard-vetoes
-/// corner clipping (the client surface is passed through as-is). Otherwise
-/// per-window rule wins, then global.
 pub fn effective_corner_radius(
     applied: Option<&AppliedWindowRule>,
     mode: &DecorationMode,
@@ -1543,8 +1238,6 @@ pub fn effective_corner_radius(
     decorations.corner_radius
 }
 
-/// Whether to render the compositor shadow for a window. `decoration = "none"`
-/// hard-vetoes the shadow. Otherwise per-window rule wins, then global.
 pub fn effective_shadow_enabled(
     applied: Option<&AppliedWindowRule>,
     mode: &DecorationMode,
@@ -1565,7 +1258,6 @@ impl DecorationConfig {
     pub const RESIZE_BORDER_WIDTH: i32 = 8;
 }
 
-/// Settings for a line: other monitors' viewports, or the canvas's border.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OutputOutlineSettings {
     pub color: [u8; 4],
@@ -1583,7 +1275,6 @@ impl Default for OutputOutlineSettings {
     }
 }
 
-/// Per-output configuration from `[[outputs]]` config sections.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OutputConfig {
     pub name: String,
@@ -1592,14 +1283,10 @@ pub struct OutputConfig {
     pub position: OutputPosition,
     pub mode: OutputMode,
     pub hot_corners: HotCorners,
-    /// `None` inherits the top-level `focus_placement`; `Some(Center)` means
-    /// this monitor centers despite a non-center global.
     pub focus_placement: Option<FocusPlacement>,
-    /// `None` inherits `[snap] outer_gap`.
     pub outer_gap: Option<f64>,
 }
 
-/// Which corner of the screen to bind a hot-corner action to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HotCorner {
     TopLeft,
@@ -1609,8 +1296,6 @@ pub enum HotCorner {
 }
 
 impl HotCorner {
-    /// True when `(x, y)` in output-local screen coords is within `threshold`
-    /// pixels of this corner.
     pub fn contains(&self, x: f64, y: f64, out_w: f64, out_h: f64, threshold: f64) -> bool {
         let on_left = x < threshold;
         let on_right = x > out_w - threshold;
@@ -1625,12 +1310,9 @@ impl HotCorner {
     }
 }
 
-/// Per-output hot-corner bindings. Empty map = no corners configured.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HotCorners {
-    /// Action to fire when the cursor enters this corner. `None` disables the corner.
     pub bindings: HashMap<HotCorner, Action>,
-    /// Activation zone size in logical pixels. Defaults to 4.
     pub threshold: f64,
     pub disable_when_fullscreen: bool,
     pub disable_while_dragging: bool,
@@ -1648,9 +1330,6 @@ impl Default for HotCorners {
 }
 
 impl HotCorners {
-    /// Default activation zone size in logical pixels. Tuned for trackpad
-    /// precision: small enough not to eat normal cursor travel, large enough
-    /// to catch a deliberate flick to a corner.
     pub const DEFAULT_THRESHOLD: f64 = 4.0;
 }
 
@@ -1665,36 +1344,22 @@ pub enum OutputPosition {
 pub enum OutputMode {
     #[default]
     Preferred,
-    /// WxH — pick highest refresh rate.
     Size(i32, i32),
-    /// WxH@Hz — approximate match (DRM reports millihertz).
     SizeRefresh(i32, i32, u32),
-    /// Highest resolution (w*h), then highest refresh.
     Max,
 }
 
-/// Built-in dot grid shader — used when no background source is configured.
 pub const DEFAULT_SHADER: &str = include_str!("../shaders/dot_grid.glsl");
 
-/// Background source. The three image-bearing variants are intentionally
-/// orthogonal to "animated vs not" — animation is detected from the shader
-/// source (`u_time`) or, in future, from file extensions for tile/wallpaper.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum BackgroundKind {
-    /// Procedural GLSL fullscreen shader. `texture` is an optional image the
-    /// shader samples via the built-in `tex` sampler (single-texture support).
     Shader {
         path: String,
         texture: Option<String>,
     },
-    /// Texture tiled across canvas via `tile_bg.glsl` (scrolls with camera).
     Tile(String),
-    /// Single image filling the viewport (fixed; does not scroll/zoom).
     Wallpaper(String),
-    /// No built-in background — render nothing so a wlr-layer-shell Background
-    /// surface (swaybg, mpvpaper, …) or the clear color is the wallpaper.
     None,
-    /// Built-in dot grid shader.
     #[default]
     Default,
 }
@@ -1702,27 +1367,10 @@ pub enum BackgroundKind {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BackgroundConfig {
     pub kind: BackgroundKind,
-    /// Mirror-fold a `Tile` image so non-seamless edges meet a reflection,
-    /// hiding tile seams. No-op for non-tile backgrounds.
     pub mirror_tile: bool,
-    /// Bake a static `u_camera`-only shader to chunked GPU textures and pan
-    /// those, instead of recomputing the fragment shader every frame. No-op for
-    /// non-shader backgrounds and for shaders using `u_time`/`u_zoom`.
     pub cache_shader: bool,
-    /// Honor a shader background's output alpha so transparent pixels reveal
-    /// whatever sits below (e.g. a wlr-layer-shell Background surface). Drops
-    /// the fullscreen-opaque fast path and forces shaders onto the live render
-    /// path, so `cache_shader` has no effect while this is on. No-op for image
-    /// backgrounds, which detect transparency from the image's own alpha.
     pub transparent_shader: bool,
-    /// Memory ceiling (MB) for the background chunk cache — covers both the
-    /// shader-bake cache (`cache_shader`) and gigapixel-TIFF wallpapers. The
-    /// cache LRU-evicts to stay under this; lower it on low-memory machines.
     pub cache_budget_mb: u32,
-    /// Frame-rate cap for animated (`u_time`) background shaders. 0 = every
-    /// output frame (default). Slow-moving shaders look identical well below
-    /// the refresh rate, and between animation ticks the compositor reuses the
-    /// composited result instead of re-evaluating the shader.
     pub animate_fps: u32,
 }
 
@@ -1748,7 +1396,6 @@ mod tests {
 
     #[test]
     fn action_ends_fullscreen() {
-        // ends it via its own handler despite being allowlisted
         assert!(Action::ToggleFullscreen.ends_fullscreen());
         assert!(!Action::Spawn("foo".into()).ends_fullscreen());
         assert!(!Action::ToggleDecoration(DecorationMode::Minimal).ends_fullscreen());

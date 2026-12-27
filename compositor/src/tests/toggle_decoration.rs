@@ -1,9 +1,3 @@
-//! `toggle-decoration <mode>`: switching a live window between the `server`,
-//! `minimal` and `none` decoration modes, and back to the one it opened with.
-//! A switched window has to wear exactly what a window opened with that
-//! `decoration` rule wears, so most scenarios compare against a reference
-//! window opened that way.
-
 use asciiwm::canvas::CanvasLoc;
 use asciiwm::config::{
     Action, BTN_LEFT, DecorationMode, applied_rule, effective_corner_radius,
@@ -35,11 +29,8 @@ use super::{
     window_position,
 };
 
-/// Every mode draws something different under this config: `none` drops the
-/// border, corner clip and shadow that `minimal` keeps, and `server` adds the bar.
 const BORDERED: &str = "[decorations]\nborder_width = 4\ncorner_radius = 12\n";
 
-/// evdev codes, the space `key_press` reports in.
 const KEY_LEFTSHIFT: u32 = 42;
 const KEY_LEFTALT: u32 = 56;
 
@@ -49,19 +40,13 @@ const MODES: [DecorationMode; 3] = [
     DecorationMode::None,
 ];
 
-/// What a window wears, read the way the renderer, the snap and cluster code,
-/// and the pointer read it.
 #[derive(Debug, PartialEq)]
 struct Look {
     bar: i32,
     border: i32,
     corner_radius: i32,
     shadow: bool,
-    /// How far the snap rect reaches past the content: left, top, right,
-    /// bottom. `None` for an element with no snap rect (a widget).
     frame_insets: Option<[i32; 4]>,
-    /// What the pointer lands on 2, 12 and 27 px above the content's top edge:
-    /// resize border or title bar or nothing, depending on the bar.
     above_content: [Option<String>; 3],
 }
 
@@ -105,7 +90,6 @@ fn rule(app_id: &str, mode: &DecorationMode) -> String {
     format!("[[window_rules]]\napp_id = \"{app_id}\"\ndecoration = \"{mode}\"\n")
 }
 
-/// One output and one client under [`BORDERED`] plus `extra`.
 fn fixture(extra: &str) -> (Fixture, ClientId) {
     let mut f = Fixture::with_config(config(&format!("{BORDERED}{extra}")));
     f.add_output(1, (1920, 1080));
@@ -113,7 +97,6 @@ fn fixture(extra: &str) -> (Fixture, ClientId) {
     (f, id)
 }
 
-/// A focused 400x300 window `"w"`, mapped under [`BORDERED`] plus `extra`.
 fn window_under(extra: &str) -> (Fixture, ClientId, Window) {
     let (mut f, id) = fixture(extra);
     map_window(&mut f, id, "w", (400, 300));
@@ -125,7 +108,6 @@ fn opened_with(mode: &DecorationMode) -> (Fixture, ClientId, Window) {
     window_under(&rule("w", mode))
 }
 
-/// What a window opened with `decoration = mode` looks like.
 fn reference(mode: &DecorationMode) -> Look {
     let (mut f, _, window) = opened_with(mode);
     look(&mut f, &window)
@@ -142,8 +124,6 @@ fn focus(f: &mut Fixture, window: &Window) {
     assert_focused(f, window);
 }
 
-/// Focus picks the toggle's target, so a "nothing changed" check must not pass
-/// because focus sat elsewhere.
 fn assert_focused(f: &mut Fixture, window: &Window) {
     assert_eq!(
         f.state().focused_window().as_ref(),
@@ -155,12 +135,9 @@ fn assert_focused(f: &mut Fixture, window: &Window) {
 fn reload_with_default_mode(f: &mut Fixture, default_mode: &str) {
     f.state()
         .reload_config_from_contents(&format!("{BORDERED}default_mode = \"{default_mode}\"\n"));
-    // Only the udev render loop drains the mode intent a reload queues.
     f.state().pending_mode_changes.clear();
 }
 
-/// Every comparison below leans on this: were two modes to look alike, a toggle
-/// between them could do nothing and still pass.
 #[test]
 fn under_the_test_config_each_mode_looks_different() {
     let [server, minimal, none] = MODES.each_ref().map(reference);
@@ -204,8 +181,6 @@ fn toggling_to_the_mode_a_window_opened_with_changes_nothing() {
     }
 }
 
-/// A switch from one toggled mode to another keeps the mode the window opened
-/// with as the way back.
 #[test]
 fn a_window_switched_twice_goes_back_to_the_mode_it_opened_with() {
     let (mut f, _, window) = opened_with(&DecorationMode::Server);
@@ -217,7 +192,6 @@ fn a_window_switched_twice_goes_back_to_the_mode_it_opened_with() {
     assert_eq!(look(&mut f, &window), reference(&DecorationMode::Server));
 }
 
-/// The app draws its own title bar; nothing the action switches to fits it.
 #[test]
 fn a_client_decorated_window_is_left_alone() {
     let client_rule = rule("w", &DecorationMode::Client);
@@ -233,9 +207,6 @@ fn a_client_decorated_window_is_left_alone() {
     }
 }
 
-/// A window with no rule took its mode from `default_mode`; going back restores
-/// exactly that, with no `decoration` value left behind for a later
-/// `default_mode` to lose to.
 #[test]
 fn a_window_without_a_rule_toggles_back_to_following_default_mode() {
     let default_minimal = "default_mode = \"minimal\"\n";
@@ -276,7 +247,6 @@ fn the_ipc_action_verb_toggles_and_refuses_client() {
     );
 }
 
-/// A `server` window `"w"` gone fullscreen, and how it looked before.
 fn fullscreen_server_window() -> (Fixture, ClientId, ClientSurface, Window, Look) {
     let (mut f, id) = fixture(&rule("w", &DecorationMode::Server));
     let surface = map_window(&mut f, id, "w", (400, 300));
@@ -289,15 +259,12 @@ fn fullscreen_server_window() -> (Fixture, ClientId, ClientSurface, Window, Look
     (f, id, surface, window, before)
 }
 
-/// The client takes the restore size the exit configured, and the view settles.
 fn finish_exit(f: &mut Fixture, id: ClientId, surface: &ClientSurface) {
     f.double_roundtrip(id);
     adopt_last_configure(f, id, surface);
     tick_until_settled(f);
 }
 
-/// The action must not take the guard that exits fullscreen first: the window
-/// stays fullscreen and comes out of it with the bar it went in with.
 #[test]
 fn a_fullscreen_window_stays_fullscreen_and_keeps_its_bar() {
     let (mut f, id, surface, window, before) = fullscreen_server_window();
@@ -311,8 +278,6 @@ fn a_fullscreen_window_stays_fullscreen_and_keeps_its_bar() {
     assert_eq!(look(&mut f, &window), before);
 }
 
-/// A toggle between the exit and the client taking its restore size is
-/// refused: the window settles with the bar it went in with.
 #[test]
 fn a_window_still_settling_out_of_fullscreen_is_left_alone() {
     let (mut f, id, surface, window, before) = fullscreen_server_window();
@@ -325,8 +290,6 @@ fn a_window_still_settling_out_of_fullscreen_is_left_alone() {
     assert_eq!(look(&mut f, &window), before);
 }
 
-/// A fit or fill was sized against the bar the window has now; the toggle
-/// would leave it a bar off the area it fills.
 #[test]
 fn fit_and_filled_windows_are_left_alone() {
     for action in [Action::FitWindow, Action::FillWindow] {
@@ -369,8 +332,6 @@ fn widgets_are_left_alone() {
     }
 }
 
-/// A pin holds its screen spot and has no canvas frame for the switch to
-/// re-measure.
 #[test]
 fn a_pinned_window_is_left_alone() {
     let (mut f, _, window) = opened_with(&DecorationMode::Server);
@@ -385,8 +346,6 @@ fn a_pinned_window_is_left_alone() {
     assert_eq!((look(&mut f, &window), decoration()), before);
 }
 
-/// An app that asks for client-side decoration after mapping under a `server`
-/// rule keeps the bar, so its mode is `server`, and the bar can be hidden.
 #[test]
 fn a_server_window_whose_app_turns_to_client_side_can_still_hide_its_bar() {
     let (mut f, _, window) = opened_with(&DecorationMode::Server);
@@ -406,7 +365,6 @@ fn a_server_window_whose_app_turns_to_client_side_can_still_hide_its_bar() {
     assert_eq!(f.state().window_ssd_bar(&window), bar, "back");
 }
 
-/// Our bar over an app's own title bar would show two.
 #[test]
 fn a_minimal_window_whose_app_draws_its_own_bar_gets_no_second_one() {
     let (mut f, _, window) = opened_with(&DecorationMode::Minimal);
@@ -418,8 +376,6 @@ fn a_minimal_window_whose_app_draws_its_own_bar_gets_no_second_one() {
     assert_eq!(f.state().window_ssd_bar(&window), 0);
 }
 
-/// Our bar came from the app asking for it, not from a rule. Once the app has
-/// switched to drawing its own, toggling back must not put ours over it.
 #[test]
 fn a_negotiated_bar_does_not_come_back_over_the_apps_own() {
     let (mut f, _, window) = window_under("");
@@ -440,8 +396,6 @@ fn a_negotiated_bar_does_not_come_back_over_the_apps_own() {
     assert_eq!(look(&mut f, &window), reference(&DecorationMode::Client));
 }
 
-/// A no-rule window under `default_mode` whose app asked for our bar after
-/// mapping, and how it looks then.
 fn negotiated_server_side_under(default_mode: &str) -> (Fixture, Window, Look) {
     let (mut f, _, window) = window_under(&format!("default_mode = \"{default_mode}\"\n"));
     let toplevel = window.toplevel().unwrap().clone();
@@ -450,8 +404,6 @@ fn negotiated_server_side_under(default_mode: &str) -> (Fixture, Window, Look) {
     (f, window, opened)
 }
 
-/// `minimal` draws no bar for the app that asked for one; `client` would.
-/// Going back after a reload to `client` restores what the window opened with.
 #[test]
 fn a_window_that_opened_without_a_bar_goes_back_without_one_after_a_reload() {
     let (mut f, window, opened) = negotiated_server_side_under("minimal");
@@ -465,8 +417,6 @@ fn a_window_that_opened_without_a_bar_goes_back_without_one_after_a_reload() {
     assert_eq!(look(&mut f, &window), opened);
 }
 
-/// The reverse: a bar the app negotiated under `client` comes back after a
-/// reload to `minimal`, which would not draw one.
 #[test]
 fn a_window_that_opened_with_a_bar_gets_it_back_after_a_reload() {
     let (mut f, window, opened) = negotiated_server_side_under("client");
@@ -480,8 +430,6 @@ fn a_window_that_opened_with_a_bar_gets_it_back_after_a_reload() {
     assert_eq!(look(&mut f, &window), opened);
 }
 
-/// The snap rect is cached at settle events. A frame that changes without the
-/// cache following would read as a resize on the next commit.
 #[test]
 fn the_cached_snap_rect_follows_the_frame() {
     let (mut f, _, window) = opened_with(&DecorationMode::Server);
@@ -522,7 +470,6 @@ fn frame(f: &mut Fixture, window: &Window) -> SnapRect {
         .unwrap()
 }
 
-/// Map `app_id` with its frame's top-left at `corner`, chrome and all.
 fn map_frame_at(
     f: &mut Fixture,
     id: ClientId,
@@ -536,7 +483,6 @@ fn map_frame_at(
     window
 }
 
-/// Move `window` so its frame's top-left lands at `corner`.
 fn place_frame_at(f: &mut Fixture, window: &Window, corner: impl FnOnce(&SnapRect) -> (f64, f64)) {
     let rect = frame(f, window);
     let loc = f.state().stage.position_of_i32(window).unwrap();
@@ -549,8 +495,6 @@ fn place_frame_at(f: &mut Fixture, window: &Window, corner: impl FnOnce(&SnapRec
         .map_window(StageWindow::Client(window.clone()), to, false);
 }
 
-/// The gap between two frames side by side or stacked: the one positive
-/// distance between facing edges.
 fn frame_gap(a: &SnapRect, b: &SnapRect) -> f64 {
     [
         b.x_low - a.x_high,
@@ -562,7 +506,6 @@ fn frame_gap(a: &SnapRect, b: &SnapRect) -> f64 {
     .fold(f64::MIN, f64::max)
 }
 
-/// `neighbour` is docked to `primary`: one cluster, frames exactly a gap apart.
 fn assert_docked(f: &mut Fixture, primary: &Window, neighbour: &Window, when: &str) {
     let gap = f.state().config.snap_gap;
     let rects = f.state().all_windows_with_snap_rects();
@@ -575,8 +518,6 @@ fn assert_docked(f: &mut Fixture, primary: &Window, neighbour: &Window, when: &s
     assert_eq!(frame_gap(&a, &b), gap, "{when}: frames a gap apart");
 }
 
-/// Toggle `primary` to `target` and back: after each, `neighbour` is still
-/// docked to its frame, and its content has the place and size it had.
 fn assert_neighbour_follows(
     f: &mut Fixture,
     primary: &Window,
@@ -606,7 +547,6 @@ fn assert_neighbour_follows(
     }
 }
 
-/// A `minimal` window `"primary"` with `"neighbour"` docked to its right.
 fn neighbour_to_the_right() -> (Fixture, Window, Window) {
     let (mut f, id) = fixture(&rule("primary", &DecorationMode::Minimal));
     let gap = f.state().config.snap_gap;
@@ -627,8 +567,6 @@ fn a_neighbour_to_the_right_follows_the_border() {
     assert_neighbour_follows(&mut f, &primary, &neighbour, DecorationMode::None);
 }
 
-/// A drag re-places the cluster from where it started on every motion, which
-/// would undo the neighbour's follow, so the toggle waits for the release.
 #[test]
 fn a_toggle_during_a_drag_does_nothing_and_works_after_the_release() {
     let (mut f, primary, neighbour) = neighbour_to_the_right();
@@ -640,14 +578,12 @@ fn a_toggle_during_a_drag_does_nothing_and_works_after_the_release() {
         )
     };
     focus(&mut f, &primary);
-    // Bring the pair on screen for the pointer to reach.
     f.state().execute_action(&Action::CenterWindow);
     settle(&mut f);
     let loc = f.state().stage.position_of_i32(&primary).unwrap();
     let on_primary = Point::from((f64::from(loc.x + 200), f64::from(loc.y + 150)));
     let mouse = FakeDevice::mouse();
     pointer_to(&mut f, &mouse, on_primary);
-    // The default `move-snapped-windows` binding grabs on the press.
     key_press(&mut f, KEY_LEFTALT);
     key_press(&mut f, KEY_LEFTSHIFT);
     press(&mut f, &mouse, BTN_LEFT);
@@ -695,8 +631,6 @@ fn a_toggle_during_a_touch_drag_does_nothing_and_works_after_the_lift() {
     assert_docked(&mut f, &p, &n, "after the lift");
 }
 
-/// A touch binding fires from inside the touch grab that every finger-down
-/// installs, which is no drag.
 #[test]
 fn a_touch_bound_toggle_switches_the_tapped_window() {
     let tap = "[touch.on-window]\n\"1-finger-tap\" = \"toggle-decoration none\"\n";
@@ -714,8 +648,6 @@ fn a_touch_bound_toggle_switches_the_tapped_window() {
     assert_eq!(look(&mut f, &w), reference(&DecorationMode::None));
 }
 
-/// A `minimal` window `"p"` docked below a focused `"w"` centred on screen, and
-/// `"w"`'s client surface.
 fn p_docked_below_w() -> (Fixture, ClientId, ClientSurface, Window, Window) {
     let (mut f, id) = fixture(&rule("p", &DecorationMode::Minimal));
     let gap = f.state().config.snap_gap;
@@ -745,8 +677,6 @@ fn a_neighbour_above_follows_a_bar_the_window_gains() {
     assert_docked(&mut f, &w, &p, "after");
 }
 
-/// Run `action` on the focused window through the client taking the size it
-/// was configured, with the view and the animations settled.
 fn act_and_settle(f: &mut Fixture, id: ClientId, surface: &ClientSurface, action: &Action) {
     f.state().execute_action(action);
     f.double_roundtrip(id);
@@ -755,8 +685,6 @@ fn act_and_settle(f: &mut Fixture, id: ClientId, surface: &ClientSurface, action
     tick_until_settled(f);
 }
 
-/// [`p_docked_below_w`] with `"w"` filled, then pushed by `"p"` dropping its
-/// border. `filled` and `fill_view` are from before the push.
 struct PushedFill {
     f: Fixture,
     id: ClientId,
@@ -807,7 +735,6 @@ fn a_filled_neighbour_pushed_by_a_toggle_stays_filled_where_it_landed() {
 fn center_window_takes_a_pushed_filled_neighbour_to_its_fill_view_moved_with_it() {
     let mut s = filled_w_pushed_by_a_toggle();
     let (fill_camera, fill_zoom) = s.fill_view;
-    // Away from the fill view, at another zoom, so landing on it is the restore.
     park_view(&mut s.f, Point::from((4000.0, -3000.0)), 0.5);
     focus(&mut s.f, &s.w);
 
@@ -841,8 +768,6 @@ fn unfilling_a_pushed_neighbour_restores_its_size_where_the_push_left_it() {
     );
 }
 
-/// A `minimal` window `"p"` docked above a focused `"w"` centred on screen, and
-/// `"w"`'s client surface.
 fn p_docked_above_w() -> (Fixture, ClientId, ClientSurface, Window, Window) {
     let (mut f, id) = fixture(&rule("p", &DecorationMode::Minimal));
     let gap = f.state().config.snap_gap;
@@ -866,9 +791,6 @@ fn owes_a_settle(f: &mut Fixture, window: &Window) -> bool {
         .contains_key(&server_surface(window).id())
 }
 
-/// `"p"` drops its border while `"w"` still owes the settle of an exit, then
-/// `"w"`'s client takes the size it was configured. Returns how far the toggle
-/// pushed `"w"` and where `"w"` sat before it.
 fn push_while_settling(
     f: &mut Fixture,
     id: ClientId,
@@ -904,8 +826,6 @@ fn a_window_settling_out_of_a_fill_lands_where_a_push_left_it() {
     assert_docked(&mut f, &p, &w, "after the settle");
 }
 
-/// A filled window keeps its fill through fullscreen, so its record has to land
-/// with it too.
 #[test]
 fn a_filled_window_settling_out_of_fullscreen_lands_with_its_record_where_a_push_left_it() {
     let (mut f, id, w_surface, w, p) = p_docked_above_w();
@@ -926,9 +846,6 @@ fn a_filled_window_settling_out_of_fullscreen_lands_with_its_record_where_a_push
     assert_docked(&mut f, &p, &w, "after the settle");
 }
 
-/// [`p_docked_below_w`] with `"w"` fit snapped, which pushes `"p"` down out of
-/// its way, then pushed up by a bar `"p"` gains. `docked` is where `"p"` sat
-/// before the fit, `fit_push` is from before the bar.
 struct PushedFit {
     f: Fixture,
     id: ClientId,
@@ -977,9 +894,6 @@ fn a_fit_neighbour_pushed_by_a_toggle_carries_its_fit_push_along() {
     );
 }
 
-/// The close finds what the fit pushed around the fit window's moved frame and
-/// brings it back. `"p"`'s bar grew upward, so its content goes back to where
-/// it docked.
 #[test]
 fn closing_a_fit_neighbour_a_toggle_pushed_brings_back_what_its_fit_pushed() {
     let mut s = fit_w_pushed_by_a_toggle();
@@ -1045,8 +959,6 @@ fn a_neighbour_of_a_neighbour_follows_the_border() {
     }
 }
 
-/// A focused `server` window `"p"` with `"n"` docked above it, under `extra`.
-/// Toggled, `"p"` is switched to `minimal` and `"n"` has slid down after it.
 struct Stacked {
     f: Fixture,
     id: ClientId,
@@ -1062,7 +974,6 @@ fn n_docked_above_p(extra: &str, toggled: bool) -> Stacked {
     n_docked_above(f, id, p_surface, toggled)
 }
 
-/// [`n_docked_above_p`] for a `"p"` already mapped with our bar.
 fn n_docked_above(
     mut f: Fixture,
     id: ClientId,
@@ -1102,7 +1013,6 @@ fn n_docked_above(
     }
 }
 
-/// Seat a desktop-entry cache resolving each `stem` to a launchable identity.
 fn inject_cache(f: &mut Fixture, tmp: &TempDir, stems: &[&str]) {
     for stem in stems {
         let contents = format!("[Desktop Entry]\nType=Application\nName={stem}\nExec={stem}\n");
@@ -1117,7 +1027,6 @@ fn client_close(f: &mut Fixture, id: ClientId, surface: &ClientSurface) {
     f.dispatch();
 }
 
-/// A null-buffer commit, the unmap some toolkits run before destroying.
 fn client_unmap(f: &mut Fixture, id: ClientId, surface: &ClientSurface) {
     f.client(id).window(surface).attach_null();
     f.client(id).window(surface).commit();
@@ -1125,17 +1034,14 @@ fn client_unmap(f: &mut Fixture, id: ClientId, surface: &ClientSurface) {
     f.dispatch();
 }
 
-/// What `"p"` closing into a stand-in leaves behind.
 #[derive(Debug, PartialEq)]
 struct Converted {
     stand_in: Rectangle<i32, Logical>,
     csd: bool,
     neighbour: Option<Point<i32, Logical>>,
-    /// The stack bottom to top, by app id.
     stack: Vec<String>,
 }
 
-/// `"p"` closes through `close` into a stand-in.
 fn converted(mut s: Stacked, close: impl FnOnce(&mut Stacked)) -> Converted {
     let tmp = TempDir::new();
     inject_cache(&mut s.f, &tmp, &["p"]);
@@ -1172,8 +1078,6 @@ fn converted(mut s: Stacked, close: impl FnOnce(&mut Stacked)) -> Converted {
 
 const SUSPEND_ON_CLOSE: &str = "[session]\nsuspend_on_close = true\n";
 
-/// A toggle ends with the window: whatever outlives it records the window as
-/// it opened.
 #[test]
 fn a_suspended_window_leaves_the_stand_in_it_opened_as() {
     let suspend = |s: &mut Stacked| {
@@ -1186,8 +1090,6 @@ fn a_suspended_window_leaves_the_stand_in_it_opened_as() {
     );
 }
 
-/// The stand-in takes back the bar `"p"` opened with and pushes the fit `"n"`
-/// above it up, which stays fit with its fit push moved along.
 #[test]
 fn a_fit_neighbour_follows_a_stand_in_back_to_the_opened_frame_and_stays_fit() {
     let tmp = TempDir::new();
@@ -1235,8 +1137,6 @@ fn a_window_closing_into_a_stand_in_leaves_the_one_it_opened_as() {
     );
 }
 
-/// The unmap resets the role state before the destroy, the decoration mode the
-/// app asked for with it; the stand-in still takes the frame it opened with.
 #[test]
 fn a_window_unmapped_before_it_closes_leaves_the_stand_in_it_opened_as() {
     assert_eq!(
@@ -1250,8 +1150,6 @@ fn unmap_then_close(s: &mut Stacked) {
     client_close(&mut s.f, s.id, &s.p_surface);
 }
 
-/// The follow back re-maps the windows it moves; the close must not lift them,
-/// or the stand-in, over a window stacked above.
 #[test]
 fn a_stand_in_keeps_the_windows_place_in_the_stack() {
     let cover_then_close = |s: &mut Stacked| {
@@ -1277,8 +1175,6 @@ fn a_stand_in_keeps_the_windows_place_in_the_stack() {
     assert_eq!(converted_from(true), untoggled);
 }
 
-/// [`n_docked_above_p`] for a `"p"` with no `decoration` rule that wears our
-/// bar because its app asked for one, under `suspend_on_close`.
 fn n_docked_above_negotiated_p(toggled: bool) -> Stacked {
     let (mut f, id) = fixture(&format!("default_mode = \"client\"\n{SUSPEND_ON_CLOSE}"));
     let p_surface = map_window(&mut f, id, "p", (400, 300));
@@ -1291,8 +1187,6 @@ fn n_docked_above_negotiated_p(toggled: bool) -> Stacked {
     n_docked_above(f, id, p_surface, toggled)
 }
 
-/// The unmap wipes the decoration mode the app asked for; that is not the app
-/// giving up our bar.
 #[test]
 fn a_negotiated_bar_unmapped_before_it_closes_comes_back_on_the_stand_in() {
     assert_eq!(
@@ -1303,14 +1197,12 @@ fn a_negotiated_bar_unmapped_before_it_closes_comes_back_on_the_stand_in() {
 
 const RESTORE_WINDOWS: &str = "[session]\nrestore_windows = true\n";
 
-/// The session file, written while the toggle is live.
 fn saved_session(mut s: Stacked) -> Vec<SessionEntry> {
     let cache = TempDir::new();
     inject_cache(&mut s.f, &cache, &["p", "n"]);
     session_file(&mut s.f)
 }
 
-/// The session file as saved from the fixture's current state.
 fn session_file(f: &mut Fixture) -> Vec<SessionEntry> {
     let dir = TempDir::new();
     let path = dir.path().join("session.json");
@@ -1329,8 +1221,6 @@ fn the_session_file_saves_a_toggled_window_as_it_opened() {
     );
 }
 
-/// A fullscreen window has no frame on the canvas, yet the neighbour that
-/// followed its toggle still has to be saved where the way back puts it.
 #[test]
 fn the_session_file_saves_a_toggled_window_gone_fullscreen_as_it_opened() {
     let fullscreen = |toggled: bool| {
@@ -1350,13 +1240,8 @@ fn the_session_file_saves_a_toggled_window_gone_fullscreen_as_it_opened() {
     assert_eq!(saved, fullscreen(false));
 }
 
-/// A drag re-places its cluster from where it started on every motion, which
-/// would undo a follow back: a window the drag carries that closes during it
-/// leaves the stand-in it wore, docked to the window being dragged.
 #[test]
 fn a_toggled_window_closing_during_a_drag_is_captured_as_worn() {
-    // Snapping off: it would pull the neighbour onto a stand-in within reach,
-    // hiding where the drag itself puts it.
     let unsnapped = format!("{SUSPEND_ON_CLOSE}[snap]\nenabled = false\n");
     let Stacked {
         mut f,
@@ -1371,7 +1256,6 @@ fn a_toggled_window_closing_during_a_drag_is_captured_as_worn() {
     let on_n = Point::from((f64::from(loc.x + 200), f64::from(loc.y + 100)));
     let mouse = FakeDevice::mouse();
     pointer_to(&mut f, &mouse, on_n);
-    // The default `move-snapped-windows` binding grabs on the press.
     key_press(&mut f, KEY_LEFTALT);
     key_press(&mut f, KEY_LEFTSHIFT);
     press(&mut f, &mouse, BTN_LEFT);
@@ -1406,8 +1290,6 @@ fn a_toggled_window_closing_during_a_drag_is_captured_as_worn() {
     f.state().dismiss_suspended(stand_in.id);
 }
 
-/// A button held on another window is no move or resize grab: nothing re-places
-/// the cluster, so the neighbour's follow back stands.
 #[test]
 fn a_window_closing_while_a_button_is_held_on_another_leaves_the_stand_in_it_opened_as() {
     let close_holding_a_button = |s: &mut Stacked| {
@@ -1447,8 +1329,6 @@ fn a_window_closing_while_a_button_is_held_on_another_leaves_the_stand_in_it_ope
     );
 }
 
-/// A pin closing itself has no frame on the canvas for its neighbours to
-/// follow back to, so its stand-in takes the frame it wore and nothing moves.
 #[test]
 fn a_pin_closing_into_a_stand_in_is_captured_as_worn() {
     let mut s = n_docked_above_p(SUSPEND_ON_CLOSE, true);
@@ -1462,8 +1342,6 @@ fn a_pin_closing_into_a_stand_in_is_captured_as_worn() {
     assert_eq!(converted.neighbour, neighbour);
 }
 
-/// A fit or filled window has no opened frame to go back to: its stand-in takes
-/// the one it wears and the neighbour stays put.
 #[test]
 fn a_fit_or_filled_toggled_window_closing_into_a_stand_in_is_captured_as_worn() {
     for action in [
@@ -1489,9 +1367,6 @@ fn a_fit_or_filled_toggled_window_closing_into_a_stand_in_is_captured_as_worn() 
     }
 }
 
-/// A neighbour's fill is carried along by the toggle's push and the way back
-/// moves it by the same offset, so the session saves it as the untoggled
-/// scenario does.
 #[test]
 fn the_session_file_saves_a_toggled_window_beside_a_filled_neighbour_as_it_opened() {
     let filled_n = |toggled: bool| {
@@ -1521,8 +1396,6 @@ fn the_session_file_saves_a_toggled_window_beside_a_filled_neighbour_as_it_opene
     assert_eq!(saved, filled_n(false));
 }
 
-/// The session leaves a `restore_windows = false` window out, so nothing of its
-/// toggle is undone there: the neighbour is saved where it sits.
 #[test]
 fn a_toggled_window_left_out_of_the_session_leaves_its_neighbour_as_it_sits() {
     let (cache, dir) = (TempDir::new(), TempDir::new());
@@ -1546,16 +1419,12 @@ fn a_toggled_window_left_out_of_the_session_leaves_its_neighbour_as_it_sits() {
     assert_eq!(beside_p, saved_n(&mut s.f));
 }
 
-/// Where `"d"` sits against `"c"`, with `"x"` docked above.
 enum Trio {
-    /// `"d"` to `"c"`'s right, and `"x"` spanning both.
     SideBySide,
-    /// `"d"` below `"c"`, and `"x"` above `"c"`.
     Chain,
 }
 
 impl Trio {
-    /// The pairs docked to each other.
     fn docked(&self) -> &'static [(&'static str, &'static str)] {
         match self {
             Trio::SideBySide => &[("x", "c"), ("x", "d"), ("c", "d")],
@@ -1564,18 +1433,14 @@ impl Trio {
     }
 }
 
-/// A [`Trio`] under `restore_windows`.
 struct Docked {
     f: Fixture,
     id: ClientId,
     c_surface: ClientSurface,
     d_surface: ClientSurface,
-    /// Resolves the three app ids for as long as the scenario runs.
     _cache: TempDir,
 }
 
-/// A [`Trio`] with `"c"` and `"d"` opened in `opened`, then toggled to `to`,
-/// `"c"` first.
 fn toggled_trio(trio: &Trio, opened: &DecorationMode, to: &DecorationMode) -> Docked {
     let mut s = opened_trio(trio, opened);
     for app_id in ["c", "d"] {
@@ -1588,7 +1453,6 @@ fn toggled_trio(trio: &Trio, opened: &DecorationMode, to: &DecorationMode) -> Do
     s
 }
 
-/// A [`Trio`] with `"c"` and `"d"` opened in `opened`.
 fn opened_trio(trio: &Trio, opened: &DecorationMode) -> Docked {
     let (mut f, id) = fixture(&format!(
         "{RESTORE_WINDOWS}{}{}",
@@ -1610,7 +1474,6 @@ fn opened_trio(trio: &Trio, opened: &DecorationMode) -> Docked {
         Trio::SideBySide => frame(&mut f, &d).x_high - a.x_low,
         Trio::Chain => a.x_high - a.x_low,
     };
-    // Every frame here wears the same border.
     let width = span as i32 - 2 * f.state().element_chrome(&c).border;
     map_frame_at(&mut f, id, "x", (width as u16, 200), |own| {
         (a.x_low, a.y_low - gap - (own.y_high - own.y_low))
@@ -1637,14 +1500,12 @@ fn assert_trio_docked(f: &mut Fixture, trio: &Trio, when: &str) {
     }
 }
 
-/// The session file after `"c"` and then `"d"` close into stand-ins.
 fn session_after_closing_in_turn(mut s: Docked) -> Vec<SessionEntry> {
     s.f.state().config.session.suspend_on_close = true;
     s.f.touch_all_windows();
     for surface in [&s.c_surface, &s.d_surface] {
         client_close(&mut s.f, s.id, surface);
     }
-    // Off again before the teardown closes `"x"` into a stand-in too.
     s.f.state().config.session.suspend_on_close = false;
     let saved = session_file(&mut s.f);
     let stand_ins: Vec<_> =
@@ -1664,7 +1525,6 @@ fn session_after_closing_in_turn(mut s: Docked) -> Vec<SessionEntry> {
     saved
 }
 
-/// The frame an entry records: `position` is its visual centre in rule space.
 fn saved_frame(entry: &SessionEntry) -> SnapRect {
     let [x, y] = entry.position;
     let [w, h] = entry.size;
@@ -1703,7 +1563,6 @@ fn assert_saved_docked(entries: &[SessionEntry], trio: &Trio, gap: f64) {
     }
 }
 
-/// What the file says of each window, by app id.
 fn saved_layout(entries: &[SessionEntry]) -> Vec<(String, [i64; 2], [i32; 2], bool)> {
     let mut layout: Vec<_> = entries
         .iter()
@@ -1713,10 +1572,6 @@ fn saved_layout(entries: &[SessionEntry]) -> Vec<(String, [i64; 2], [i32; 2], bo
     layout
 }
 
-/// The file undid the toggles of `s`, opened in `opened`: a save that undid
-/// nothing would still match a closing in turn that undid nothing. `"c"` and
-/// `"d"` are saved as the untoggled windows are, and `"x"` is not saved where it
-/// sits.
 fn assert_saved_undone(
     s: &mut Docked,
     saved: &[SessionEntry],
@@ -1740,9 +1595,6 @@ fn assert_saved_undone(
     );
 }
 
-/// The save undoes each toggle as closing the windows one at a time would:
-/// planned against the live layout alone, both undos push `"x"` back by a bar
-/// and the file lifts it clear of both.
 #[test]
 fn the_session_file_saves_two_toggled_windows_as_closing_them_in_turn_leaves() {
     let toggled = || {
@@ -1809,9 +1661,6 @@ fn the_session_file_saves_a_toggled_chain_as_closing_it_in_turn_leaves() {
     );
 }
 
-/// A fullscreen window has no canvas frame for another window's undo to move,
-/// toggled or not, so the file does not depend on which of two toggled windows
-/// is undone first.
 #[test]
 fn the_session_file_saves_a_chain_around_a_toggled_fullscreen_window_whatever_the_stack() {
     let saved_with_on_top = |top: &str| {

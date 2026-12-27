@@ -1,7 +1,3 @@
-//! `spawn-locked` and `switch-layout` are the key bindings that run while the
-//! screen is locked (a `switch-layout` tap too, see `system_keyboard`); every
-//! other key still belongs to the lock surface's password field.
-
 use std::time::Duration;
 
 use super::client::{ClientId, KeyboardEvent};
@@ -13,7 +9,6 @@ use crate::ipc::dispatch;
 use crate::ipc::protocol::Request;
 use crate::state::{SpawnCapture, capture_spawns, take_captured_spawns};
 
-/// evdev codes, the space `key_press` reports in.
 const KEY_Z: u32 = 44;
 const KEY_L: u32 = 38;
 const KEY_SPACE: u32 = 57;
@@ -30,12 +25,9 @@ const KEY_F3: u32 = 61;
 const KEY_F4: u32 = 62;
 const KEY_F10: u32 = 68;
 
-/// `wl_keyboard.key` states.
 const RELEASED: u32 = 0;
 const PRESSED: u32 = 1;
 
-/// A desktop window client and a lock client whose lock surface holds the
-/// keyboard. Spawns are captured, so nothing here runs a real command.
 struct Locked {
     _capture: SpawnCapture,
     f: Fixture,
@@ -70,7 +62,6 @@ fn unlocked(toml: &str) -> Locked {
     }
 }
 
-/// The `(key, state)` pairs the client received since the last call.
 pub(super) fn keys(f: &mut Fixture, id: ClientId) -> Vec<(u32, u32)> {
     f.roundtrip(id);
     f.client(id)
@@ -88,8 +79,6 @@ fn tap(f: &mut Fixture, key: u32) {
     key_release(f, key);
 }
 
-/// Repeats are 10ms apart with no initial delay; `apply_key_repeat` reads the
-/// wall clock, so wait one out.
 fn repeat_tick(f: &mut Fixture) {
     std::thread::sleep(Duration::from_millis(15));
     f.state().apply_key_repeat();
@@ -349,7 +338,6 @@ fn a_switch_layout_binding_on_a_latin_key_runs_under_a_non_latin_layout_on_the_l
     assert_eq!(active_layout(&mut l.f), 1);
 }
 
-/// The last modifiers the locker heard as `(depressed, locked & LOCK)`.
 fn depressed_and_lock(f: &mut Fixture, id: ClientId) -> Option<(u32, u32)> {
     last_modifiers(f, id).map(|(depressed, locked)| (depressed, locked & LOCK))
 }

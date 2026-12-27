@@ -32,40 +32,13 @@ use super::{
     painted_rect, shaders,
 };
 
-/// A progress-based effect ends when within this of 1.0 (a 1% alpha residue is
-/// invisible; a tighter epsilon leaves a long, dead tail past the motion).
 const DONE_EPSILON: f64 = 0.01;
 
-/// Alpha of a closing or departing effect at `progress`: `1 - p²`. Shared by the
-/// close fade, both suspend crossfades, and the shrinking half of a resize.
-///
-/// Eased rather than linear so the window holds near-opaque while most of the
-/// shrink plays (0.91 at p=0.3) instead of dwelling translucent, which reads as a
-/// far stronger fade than intended. A smooth quadratic rather than a clamped ramp
-/// leaves no saturation corner, and it reaches 0 exactly at p=1.
 fn fade_out_alpha(progress: f64) -> f32 {
     let p = progress.clamp(0.0, 1.0);
     (1.0 - p * p) as f32
 }
 
-/// Alpha of the outgoing half of a resize crossfade at `progress`, picked by the
-/// leg's direction: front-loaded `(1 - p)²` for a grow, [`fade_out_alpha`]'s
-/// back-loaded `1 - p²` for a shrink.
-///
-/// This is a morph, not a departure: both pictures are drawn into the *same*
-/// interpolated rect, so at every frame the old is scaled by `rect / old` and
-/// the new by `rect / new`. Whichever native is smaller is therefore the more
-/// magnified — and so the softer — of the two at every frame, whatever the rect
-/// is doing and whatever the zoom. The fade belongs on that one.
-///
-/// A grow makes the old picture the softer one, so it goes early: `(1 - p)²`
-/// leaves a quarter of it at the halfway point, against half under a linear
-/// ramp. A shrink makes the new picture the softer one, so the old is held and
-/// handed over late instead.
-///
-/// Handing over is safe at any point because the new buffer is already committed
-/// underneath: the outgoing picture is strictly an overlay, so the fade reveals
-/// real content and can never expose a gap.
 fn crossfade_out_alpha(progress: f64, grew: bool) -> f32 {
     if !grew {
         return fade_out_alpha(progress);
@@ -74,26 +47,11 @@ fn crossfade_out_alpha(progress: f64, grew: bool) -> f32 {
     (remaining * remaining) as f32
 }
 
-/// Whether a resize leg from `old` to `new` is a grow: whether the leg's target
-/// has more area than the captured picture. Area rather than per-axis because a
-/// leg can grow one axis while shrinking the other; a tie is harmless either
-/// way, it just has to pick one.
-///
-/// Deliberately compares the two *natives* rather than the leg's own rects. A
-/// rect-based criterion looks equivalent and is not: fullscreen entry seeds its
-/// `from` rect as the windowed size times the saved zoom, against a
-/// viewport-sized target, so at zoom 4 an 800x600 window going fullscreen on a
-/// 1920x1080 output plays as a 3200x2400 → 1920x1080 *shrinking* rect. Reading
-/// that as a shrink would back-load the fade and hold a 4x-magnified old picture
-/// through the whole grow. The natives are what the two textures actually are,
-/// so they answer the same at any zoom.
 fn leg_grew(old: Size<i32, Logical>, new: Size<i32, Logical>) -> bool {
     let area = |s: Size<i32, Logical>| s.w as i64 * s.h as i64;
     area(new) > area(old)
 }
 
-/// One surface of a captured window tree: an Rc-cloned GL texture and where it
-/// sits relative to the window's render origin (logical, pre-scale).
 struct BakedSurface {
     buffer: TextureBuffer<GlesTexture>,
     location: Point<f64, Logical>,
@@ -101,40 +59,19 @@ struct BakedSurface {
     dst: Size<i32, Logical>,
 }
 
-/// Content textures captured from a window's surface tree while its buffers are
-/// still imported. Keyed by root surface id and consumed at teardown so the
-/// close animation is independent of Wayland destruction order.
 pub(crate) struct ClosePixels {
     surfaces: Vec<BakedSurface>,
-    /// Logical bounds of the captured content, relative to the window origin.
     bounds: Rectangle<f64, Logical>,
-    /// The window's geometry rect at capture time, in the same surface-local
-    /// space as `bounds`. Recorded here because live geometry collapses to zero
-    /// the instant a client unmaps, and foot-family terminals unmap before
-    /// destroying their toplevel — by teardown there is nothing left to read.
     pub geometry: Rectangle<i32, Logical>,
-    /// When these pixels were cloned, so a stale capture can be discarded.
     pub captured_at: Instant,
 }
 
-/// How long captured close pixels stay usable.
-///
-/// The unmap hook fires on *every* null-buffer commit, not just the one before a
-/// destroy, and remap invalidation only covers hide-then-reshow. A hide-to-tray
-/// app that quits minutes later would otherwise fade minutes-stale pixels in at
-/// its old canvas spot. Unmap-then-destroy clients (the foot family) do both in
-/// one dispatch cycle, so a tight bound still covers them.
 pub(crate) const MAX_CLOSE_PIXEL_AGE: Duration = Duration::from_secs(1);
 
-/// Whether pixels captured at `captured_at` are still fresh enough to animate.
 pub(crate) fn close_pixels_fresh(captured_at: Instant, now: Instant) -> bool {
     now.saturating_duration_since(captured_at) <= MAX_CLOSE_PIXEL_AGE
 }
 
-/// Clone the already-imported textures of `surface`'s tree. A held
-/// `GlesTexture` clone stays renderable for the renderer's lifetime even after
-/// the surface's buffers are evicted. Returns `None` for a never-drawn tree
-/// (no importable buffers).
 pub(crate) fn capture_close_pixels(
     renderer: &mut GlesRenderer,
     surface: &WlSurface,
@@ -150,8 +87,6 @@ pub(crate) fn capture_close_pixels(
             let Some(data) = states.data_map.get::<RendererSurfaceStateUserData>() else {
                 return TraversalAction::SkipChildren;
             };
-            // Bind the view out of the guard first; a guard held in the match
-            // scrutinee would live to the arm end (re-entrant-lock hazard).
             let view = data.lock().unwrap().view();
             match view {
                 Some(view) => {
@@ -211,9 +146,6 @@ pub(crate) fn capture_close_pixels(
 
 #[cfg(test)]
 impl ClosePixels {
-    /// A capture with no textures. Pixels need a live renderer, but the stash's
-    /// pairing and drop rules are about the stamp and the map — so a headless
-    /// test can still seed one and hold the drop sites to account.
     pub(crate) fn empty(geometry: Rectangle<i32, Logical>) -> Self {
         ClosePixels {
             surfaces: Vec::new(),
@@ -224,10 +156,6 @@ impl ClosePixels {
     }
 }
 
-/// How a bake reproduces the compositor chrome its content was drawn with:
-/// `bare` windows (fullscreen, or `decoration = "none"`) get no rounding at all,
-/// the rest are clipped to `corner_radius` — bottom corners only under an SSD
-/// bar, which covers the top edge.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct BakeChrome {
     pub bare: bool,
@@ -235,23 +163,12 @@ pub(crate) struct BakeChrome {
     pub ink: Option<AsciiInk>,
 }
 
-/// The content a window is about to replace, cloned while a compositor resize
-/// holds it frozen. Kept until the client's redraw lands, where it becomes the
-/// fading half of the crossfade.
 pub(crate) struct ResizeCapture {
     pub pixels: ClosePixels,
-    /// The chrome the captured picture wore, resolved when it was captured
-    /// rather than when it is baked: the freeze holds one picture still while
-    /// fullscreen membership, window rules and config can all move under it.
     pub chrome: BakeChrome,
-    /// Which request this content belongs to (see `WindowAnimations`' generation
-    /// counter).
     generation: u64,
 }
 
-/// Per-window resize captures. Deliberately not the `close_pixels` map, whose
-/// semantics are the opposite ones: first-capture-wins, cleared on every new
-/// buffer, and only usable for a second.
 #[derive(Default)]
 pub(crate) struct ResizeCaptures(HashMap<ElementId, ResizeCapture>);
 
@@ -260,8 +177,6 @@ impl ResizeCaptures {
         self.0.len()
     }
 
-    /// Replace `id`'s capture with the content of the buffer being retired, so
-    /// the crossfade always starts from the last picture that was on screen.
     pub fn stash(
         &mut self,
         id: ElementId,
@@ -287,31 +202,15 @@ impl ResizeCaptures {
         self.0.retain(|id, _| resolves(*id));
     }
 
-    /// Take `id`'s capture for a leg that resolved at `generation`. The entry
-    /// goes either way: content captured for a superseded request can never
-    /// become valid again, and must not be crossfaded into the newer leg (a
-    /// commit submitted before a retarget can resolve the request that replaced
-    /// it — pre-commit hooks run at submit, the commit itself can be deferred by
-    /// a dmabuf fence).
     pub fn take_for(&mut self, id: ElementId, generation: u64) -> Option<ResizeCapture> {
         self.0.remove(&id).filter(|c| c.generation == generation)
     }
 }
 
-/// A resized window's old content, fading out over its live new content while
-/// the geometry leg plays. Both are drawn into the same interpolated rect, so
-/// the exchange reads as one morph rather than a stale stretch and a pop.
 pub(crate) struct ResizeCrossfade {
     buffer: TextureBuffer<GlesTexture>,
-    /// Texel extent of `buffer`, which is wrapped at scale 1 — see [`texel_src`].
     texels: Size<i32, Physical>,
-    /// Which way the leg is going, and so which fade curve to hand over on — see
-    /// [`crossfade_out_alpha`]. Fixed at construction: the leg can be retargeted
-    /// underneath, but the two pictures this overlay exchanges never change.
     grew: bool,
-    /// The overlay's OWN progress. Advanced by the same per-frame factor as the
-    /// leg but never seeded from it: a position-only retarget re-seeds the leg
-    /// from 0, and reading that would re-opaque a half-faded overlay.
     progress: f64,
 }
 
@@ -331,12 +230,6 @@ impl ResizeCrossfade {
         1.0 - self.progress <= DONE_EPSILON
     }
 
-    /// The overlay element for a window whose live geometry rect starts at
-    /// `loc` (fully zoomed physical) and spans `size` (zoomed logical), wrapped
-    /// in that window's own animation transform so the old content lands on the
-    /// interpolated visual rect exactly as the live content does. `opacity` is
-    /// the opacity the window is drawn at — the fade starts from the density
-    /// the old picture actually had, not from full.
     pub fn render_element<R: AsciiRenderer>(
         &self,
         loc: Point<f64, Physical>,
@@ -365,17 +258,6 @@ impl ResizeCrossfade {
     }
 }
 
-/// Flatten captured content into a crossfade overlay. Only the *content* is
-/// being exchanged — the live border, shadow and bar keep drawing themselves —
-/// so the bake is at most a clip: `CloseChrome` with every other field `None`.
-/// Passing no chrome at all is not the same thing, and not what this wants: that
-/// bakes the surface tree's full bounds, which for a CSD client includes its own
-/// shadow well outside the geometry rect.
-///
-/// Either way the result covers exactly the geometry rect — the invariant the
-/// render side relies on when it draws this texture over the window's
-/// interpolated geometry rect. Anything that grew the bake past that rect would
-/// silently offset and stretch the overlay.
 pub(crate) fn resize_crossfade(
     renderer: &mut GlesRenderer,
     pixels: &ClosePixels,
@@ -386,17 +268,8 @@ pub(crate) fn resize_crossfade(
 ) -> Option<ResizeCrossfade> {
     let flatten_scale = flatten_scale.max(1.0);
     let geometry = pixels.geometry.to_f64();
-    // A bare window is still cropped to its geometry rect like any other — that
-    // is the rect the render side maps onto the visual rect — it only skips the
-    // rounding. Accepted artifact: the live path leaves a bare window's overhang
-    // (a `decoration = "none"` client's own shadow) on screen and the fade drops
-    // it, which is the price of a bake the render side can place from the
-    // geometry rect alone.
     let clip = (!chrome.bare).then_some(corner_clip).flatten();
     let (buffer, texels) = match clip {
-        // Nothing to clip: `flatten`'s second pass would copy the first at full
-        // size for no effect, so bake straight into the geometry rect instead and
-        // spare a 4K-sized offscreen (a bare fullscreen bake is the common case).
         None => {
             let max = max_texture_size(renderer).unwrap_or(i32::MAX);
             bake_content(renderer, pixels, geometry, flatten_scale, max)?
@@ -413,7 +286,6 @@ pub(crate) fn resize_crossfade(
                 shadow_shader: None,
                 bar: None,
             };
-            // Drawn stretched over the geometry rect, so baked from its corner.
             let (buffer, _bounds, texels) = flatten(
                 renderer,
                 pixels,
@@ -432,23 +304,12 @@ pub(crate) fn resize_crossfade(
     })
 }
 
-/// A short-lived flattened snapshot of a closed window, animated as one texture
-/// after the window has left the stage. Canvas-space so mixed-DPI outputs each
-/// place it through their own camera/zoom.
 pub(crate) struct ClosingSnapshot {
     buffer: TextureBuffer<GlesTexture>,
-    /// Texel extent of `buffer`, which is wrapped at scale 1 — see [`texel_src`].
     texels: Size<i32, Physical>,
-    /// Full extent in canvas coordinates. Meaningful only for a normal
-    /// (non-pinned) close; a pinned/fullscreen snapshot leaves this default and
-    /// scopes by `pinned` instead (its rect lives in screen space).
     canvas_rect: Rectangle<f64, Logical>,
-    /// `Some((output, screen_rect))` for pinned/fullscreen closes, which render
-    /// only on their home output under zoom 1.
     pinned: Option<(String, Rectangle<f64, Logical>)>,
-    /// Fade in place at scale 1 (the close→stand-in conversion crossfade).
     alpha_only: bool,
-    /// Shrink amplitude for a normal close (`effects.animation_scale`).
     scale_amplitude: f64,
     progress: f64,
 }
@@ -462,8 +323,6 @@ impl ClosingSnapshot {
         1.0 - self.progress <= DONE_EPSILON
     }
 
-    /// Canvas bounds for per-output intersection scoping. Callers must check
-    /// [`Self::pinned_output`] first — this is unspecified for a pinned snapshot.
     pub fn canvas_rect(&self) -> Rectangle<f64, Logical> {
         self.canvas_rect
     }
@@ -473,17 +332,8 @@ impl ClosingSnapshot {
     }
 }
 
-/// The live chrome to reproduce in the bake, so the fade starts from the same
-/// picture the window had instead of popping to bare square content. Everything
-/// here is still resolvable at teardown (the capture runs before
-/// `cleanup_surface_state`). Fullscreen windows pass `None`: they have no
-/// rounding, border, shadow, or bar live either.
 pub(crate) struct CloseChrome<'a> {
-    /// Window geometry rect in surface-origin-local logical coords — the clip
-    /// reference and the border's inner rect.
     pub geometry: Rectangle<f64, Logical>,
-    /// Per-corner radii in logical px, `(tl, tr, br, bl)`; the top pair is 0
-    /// under an SSD bar, matching the live clip.
     pub corner_radius: [f32; 4],
     pub corner_clip: Option<&'a ClipProgram>,
     pub border_shader: Option<&'a GlesPixelProgram>,
@@ -491,13 +341,9 @@ pub(crate) struct CloseChrome<'a> {
     pub border_color: [u8; 4],
     pub focused: bool,
     pub shadow_shader: Option<&'a GlesPixelProgram>,
-    /// The still-alive SSD title-bar buffer and the bar's height, its band
-    /// ending at the geometry's top.
     pub bar: Option<(&'a MemoryRenderBuffer, i32)>,
 }
 
-/// Draw one element into the offscreen currently bound to `frame`, which covers
-/// `target` of the element's px. Damage is the element's own rect, element-local.
 fn bake_draw(
     frame: &mut smithay::backend::renderer::gles::GlesFrame<'_, '_>,
     element: &dyn RenderElement<GlesRenderer>,
@@ -515,9 +361,6 @@ fn bake_draw(
     let _ = element.draw(frame, src, dst, &[local], &[], Some(&cache));
 }
 
-/// A rasterized snapshot: the offscreen texture, its extent in
-/// surface-origin-local logical coords, and its texel size (needed because the
-/// wrapper is at buffer scale 1 — see [`texel_src`]).
 type Baked = (
     TextureBuffer<GlesTexture>,
     Rectangle<f64, Logical>,
@@ -531,9 +374,6 @@ fn phys_size_of(bounds: Rectangle<f64, Logical>, flatten_scale: f64) -> Size<i32
     ))
 }
 
-/// The widest texture side the renderer allocates. smithay has no accessor for
-/// it, and an offscreen past it is created without complaint and only fails at
-/// bind, which would drop the bake. `None` when the query fails.
 pub(crate) fn max_texture_size(renderer: &mut GlesRenderer) -> Option<i32> {
     use smithay::backend::renderer::gles::ffi;
     renderer
@@ -546,8 +386,6 @@ pub(crate) fn max_texture_size(renderer: &mut GlesRenderer) -> Option<i32> {
         .filter(|&size| size > 0)
 }
 
-/// `flatten_scale`, lowered just enough that `size` baked at it fits a texture
-/// of `max` texels a side: a softer picture beats a bake that cannot allocate.
 fn fitting_scale(size: Size<f64, Logical>, flatten_scale: f64, max: i32) -> f64 {
     let side = size.w.max(size.h);
     let max = f64::from(max);
@@ -561,10 +399,6 @@ fn fitting_scale(size: Size<f64, Logical>, flatten_scale: f64, max: i32) -> f64 
     fitted
 }
 
-/// Rasterize the captured content textures into one offscreen covering exactly
-/// `bounds` (surface-origin-local), at most `max_texture` texels a side.
-/// Surfaces overhanging `bounds` are cropped by the framebuffer, which is how
-/// the live corner clip discards a CSD client's own shadow outside geometry.
 fn bake_content(
     renderer: &mut GlesRenderer,
     pixels: &ClosePixels,
@@ -587,8 +421,6 @@ fn bake_content(
             .render(&mut target, phys_size, Transform::Normal)
             .ok()?;
         let _ = frame.clear(Color32F::TRANSPARENT, &[Rectangle::from_size(phys_size)]);
-        // The surface tree walks top-most first; an offscreen is painter's
-        // order (bottom paints first), so draw in reverse.
         for surface in pixels.surfaces.iter().rev() {
             let loc = surface.location - bounds.loc;
             let element = TextureRenderElement::from_texture_buffer(
@@ -610,11 +442,6 @@ fn bake_content(
     Some((buffer, phys_size))
 }
 
-/// Rasterize the whole closing picture — shadow, border, corner-clipped content,
-/// SSD bar — into one offscreen texture. Returns the texture and its extent in
-/// surface-origin-local logical coords. Without `chrome` (fullscreen) this is
-/// just the content, matching the live bare pass-through. `origin` is where the
-/// surface origin stands in the space the snapshot is drawn in.
 fn flatten(
     renderer: &mut GlesRenderer,
     pixels: &ClosePixels,
@@ -628,14 +455,9 @@ fn flatten(
         return Some((buffer, pixels.bounds, texels));
     };
 
-    // Every piece is built where the live frame drew it, rounded at the flatten
-    // scale: on the live frame's px when that is its output's scale. The
-    // offscreen starts on the px the snapshot's corner rounds to.
     let content_rect = Rectangle::new(origin + chrome.geometry.loc, chrome.geometry.size);
     let content_size = content_rect.size.to_i32_round();
     let chrome_at = |scale: Scale<f64>| {
-        // The body that casts the shadow and wears the border: content plus the
-        // SSD bar strip above it, exactly as the live path composes it.
         let body = match chrome.bar {
             Some((_, bar_height)) => {
                 super::chrome::barred_inner(content_rect.loc, content_size, bar_height, scale)
@@ -662,8 +484,6 @@ fn flatten(
                 scale,
             )
         });
-        // Pass 2 bounds: everything the picture covers, out to the whole
-        // logical px the snapshot is drawn at.
         let mut bounds = body;
         if let Some((_, area)) = shadow_element {
             bounds = bounds.merge(area.to_f64());
@@ -677,8 +497,6 @@ fn flatten(
             bounds.to_i32_up::<i32>().to_f64(),
         )
     };
-    // The border's reach grows a little as the scale drops, so fitting the
-    // bounds can take another round at the lowered scale.
     let mut flatten_scale = flatten_scale;
     let (shadow_element, border_element, bounds) = loop {
         let parts = chrome_at(Scale::from(flatten_scale));
@@ -690,8 +508,6 @@ fn flatten(
     };
     let scale = Scale::from(flatten_scale);
 
-    // Pass 1: content into a texture of the geometry rect's whole px. It lies
-    // inside `bounds`, so it fits at this scale too.
     let (content_buffer, content_phys) =
         bake_content(renderer, pixels, chrome.geometry, flatten_scale, max)?;
 
@@ -704,9 +520,6 @@ fn flatten(
     let mut texture =
         Offscreen::<GlesTexture>::create_buffer(renderer, Fourcc::Abgr8888, buffer_size).ok()?;
 
-    // Elements needing `renderer` are built before the frame borrows it. The
-    // content is drawn one texel per px from its rounded corner, the px the clip
-    // below assumes, not where its own logical size would round to.
     let content_dst = Rectangle::new(
         content_rect.loc.to_physical_precise_round(scale),
         content_phys,
@@ -723,8 +536,6 @@ fn flatten(
         content_dst,
     );
     let bar_element = chrome.bar.and_then(|(buf, bar_height)| {
-        // Placed and trimmed as the live bar, so the baked ring keeps its inner
-        // stroke.
         let dst = super::chrome::title_bar_dst(
             content_rect.loc.to_physical_precise_round(scale),
             content_size.w,
@@ -743,12 +554,8 @@ fn flatten(
         .ok()?;
         Some(TrimmedElement::from_element(elem, dst))
     });
-    // Clamp radii like the live clip so a tiny window can't get corners wider
-    // than half its side.
     let max_r = ((content_rect.size.w.min(content_rect.size.h) as f32) * 0.5).max(0.0);
     let clamped = chrome.corner_radius.map(|r| r.clamp(0.0, max_r));
-    // The content texture covers the rounded-up extent, so the painted rect
-    // leaves the tie column outside the clip, as the live clip does.
     let texels = content_phys.to_logical(1).to_buffer(1, Transform::Normal);
     let clip = super::elements::clip_uniforms(
         Rectangle::from_size(content_phys),
@@ -787,8 +594,6 @@ fn flatten(
             .render(&mut target, phys_size, Transform::Normal)
             .ok()?;
         let _ = frame.clear(Color32F::TRANSPARENT, &[Rectangle::from_size(phys_size)]);
-        // Painter's order: shadow, border, content, bar (the reverse of the live
-        // front-to-back element vec).
         if let Some((ref element, _)) = shadow_element {
             bake_draw(&mut frame, element, scale, bake_rect);
         }
@@ -815,8 +620,6 @@ fn flatten(
         }
     }
     let buffer = TextureBuffer::from_texture(renderer, texture, 1, Transform::Normal, None);
-    // The bake's own px rect: worked out again from these logical values, its
-    // edges land next to whole px, never on a tie the draw could round away.
     let baked = bake_rect.to_f64().to_logical(scale);
     Some((
         buffer,
@@ -825,10 +628,6 @@ fn flatten(
     ))
 }
 
-/// Build a closing snapshot for a normal (canvas) window from captured pixels.
-/// `camera` is the view the window was last drawn under: the bake builds its
-/// pieces where that frame drew them, on its px when `flatten_scale` is that
-/// output's scale.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn snapshot_canvas(
     renderer: &mut GlesRenderer,
@@ -859,8 +658,6 @@ pub(crate) fn snapshot_canvas(
     })
 }
 
-/// Build a closing snapshot pinned to one output's screen space (pinned or
-/// fullscreen closes), rendered there under zoom 1.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn snapshot_screen(
     renderer: &mut GlesRenderer,
@@ -892,8 +689,6 @@ pub(crate) fn snapshot_screen(
 }
 
 impl ClosingSnapshot {
-    /// The render element for this snapshot on `output`, or `None` if it does
-    /// not belong there.
     fn render_element<R: AsciiRenderer>(
         &self,
         output_name: &str,
@@ -943,8 +738,6 @@ impl ClosingSnapshot {
             Some(screen_size.to_i32_round()),
             Kind::Unspecified,
         );
-        // Placed by its edges rather than its corner and a whole logical size,
-        // so drawn where it was baked it covers exactly the bake's px.
         let dst = super::elements::corner_round_rect(
             Rectangle::new(loc_phys, size_phys),
             Scale::from(1.0),
@@ -960,7 +753,6 @@ impl ClosingSnapshot {
     }
 }
 
-/// Elements for every closing snapshot visible on `output`, top-most first.
 pub(crate) fn render_snapshots_for_output<R: AsciiRenderer>(
     snapshots: &[ClosingSnapshot],
     output_name: &str,
@@ -981,22 +773,11 @@ pub(crate) fn render_snapshots_for_output<R: AsciiRenderer>(
         .collect()
 }
 
-/// A departing suspended stand-in fading out: either above the live window that
-/// adopted its slot, or on its own when dismissed. Rendered via
-/// `push_suspended_element` with a decreasing alpha, plus a shrink for a dismiss.
 pub(crate) struct StandInFade {
     pub suspended: Rc<SuspendedWindow>,
     pub loc: CanvasLoc,
-    /// The stand-in's launching and focused states as displayed when the fade
-    /// was created. Frozen because adoption ends the pending relaunch and moves
-    /// focus off the stand-in: both feed the chrome cache keys, so resolving
-    /// them live would re-rasterize the label and re-color the bar/border, and
-    /// the fade would visibly change before fading out.
     pub launching: bool,
     pub focused: bool,
-    /// Scale the chrome shrinks toward by the end of the fade. A dismiss uses
-    /// `effects.animation_scale`; the adoption crossfade passes `1.0`, keeping
-    /// [`Self::shrink_scale`] exactly 1 so its elements stay untransformed.
     pub shrink: f64,
     pub progress: f64,
 }
@@ -1014,8 +795,6 @@ impl StandInFade {
         fade_out_alpha(self.progress)
     }
 
-    /// Current shrink factor. Exactly `1.0` for the whole fade when `shrink` is
-    /// `1.0`, so the adoption path never picks up a transform.
     pub fn shrink_scale(&self) -> f64 {
         1.0 - (1.0 - self.shrink) * self.progress.clamp(0.0, 1.0)
     }
@@ -1025,8 +804,6 @@ impl StandInFade {
 mod close_pixel_age_tests {
     use super::*;
 
-    /// A capture consumed in the same dispatch cycle is always fresh — this is the
-    /// normal close, and the unmap-then-destroy sequence foot-family terminals use.
     #[test]
     fn a_same_tick_capture_is_fresh() {
         let now = Instant::now();
@@ -1034,8 +811,6 @@ mod close_pixel_age_tests {
         assert!(close_pixels_fresh(now, now + Duration::from_millis(16),));
     }
 
-    /// A hide-to-tray app that quits long after unmapping must not fade in the
-    /// pixels it had back then.
     #[test]
     fn a_capture_older_than_the_bound_is_stale() {
         let captured = Instant::now();
@@ -1047,7 +822,6 @@ mod close_pixel_age_tests {
             captured,
             captured + Duration::from_secs(300),
         ));
-        // The bound itself still counts as fresh.
         assert!(close_pixels_fresh(captured, captured + MAX_CLOSE_PIXEL_AGE));
     }
 }
@@ -1068,7 +842,6 @@ mod resize_capture_tests {
         }
     }
 
-    /// The leg that made the request gets its content, once.
     #[test]
     fn a_matching_capture_is_consumed_exactly_once() {
         let mut captures = ResizeCaptures::default();
@@ -1078,9 +851,6 @@ mod resize_capture_tests {
         assert!(captures.take_for(id, 7).is_none(), "and it is consumed");
     }
 
-    /// Content stashed for a superseded request must never be crossfaded into
-    /// the request that replaced it (see [`ResizeCaptures::take_for`]), so a
-    /// generation mismatch drops it rather than leaving it to be picked up later.
     #[test]
     fn a_stale_generation_capture_is_dropped_not_consumed() {
         let mut captures = ResizeCaptures::default();
@@ -1093,8 +863,6 @@ mod resize_capture_tests {
         assert_eq!(captures.len(), 0, "and the stale capture is gone");
     }
 
-    /// Every commit the freeze spans refreshes the capture, so the fade starts
-    /// from the last picture that was on screen rather than the first.
     #[test]
     fn a_refresh_replaces_the_previous_capture() {
         let mut captures = ResizeCaptures::default();
@@ -1113,8 +881,6 @@ mod resize_crossfade_direction_tests {
         Size::from((w, h))
     }
 
-    /// Mirrors [`crossfade_out_alpha`]'s grow/shrink split. Both curves still
-    /// start opaque and end clear, so neither end pops.
     #[test]
     fn a_grow_hands_the_old_picture_over_earlier_than_a_shrink() {
         for p in [0.25, 0.5, 0.75] {
@@ -1128,8 +894,6 @@ mod resize_crossfade_direction_tests {
         }
     }
 
-    /// A tie lands on the shrink curve — arbitrary, but pinned so it stays
-    /// decided.
     #[test]
     fn a_mixed_axis_leg_is_decided_by_area() {
         assert!(leg_grew(size(400, 300), size(800, 600)));
@@ -1165,9 +929,6 @@ mod standin_fade_tests {
         }
     }
 
-    /// The adoption crossfade passes `1.0`, and it has to stay *exactly* 1 at
-    /// every progress: any drift would wrap its chrome in a transform and change
-    /// what is a purely alpha-only exchange.
     #[test]
     fn an_unshrinking_fade_is_exactly_identity_throughout() {
         for p in [0.0, 0.25, 0.5, 0.75, 1.0] {
@@ -1175,7 +936,6 @@ mod standin_fade_tests {
         }
     }
 
-    /// A dismiss shrinks from 1 down to the configured amplitude, like a close.
     #[test]
     fn a_dismiss_fade_shrinks_to_its_amplitude() {
         assert_eq!(fade(0.95, 0.0).shrink_scale(), 1.0);
@@ -1184,7 +944,6 @@ mod standin_fade_tests {
         assert!(mid < 1.0 && mid > 0.95, "monotonic between the two ({mid})");
     }
 
-    /// Alpha follows the same `1 - p^2` curve real closes use.
     #[test]
     fn a_dismiss_fade_uses_the_close_alpha_curve() {
         assert_eq!(fade(0.95, 0.0).alpha(), 1.0);
@@ -1203,8 +962,6 @@ mod fitting_scale_tests {
         Size::from((w, h))
     }
 
-    /// A bake that fits keeps its scale exactly, up to a side of exactly the
-    /// limit.
     #[test]
     fn a_bake_that_fits_keeps_its_scale() {
         assert_eq!(fitting_scale(size(1000.0, 500.0), 2.0, MAX), 2.0);
@@ -1212,8 +969,6 @@ mod fitting_scale_tests {
         assert_eq!(fitting_scale(size(0.0, 0.0), 2.0, MAX), 2.0);
     }
 
-    /// Past the limit on either side, the scale drops just enough to fit,
-    /// however the side divides.
     #[test]
     fn a_bake_past_the_limit_drops_its_scale_just_enough_to_fit() {
         for side in [8193.0, 10_000.0, 12_345.678, 1e6] {

@@ -27,7 +27,6 @@ def show(text):
     buf = view.get_buffer()
     buf.set_text('')
     for line in text.splitlines():
-        # "!!" is a common way for a status script to flag a problem.
         tags = [warn] if '!!' in line or 'ALERT' in line else []
         buf.insert_with_tags(buf.get_end_iter(), line + '\n', *tags)
     GLib.idle_add(lambda: panel.get_vadjustment().set_value(where) and False)

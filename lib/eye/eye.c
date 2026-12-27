@@ -1,6 +1,3 @@
-// Vermilion: click-through ASCII eye for a nested AsciiWm canvas.
-// Two SHM buffers retain their own copy of the lids. Never rewrite a busy
-// buffer or ask for a redraw at rest. IPC and Wayland share one poll loop.
 #define _GNU_SOURCE
 #include "layer.h"
 #include "viewporter.h"
@@ -27,7 +24,7 @@ static int64_t now(void) {
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1000000LL + t.tv_nsec / 1000;
 }
-static float day_seconds(void) { // local time since midnight, for scenes with a real clock
+static float day_seconds(void) {
     struct timespec t;
     struct tm tm;
     clock_gettime(CLOCK_REALTIME, &t);
@@ -160,8 +157,6 @@ int main(int argc, char **argv) {
     if (lock < 0)
         return 2;
     for (int trial = 0; flock(lock, LOCK_EX | LOCK_NB) < 0; trial++) {
-        // The previous instance may be mid-render (a first frame can take
-        // hundreds of ms while it caches sprites), so wait up to ~6 s.
         if (trial >= 400 || errno != EWOULDBLOCK || !selected(argv[1]))
             return 0;
         usleep(15000);
@@ -216,7 +211,6 @@ int main(int argc, char **argv) {
             const char q[] = "\"Cursor\"\n";
             if (send(ipc, q, sizeof q - 1, MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)sizeof q - 1)
                 break;
-            // Keep motion bounded, and sample only position at rest.
             if (t < active_until)
                 moved = t;
             next = t + (t < active_until ? (mode == EYE ? 16667 : pace) : t - moved < 5000000 ? 32000 : 64000);

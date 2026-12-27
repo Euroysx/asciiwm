@@ -1,10 +1,3 @@
-//! `zoom.interact_min` ("pick mode"): below the threshold a canvas window or
-//! stand-in stops receiving pointer input and becomes one uniform click/drag
-//! target — a left click centers it on release, a drag past the slop moves it,
-//! a middle click closes it, and pointer focus is suppressed over it in both
-//! cascades. Above the threshold (or with the feature off at `0.0`) nothing
-//! changes.
-
 use asciiwm::canvas::{CanvasPos, canvas_to_screen};
 use asciiwm::config::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BindingContext, Config, MouseAction};
 use smithay::backend::input::AxisSource;
@@ -26,11 +19,8 @@ use super::{
     Fixture, PositionOfI32, config, give_ssd, map_window, resizing_edge, settle, window_by_app_id,
 };
 
-/// The evdev code `key_press` reports Alt as, the modifier of the default
-/// `alt+left` move binding.
 const KEY_LEFTALT: u32 = 56;
 
-/// Feature armed with a 0.5 threshold.
 fn config_pick() -> Config {
     config(
         r#"
@@ -40,7 +30,6 @@ fn config_pick() -> Config {
     )
 }
 
-/// As `config_pick`, plus a `widget = "movable"` rule and a `widget = true` one.
 fn config_pick_widgets() -> Config {
     config(
         r#"
@@ -56,8 +45,6 @@ fn config_pick_widgets() -> Config {
     )
 }
 
-/// [`map_client_at`] for a 400×300 window that also hands back its client, so
-/// a scenario can read what the client received.
 fn map_client_with_id_at(
     f: &mut Fixture,
     app_id: &str,
@@ -71,8 +58,6 @@ fn map_client_with_id_at(
     (id, window)
 }
 
-/// [`map_client_with_id_at`] that also hands back the client's own surface, so
-/// a scenario can read what that window received.
 fn map_client_side_at(
     f: &mut Fixture,
     app_id: &str,
@@ -91,8 +76,6 @@ fn close_requested(f: &mut Fixture, id: ClientId, surface: &WlSurface) -> bool {
     f.client(id).window(surface).close_requested
 }
 
-/// Map a client and park it at a known canvas position, so a body point is
-/// predictable. Returns the server-side window.
 fn map_client_at(
     f: &mut Fixture,
     app_id: &str,
@@ -111,8 +94,6 @@ fn pt(x: f64, y: f64) -> Point<f64, smithay::utils::Logical> {
     Point::from((x, y))
 }
 
-/// Drop the camera/zoom targets a window's activation left behind, so a later
-/// assertion sees only what the pick itself did (as `auto_navigate_click` does).
 fn clear_targets(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.camera_target = None;
@@ -124,8 +105,6 @@ fn pointer(f: &mut Fixture) -> smithay::input::pointer::PointerHandle<crate::sta
     f.state().seat.get_pointer().unwrap()
 }
 
-/// Above the threshold, pick mode is inert: a press over a window is not
-/// consumed and nothing is armed.
 #[test]
 fn above_threshold_press_is_not_consumed() {
     let mut f = Fixture::with_config(config_pick());
@@ -143,8 +122,6 @@ fn above_threshold_press_is_not_consumed() {
     assert!(f.state().pending_pick.is_none(), "nothing is armed");
 }
 
-/// Below the threshold, a left press over a window is consumed and arms a
-/// client pick.
 #[test]
 fn below_threshold_press_over_window_arms() {
     let mut f = Fixture::with_config(config_pick());
@@ -166,8 +143,6 @@ fn below_threshold_press_over_window_arms() {
     );
 }
 
-/// A held-modifier move binding wins over pick mode, so `alt/super+drag`
-/// still moves a single window: the press is not consumed and nothing is armed.
 #[test]
 fn held_modifier_binding_defers_to_bindings() {
     let mut f = Fixture::with_config(config(
@@ -196,8 +171,6 @@ fn held_modifier_binding_defers_to_bindings() {
     assert!(f.state().pending_pick.is_none(), "no pick armed");
 }
 
-/// A press on a stand-in's close button is consumed and arms a suspended
-/// pick — the `×` is bypassed, so the stand-in is not dismissed.
 #[test]
 fn stand_in_press_arms_and_bypasses_close_button() {
     let mut f = Fixture::with_config(config_pick());
@@ -205,11 +178,8 @@ fn stand_in_press_arms_and_bypasses_close_button() {
     let sid = f
         .state()
         .insert_suspended_for_test(1, (500, 500), Size::from((400, 300)), "s", "S");
-    // At 0.3 the whole 25 px bar lies in the 8 screen px top band, which
-    // resizes; at 0.45 the band is 17.8 px and the bar's lower part clears it.
     f.state().set_zoom(0.45);
 
-    // The close button sits on the right of the 25px bar band.
     let close = pt(500.0 + 400.0 - 20.0, 500.0 - 3.0);
     let pointer = pointer(&mut f);
     let serial = SERIAL_COUNTER.next_serial();
@@ -231,8 +201,6 @@ fn stand_in_press_arms_and_bypasses_close_button() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A press on a stand-in's relaunch label is likewise a plain pick — the
-/// label is bypassed, so it does not fire the relaunch.
 #[test]
 fn stand_in_press_bypasses_relaunch_label() {
     let tmp = super::real::TempDir::new();
@@ -249,7 +217,6 @@ fn stand_in_press_bypasses_relaunch_label() {
     let sid = f
         .state()
         .insert_suspended_for_test(1, (500, 500), Size::from((400, 300)), "s", "S");
-    // Simulate a rendered label centered in the body (render doesn't run here).
     f.state()
         .find_suspended(sid)
         .unwrap()
@@ -277,8 +244,6 @@ fn stand_in_press_bypasses_relaunch_label() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A press over empty canvas is not consumed — it falls through to the
-/// normal on-canvas dispatch.
 #[test]
 fn press_over_empty_canvas_falls_through() {
     let mut f = Fixture::with_config(config_pick());
@@ -288,7 +253,6 @@ fn press_over_empty_canvas_falls_through() {
 
     let pointer = pointer(&mut f);
     let serial = SERIAL_COUNTER.next_serial();
-    // Far from the window.
     let consumed =
         f.state()
             .try_pick_button(&pointer, pt(4000.0, 4000.0), BTN_LEFT, serial, mods());
@@ -297,8 +261,6 @@ fn press_over_empty_canvas_falls_through() {
     assert!(f.state().pending_pick.is_none());
 }
 
-/// A resolve within the slop fires the centre: the camera and zoom animate
-/// toward the window at 1.0.
 #[test]
 fn resolve_within_slop_centers_the_window() {
     let mut f = Fixture::with_config(config_pick());
@@ -323,8 +285,6 @@ fn resolve_within_slop_centers_the_window() {
     );
 }
 
-/// A drag past the slop promotes to a move and cancels the pick, so a
-/// later release resolves to nothing.
 #[test]
 fn drag_past_slop_promotes_and_cancels_the_pick() {
     let mut f = Fixture::with_config(config_pick());
@@ -335,11 +295,8 @@ fn drag_past_slop_promotes_and_cancels_the_pick() {
     let press = pt(700.0, 550.0);
     f.state()
         .arm_pick(PickTarget::Client(window), press, BTN_LEFT, None);
-    // The real press path records the held button (track_held_button); a promote
-    // requires it still held, so mirror that here.
     f.state().held_buttons.insert(BTN_LEFT);
 
-    // 100 canvas px at zoom 0.3 ≈ 30 screen px, well past the 5 px slop.
     let promoted = f.state().maybe_promote_pick(press + pt(100.0, 0.0));
 
     assert!(promoted, "a drag past the slop promotes to a move");
@@ -349,8 +306,6 @@ fn drag_past_slop_promotes_and_cancels_the_pick() {
     );
 }
 
-/// A resolve drops a pick — no centre — when the target's client has died.
-/// Without the alive guard the camera would animate to the canvas origin.
 #[test]
 fn resolve_drops_when_target_died() {
     let mut f = Fixture::with_config(config_pick());
@@ -376,9 +331,6 @@ fn resolve_drops_when_target_died() {
     );
 }
 
-/// A resolve on a different output than the press drops the pick — the
-/// press coords are incomparable across outputs. Both outputs sit below the
-/// threshold, so only the output guard (not the pick-mode guard) can drop it.
 #[test]
 fn resolve_drops_on_different_output() {
     let mut f = Fixture::with_config(config_pick());
@@ -386,9 +338,6 @@ fn resolve_drops_on_different_output() {
     let out2 = f.add_output(2, (1280, 720));
     let window = map_client_at(&mut f, "w", (400, 300), (500, 400));
 
-    // Put both outputs below the threshold, so out2 is still in pick mode when
-    // the release lands there — the pick-mode guard would pass, isolating the
-    // cross-output guard as the sole reason the pick drops.
     f.state().focused_output = Some(out2.clone());
     f.state().set_zoom(0.3);
     f.state().focused_output = Some(out1);
@@ -410,8 +359,6 @@ fn resolve_drops_on_different_output() {
     );
 }
 
-/// A resolve while a grab is active drops the pick — a grab installed
-/// between press and release (gesture, edge-pan) owns the interaction.
 #[test]
 fn resolve_drops_while_grabbed() {
     let mut f = Fixture::with_config(config_pick());
@@ -424,7 +371,6 @@ fn resolve_drops_while_grabbed() {
     f.state()
         .arm_pick(PickTarget::Suspended(sid), pt(700.0, 650.0), BTN_LEFT, None);
 
-    // Install a real grab by dragging the stand-in's title bar.
     let bar = pt(500.0 + 50.0, 500.0 - 12.0);
     let pointer = pointer(&mut f);
     let serial = SERIAL_COUNTER.next_serial();
@@ -442,8 +388,6 @@ fn resolve_drops_while_grabbed() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A resolve after zoom rose back above the threshold drops the pick — the
-/// deliberate zoom-out must not be stomped back to 1.0.
 #[test]
 fn resolve_drops_when_zoom_rose_above_threshold() {
     let mut f = Fixture::with_config(config_pick());
@@ -454,7 +398,6 @@ fn resolve_drops_when_zoom_rose_above_threshold() {
 
     f.state()
         .arm_pick(PickTarget::Client(window), pt(700.0, 550.0), BTN_LEFT, None);
-    // The user zooms back in while holding.
     f.state().set_zoom(0.8);
     f.state().resolve_pick(BTN_LEFT);
 
@@ -464,8 +407,6 @@ fn resolve_drops_when_zoom_rose_above_threshold() {
     );
 }
 
-/// Pointer focus is suppressed over a canvas window in pick mode, in both
-/// the real-input cascade and the per-frame resync path.
 #[test]
 fn focus_suppressed_over_window_in_pick_mode() {
     let mut f = Fixture::with_config(config_pick());
@@ -482,8 +423,6 @@ fn focus_suppressed_over_window_in_pick_mode() {
         "a canvas window yields no pointer focus in pick mode"
     );
 
-    // The pull agrees, so no camera/zoom frame hands the client its
-    // enter back.
     f.state().warp_pointer(canvas);
     f.state().refresh_pointer_focus();
     assert!(
@@ -497,8 +436,6 @@ fn focus_suppressed_over_window_in_pick_mode() {
     );
 }
 
-/// Suppression is conditional, not blanket: a canvas widget/layer stays
-/// interactive and still receives pointer focus in pick mode.
 #[test]
 fn focus_reaches_canvas_content_in_pick_mode() {
     let mut f = Fixture::with_config(config(
@@ -513,7 +450,6 @@ fn focus_reaches_canvas_content_in_pick_mode() {
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
 
-    // A canvas-positioned layer widget at (100,100), size 200×150.
     let layer = f
         .client(id)
         .create_layer(None, zwlr_layer_shell_v1::Layer::Background, "widget");
@@ -533,8 +469,6 @@ fn focus_reaches_canvas_content_in_pick_mode() {
     f.state().set_zoom(0.3);
     assert!(f.state().pick_mode(), "below the threshold");
 
-    // The rule position is Y-up/window-centered; read the resolved canvas
-    // top-left and aim at the widget's center (size 200×150).
     let cl_pos = f.state().canvas_layers[0].position.unwrap();
     let canvas = pt(cl_pos.x() + 100.0, cl_pos.y() + 75.0);
     let camera = f.state().camera();
@@ -546,8 +480,6 @@ fn focus_reaches_canvas_content_in_pick_mode() {
     );
 }
 
-/// `interact_min = 0` disables the feature: even at an extreme zoom-out a
-/// press behaves as above-threshold and focus is not suppressed.
 #[test]
 fn zero_disables_pick_mode() {
     let mut f = Fixture::with_config(config("[zoom]\ninteract_min = 0.0\n"));
@@ -577,20 +509,14 @@ fn zero_disables_pick_mode() {
     );
 }
 
-/// A press over a canvas window's SSD title-bar band is one uniform pick target
-/// below the threshold: it is consumed and arms a client pick — not a close, a
-/// move, or a fit — and the affordance shows the Pointer cursor there.
 #[test]
 fn chrome_below_threshold_is_one_pick_target() {
     let mut f = Fixture::with_config(config_pick());
     f.add_output(1, (1920, 1080));
     let window = map_client_at(&mut f, "w", (400, 300), (500, 400));
     give_ssd(&mut f, &window);
-    // At 0.3 the whole 25 px bar lies in the 8 screen px top band, which
-    // resizes; at 0.45 the band is 17.8 px and the bar's lower part clears it.
     f.state().set_zoom(0.45);
 
-    // A point in the SSD title-bar band, above the window rect (bar height 25).
     let bar = pt(550.0, 397.0);
     let pointer = pointer(&mut f);
     let serial = SERIAL_COUNTER.next_serial();
@@ -610,7 +536,6 @@ fn chrome_below_threshold_is_one_pick_target() {
         "the title bar did not start a move grab"
     );
 
-    // Affordance parity: the same position shows the pick Pointer cursor.
     f.state().update_decoration_cursor(bar);
     assert!(f.state().cursor.decoration_cursor);
     assert!(
@@ -622,8 +547,6 @@ fn chrome_below_threshold_is_one_pick_target() {
     );
 }
 
-/// Above the threshold the same chrome press is left to normal chrome handling:
-/// `try_pick_button` does not consume it.
 #[test]
 fn chrome_above_threshold_is_not_a_pick() {
     let mut f = Fixture::with_config(config_pick());
@@ -642,9 +565,6 @@ fn chrome_above_threshold_is_not_a_pick() {
     assert!(!consumed, "above the threshold chrome behaves normally");
 }
 
-/// A pick armed but never held (a release lost while locked / after an output
-/// drop) must not promote: `maybe_promote_pick` bails and cancels the pick, so
-/// the next drag can't glue the window to the cursor with no button down.
 #[test]
 fn stale_pick_does_not_promote() {
     let mut f = Fixture::with_config(config_pick());
@@ -655,7 +575,6 @@ fn stale_pick_does_not_promote() {
     let press = pt(700.0, 550.0);
     f.state()
         .arm_pick(PickTarget::Client(window), press, BTN_LEFT, None);
-    // BTN_LEFT is deliberately NOT in held_buttons — the lost-release case.
 
     let promoted = f.state().maybe_promote_pick(press + pt(100.0, 0.0));
 
@@ -670,8 +589,6 @@ fn stale_pick_does_not_promote() {
     );
 }
 
-/// A consumed left press records its button in the swallowed set, the
-/// precondition for suppressing the matching release forward.
 #[test]
 fn left_press_records_swallowed_button() {
     let mut f = Fixture::with_config(config_pick());
@@ -690,8 +607,6 @@ fn left_press_records_swallowed_button() {
     );
 }
 
-/// A right click on a pick target reaches no client and closes nothing (right
-/// is a two-finger tap on a trackpad), and leaves the next left click its pick.
 #[test]
 fn a_right_click_in_pick_mode_reaches_no_client_and_closes_nothing() {
     let mut f = Fixture::with_config(config_pick());
@@ -721,8 +636,6 @@ fn a_right_click_in_pick_mode_reaches_no_client_and_closes_nothing() {
     );
 }
 
-/// A middle click on a window in pick mode asks it to close the way its close
-/// button does, so under `suspend_on_close` the window leaves a stand-in.
 #[test]
 fn a_middle_click_in_pick_mode_closes_the_window_as_its_close_button_does() {
     let tmp = super::real::TempDir::new();
@@ -775,8 +688,6 @@ fn a_middle_click_in_pick_mode_dismisses_a_stand_in() {
     assert!(dismissed, "the stand-in is dismissed");
 }
 
-/// A middle press dragged past the click slop is no click: it closes nothing,
-/// and unlike a left drag it moves nothing either.
 #[test]
 fn a_middle_drag_in_pick_mode_closes_and_moves_nothing() {
     let mut f = Fixture::with_config(config_pick());
@@ -788,7 +699,6 @@ fn a_middle_drag_in_pick_mode_closes_and_moves_nothing() {
     let mouse = FakeDevice::mouse();
     pointer_to(&mut f, &mouse, pt(700.0, 550.0));
     press(&mut f, &mouse, BTN_MIDDLE);
-    // 300 canvas px at zoom 0.3 is 90 screen px, far past the 5 px slop.
     pointer_to(&mut f, &mouse, pt(1000.0, 550.0));
     pointer_to(&mut f, &mouse, pt(1100.0, 550.0));
     release(&mut f, &mouse, BTN_MIDDLE);
@@ -804,7 +714,6 @@ fn a_middle_drag_in_pick_mode_closes_and_moves_nothing() {
     );
 }
 
-/// A held-modifier binding on middle still wins over the close.
 #[test]
 fn a_modifier_middle_binding_runs_instead_of_the_close() {
     let mut f = Fixture::with_config(config_pick());
@@ -826,7 +735,6 @@ fn a_modifier_middle_binding_runs_instead_of_the_close() {
     );
 }
 
-/// As `config_pick`, with a bare middle drag panning the view.
 fn config_pick_middle_pans() -> Config {
     config(
         r#"
@@ -838,8 +746,6 @@ fn config_pick_middle_pans() -> Config {
     )
 }
 
-/// A bare middle binding that drags the view still passes through: the drag
-/// pans and closes nothing.
 #[test]
 fn a_bare_middle_pan_drag_in_pick_mode_pans_and_closes_nothing() {
     let mut f = Fixture::with_config(config_pick_middle_pans());
@@ -863,8 +769,6 @@ fn a_bare_middle_pan_drag_in_pick_mode_pans_and_closes_nothing() {
     );
 }
 
-/// Under the same binding a middle click that never drags is a plain click,
-/// so it closes the target.
 #[test]
 fn a_bare_middle_pan_click_in_pick_mode_closes_the_window() {
     let mut f = Fixture::with_config(config_pick_middle_pans());
@@ -880,8 +784,6 @@ fn a_bare_middle_pan_click_in_pick_mode_closes_the_window() {
     );
 }
 
-/// Pick mode's own clicks are hardcoded: a bare middle action binding does not
-/// run over a pick target, and the click closes it.
 #[test]
 fn a_bare_middle_action_binding_in_pick_mode_yields_to_the_close() {
     let mut f = Fixture::with_config(config(
@@ -920,9 +822,6 @@ fn a_middle_click_above_the_threshold_closes_nothing() {
     );
 }
 
-/// A middle click while a left press is still held closes the window, and the
-/// left release afterwards centres nothing: the middle press was the newer
-/// interaction.
 #[test]
 fn a_middle_click_during_a_held_left_press_closes_and_the_left_release_does_nothing() {
     let mut f = Fixture::with_config(config_pick());
@@ -974,8 +873,6 @@ fn a_middle_click_in_pick_mode_never_reaches_the_client() {
     );
 }
 
-/// A three-finger tap at canvas `at`: the middle click a touchpad emits for it,
-/// which waits in its buffer for a swipe that may follow.
 fn three_finger_tap(f: &mut Fixture, at: Point<f64, smithay::utils::Logical>) {
     let touchpad = FakeDevice::touchpad();
     pointer_to(f, &touchpad, at);
@@ -994,8 +891,6 @@ fn middle_buttons(f: &mut Fixture, id: ClientId) -> Vec<(u32, u32)> {
         .collect()
 }
 
-/// A touchpad's middle click, the only one a trackpad has, closes a pick target
-/// once its buffer gives up waiting for a swipe, and never reaches the client.
 #[test]
 fn a_three_finger_tap_in_pick_mode_closes_the_window() {
     let mut f = Fixture::with_config(config_pick());
@@ -1008,7 +903,6 @@ fn a_three_finger_tap_in_pick_mode_closes_the_window() {
         !close_requested(&mut f, id, &surface),
         "the tap waits for a swipe"
     );
-    // What the buffer's timer runs once no swipe came.
     f.state().flush_pending_middle_click();
 
     assert!(
@@ -1035,8 +929,6 @@ fn a_three_finger_tap_in_pick_mode_dismisses_a_stand_in() {
     assert!(dismissed, "the stand-in is dismissed");
 }
 
-/// A three-finger swipe right after the tap is the default double-tap move:
-/// it takes the tap, so nothing closes.
 #[test]
 fn a_three_finger_tap_then_swipe_in_pick_mode_moves_and_closes_nothing() {
     let mut f = Fixture::with_config(config_pick());
@@ -1095,8 +987,6 @@ fn a_three_finger_tap_on_empty_canvas_in_pick_mode_closes_nothing() {
     assert_eq!((f.state().camera(), f.state().zoom()), view);
 }
 
-/// The buffer can give up while the finger is still down (a tap held into a
-/// drag): the press arms the close, and the lift fires it.
 #[test]
 fn a_touchpad_middle_press_held_past_its_buffer_closes_on_the_lift() {
     let mut f = Fixture::with_config(config_pick());
@@ -1148,8 +1038,6 @@ fn a_touchpad_middle_press_held_past_its_buffer_and_dragged_closes_nothing() {
     );
 }
 
-/// A tap made above the threshold was a paste, not a close, even if the zoom
-/// drops into pick mode before its buffer gives up.
 #[test]
 fn a_three_finger_tap_made_above_the_threshold_never_closes() {
     let mut f = Fixture::with_config(config_pick());
@@ -1165,8 +1053,6 @@ fn a_three_finger_tap_made_above_the_threshold_never_closes() {
     assert!(!close_requested(&mut f, id, &surface));
 }
 
-/// A tap made in pick mode was a close, never a paste: when the zoom leaves
-/// pick mode before its buffer gives up, it is dropped.
 #[test]
 fn a_three_finger_tap_in_pick_mode_is_dropped_when_the_zoom_leaves_pick_mode() {
     let mut f = Fixture::with_config(config_pick());
@@ -1208,7 +1094,6 @@ fn a_three_finger_tap_closes_nothing_once_a_pan_brings_another_window_under_the_
     f.state().set_zoom(0.3);
 
     three_finger_tap(&mut f, pt(700.0, 550.0));
-    // The pointer keeps its screen pixel while the canvas slides under it.
     let applied = f.state().drift_pan(pt(1000.0, 0.0), 0);
     let pos = pointer(&mut f).current_location();
     f.state().warp_pointer(pos + applied);
@@ -1223,8 +1108,6 @@ fn a_three_finger_tap_closes_nothing_once_a_pan_brings_another_window_under_the_
     assert!(!close_requested(&mut f, b_id, &b_surface));
 }
 
-/// A swipe right after a pick-mode tap means the tap was the swipe's hesitant
-/// start: with no double-tap move bound, the swipe runs and nothing closes.
 #[test]
 fn a_swipe_after_a_three_finger_tap_in_pick_mode_closes_nothing() {
     let mut f = Fixture::with_config(config(
@@ -1285,8 +1168,6 @@ fn a_three_finger_tap_dismisses_nothing_once_the_pointer_moves_to_another_stand_
     assert_eq!(kept, [true, true], "neither stand-in is dismissed");
 }
 
-/// A dropped tap whose finger is still down: the lift that follows must not
-/// reach the client either, which never saw the press.
 #[test]
 fn a_dropped_three_finger_tap_held_past_its_buffer_sends_no_lone_release() {
     let mut f = Fixture::with_config(config_pick());
@@ -1306,8 +1187,6 @@ fn a_dropped_three_finger_tap_held_past_its_buffer_sends_no_lone_release() {
     assert_eq!(middle_buttons(&mut f, id), Vec::new());
 }
 
-/// A pin takes a press before the pick does, so a tap on one in pick mode is
-/// the plain paste it is at any zoom.
 #[test]
 fn a_three_finger_tap_on_a_pinned_window_in_pick_mode_reaches_it() {
     let mut f = Fixture::with_config(config(
@@ -1342,10 +1221,6 @@ fn a_three_finger_tap_on_a_pinned_window_in_pick_mode_reaches_it() {
     );
 }
 
-/// The scroll fallback gate discriminates by `pick_target_under`: in pick
-/// mode a bare scroll over a canvas window would retry the OnCanvas binding
-/// (which pans) instead of dying, while a widget/canvas-layer is not a pick
-/// target so its scroll path is untouched.
 #[test]
 fn scroll_fallback_gate_hits_windows_not_widgets() {
     let mut f = Fixture::with_config(config(
@@ -1360,7 +1235,6 @@ fn scroll_fallback_gate_hits_windows_not_widgets() {
     f.add_output(1, (1920, 1080));
     let _window = map_client_at(&mut f, "w", (400, 300), (2000, 400));
 
-    // A canvas-positioned layer widget away from the window.
     let id = f.add_client();
     let layer = f
         .client(id)
@@ -1380,7 +1254,6 @@ fn scroll_fallback_gate_hits_windows_not_widgets() {
 
     f.state().set_zoom(0.3);
 
-    // The gate fires over the window, not over the widget.
     assert!(
         f.state().pick_target_under(pt(2200.0, 550.0)).is_some(),
         "a canvas window is a scroll-fallback target"
@@ -1393,8 +1266,6 @@ fn scroll_fallback_gate_hits_windows_not_widgets() {
         "a canvas widget is not a scroll-fallback target"
     );
 
-    // The fallback target the gate reaches for is real: bare scroll finds no
-    // OnWindow binding (it would die), but OnCanvas pans.
     let bare = ModifiersState::default();
     assert!(
         f.state()
@@ -1416,8 +1287,6 @@ fn scroll_fallback_gate_hits_windows_not_widgets() {
     );
 }
 
-/// A widget window is no pick target, a movable one included: it stays
-/// interactive below the threshold, like a canvas layer.
 #[test]
 fn widget_windows_are_not_pick_targets() {
     let mut f = Fixture::with_config(config_pick_widgets());
@@ -1436,8 +1305,6 @@ fn widget_windows_are_not_pick_targets() {
     );
 }
 
-/// A click on a movable widget below the threshold reaches the widget and
-/// leaves the camera alone — no pick swallows it and flies to the widget.
 #[test]
 fn a_click_on_a_movable_widget_below_threshold_reaches_it() {
     let mut f = Fixture::with_config(config_pick_widgets());
@@ -1486,8 +1353,6 @@ fn a_scroll_over_a_movable_widget_below_threshold_reaches_it() {
     assert_eq!(f.state().camera(), camera, "the canvas did not pan");
 }
 
-/// The held-modifier move binding still reaches a movable widget below the
-/// threshold: keeping widgets out of the pick does not take their drag away.
 #[test]
 fn alt_drag_moves_a_movable_widget_below_threshold() {
     let mut f = Fixture::with_config(config_pick_widgets());
@@ -1515,7 +1380,6 @@ fn mods() -> ModifiersState {
     ModifiersState::default()
 }
 
-/// The cursor the pointer shows once moved onto canvas `at`.
 fn cursor_at(f: &mut Fixture, at: Point<f64, smithay::utils::Logical>) -> CursorImageStatus {
     pointer_to(f, &FakeDevice::mouse(), at);
     f.state().cursor.cursor_status.clone()
@@ -1525,9 +1389,6 @@ fn named(icon: CursorIcon) -> CursorImageStatus {
     CursorImageStatus::Named(icon)
 }
 
-/// Below the threshold content takes no input, so the band lies just inside
-/// the frame, and nothing outside the frame is the window's. A click on the
-/// band still picks.
 #[test]
 fn in_pick_mode_the_band_lies_inside_the_frame_and_a_click_there_picks() {
     let mut f = Fixture::with_config(config_pick());
@@ -1557,8 +1418,6 @@ fn in_pick_mode_the_band_lies_inside_the_frame_and_a_click_there_picks() {
     assert_eq!(f.state().zoom_target(), Some(1.0), "the click picks");
 }
 
-/// Dragged past the slop, a press on the band resizes that edge from where
-/// it was pressed: the edge follows the whole drag and the far edge stays.
 #[test]
 fn in_pick_mode_a_drag_on_the_band_resizes_its_edge_from_the_press_point() {
     let mut f = Fixture::with_config(config_pick());
@@ -1581,8 +1440,6 @@ fn in_pick_mode_a_drag_on_the_band_resizes_its_edge_from_the_press_point() {
     );
 }
 
-/// Nothing outside a thumbnail's frame is its own: a press there pans, and
-/// so does one in the snap gap between two thumbnails.
 #[test]
 fn in_pick_mode_a_drag_outside_the_frame_or_in_a_gap_pans() {
     for packed in [false, true] {
@@ -1614,8 +1471,6 @@ fn in_pick_mode_a_drag_outside_the_frame_or_in_a_gap_pans() {
     }
 }
 
-/// A thumbnail 30 px tall on screen: a fifth of it, 6 px, is band at the top
-/// and at the bottom, and the 18 px between pick and drag.
 #[test]
 fn in_pick_mode_a_small_thumbnails_band_is_capped_at_a_fifth_of_it() {
     let mut f = Fixture::with_config(config_pick());
@@ -1627,7 +1482,6 @@ fn in_pick_mode_a_small_thumbnails_band_is_capped_at_a_fifth_of_it() {
         os.zoom = 0.3;
         os.zoom_target = None;
     });
-    // On screen the thumbnail spans x 150..270 and y 120..150.
     let mouse = FakeDevice::mouse();
     let cursor_at_screen_y = |f: &mut Fixture, y: f64| {
         pointer_to_screen(f, &FakeDevice::mouse(), pt(210.0, y));
@@ -1659,7 +1513,6 @@ fn in_pick_mode_a_small_thumbnails_band_is_capped_at_a_fifth_of_it() {
     let before = f.state().stage.position_of_i32(&window).unwrap();
     pointer_to_screen(&mut f, &mouse, pt(210.0, 135.0));
     press(&mut f, &mouse, BTN_LEFT);
-    // The first motion past the slop starts the move, the second drags it.
     pointer_to_screen(&mut f, &mouse, pt(260.0, 135.0));
     pointer_to_screen(&mut f, &mouse, pt(310.0, 135.0));
     release(&mut f, &mouse, BTN_LEFT);

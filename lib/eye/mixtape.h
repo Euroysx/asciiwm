@@ -1,4 +1,3 @@
-// Mixtape: five pointer instruments. Scene positions use screen heights.
 static Point cursor7(void) { return P(mx / PH, my / PH); }
 static Point pixels7(Point a) { return P(a.x * PH, a.y * PH); }
 static Ink spectrum7(float h, float l) {
@@ -7,8 +6,6 @@ static Ink spectrum7(float h, float l) {
     return inked(c[0] * l, c[1] * l, c[2] * l, .23f + .69f * l);
 }
 
-// Scratch the record by turning around its spindle. Angular inertia drives the
-// two animated level meters (visual only; no audio device or audio input).
 static float rpm7, angle7;
 static void vinyl(bool first) {
     float aspect = PW / (float)PH, cx = aspect * .433f, R = fminf(.402f, aspect * .36f);
@@ -19,8 +16,6 @@ static void vinyl(bool first) {
         rpm7 = 0;
     }
     float grab = step3(.04f, .18f, radius / R) * step3(1.4f, .9f, radius / R);
-    // Follow the hand while it moves, then coast. Adding torque every frame
-    // would let inertia swallow a quick change of direction.
     float contact = grab * sat(fabsf(turn) * 90);
     rpm7 = mixf(rpm7 * .948f, fmaxf(-.21f, fminf(.21f, turn)), .68f * contact);
     if (fabsf(rpm7) < .0009f)
@@ -66,7 +61,6 @@ static void vinyl(bool first) {
                         p = inked(.98f, .96f, .79f, 1);
                 }
             }
-            // Chrome tonearm, cartridge and counterweight.
             float d = fminf(stroke6(u, pivot, elbow), stroke6(u, elbow, needle));
             if (d < .041f) {
                 float f = .29f + .71f * expf(-sq(d / .021f));
@@ -90,8 +84,6 @@ static void vinyl(bool first) {
         }
 }
 
-// A luminous medusa. The skirt pulses first; a chain of low-pass filters
-// carries its motion down each filament, preserving the last pose on pause.
 static Point bell7[3][32];
 static void jelly(bool first) {
     float ax = PW / (float)PH;
@@ -177,8 +169,6 @@ static void jelly(bool first) {
     }
 }
 
-// A rose window with twelve mirrored slices. The pointer rolls the brass
-// frame in one axis and slides the coloured glass underneath in the other.
 static void kaleido(bool first) {
     float ax = PW / (float)PH, twist = (mx / PW - .5f) * 1.7f, zoom = 4.7f + my / PH * 4.6f;
     for (int j = 0, k = 0; j < GH; j++)
@@ -222,8 +212,6 @@ static void kaleido(bool first) {
         }
 }
 
-// Midnight run. Project the road a scanline at a time. Moving up opens
-// the throttle; the chase camera turns a few frames later than the car.
 static float miles7;
 static void highway(bool first) {
     float ax = PW / (float)PH, steer = mx / PW - .5f, lag = wake(8).x / W - .5f, gas = 1 - sat(my / PH);
@@ -231,7 +219,6 @@ static void highway(bool first) {
         miles7 = 0;
     miles7 = fmodf(miles7 + coast * (.035f + .225f * gas), 120);
     float horizon = .47f, vanish = lag * .39f, car = steer * .55f, skid = steer - lag;
-    // Paired roadside light bars in the same perspective as the lane markers.
     Point posts[6];
     float size[6];
     for (int q = 0; q < 6; q++) {
@@ -310,7 +297,6 @@ static void highway(bool first) {
                 p.b += lamp * 1.3f;
                 p.d += lamp * .88f;
             }
-            // A wedge-shaped coupe, slatted rear glass, red lamps and twin jets.
             float a = x - car + (y - .77f) * skid * .92f, b = y - .79f, w = fabsf(a), rim = .216f - .42f * fabsf(b);
             float exhaust =
                 expf(-sq((w - .143f) / .036f)) * expf(-fabsf(b - .056f) * 12) * (.44f + .96f * gas) * coast;
@@ -347,8 +333,6 @@ static void highway(bool first) {
     }
 }
 
-// Night garden. Plant at fixed distances along a stroke, not once per
-// frame. A circular nursery reuses the oldest roots instead of accumulating.
 enum { Beds7 = 80 };
 typedef struct {
     Point bud;

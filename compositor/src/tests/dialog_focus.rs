@@ -1,7 +1,3 @@
-//! Which window gets the keyboard when a dialog opens or closes: the dialog
-//! takes it only when its parent is the window the user is working in, and
-//! gives it back to that window when it closes.
-
 use asciiwm::window_ext::WindowExt;
 use smithay::utils::{Point, SERIAL_COUNTER};
 use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
@@ -31,7 +27,6 @@ fn toplevel_of(
     f.client(id).window(surface).xdg_toplevel.clone()
 }
 
-/// Map a toplevel with `parent` set before its first commit.
 fn map_child(
     f: &mut Fixture,
     id: ClientId,
@@ -58,7 +53,6 @@ fn focus_window(f: &mut Fixture, app_id: &str) {
     f.state().raise_and_focus(&window, serial);
 }
 
-/// A parent on one client and, mapped after it, a focused window of another.
 fn parent_then_other(f: &mut Fixture) -> (ClientId, XdgToplevel) {
     let owner = f.add_client();
     let parent = map_window(f, owner, "parent", PARENT_SIZE);
@@ -136,8 +130,6 @@ fn a_dialog_opens_unfocused_when_nothing_is_focused() {
     assert!(f.state().camera_target().is_none());
 }
 
-/// An exclusive launcher keeps the keyboard, but the window the user was in
-/// stays the one the dialog is judged against.
 #[test]
 fn a_dialog_of_the_window_under_a_launcher_takes_focus_like_any_window() {
     fn open_over_launcher(parented: bool) -> (Option<String>, bool) {
@@ -299,8 +291,6 @@ fn an_unfocused_dialog_can_be_focused_afterwards() {
     assert!(f.state().stage.focus_history().iter().any(|w| w == &dialog));
 }
 
-/// A dialog of `parent`; the modal hint is sent before the first commit when
-/// `hint_first`, else once it has mapped.
 fn map_modal_child(
     f: &mut Fixture,
     id: ClientId,
@@ -334,9 +324,6 @@ fn map_modal_child(
 
 type Observed = (Option<String>, Vec<String>, Option<(f64, f64)>, bool);
 
-/// Everything a dialog's map decides, with the parent focused and out of view.
-/// A modal dialog never enters the focus history, so the dialog is left out of
-/// it for both kinds.
 fn open_dialog_of_focused_parent_out_of_view(modal: bool) -> Observed {
     let mut f = fixture();
     let id = f.add_client();
@@ -426,7 +413,6 @@ fn close(f: &mut Fixture, id: ClientId, surface: &wayland_client::protocol::wl_s
     f.double_roundtrip(id);
 }
 
-/// Typing would otherwise go to the closed dialog.
 #[test]
 fn closing_a_modal_dialog_gives_the_keyboard_back_to_its_window() {
     let mut f = fixture();

@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from awmlib import set_config_value, tint_titles  # noqa: E402
 
 BACKGROUND = re.compile(r'(?ms)^\[background\][ \t]*\n.*?(?=^\[|\Z)')
-# The settings panel tunes these live; an install must not quietly undo it.
 EFFECTS = re.compile(r'(?ms)^\[effects\][ \t]*\n.*?(?=^\[|\Z)')
 KEPT = (('zoom', 'step'), ('', 'mod_key'), ('', 'focus_follows_mouse'), ('navigation.edge_pan', 'cursor_pan'),
         ('decorations', 'bg_color'), ('decorations', 'title_bar_height'), ('decorations', 'corner_radius'),
@@ -21,8 +20,6 @@ KEPT = (('zoom', 'step'), ('', 'mod_key'), ('', 'focus_follows_mouse'), ('naviga
         ('decorations', 'title_bar_glow'))
 CAMERA_SPEED = re.compile(r'(?m)^[ \t]*camera_speed[ \t]*=[^\n]*$')
 
-# Settings younger than the compositor that may still be running. It would refuse the whole
-# file, so they wait as comments until upgrade.py starts the new one.
 YOUNG = {'app_background': '"ascii"', 'title_bar_glow': '"none"'}
 WAITS = '#next '
 
@@ -78,7 +75,7 @@ def render(source, root, keep=True):
         if old_speed and CAMERA_SPEED.search(text):
             text = CAMERA_SPEED.sub(lambda _: old_speed.group(), text, count=1)
         text = keep_values(text, old_text)
-    if source.name == 'asciiwm.toml':  # also the first time, or verify.sh finds a different file
+    if source.name == 'asciiwm.toml':
         text = tint_titles(text)
     if source.name == 'asciiwm.toml' and not (root / 'xwayland-satellite').is_file():
         text = text.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')

@@ -1,24 +1,3 @@
-//! The keys, buttons and gestures the pages name in their prose, against the
-//! default bindings. The walk reads `README.md` and `docs/*.md` outside fences
-//! and generated blocks for three forms of combo: a span of modifiers, then ` + `
-//! and a trigger (`Mod+Ctrl` + drag); a whole combo in one span (`Mod+F`); and a
-//! range (`Mod+1` to `Mod+4`, `Ctrl+Alt+F1` to `F12`). It reads each mention with
-//! Super as Mod into the bindings it names, and a mention is known when one row
-//! holds every one of them, however the page spells it. A lowercase `mod+x` is
-//! a config example, and a span with one bare key (`Enter`, `F12`) is no combo.
-//!
-//! It reads gestures told in words too ("pinch in with 4 fingers", "rest 4
-//! fingers") through the config's own trigger parsers; device and starting
-//! context are inferred from the words around them (`dev/docs/testing.md`).
-//! Every count of fingers outside code and links must be in such a gesture, in a
-//! combo, in a pin's phrase or in `NOT_BINDINGS`.
-//!
-//! A pin holds a phrase of a page instead: a bare key that is a binding
-//! (`Print`), a sentence the walk cannot read, a sentence about `Alt` as Mod, or
-//! one that no key or button runs an action. The walk requires a pin in one place
-//! only: where a span of modifiers and ` + ` come before words that name no
-//! trigger, a pin's phrase must start at that span.
-
 use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
@@ -41,21 +20,13 @@ use Device::{Touchscreen, Trackpad};
 use ModKey::{Alt, Super};
 use Reads::{Gesture, Key, Mouse, NoButton, NoKey, Walk, Words};
 
-/// How a row becomes bindings.
 enum Reads {
-    /// The label is a combo as the pages write it, read as the walk reads one.
     Walk,
-    /// The label is a gesture in words on this device, read as the walk reads
-    /// one.
     Words(Device),
-    /// A pin: the label is a phrase of a page, and this the binding it tells
-    /// of, as the config spells it.
     Key(&'static str),
     Mouse(&'static str),
     Gesture(&'static str),
-    /// A pin on a sentence that no key runs the action.
     NoKey,
-    /// A pin on a sentence that no mouse button runs the action.
     NoButton,
 }
 
@@ -70,8 +41,6 @@ struct Row {
     reads: Reads,
     context: BindingContext,
     mod_key: ModKey,
-    /// The config's spelling. `<dir>` stands for the direction of each arrow,
-    /// `<n>` for each number of a range, `none` for no binding.
     action: &'static str,
 }
 
@@ -91,7 +60,6 @@ fn row(
     }
 }
 
-/// The walk reads with Super as Mod, so its rows do too.
 fn walk(label: &'static str, context: BindingContext, action: &'static str) -> Row {
     row(label, Walk, context, Super, action)
 }
@@ -104,8 +72,6 @@ fn touchscreen(label: &'static str, context: BindingContext, action: &'static st
     row(label, Words(Touchscreen), context, Super, action)
 }
 
-/// What the pages tell of the default bindings with `mod_key` as Mod; when the
-/// defaults disagree, correct the page, then the row.
 fn rows() -> Vec<Row> {
     let mod_three = "`Mod` + 3 fingers does what 4 fingers do";
     vec![
@@ -150,7 +116,6 @@ fn rows() -> Vec<Row> {
         walk("`Mod+=`", Anywhere, "zoom-in"),
         walk("`Mod+-`", Anywhere, "zoom-out"),
         walk("`Mod+0`", Anywhere, "zoom-reset"),
-        // Text consoles are switched to before any binding is looked up.
         walk("`Ctrl+Alt+F1` to `F12`", Anywhere, "none"),
         walk("`Mod` + drag", Anywhere, "pan-viewport"),
         walk("`Mod+Ctrl` + drag", Anywhere, "focus-nearest"),
@@ -219,7 +184,6 @@ fn rows() -> Vec<Row> {
         trackpad("swipe with 3 fingers", Anywhere, "pan-viewport"),
         trackpad("pinch with 3 fingers", Anywhere, "zoom"),
         trackpad("pinch with 2 fingers", OnCanvas, "zoom"),
-        // Over a window it goes to the app.
         trackpad("pinch with 2 fingers", OnWindow, "none"),
         trackpad("swipe with 4 fingers", Anywhere, "focus-nearest"),
         trackpad("pinch in with 4 fingers", Anywhere, "zoom-to-fit"),
@@ -275,8 +239,6 @@ fn rows() -> Vec<Row> {
 const TO_BIND: &str = "a touchscreen gesture with no default, to bind";
 const TO_THE_APP: &str = "touches that go to the app, of no one gesture type";
 
-/// Phrases of a page with a count of fingers that is no binding the walk reads,
-/// each with why; when a page drops one, drop its entry.
 const NOT_BINDINGS: [(&str, &str); 12] = [
     (
         "gestures with 3 or 4 fingers",
@@ -319,10 +281,6 @@ const NUMBER_WORDS: [&str; 5] = ["one", "two", "three", "four", "five"];
 
 static NUMBER: LazyLock<String> = LazyLock::new(|| format!(r"\d+|{}", NUMBER_WORDS.join("|")));
 
-/// The gestures that `<name> with N fingers` reads, as the pages write them,
-/// each with the words that may follow its name. The words joined by hyphens
-/// are the config's name after the count (pinch in with 4 fingers is
-/// `4-finger-pinch-in`).
 const NAMES_WITH: [(&str, &[&str]); 4] = [
     ("swipe", &["up", "down", "left", "right"]),
     ("pinch", &["in", "out"]),
@@ -330,11 +288,8 @@ const NAMES_WITH: [(&str, &[&str]); 4] = [
     ("scroll", &[]),
 ];
 
-/// The gestures that `N-finger <name>` reads besides those.
 const NAMES_AFTER_COUNT: [&str; 2] = ["tap", "doubletap swipe"];
 
-/// The other forms, with the config's name after the count: to rest fingers is
-/// to hold them, and a tap and then a swipe is a double tap swipe.
 const OTHER_FORMS: [(&str, &str); 2] = [
     ("rest N fingers", "hold"),
     (
@@ -343,7 +298,6 @@ const OTHER_FORMS: [(&str, &str); 2] = [
     ),
 ];
 
-/// The names of `NAMES_WITH`, each also with each word that may follow it.
 fn names_with() -> Vec<String> {
     NAMES_WITH
         .iter()
@@ -361,8 +315,6 @@ fn after_count_names() -> Vec<String> {
         .collect()
 }
 
-/// `names` as the alternatives of a regex, the longest first, so that
-/// `swipe up` is not read as `swipe`.
 fn alternatives(names: &[String]) -> String {
     let mut names = names.to_vec();
     names.sort_by_key(|name| std::cmp::Reverse(name.len()));
@@ -373,7 +325,6 @@ fn alternatives(names: &[String]) -> String {
         .join("|")
 }
 
-/// Items in words: `a, b or c` for `last` "or".
 fn list(items: &[&str], last: &str) -> String {
     match items.split_last() {
         Some((final_item, rest)) if !rest.is_empty() => {
@@ -383,7 +334,6 @@ fn list(items: &[&str], last: &str) -> String {
     }
 }
 
-/// A gesture in words, in one of the forms of `GESTURE_FORMS`.
 static GESTURE: LazyLock<String> = LazyLock::new(|| {
     format!(
         concat!(
@@ -398,7 +348,6 @@ static GESTURE: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-/// The forms of a gesture in words that the walk reads, for the messages.
 static GESTURE_FORMS: LazyLock<String> = LazyLock::new(|| {
     let with: Vec<String> = NAMES_WITH
         .iter()
@@ -417,8 +366,6 @@ static GESTURE_FORMS: LazyLock<String> = LazyLock::new(|| {
     forms.join("; ")
 });
 
-/// The words after ` + ` that name a trigger. A trigger ends at a word end but
-/// not at a hyphen: `wheel-up` is not `wheel`.
 static TRIGGER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         concat!(
@@ -434,8 +381,6 @@ static TRIGGER: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// A gesture in words in a sentence, or `or with N`, with or without "fingers",
-/// which goes on with the gesture before it.
 static PHRASE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r"\b(?:{}|(?i:or\s+with\s+(?<more>{})(?<fingers>\s+fingers?)?))\b",
@@ -445,7 +390,6 @@ static PHRASE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// A count of fingers, the mark of a gesture told in words.
 static FINGERS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r"(?i)\b(?:{})(?:\s+|-)fingers?\b",
@@ -454,21 +398,17 @@ static FINGERS: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// The words that say where a gesture starts.
 const PLACE_WORDS: &str = concat!(
     r"(?<anywhere>anywhere)",
     r"|(?:over|on)\s+the\s+empty\s+(?<canvas>canvas)",
     r"|(?:over|on)\s+a\s+(?<window>window)",
 );
 
-/// The words that name a device or both: "touchscreens", "the trackpad and on
-/// a touchscreen".
 const DEVICE_WORDS: &str = concat!(
     r"(?:trackpad|touchscreen)s?",
     r"(?:\s+(?:and|or)\s+(?:on\s+)?(?:(?:the|a)\s+)?(?:trackpad|touchscreen)s?)?",
 );
 
-/// `or with N` or `or N` right after a gesture, which goes on with it.
 static OR_ITEM: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r"(?i)^\s*,?\s+or\s+(?<with>with\s+)?(?<count>{})\b(?<fingers>(?:\s+|-)fingers?)?",
@@ -477,8 +417,6 @@ static OR_ITEM: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// The end of the text before a gesture when a gesture verb there has no count
-/// of its own: "a swipe or a " before "pinch with 3 fingers".
 static LONE_VERB: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"(?i)(?:\b(?:a|an|the)\s+)?\b(?<verb>swipe|pinch|hold|tap|scroll|rest)",
@@ -487,16 +425,12 @@ static LONE_VERB: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// Link targets and bare links, where a count of fingers is no words.
-/// A bare link ends before the marks that end its sentence.
 static LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\]\([^)]*\)|https?://\S*[^\s.,;:!?>)]").unwrap());
 
-/// "fingers" right after a code span, which then holds a count.
 static FINGERS_AFTER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^(?:\s+|-)fingers?\b").unwrap());
 
-/// The arrow keys, by the direction each gives `<dir>`.
 const ARROWS: [(&str, &str); 4] = [
     ("up", "Up"),
     ("down", "Down"),
@@ -513,8 +447,6 @@ enum Binding {
 }
 
 impl Binding {
-    /// The action the bindings give it in `context`, as the config spells it,
-    /// or "none". A key works in every context.
     fn action(&self, config: &Config, context: BindingContext) -> String {
         let action = match self {
             Binding::Key(combo) => config
@@ -548,7 +480,6 @@ impl fmt::Display for Binding {
 
 const CONTEXTS: [BindingContext; 3] = [Anywhere, OnWindow, OnCanvas];
 
-/// Where a binding of `context` starts, as the pages say it.
 fn place(context: BindingContext) -> &'static str {
     match context {
         Anywhere => "anywhere",
@@ -557,7 +488,6 @@ fn place(context: BindingContext) -> &'static str {
     }
 }
 
-/// The places of `contexts` in words.
 fn places(contexts: &[BindingContext]) -> String {
     let named: Vec<&str> = CONTEXTS
         .into_iter()
@@ -567,8 +497,6 @@ fn places(contexts: &[BindingContext]) -> String {
     list(&named, "and")
 }
 
-/// The contexts a mention names by where it says a gesture starts: "anywhere"
-/// is all three.
 fn named_contexts(context: Option<BindingContext>) -> Vec<BindingContext> {
     match context {
         None => Vec::new(),
@@ -577,7 +505,6 @@ fn named_contexts(context: Option<BindingContext>) -> Vec<BindingContext> {
     }
 }
 
-/// What the default bindings give a binding, by where it starts.
 fn defaults_of(binding: &Binding, config: &Config) -> String {
     let give = |context| binding.action(config, context);
     let anywhere = give(Anywhere);
@@ -595,12 +522,10 @@ fn defaults_of(binding: &Binding, config: &Config) -> String {
     given.join(", ")
 }
 
-/// Bindings, each with what it puts in for a placeholder of the action.
 type Bindings = Vec<(Binding, Option<(&'static str, String)>)>;
 
 fn key_combo(text: &str, mod_key: ModKey) -> Result<KeyCombo, String> {
     let mut combo = parse_key_combo(text, mod_key)?;
-    // As the config does with what it reads, so `Mod+F` is the `f` it binds.
     combo.normalize();
     Ok(combo)
 }
@@ -626,8 +551,6 @@ fn number(count: &str) -> u32 {
     }
 }
 
-/// The count of fingers of a gesture in words, and the trigger's name after the
-/// count (`pinch-in`); `None` for `or with N fingers`.
 fn gesture(caps: &Captures) -> Option<Result<(u32, String), String>> {
     let count = |name: &str| caps.name(name).map(|m| number(m.as_str()));
     let words = |name: &str| {
@@ -651,8 +574,6 @@ fn gesture(caps: &Captures) -> Option<Result<(u32, String), String>> {
         .map(Ok)
 }
 
-/// The binding a gesture in words names on `device`, with a span of modifiers
-/// in front or none, read by the config's own parsers.
 fn gesture_binding(
     mods: Option<&str>,
     (fingers, name): (u32, String),
@@ -660,7 +581,6 @@ fn gesture_binding(
     mod_key: ModKey,
 ) -> Result<Binding, String> {
     let trigger = match name.as_str() {
-        // The mouse trigger of the trackpad's scroll, which takes two fingers.
         "scroll" if device == Trackpad && fingers == 2 => "trackpad-scroll".to_string(),
         "scroll" => return Err("a scroll is with 2 fingers on the trackpad".to_string()),
         _ => format!("{fingers}-finger-{name}"),
@@ -673,7 +593,6 @@ fn gesture_binding(
     }
 }
 
-/// A row's label read whole as a gesture in words.
 fn words(label: &str, device: Device, mod_key: ModKey) -> Result<Binding, String> {
     static WHOLE_GESTURE: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(&format!("^(?:{})$", GESTURE.as_str())).unwrap());
@@ -684,9 +603,6 @@ fn words(label: &str, device: Device, mod_key: ModKey) -> Result<Binding, String
     gesture_binding(None, read, device, mod_key)
 }
 
-/// Two spans that differ only in the number at the end, or whose second is a
-/// bare key (`F12`) that takes the first one's modifiers: the modifiers, the
-/// key's name before the number, and the two numbers.
 fn range<'a>(from: &'a str, to: &'a str) -> Option<(&'a str, &'a str, u32, u32)> {
     static NUMBERED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\D*)(\d+)$").unwrap());
     let (mods, first) = from.rsplit_once('+')?;
@@ -700,7 +616,6 @@ fn range<'a>(from: &'a str, to: &'a str) -> Option<(&'a str, &'a str, u32, u32)>
     (&last[1] == name && low < high).then_some((mods, name, low, high))
 }
 
-/// The bindings a combo as the pages write it names.
 fn bindings(combo: &str, mod_key: ModKey) -> Result<Bindings, String> {
     static COMBO: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^`(?<span>[^`]+)`(?: \+ (?<words>.+)| to `(?<to>[^`]+)`)?$").unwrap()
@@ -763,7 +678,6 @@ fn bindings(combo: &str, mod_key: ModKey) -> Result<Bindings, String> {
     }
 }
 
-/// The bindings a row is about with `mod_key` as Mod.
 fn read_row(row: &Row, mod_key: ModKey) -> Result<Bindings, String> {
     let one = |binding: Result<Binding, String>| binding.map(|b| vec![(b, None)]);
     match row.reads {
@@ -776,12 +690,10 @@ fn read_row(row: &Row, mod_key: ModKey) -> Result<Bindings, String> {
     }
 }
 
-/// The bindings a row is about with its own Mod key.
 fn names(row: &Row) -> Result<Vec<Binding>, String> {
     read_row(row, row.mod_key).map(|b| b.into_iter().map(|(b, _)| b).collect())
 }
 
-/// A row as the messages name it: rows may share a label.
 fn title(row: &Row) -> String {
     match row.reads {
         Words(device) => format!("{} ({device:?}, {:?})", row.label, row.context),
@@ -789,8 +701,6 @@ fn title(row: &Row) -> String {
     }
 }
 
-/// The default bindings with `mod_key` as Mod: for Alt, those asciiwm starts
-/// with in a window on another desktop.
 fn defaults(mod_key: ModKey) -> Config {
     let config = match mod_key {
         Super => Config::default(),
@@ -805,8 +715,6 @@ fn defaults(mod_key: ModKey) -> Config {
     config
 }
 
-/// A sentence that no key, or no button, runs the action: it names the action,
-/// and the bindings of that kind do not run it.
 fn unbound(row: &Row, config: &Config) -> Result<(), String> {
     if !ACTION_NAMES.iter().any(|(name, _)| *name == row.action) || !row.label.contains(row.action)
     {
@@ -847,7 +755,6 @@ fn unbound(row: &Row, config: &Config) -> Result<(), String> {
     }
 }
 
-/// Whether `config` gives the row's action in each of `contexts`.
 fn check(row: &Row, contexts: &[BindingContext], config: &Config) -> Result<(), String> {
     if matches!(row.reads, NoKey | NoButton) {
         return unbound(row, config);
@@ -864,9 +771,6 @@ fn check(row: &Row, contexts: &[BindingContext], config: &Config) -> Result<(), 
     gives(&bindings, row.action, contexts, config)
 }
 
-/// Whether `config` gives `action`, with each binding's placeholder filled, for
-/// each of `bindings` in each of `contexts`. A key gives the same in each, so it
-/// fails once.
 fn gives(
     bindings: &Bindings,
     action: &str,
@@ -898,14 +802,9 @@ fn gives(
 }
 
 struct Mention {
-    /// `page:line`
     at: String,
-    /// As the walk reads it, or from the span on when no trigger follows ` + `.
     text: String,
-    /// Where the page says a gesture in words starts, when it says so.
     context: Option<BindingContext>,
-    /// The bindings it names with Super as Mod; `None` when no trigger
-    /// follows ` + `.
     bindings: Option<Result<Vec<Binding>, String>>,
 }
 
@@ -913,12 +812,7 @@ fn page_name(path: &std::path::Path) -> String {
     path.strip_prefix(repo()).unwrap().display().to_string()
 }
 
-/// A page as the walks and the checks read it: the lines of fences and
-/// generated blocks emptied, so a line keeps its number, and the marks of
-/// quotes and of emphasis outside code made spaces, so a phrase wraps over them
-/// and every offset stays.
 fn prepare(name: &str, markdown: &str) -> (String, String) {
-    // Marker lines included, counted from 1.
     let mut skipped: Vec<RangeInclusive<usize>> = fences(markdown)
         .iter()
         .map(|fence| fence.line - 1..=fence.line + fence.body.lines().count())
@@ -943,7 +837,6 @@ fn prepare(name: &str, markdown: &str) -> (String, String) {
         })
         .collect();
     let text = lines.join("\n");
-    // Code and links keep their marks: a `_` in a URL is no emphasis.
     let kept: Vec<Range<usize>> = inline_spans(&text)
         .into_iter()
         .map(|span| span.range)
@@ -965,8 +858,6 @@ fn prepare(name: &str, markdown: &str) -> (String, String) {
             continue;
         }
         let (before, after) = (at.checked_sub(1).and_then(|i| marks.get(i)), marks.get(end));
-        // A run of marks is emphasis when it holds `**` or ends a word or a
-        // space on one side only: not `_` in snake_case, nor `2 * 3`.
         if (marks[at..end].windows(2).any(|pair| pair == b"**")
             || in_word(before) != in_word(after)
             || space(before) != space(after))
@@ -1036,8 +927,6 @@ fn walk_pages(pages: &[(String, String)]) -> Vec<Mention> {
     mentions
 }
 
-/// Where the sentence, the table cell or the list item that holds `at` starts.
-/// "e.g.", "i.e." and marks in `skipped` (code, link targets) end no sentence.
 fn sentence_start(text: &str, at: usize, skipped: &[Range<usize>]) -> usize {
     static BREAK: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?<abbr>\b(?:e\.g|i\.e)\.)|[.!?](?:\s|$)|[;|]|\n\s*\n(?:\s*-\s)?|\n\s*-\s")
@@ -1055,14 +944,12 @@ fn line_of(text: &str, at: usize) -> usize {
     text[..at].matches('\n').count() + 1
 }
 
-/// The last words of `text[start..end]`, as a message quotes them.
 fn lead(text: &str, start: usize, end: usize) -> String {
     let lead = collapsed(&text[start..end]);
     let words: Vec<&str> = lead.split_whitespace().collect();
     words[words.len().saturating_sub(6)..].join(" ")
 }
 
-/// The context the place of `PLACE_WORDS` in a match names, if it has one.
 fn context_of(caps: &Captures) -> Option<BindingContext> {
     [
         ("anywhere", Anywhere),
@@ -1074,7 +961,6 @@ fn context_of(caps: &Captures) -> Option<BindingContext> {
     .map(|(_, context)| context)
 }
 
-/// The devices that words of `DEVICE_WORDS` name.
 fn devices_named(words: &str) -> Vec<Device> {
     let words = words.to_lowercase();
     [("trackpad", Trackpad), ("touchscreen", Touchscreen)]
@@ -1085,14 +971,11 @@ fn devices_named(words: &str) -> Vec<Device> {
 }
 
 struct Told {
-    /// Empty when the words don't say.
     devices: Vec<Device>,
     context: Option<BindingContext>,
     end: usize,
 }
 
-/// What the words right after a gesture tell. A device may come before or
-/// after the place, and a link target before both.
 fn told_after(rest: &str) -> Told {
     static TOLD: LazyLock<Regex> = LazyLock::new(|| {
         let on = format!(r"\s*,?\s*on\s+(?:(?:the|a)\s+)?{DEVICE_WORDS}\b");
@@ -1112,17 +995,12 @@ fn told_after(rest: &str) -> Told {
     }
 }
 
-/// An `or with N` or `or N` right after a gesture: N for `or N` (the walk reads
-/// `or with N` as a phrase of its own), and what the words after it tell, with
-/// their end counted from the start of `rest`.
 fn or_item(rest: &str) -> Option<(Option<u32>, Told)> {
     let or = OR_ITEM.captures(rest)?;
     let after = or.get(0).unwrap().end();
     let mut told = told_after(&rest[after..]);
     let count = &or["count"];
     let alone = or.name("with").is_none();
-    // "Fingers" make `or N` a count of its own, and a number word may start
-    // other words: "or one of the arrows", "or one `Mod` + arrow".
     if alone
         && (or.name("fingers").is_some()
             || (told.end == 0
@@ -1139,9 +1017,6 @@ fn or_item(rest: &str) -> Option<(Option<u32>, Told)> {
     Some((alone.then(|| number(count)), told))
 }
 
-/// Where the words before a gesture in its sentence say it starts: a place
-/// right before it, else a place that opens the sentence, after a device or
-/// not ("Trackpad:", "On the trackpad,").
 fn told_before(before: &str) -> Option<BindingContext> {
     static RIGHT_BEFORE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(&format!(
@@ -1161,7 +1036,6 @@ fn told_before(before: &str) -> Option<BindingContext> {
         .and_then(|place| context_of(&place))
 }
 
-/// The devices the last device words in `text` name.
 fn last_devices(text: &str) -> Option<Vec<Device>> {
     static WORDS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(&format!(r"(?i)\b{DEVICE_WORDS}\b")).unwrap());
@@ -1171,7 +1045,6 @@ fn last_devices(text: &str) -> Option<Vec<Device>> {
         .map(|words| devices_named(words.as_str()))
 }
 
-/// The header cell of the table column that holds `at`, when a table row does.
 fn column_header<'t>(text: &str, at: usize, tables: &'t [Table]) -> Option<&'t str> {
     let line = line_of(text, at);
     let table = tables
@@ -1182,9 +1055,6 @@ fn column_header<'t>(text: &str, at: usize, tables: &'t [Table]) -> Option<&'t s
     table.header.get(column.checked_sub(1)?).map(String::as_str)
 }
 
-/// The devices a gesture at `at` is told for when no words around it say:
-/// those the header of its table column names, else the touchscreen in a
-/// section about it, else the trackpad.
 fn devices(text: &str, at: usize, tables: &[Table]) -> Vec<Device> {
     if let Some(named) = column_header(text, at, tables).and_then(last_devices) {
         return named;
@@ -1205,9 +1075,6 @@ fn devices(text: &str, at: usize, tables: &[Table]) -> Vec<Device> {
     }
 }
 
-/// The gestures told in words outside combos, one mention per device; the
-/// problems (stray counts of fingers, counts in code, gesture verbs without a
-/// count); and how many counts of fingers it looked at.
 fn walk_words(pages: &[(String, String)], phrases: &[&str]) -> (Vec<Mention>, Vec<String>, usize) {
     let mut mentions = Vec::new();
     let mut problems = Vec::new();
@@ -1226,7 +1093,6 @@ fn walk_words(pages: &[(String, String)], phrases: &[&str]) -> (Vec<Mention>, Ve
             .iter()
             .flat_map(|phrase| phrase_ranges(text, phrase))
             .collect();
-        // The end and the trigger's name of the last gesture, for `or with N`.
         let mut last: Option<(usize, String)> = None;
         for caps in PHRASE.captures_iter(text) {
             let whole = caps.get(0).unwrap().range();
@@ -1234,7 +1100,6 @@ fn walk_words(pages: &[(String, String)], phrases: &[&str]) -> (Vec<Mention>, Ve
                 continue;
             }
             read.push(whole.clone());
-            // The combo walk reads it.
             if after_combo(&text[..whole.start]) {
                 continue;
             }
@@ -1257,7 +1122,6 @@ fn walk_words(pages: &[(String, String)], phrases: &[&str]) -> (Vec<Mention>, Ve
                     Some((end, name)) if *end >= start => {
                         Ok((number(count.as_str()), name.clone()))
                     }
-                    // A number alone after `or with` counts no fingers.
                     _ if caps.name("fingers").is_none() => continue,
                     _ => Err("`or with N fingers` follows no gesture of its sentence".to_string()),
                 },
@@ -1268,8 +1132,6 @@ fn walk_words(pages: &[(String, String)], phrases: &[&str]) -> (Vec<Mention>, Ve
             let told = told_after(&text[whole.end..]);
             let mut end = whole.end + told.end;
             let item = or_item(&text[end..]);
-            // An `or` item's words are first of all its own, so what the
-            // sentence says of the gesture itself wins over them.
             let before = &text[start..whole.start];
             let item_told = item.as_ref().map(|(_, item)| item);
             let context = told
@@ -1356,8 +1218,6 @@ fn walk_words(pages: &[(String, String)], phrases: &[&str]) -> (Vec<Mention>, Ve
     (mentions, problems, fingers)
 }
 
-/// The phrases of the pins and of `NOT_BINDINGS`, in which the walk of the
-/// gestures in words reads no count of fingers.
 fn covering(rows: &[Row]) -> Vec<&'static str> {
     rows.iter()
         .filter(|row| !matches!(row.reads, Walk | Words(_)))
@@ -1366,8 +1226,6 @@ fn covering(rows: &[Row]) -> Vec<&'static str> {
         .collect()
 }
 
-/// Whether `before` ends in `` ` + ``, so that what comes next is the trigger
-/// of a combo.
 fn after_combo(before: &str) -> bool {
     before
         .trim_end()
@@ -1375,9 +1233,6 @@ fn after_combo(before: &str) -> bool {
         .is_some_and(|before| before.trim_end().ends_with('`'))
 }
 
-/// Where a page has `phrase`, with any whitespace between its words, as a
-/// phrase of its own: not inside a word, and not right after `` ` + ``, where
-/// it is part of a combo.
 fn phrase_ranges(text: &str, phrase: &str) -> Vec<Range<usize>> {
     let words: Vec<String> = phrase.split_whitespace().map(regex::escape).collect();
     let pattern = Regex::new(&words.join(r"\s+")).unwrap();
@@ -1394,21 +1249,15 @@ fn phrase_ranges(text: &str, phrase: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// The rows with the bindings each one names with its own Mod key, read once.
 struct Rows<'a> {
     rows: &'a [Row],
     names: Vec<Result<Vec<Binding>, String>>,
 }
 
-/// Why no row holds a mention.
 enum Unheld {
-    /// No row names these of its bindings, by their index.
     NoRow(Vec<usize>),
-    /// These rows name its bindings, but none of them names them all.
     Apart(Vec<usize>),
-    /// These rows name it, but none covers every context the page names.
     Elsewhere(Vec<usize>),
-    /// The page names no context, and each of these rows names it.
     Unplaced(Vec<usize>),
 }
 
@@ -1420,15 +1269,10 @@ impl<'a> Rows<'a> {
         }
     }
 
-    /// The bindings a row names, none when the test cannot read it.
     fn named(&self, row: usize) -> &[Binding] {
         self.names[row].as_deref().unwrap_or_default()
     }
 
-    /// The contexts a row tells the action in: its own, and for a row of
-    /// Anywhere also over a window and over the empty canvas, but not where
-    /// another row with its Mod key names one of its bindings: that row states
-    /// the exception there.
     fn coverage(&self, row: usize) -> Vec<BindingContext> {
         let this = &self.rows[row];
         if this.context != Anywhere {
@@ -1451,9 +1295,6 @@ impl<'a> Rows<'a> {
             .collect()
     }
 
-    /// The row that holds a mention: one that names all its bindings and covers
-    /// each context the mention names, or, when it names none, the only row
-    /// that names them.
     fn holder(
         &self,
         bindings: &[Binding],
@@ -1503,8 +1344,6 @@ impl<'a> Rows<'a> {
         ))
     }
 
-    /// Where the pages name a row: the mentions it holds, or where a page has
-    /// its phrase when it is a pin or the test cannot read it.
     fn named_at(
         &self,
         row: usize,
@@ -1534,15 +1373,12 @@ impl<'a> Rows<'a> {
     }
 }
 
-/// How much the walks found on the pages.
 struct Found {
     combos: usize,
     gestures: usize,
     fingers: usize,
 }
 
-/// What the pages name that no row holds and the rows that no page names, with
-/// how much the walks found.
 fn prose_problems(pages: &[(String, String)], rows: &[Row]) -> (Vec<String>, Found) {
     let table = Rows::new(rows);
     let combos = walk_pages(pages);
@@ -1669,8 +1505,6 @@ fn prose_problems(pages: &[(String, String)], rows: &[Row]) -> (Vec<String>, Fou
     (problems, found)
 }
 
-/// The rows whose action the default bindings do not give, with where the pages
-/// name each.
 fn action_problems(pages: &[(String, String)], rows: &[Row]) -> Vec<String> {
     let table = Rows::new(rows);
     let mut mentions = walk_pages(pages);
@@ -1729,7 +1563,6 @@ fn every_row_gives_its_action_in_the_default_bindings() {
 
 const SHEET: &str = "extras/shortcuts.svg";
 const EXTRAS_CONFIG: &str = "extras/config.toml";
-/// The title of the sheet's window, in its window rule and its autostart line.
 const SHEET_TITLE: &str = "asciiwm-shortcuts";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1738,10 +1571,6 @@ enum Column {
     FourFingers,
 }
 
-/// What the words of the sheet mean, in the column they are for, as the config
-/// spells the action. A row is used by the cell whose bindings give its action;
-/// when a cell gives another, correct the sheet or `extras/config.toml`, and
-/// drop a row that no cell uses.
 const SHEET_WORDS: &[(Column, &str, &str)] = &[
     (Column::Key, "terminal", "exec-terminal"),
     (
@@ -1768,8 +1597,6 @@ const SHEET_WORDS: &[(Column, &str, &str)] = &[
     (Column::FourFingers, "all windows", "zoom-to-fit"),
     (Column::Key, "home / back", "home-toggle"),
     (Column::FourFingers, "home / back", "home-toggle"),
-    // Both center a window: the key the focused one, the hold the one under
-    // the pointer.
     (Column::Key, "center the window", "center-window"),
     (Column::FourFingers, "center the window", "focus-center"),
     (Column::Key, "next window", "cycle-windows forward"),
@@ -1788,10 +1615,6 @@ const SHEET_WORDS: &[(Column, &str, &str)] = &[
     (Column::Key, "clipboard", "spawn flotsam toggleClipboard"),
 ];
 
-/// The rows of the sheet that tell bindings in words: the key cell, the words
-/// cell, and each binding with where it starts and the action it gives there.
-/// When one fails, correct the sheet or `extras/config.toml`; when the sheet
-/// drops a row, drop it here.
 fn sheet_pins() -> Vec<(&'static str, &'static str, Vec<Row>)> {
     let mouse = |text: &'static str, context, action: &'static str| {
         row("", Mouse(text), context, Super, action)
@@ -1834,16 +1657,13 @@ fn sheet_pins() -> Vec<(&'static str, &'static str, Vec<Row>)> {
                 gesture("3-finger-pinch", Anywhere, "zoom"),
             ],
         ),
-        // flotsam's own click, no binding of asciiwm.
         ("Click the island", "control center", vec![]),
     ]
 }
 
 enum SheetShape<'a> {
     Heading(&'a str),
-    /// A key cell, then a words cell.
     Row(&'a str, &'a str),
-    /// A cell under a heading of a count of fingers, on the line of its row.
     Cell(&'a str),
 }
 
@@ -1870,8 +1690,6 @@ fn attributes(tag: &str) -> BTreeMap<&str, &str> {
         .collect()
 }
 
-/// The `<text>` elements of the sheet but its title and notes that are no
-/// rows, and the problems of those the test cannot read.
 fn sheet_texts(svg: &str) -> (Vec<SheetText<'_>>, Vec<String>) {
     static TEXT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?s)<text\b(?<attributes>[^>]*)>(?<body>.*?)</text>").unwrap()
@@ -1883,9 +1701,6 @@ fn sheet_texts(svg: &str) -> (Vec<SheetText<'_>>, Vec<String>) {
         ))
         .unwrap()
     });
-    // The test reads each text at its own x and y, so an element around one or a
-    // comment could hide or move it and pass as drawn. Renderers also disagree
-    // on a tspan's dx, so a row built of dx spans can run out of the picture.
     static ELEMENT: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"<(?<name>[A-Za-z][\w:.-]*)").unwrap());
     static MOVED: LazyLock<Regex> =
@@ -1967,9 +1782,6 @@ fn sheet_texts(svg: &str) -> (Vec<SheetText<'_>>, Vec<String>) {
     (texts, problems)
 }
 
-/// A key cell of the sheet as the pages write a combo, so it reads as theirs
-/// do: `Super+1-4` is `Super+1` to `Super+4`, `Super+arrows` is
-/// `Super+arrow`, `Alt+right-drag` is `Alt` + right drag.
 fn page_combo(cell: &str) -> String {
     static CELL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
@@ -1994,9 +1806,6 @@ fn page_combo(cell: &str) -> String {
     }
 }
 
-/// Whether `bindings`, read from `cell` at `line`, give in `contexts` the action
-/// of a row of `SHEET_WORDS` with the cell's `words` in `column`; marks that row
-/// used.
 fn sheet_meaning(
     (line, column, cell, words): (usize, Column, &str, &str),
     bindings: &Bindings,
@@ -2036,8 +1845,6 @@ struct SheetFound {
     pins: usize,
 }
 
-/// What the sheet of shortcuts states that the bindings of `config_toml` over
-/// the defaults do not give, with how much it read.
 fn sheet_problems(svg: &str, config_toml: &str) -> (Vec<String>, SheetFound) {
     static VIEW_BOX: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r#"\bviewBox="0 0 (?<w>\d+) (?<h>\d+)""#).unwrap());
@@ -2134,8 +1941,6 @@ fn sheet_problems(svg: &str, config_toml: &str) -> (Vec<String>, SheetFound) {
             }
             continue;
         }
-        // Super on the sheet is the key itself: read as mod3, a `Mod+` cell
-        // gives nothing.
         match bindings(&page_combo(key), ModKey::Mod3) {
             Err(e) => problems.push(format!(
                 "{SHEET}: line {line}: the test cannot read the key cell '{key}' ({e}): write it \
@@ -2144,7 +1949,6 @@ fn sheet_problems(svg: &str, config_toml: &str) -> (Vec<String>, SheetFound) {
             )),
             Ok(bindings) => {
                 found.keys += 1;
-                // A drag starts over a window.
                 let context = if matches!(bindings.first(), Some((Binding::Mouse(_), _))) {
                     OnWindow
                 } else {
@@ -2217,7 +2021,6 @@ fn sheet_problems(svg: &str, config_toml: &str) -> (Vec<String>, SheetFound) {
             Ok(binding) => {
                 found.cells += 1;
                 let label = format!("{cell}, {heading}");
-                // The sheet gives these gestures no place, so they hold in each.
                 let cell = (line, Column::FourFingers, label.as_str(), words);
                 if let Err(e) =
                     sheet_meaning(cell, &vec![(binding, None)], &CONTEXTS, &config, &mut used)
@@ -2273,10 +2076,6 @@ fn the_sheet_of_shortcuts_gives_what_it_says() {
 
 type Replaces = &'static [(&'static str, &'static str)];
 
-/// An edit of today's sheet or config, as replaces of each match, and a piece
-/// of the problem the check must give for it, once, or `None` when it must take
-/// the edit. When a replace finds nothing, write it for today's file; when a row
-/// fails otherwise, the check reads that edit wrong.
 const SHEET_EDITS: &[(&str, &str, Replaces, Option<&str>)] = &[
     (
         "a row commented out",
@@ -2626,9 +2425,6 @@ fn the_sheet_check_reads_edits_as_drawn() {
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
-/// The problems the check of the prose finds on a made-up page `test.md`:
-/// those at a line of it, and those that say a phrase whose words it has is on
-/// no page.
 fn problems_on(markdown: &str) -> Vec<String> {
     let words = |text: &str| -> Vec<String> {
         text.split(|c: char| !c.is_alphanumeric())
@@ -2654,8 +2450,6 @@ fn problems_on(markdown: &str) -> Vec<String> {
         .collect()
 }
 
-/// Each row is a label and a made-up page that must raise no problem; when one
-/// does, fix the walk, or the row's page if the new problem is right.
 #[test]
 fn made_up_pages_that_pass() {
     let pages = [
@@ -2829,10 +2623,6 @@ fn made_up_pages_that_pass() {
     assert!(failed.is_empty(), "\n{}", failed.join("\n\n"));
 }
 
-/// Each row is a label, a made-up page, the line of its problem and a phrase
-/// that problem says; when one is missing, the walk lost a check. A swipe with
-/// 1 finger is no trackpad gesture and a hold no touchscreen one, so a page
-/// that names both devices fails through each.
 #[test]
 fn made_up_pages_that_fail() {
     let pages = [
@@ -3075,8 +2865,6 @@ fn made_up_pages_that_fail() {
     assert!(passed.is_empty(), "\n{}", passed.join("\n\n"));
 }
 
-/// A row the test cannot read is a problem of its own, and the walk still
-/// reports the page's gesture that it was to hold.
 #[test]
 fn an_unreadable_row_is_a_problem_and_the_walk_goes_on() {
     let rows = [trackpad("rest 4 fingrs", Anywhere, "focus-center")];
@@ -3110,8 +2898,6 @@ fn the_action_check_reports_an_unreadable_row() {
     );
 }
 
-/// A row of Anywhere speaks for over a window and over the empty canvas too,
-/// unless another row states the exception there.
 #[test]
 fn a_row_of_anywhere_must_give_its_action_in_every_place_it_covers() {
     let alone = [trackpad("pinch with 2 fingers", Anywhere, "none")];
@@ -3130,9 +2916,6 @@ fn a_row_of_anywhere_must_give_its_action_in_every_place_it_covers() {
     assert!(problems.is_empty(), "{problems:#?}");
 }
 
-/// Each form the messages list, filled with a count, reads whole into the
-/// trigger the config's parser gives on each device whose parser has it, and
-/// some device has each form.
 #[test]
 fn every_listed_form_reads_as_the_config_trigger_on_each_device_that_has_it() {
     let hyphens = |name: &str| name.replace(' ', "-");

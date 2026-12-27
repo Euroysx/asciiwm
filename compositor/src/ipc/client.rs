@@ -1,7 +1,3 @@
-//! The `asciiwm msg` client: connect to the running compositor's IPC socket,
-//! send one request, print the reply. Runs in the same binary but never starts
-//! a compositor.
-
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
@@ -12,355 +8,355 @@ use super::protocol::{
     StateInfo, WindowSelector, socket_path,
 };
 
-/// `asciiwm msg <...>` subcommands. Variants with optional positionals read when
-/// omitted and write when given.
+#[doc = " `asciiwm msg <...>` subcommands. Variants with optional positionals read when"]
+#[doc = " omitted and write when given."]
 #[derive(clap::Subcommand, Debug)]
 pub enum Msg {
-    /// Print the camera, the zoom, the canvas and all windows.
-    ///
-    /// The canvas line gives the `[canvas] size` mode and, when the canvas has
-    /// a border, its center (Y-up) and size. Also prints the keyboard layout
-    /// with Caps Lock and Num Lock, the fullscreen and pinned windows, the
-    /// layer-shell namespaces, the canvas layers and the view of each output.
-    /// Every window has an `id` that the other commands take.
-    ///
-    /// `--json` reply: `{"Ok":{"State":{"camera":[-960.0,-600.0],"zoom":1.0,"canvas":{"mode":"Fixed","position":[0,0],"size":[4000,3000]},"windows":[..],"outputs":[..]}}}`.
+    #[doc = " Print the camera, the zoom, the canvas and all windows."]
+    #[doc = ""]
+    #[doc = " The canvas line gives the `[canvas] size` mode and, when the canvas has"]
+    #[doc = " a border, its center (Y-up) and size. Also prints the keyboard layout"]
+    #[doc = " with Caps Lock and Num Lock, the fullscreen and pinned windows, the"]
+    #[doc = " layer-shell namespaces, the canvas layers and the view of each output."]
+    #[doc = " Every window has an `id` that the other commands take."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"State\":{\"camera\":[-960.0,-600.0],\"zoom\":1.0,\"canvas\":{\"mode\":\"Fixed\",\"position\":[0,0],\"size\":[4000,3000]},\"windows\":[..],\"outputs\":[..]}}}`."]
     State,
-    /// List the bindings in effect: the defaults merged with the config.
-    ///
-    /// Prints the key, tap, mouse, gesture and touch bindings as they are
-    /// written in the config. Mouse, gesture and touch bindings for one place
-    /// only are marked `[on-window]` or `[on-canvas]`. A live reload of the
-    /// config counts.
-    ///
-    /// `--json` reply: `{"Ok":{"Bindings":{"mod_key":"super","keys":[{"trigger":"super+Return","action":"exec-terminal"}],"taps":[..],"mouse":[..],"gestures":[..],"touch":[..]}}}`.
+    #[doc = " List the bindings in effect: the defaults merged with the config."]
+    #[doc = ""]
+    #[doc = " Prints the key, tap, mouse, gesture and touch bindings as they are"]
+    #[doc = " written in the config. Mouse, gesture and touch bindings for one place"]
+    #[doc = " only are marked `[on-window]` or `[on-canvas]`. A live reload of the"]
+    #[doc = " config counts."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"Bindings\":{\"mod_key\":\"super\",\"keys\":[{\"trigger\":\"super+Return\",\"action\":\"exec-terminal\"}],\"taps\":[..],\"mouse\":[..],\"gestures\":[..],\"touch\":[..]}}}`."]
     Bindings,
-    /// Print the state each time it changes (with --json one JSON line per
-    /// change).
-    ///
-    /// It starts with the current state. While something moves, the state comes
-    /// once per drawn frame, so a pan or a drag comes at the frame rate of the
-    /// screen. Runs until it is interrupted.
-    ///
-    /// With `--json` each line is `{"State":{..}}`: the whole state, like the
-    /// `state` reply, but not inside `Ok`. A reader that is too slow misses
-    /// some states and then gets the newest one. asciiwm never waits for it.
+    #[doc = " Print the state each time it changes (with --json one JSON line per"]
+    #[doc = " change)."]
+    #[doc = ""]
+    #[doc = " It starts with the current state. While something moves, the state comes"]
+    #[doc = " once per drawn frame, so a pan or a drag comes at the frame rate of the"]
+    #[doc = " screen. Runs until it is interrupted."]
+    #[doc = ""]
+    #[doc = " With `--json` each line is `{\"State\":{..}}`: the whole state, like the"]
+    #[doc = " `state` reply, but not inside `Ok`. A reader that is too slow misses"]
+    #[doc = " some states and then gets the newest one. asciiwm never waits for it."]
     Subscribe,
-    /// Print the focused window, or focus one by part of its `app_id` or by
-    /// `--id`.
-    ///
-    /// The view moves to the window unless all of it is visible already. With
-    /// `[zoom] reset_on_activation` on (the default) that move also zooms to
-    /// 1.0. Widgets can't be focused.
-    ///
-    /// `--json` reply: `{"Ok":{"Focused":{"id":5,"app_id":"alacritty"}}}` (or `{"Ok":{"Focused":null}}`).
+    #[doc = " Print the focused window, or focus one by part of its `app_id` or by"]
+    #[doc = " `--id`."]
+    #[doc = ""]
+    #[doc = " The view moves to the window unless all of it is visible already. With"]
+    #[doc = " `[zoom] reset_on_activation` on (the default) that move also zooms to"]
+    #[doc = " 1.0. Widgets can't be focused."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"Focused\":{\"id\":5,\"app_id\":\"alacritty\"}}}` (or `{\"Ok\":{\"Focused\":null}}`)."]
     Focus {
         app_id: Option<String>,
-        /// The window with this id.
+        #[doc = " The window with this id."]
         #[arg(long, conflicts_with = "app_id")]
         id: Option<u64>,
     },
-    /// Get a window's position, or move it to `<x> <y>` (center of the visible
-    /// frame, Y-up).
-    ///
-    /// Pinned and fullscreen windows can't be moved: they have a place on the
-    /// screen, not on the canvas. A widget can be moved, and a `widget = true`
-    /// one only with this command, because it ignores drags and `nudge-window`.
-    /// Its new place lasts until it closes or asciiwm exits. On a canvas with a
-    /// fixed size the frame stops at the border (a `widget = true` one goes
-    /// exactly where asked). The reply is the position the window got.
-    ///
-    /// `--json` reply: `{"Ok":{"Position":{"x":100,"y":200}}}`.
+    #[doc = " Get a window's position, or move it to `<x> <y>` (center of the visible"]
+    #[doc = " frame, Y-up)."]
+    #[doc = ""]
+    #[doc = " Pinned and fullscreen windows can't be moved: they have a place on the"]
+    #[doc = " screen, not on the canvas. A widget can be moved, and a `widget = true`"]
+    #[doc = " one only with this command, because it ignores drags and `nudge-window`."]
+    #[doc = " Its new place lasts until it closes or asciiwm exits. On a canvas with a"]
+    #[doc = " fixed size the frame stops at the border (a `widget = true` one goes"]
+    #[doc = " exactly where asked). The reply is the position the window got."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"Position\":{\"x\":100,\"y\":200}}}`."]
     #[command(allow_negative_numbers = true)]
     Move {
         x: Option<i64>,
         y: Option<i64>,
-        /// The window with this id.
+        #[doc = " The window with this id."]
         #[arg(long)]
         id: Option<u64>,
     },
-    /// Get a window's size, or resize it to `<width> <height>`.
-    ///
-    /// The size is that of the visible frame, with the title bar and the border
-    /// if asciiwm draws them. It stays inside the limits the app sets for its
-    /// content. The reply is the size asciiwm asked for, and the app may still
-    /// pick another one. On a canvas with a fixed size each edge stops at the
-    /// border. Pinned, fullscreen and `widget = true` windows can't be resized
-    /// (`widget = "movable"` ones can). A window can't be resized either while
-    /// it is moved or resized by hand.
-    ///
-    /// `--json` reply: `{"Ok":{"Size":{"width":800,"height":600}}}`.
+    #[doc = " Get a window's size, or resize it to `<width> <height>`."]
+    #[doc = ""]
+    #[doc = " The size is that of the visible frame, with the title bar and the border"]
+    #[doc = " if asciiwm draws them. It stays inside the limits the app sets for its"]
+    #[doc = " content. The reply is the size asciiwm asked for, and the app may still"]
+    #[doc = " pick another one. On a canvas with a fixed size each edge stops at the"]
+    #[doc = " border. Pinned, fullscreen and `widget = true` windows can't be resized"]
+    #[doc = " (`widget = \"movable\"` ones can). A window can't be resized either while"]
+    #[doc = " it is moved or resized by hand."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"Size\":{\"width\":800,\"height\":600}}}`."]
     Resize {
         width: Option<i32>,
         height: Option<i32>,
-        /// The window with this id.
+        #[doc = " The window with this id."]
         #[arg(long)]
         id: Option<u64>,
     },
-    /// Close the focused window, or one by part of its `app_id` or by `--id`.
-    ///
-    /// Fails when nothing matches.
-    ///
-    /// `--json` reply: `{"Ok":"Ok"}`.
+    #[doc = " Close the focused window, or one by part of its `app_id` or by `--id`."]
+    #[doc = ""]
+    #[doc = " Fails when nothing matches."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":\"Ok\"}`."]
     Close {
         app_id: Option<String>,
-        /// The window with this id.
+        #[doc = " The window with this id."]
         #[arg(long, conflicts_with = "app_id")]
         id: Option<u64>,
     },
-    /// Get a window's opacity, or set it to `<value>`, from `0` (invisible) to
-    /// `1` (solid).
-    ///
-    /// Without a value it prints the opacity the window is drawn with: the one
-    /// of a window rule or of an earlier `msg opacity`, else the one in
-    /// `[decorations]`, which depends on the focus. A value set here counts
-    /// with and without focus, until the window closes or asciiwm exits. A
-    /// value outside 0 to 1 is refused.
-    ///
-    /// `--json` reply: `{"Ok":{"Opacity":0.85}}`.
+    #[doc = " Get a window's opacity, or set it to `<value>`, from `0` (invisible) to"]
+    #[doc = " `1` (solid)."]
+    #[doc = ""]
+    #[doc = " Without a value it prints the opacity the window is drawn with: the one"]
+    #[doc = " of a window rule or of an earlier `msg opacity`, else the one in"]
+    #[doc = " `[decorations]`, which depends on the focus. A value set here counts"]
+    #[doc = " with and without focus, until the window closes or asciiwm exits. A"]
+    #[doc = " value outside 0 to 1 is refused."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"Opacity\":0.85}}`."]
     Opacity {
         value: Option<f64>,
-        /// The window with this id.
+        #[doc = " The window with this id."]
         #[arg(long)]
         id: Option<u64>,
     },
-    /// Print whether a window is pinned to the screen, or set it with `on` or
-    /// `off`.
-    ///
-    /// The same pin as `toggle-pin-to-screen`. The window stays where it is on
-    /// the screen, and setting the state it already has changes nothing. A
-    /// fullscreen window reads `false`, and its pin can't be set. Stand-ins are
-    /// refused.
-    ///
-    /// `--json` reply: `{"Ok":{"Pin":true}}`.
+    #[doc = " Print whether a window is pinned to the screen, or set it with `on` or"]
+    #[doc = " `off`."]
+    #[doc = ""]
+    #[doc = " The same pin as `toggle-pin-to-screen`. The window stays where it is on"]
+    #[doc = " the screen, and setting the state it already has changes nothing. A"]
+    #[doc = " fullscreen window reads `false`, and its pin can't be set. Stand-ins are"]
+    #[doc = " refused."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"Pin\":true}}`."]
     Pin {
         #[arg(value_name = "on|off", value_parser = clap::builder::BoolishValueParser::new())]
         value: Option<bool>,
-        /// The window with this id.
+        #[doc = " The window with this id."]
         #[arg(long)]
         id: Option<u64>,
     },
-    /// Suspend the focused window, or one by part of its `app_id` or by `--id`.
-    ///
-    /// The same as the `suspend-window` action: the app closes and a stand-in
-    /// holds its place. `relaunch`, `Enter` or a click starts the app again. A
-    /// window that asciiwm can't start again is closed instead.
-    ///
-    /// `--json` reply: `{"Ok":"Ok"}`.
+    #[doc = " Suspend the focused window, or one by part of its `app_id` or by `--id`."]
+    #[doc = ""]
+    #[doc = " The same as the `suspend-window` action: the app closes and a stand-in"]
+    #[doc = " holds its place. `relaunch`, `Enter` or a click starts the app again. A"]
+    #[doc = " window that asciiwm can't start again is closed instead."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":\"Ok\"}`."]
     Suspend {
         app_id: Option<String>,
-        /// The window with this id.
+        #[doc = " The window with this id."]
         #[arg(long, conflicts_with = "app_id")]
         id: Option<u64>,
     },
-    /// Start the app of a stand-in: the focused one, or one by part of its
-    /// `app_id` or by `--id`.
-    ///
-    /// Runs the relaunch command, else the `.desktop` entry, and the new window
-    /// takes the place of the stand-in. Only stand-ins count, so an `app_id`
-    /// never matches a running app. Fails when nothing matches.
-    ///
-    /// `--json` reply: `{"Ok":"Ok"}`.
+    #[doc = " Start the app of a stand-in: the focused one, or one by part of its"]
+    #[doc = " `app_id` or by `--id`."]
+    #[doc = ""]
+    #[doc = " Runs the relaunch command, else the `.desktop` entry, and the new window"]
+    #[doc = " takes the place of the stand-in. Only stand-ins count, so an `app_id`"]
+    #[doc = " never matches a running app. Fails when nothing matches."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":\"Ok\"}`."]
     Relaunch {
         app_id: Option<String>,
-        /// The window with this id.
+        #[doc = " The window with this id."]
         #[arg(long, conflicts_with = "app_id")]
         id: Option<u64>,
     },
-    /// Get, set or clear the command a window starts with after it was
-    /// suspended.
-    ///
-    /// A stand-in normally starts its app from the `.desktop` entry, which
-    /// opens the plain app. With a relaunch command the stand-in and the saved
-    /// session run that command instead, e.g. a terminal with a certain program
-    /// in it. The command goes after `--`. Without one, the current command is
-    /// printed (empty when there is none). `--label` gives it a name. Setting a
-    /// command without a label drops the old label.
-    ///
-    /// With neither `--id` nor `APP_ID` the target is the window whose app
-    /// started this command, so a script inside a window can set its own. If
-    /// that app has several windows, or none that can be suspended, the command
-    /// is refused: use `--id`. All X11 windows belong to xwayland-satellite, so
-    /// from inside an X11 app the command can reach the window that the app was
-    /// started from: use `--id` there too. The command is stored in the session
-    /// file and runs with the rights of the user.
-    ///
-    /// `--json` reply:
-    /// `{"Ok":{"RelaunchCommand":{"command":["kitty","claude"],"label":"notes"}}}`
-    /// (get; `label` is `null` when there is none), `{"Ok":{"RelaunchCommand":null}}`
-    /// (no command set), or `{"Ok":"Ok"}` (set or clear).
+    #[doc = " Get, set or clear the command a window starts with after it was"]
+    #[doc = " suspended."]
+    #[doc = ""]
+    #[doc = " A stand-in normally starts its app from the `.desktop` entry, which"]
+    #[doc = " opens the plain app. With a relaunch command the stand-in and the saved"]
+    #[doc = " session run that command instead, e.g. a terminal with a certain program"]
+    #[doc = " in it. The command goes after `--`. Without one, the current command is"]
+    #[doc = " printed (empty when there is none). `--label` gives it a name. Setting a"]
+    #[doc = " command without a label drops the old label."]
+    #[doc = ""]
+    #[doc = " With neither `--id` nor `APP_ID` the target is the window whose app"]
+    #[doc = " started this command, so a script inside a window can set its own. If"]
+    #[doc = " that app has several windows, or none that can be suspended, the command"]
+    #[doc = " is refused: use `--id`. All X11 windows belong to xwayland-satellite, so"]
+    #[doc = " from inside an X11 app the command can reach the window that the app was"]
+    #[doc = " started from: use `--id` there too. The command is stored in the session"]
+    #[doc = " file and runs with the rights of the user."]
+    #[doc = ""]
+    #[doc = " `--json` reply:"]
+    #[doc = " `{\"Ok\":{\"RelaunchCommand\":{\"command\":[\"kitty\",\"claude\"],\"label\":\"notes\"}}}`"]
+    #[doc = " (get; `label` is `null` when there is none), `{\"Ok\":{\"RelaunchCommand\":null}}`"]
+    #[doc = " (no command set), or `{\"Ok\":\"Ok\"}` (set or clear)."]
     RelaunchCommand {
         app_id: Option<String>,
-        /// The window with this id.
+        #[doc = " The window with this id."]
         #[arg(long, conflicts_with = "app_id")]
         id: Option<u64>,
-        /// Remove the relaunch command and its label.
+        #[doc = " Remove the relaunch command and its label."]
         #[arg(long, conflicts_with = "command")]
         clear: bool,
-        /// A name for the command. The stand-in shows it instead of the command.
+        #[doc = " A name for the command. The stand-in shows it instead of the command."]
         #[arg(long, requires = "command", conflicts_with = "clear")]
         label: Option<String>,
-        /// The relaunch command and its arguments.
+        #[doc = " The relaunch command and its arguments."]
         #[arg(last = true)]
         command: Vec<String>,
     },
-    /// Get the position of the view, or move its center to `<x> <y>` (canvas
-    /// point, Y-up).
-    ///
-    /// The move is animated. It takes both numbers or none.
-    ///
-    /// Setting a position ends fullscreen, so a script that does it in a loop
-    /// also ends a video in fullscreen. Reading changes nothing.
-    ///
-    /// `--json` reply: `{"Ok":{"Camera":{"x":500.0,"y":300.0}}}`.
+    #[doc = " Get the position of the view, or move its center to `<x> <y>` (canvas"]
+    #[doc = " point, Y-up)."]
+    #[doc = ""]
+    #[doc = " The move is animated. It takes both numbers or none."]
+    #[doc = ""]
+    #[doc = " Setting a position ends fullscreen, so a script that does it in a loop"]
+    #[doc = " also ends a video in fullscreen. Reading changes nothing."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"Camera\":{\"x\":500.0,\"y\":300.0}}}`."]
     #[command(allow_negative_numbers = true)]
     Camera { x: Option<f64>, y: Option<f64> },
-    /// Get the zoom, or set it to `<level>`.
-    ///
-    /// The change is animated and stays inside the limits in `[zoom]`. Like
-    /// `camera`, setting it ends fullscreen, and reading changes nothing.
-    ///
-    /// `--json` reply: `{"Ok":{"Zoom":0.5}}`.
+    #[doc = " Get the zoom, or set it to `<level>`."]
+    #[doc = ""]
+    #[doc = " The change is animated and stays inside the limits in `[zoom]`. Like"]
+    #[doc = " `camera`, setting it ends fullscreen, and reading changes nothing."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"Zoom\":0.5}}`."]
     Zoom { level: Option<f64> },
-    /// List the bookmarks, get or set one by `<name>`, or delete it with
-    /// `--delete`.
-    ///
-    /// A bookmark is a point on the canvas (Y-up, like `camera`), and
-    /// `go-to-bookmark` centers the view on it. It has no zoom. Setting a name
-    /// that exists replaces it.
-    ///
-    /// `--json` reply: `{"Ok":{"Bookmark":{"x":500.0,"y":300.0}}}` (get and set), or
-    /// `{"Ok":{"Bookmarks":{"mail":[500.0,300.0]}}}` (list), or `{"Ok":"Ok"}` (delete).
+    #[doc = " List the bookmarks, get or set one by `<name>`, or delete it with"]
+    #[doc = " `--delete`."]
+    #[doc = ""]
+    #[doc = " A bookmark is a point on the canvas (Y-up, like `camera`), and"]
+    #[doc = " `go-to-bookmark` centers the view on it. It has no zoom. Setting a name"]
+    #[doc = " that exists replaces it."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"Bookmark\":{\"x\":500.0,\"y\":300.0}}}` (get and set), or"]
+    #[doc = " `{\"Ok\":{\"Bookmarks\":{\"mail\":[500.0,300.0]}}}` (list), or `{\"Ok\":\"Ok\"}` (delete)."]
     #[command(allow_negative_numbers = true)]
     Bookmark {
-        /// Bookmark name. Leave it out to list all bookmarks.
+        #[doc = " Bookmark name. Leave it out to list all bookmarks."]
         name: Option<String>,
-        /// X coordinate. Needs `<y>` too.
+        #[doc = " X coordinate. Needs `<y>` too."]
         #[arg(requires = "y")]
         x: Option<f64>,
-        /// Y coordinate, up is positive.
+        #[doc = " Y coordinate, up is positive."]
         y: Option<f64>,
-        /// Delete the bookmark with this name.
+        #[doc = " Delete the bookmark with this name."]
         #[arg(long, requires = "name", conflicts_with_all = ["x", "y"])]
         delete: bool,
     },
-    /// Print the keyboard layout in use (full XKB name, e.g. `English (US)`).
-    ///
-    /// `--json` reply: `{"Ok":{"Layout":"English (US)"}}` (or `"us"` with `--short`).
+    #[doc = " Print the keyboard layout in use (full XKB name, e.g. `English (US)`)."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"Layout\":\"English (US)\"}}` (or `\"us\"` with `--short`)."]
     Layout {
-        /// Print the code of the layout in use instead, as it is in the config
-        /// (e.g. `us`, `ru`).
+        #[doc = " Print the code of the layout in use instead, as it is in the config"]
+        #[doc = " (e.g. `us`, `ru`)."]
         #[arg(long)]
         short: bool,
     },
-    /// Print the position of the pointer on the screens (logical pixels,
-    /// Y-down, the numbers slurp prints) and the output it is on.
-    ///
-    /// `--json` also has `canvas`, the point of the canvas under the pointer,
-    /// Y-up as `move` and `camera` take it (`move` wants whole numbers). It is
-    /// missing while the screen is locked.
-    ///
-    /// `--json` reply: `{"Ok":{"Cursor":{"x":2600.5,"y":12.0,"output":"DP-1","canvas":{"x":-40.5,"y":310.0}}}}`.
+    #[doc = " Print the position of the pointer on the screens (logical pixels,"]
+    #[doc = " Y-down, the numbers slurp prints) and the output it is on."]
+    #[doc = ""]
+    #[doc = " `--json` also has `canvas`, the point of the canvas under the pointer,"]
+    #[doc = " Y-up as `move` and `camera` take it (`move` wants whole numbers). It is"]
+    #[doc = " missing while the screen is locked."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"Cursor\":{\"x\":2600.5,\"y\":12.0,\"output\":\"DP-1\",\"canvas\":{\"x\":-40.5,\"y\":310.0}}}}`."]
     Cursor,
-    /// Run an action, e.g. `action close-window`, `action switch-layout next`.
-    ///
-    /// Takes what a key binding in the config takes, so every action works
-    /// here. The reply is `Ok` when the action can be read, even if it did
-    /// nothing (e.g. `close-window` with no focused window). An unknown action
-    /// or a wrong argument is an error.
-    ///
-    /// Window actions act on the focused window: run `focus` first, or use a
-    /// command with `--id`.
-    ///
-    /// With `exec`, `spawn`, `quit` and `reload-config` the socket gives full
-    /// control. Only the same user can open it (mode `0600`).
-    ///
-    /// `--json` reply: `{"Ok":"Ok"}`.
+    #[doc = " Run an action, e.g. `action close-window`, `action switch-layout next`."]
+    #[doc = ""]
+    #[doc = " Takes what a key binding in the config takes, so every action works"]
+    #[doc = " here. The reply is `Ok` when the action can be read, even if it did"]
+    #[doc = " nothing (e.g. `close-window` with no focused window). An unknown action"]
+    #[doc = " or a wrong argument is an error."]
+    #[doc = ""]
+    #[doc = " Window actions act on the focused window: run `focus` first, or use a"]
+    #[doc = " command with `--id`."]
+    #[doc = ""]
+    #[doc = " With `exec`, `spawn`, `quit` and `reload-config` the socket gives full"]
+    #[doc = " control. Only the same user can open it (mode `0600`)."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":\"Ok\"}`."]
     #[command(allow_negative_numbers = true)]
     Action {
-        /// The action and its arguments, as in the config (e.g.
-        /// `nudge-window up`).
+        #[doc = " The action and its arguments, as in the config (e.g."]
+        #[doc = " `nudge-window up`)."]
         #[arg(required = true, trailing_var_arg = true, num_args = 1..)]
         spec: Vec<String>,
     },
-    /// Save a picture of the canvas as PNG. Without a subcommand: what the
-    /// active output shows of the canvas.
-    ///
-    /// The picture is drawn again from the canvas, so it can show what is off
-    /// the screen, at any resolution. Windows have their title bar, border and
-    /// shadow. Panels and blur are not in it: `grim` takes a picture of the
-    /// screen as it is. Beyond the border of a sized canvas the picture is
-    /// black when `[canvas] void` is on, and the line along the border is never
-    /// in it. `-o -` writes the PNG to stdout.
-    ///
-    /// A transparent window has a sharp background here, never a blurred one.
-    /// `window` keeps an opacity set by a rule or by `msg opacity` (not the one
-    /// in `[decorations]`), over transparent pixels. A huge TIFF wallpaper gets
-    /// soft at a very large `--scale`. A picture is at most 16384 px on a side.
-    ///
-    /// `--json` reply: `{"Ok":{"Screenshot":{"path":"/abs/shot.png","width":1920,"height":1080}}}`.
+    #[doc = " Save a picture of the canvas as PNG. Without a subcommand: what the"]
+    #[doc = " active output shows of the canvas."]
+    #[doc = ""]
+    #[doc = " The picture is drawn again from the canvas, so it can show what is off"]
+    #[doc = " the screen, at any resolution. Windows have their title bar, border and"]
+    #[doc = " shadow. Panels and blur are not in it: `grim` takes a picture of the"]
+    #[doc = " screen as it is. Beyond the border of a sized canvas the picture is"]
+    #[doc = " black when `[canvas] void` is on, and the line along the border is never"]
+    #[doc = " in it. `-o -` writes the PNG to stdout."]
+    #[doc = ""]
+    #[doc = " A transparent window has a sharp background here, never a blurred one."]
+    #[doc = " `window` keeps an opacity set by a rule or by `msg opacity` (not the one"]
+    #[doc = " in `[decorations]`), over transparent pixels. A huge TIFF wallpaper gets"]
+    #[doc = " soft at a very large `--scale`. A picture is at most 16384 px on a side."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"Screenshot\":{\"path\":\"/abs/shot.png\",\"width\":1920,\"height\":1080}}}`."]
     Screenshot {
         #[command(subcommand)]
         target: Option<ShotTarget>,
-        /// Pixels per canvas unit, whatever the zoom is. More shows more
-        /// detail.
+        #[doc = " Pixels per canvas unit, whatever the zoom is. More shows more"]
+        #[doc = " detail."]
         #[arg(long, default_value_t = 1.0, global = true)]
         scale: f64,
-        /// Path of the PNG, or `-` for stdout (default:
-        /// `./asciiwm-screenshot-<time>.png`).
+        #[doc = " Path of the PNG, or `-` for stdout (default:"]
+        #[doc = " `./asciiwm-screenshot-<time>.png`)."]
         #[arg(short, long, global = true)]
         output: Option<String>,
     },
-    /// Print the sizes of internal lists, to look for leaks (names change).
-    ///
-    /// The names are internal and change between releases, so scripts shouldn't
-    /// rely on them. A count per window, surface or app goes back to its idle
-    /// value once those are gone. Counts per output follow the outputs instead
-    /// and can stay after one is unplugged. `direct_scanout_outputs` is the
-    /// number of outputs that show the picture of an app directly.
-    ///
-    /// `--json` reply: `{"Ok":{"DebugCounters":{"decorations":2,"stage_entries":2}}}`.
+    #[doc = " Print the sizes of internal lists, to look for leaks (names change)."]
+    #[doc = ""]
+    #[doc = " The names are internal and change between releases, so scripts shouldn't"]
+    #[doc = " rely on them. A count per window, surface or app goes back to its idle"]
+    #[doc = " value once those are gone. Counts per output follow the outputs instead"]
+    #[doc = " and can stay after one is unplugged. `direct_scanout_outputs` is the"]
+    #[doc = " number of outputs that show the picture of an app directly."]
+    #[doc = ""]
+    #[doc = " `--json` reply: `{\"Ok\":{\"DebugCounters\":{\"decorations\":2,\"stage_entries\":2}}}`."]
     DebugCounters,
 }
 
-/// What `asciiwm msg screenshot` captures.
+#[doc = " What `asciiwm msg screenshot` captures."]
 #[derive(clap::Subcommand, Debug)]
 pub enum ShotTarget {
-    /// The focused window, or one by part of its `app_id` or by `--id`.
-    ///
-    /// The window alone, on transparent pixels, without the windows that
-    /// overlap it. Works for pinned and fullscreen windows too (a fullscreen
-    /// one has no title bar, border or shadow). The `--json` reply
-    /// is that of `screenshot`.
+    #[doc = " The focused window, or one by part of its `app_id` or by `--id`."]
+    #[doc = ""]
+    #[doc = " The window alone, on transparent pixels, without the windows that"]
+    #[doc = " overlap it. Works for pinned and fullscreen windows too (a fullscreen"]
+    #[doc = " one has no title bar, border or shadow). The `--json` reply"]
+    #[doc = " is that of `screenshot`."]
     Window {
         app_id: Option<String>,
-        /// The window with this id.
+        #[doc = " The window with this id."]
         #[arg(long, conflicts_with = "app_id")]
         id: Option<u64>,
     },
-    /// The whole area with windows and stand-ins (widgets, pinned and
-    /// fullscreen windows don't count).
-    ///
-    /// With the background and the title bars, borders and shadows, and a
-    /// margin of `[zoom] fit_padding` around. The `--json` reply
-    /// is that of `screenshot`.
+    #[doc = " The whole area with windows and stand-ins (widgets, pinned and"]
+    #[doc = " fullscreen windows don't count)."]
+    #[doc = ""]
+    #[doc = " With the background and the title bars, borders and shadows, and a"]
+    #[doc = " margin of `[zoom] fit_padding` around. The `--json` reply"]
+    #[doc = " is that of `screenshot`."]
     All,
-    /// A rectangle of the canvas: `X Y W H`, where X and Y are its center,
-    /// Y-up. With `--from-screen` the numbers are pixels of the screens
-    /// instead, from the top left corner with Y down, as slurp prints them:
-    /// `region --from-screen "$(slurp)"`.
-    ///
-    /// With the background and the windows. The `--json` reply is that of
-    /// `screenshot`.
+    #[doc = " A rectangle of the canvas: `X Y W H`, where X and Y are its center,"]
+    #[doc = " Y-up. With `--from-screen` the numbers are pixels of the screens"]
+    #[doc = " instead, from the top left corner with Y down, as slurp prints them:"]
+    #[doc = " `region --from-screen \"$(slurp)\"`."]
+    #[doc = ""]
+    #[doc = " With the background and the windows. The `--json` reply is that of"]
+    #[doc = " `screenshot`."]
     #[command(allow_negative_numbers = true)]
     Region {
-        /// Four whole numbers `X Y W H`, or `X,Y WxH` as slurp writes them
-        /// (quoted or not).
+        #[doc = " Four whole numbers `X Y W H`, or `X,Y WxH` as slurp writes them"]
+        #[doc = " (quoted or not)."]
         #[arg(required = true, num_args = 1..=4)]
         coords: Vec<String>,
-        /// Take the rectangle as pixels of the screens (top left corner,
-        /// Y-down, as slurp prints them). The view of the output under that
-        /// corner decides what it shows.
+        #[doc = " Take the rectangle as pixels of the screens (top left corner,"]
+        #[doc = " Y-down, as slurp prints them). The view of the output under that"]
+        #[doc = " corner decides what it shows."]
         #[arg(long)]
         from_screen: bool,
     },
@@ -369,9 +365,6 @@ pub enum ShotTarget {
 pub fn run(msg: &Msg, json: bool) -> Result<(), Box<dyn std::error::Error>> {
     let mut request = to_request(msg)?;
 
-    // `screenshot -o -`: the compositor writes a file (it can't stream over the
-    // JSON socket), which we then relay to stdout. The file is one this client
-    // reserved, never a path read off the reply.
     let stdout_capture = match (msg, &mut request) {
         (
             Msg::Screenshot {
@@ -386,9 +379,6 @@ pub fn run(msg: &Msg, json: bool) -> Result<(), Box<dyn std::error::Error>> {
         _ => None,
     };
 
-    // A client launched inside an asciiwm session inherits its WAYLAND_DISPLAY, so
-    // the derived path targets that instance. ASCIIWM_SOCKET is an explicit
-    // override (the server never reads it, so there's no nested-bind footgun).
     let path = match std::env::var_os("ASCIIWM_SOCKET") {
         Some(p) => PathBuf::from(p),
         None => {
@@ -413,7 +403,6 @@ pub fn run(msg: &Msg, json: bool) -> Result<(), Box<dyn std::error::Error>> {
     }
     let reply: Reply = serde_json::from_str(line.trim_end())?;
 
-    // `-o -` claims stdout for the PNG bytes, so it takes precedence over --json.
     if let Some(capture) = &stdout_capture
         && let Ok(Response::Screenshot { .. }) = &reply
     {
@@ -423,11 +412,8 @@ pub fn run(msg: &Msg, json: bool) -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    // Subscribe switches to push mode: the first reply is just the ack, then the
-    // server streams `Event` lines on the same connection until it closes.
     if matches!(msg, Msg::Subscribe) {
         if json && reply.is_err() {
-            // Same error surface as every other --json command.
             print_json(&mut std::io::stdout(), &reply)?;
             std::process::exit(1);
         }
@@ -437,9 +423,7 @@ pub fn run(msg: &Msg, json: bool) -> Result<(), Box<dyn std::error::Error>> {
 
     if json {
         print_json(&mut std::io::stdout(), &reply)?;
-        // Exit non-zero on a command error too, so scripts can branch on it.
         if reply.is_err() {
-            // `exit` runs no destructors, so the reserved capture file would stay behind.
             drop(stdout_capture);
             std::process::exit(1);
         }
@@ -452,8 +436,6 @@ pub fn run(msg: &Msg, json: bool) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-/// Build a window selector from a subcommand's `app_id`/`--id` pair; clap's
-/// `conflicts_with` guarantees at most one is set (id wins if both are).
 fn window_selector(app_id: &Option<String>, id: Option<u64>) -> Option<WindowSelector> {
     match (id, app_id) {
         (Some(n), _) => Some(WindowSelector::Id(n)),
@@ -462,8 +444,6 @@ fn window_selector(app_id: &Option<String>, id: Option<u64>) -> Option<WindowSel
     }
 }
 
-/// This process's ancestors, nearest first, read from `/proc`. Stops at the
-/// first unreadable link, so a partial chain still identifies the window.
 fn ancestor_pids() -> Vec<u32> {
     let mut pids = Vec::new();
     let mut pid = std::process::id();
@@ -471,7 +451,6 @@ fn ancestor_pids() -> Vec<u32> {
         let Some(parent) = std::fs::read_to_string(format!("/proc/{pid}/stat"))
             .ok()
             .and_then(|stat| {
-                // The comm field may contain spaces and parens; ppid follows the last `)`.
                 let after = stat.rsplit_once(')')?.1;
                 after.split_whitespace().nth(1)?.parse::<u32>().ok()
             })
@@ -530,8 +509,6 @@ fn to_request(msg: &Msg) -> Result<Request, String> {
             }
         }
         Msg::Opacity { value, id } => {
-            // serde_json serializes non-finite floats as null, which the server
-            // would read back as a get instead of rejecting — refuse them here.
             if value.is_some_and(|v| !v.is_finite()) {
                 return Err("opacity must be between 0.0 and 1.0".to_string());
             }
@@ -569,8 +546,6 @@ fn to_request(msg: &Msg) -> Result<Request, String> {
             }
         }
         Msg::Bookmark { name, x, y, delete } => {
-            // serde_json serializes non-finite floats as null, which the server
-            // would read back as a get instead of a set — refuse them here.
             if x.is_some_and(|v| !v.is_finite()) || y.is_some_and(|v| !v.is_finite()) {
                 return Err("bookmark coordinates must be finite".to_string());
             }
@@ -618,16 +593,12 @@ fn to_request(msg: &Msg) -> Result<Request, String> {
     })
 }
 
-/// Parse a region rectangle, accepting both `X Y W H` and slurp's native
-/// `X,Y WxH`. The comma and `x` separators are normalized to spaces, so
-/// `$(slurp)` drops in whether shell-quoted (one token) or not (two tokens).
 fn parse_region(tokens: &[String]) -> Result<(i64, i64, i32, i32), String> {
     let normalized = tokens.join(" ").replace([',', 'x'], " ");
     let nums = normalized
         .split_whitespace()
         .enumerate()
         .map(|(i, t)| {
-            // X and Y are canvas coordinates, W and H sizes.
             let parsed = if (2..4).contains(&i) {
                 t.parse::<i32>().map(i64::from)
             } else {
@@ -640,7 +611,6 @@ fn parse_region(tokens: &[String]) -> Result<(i64, i64, i32, i32), String> {
             format!("region: '{bad}' is not an integer (expected X Y W H, or slurp's X,Y WxH)")
         })?;
     match nums.as_slice() {
-        // W and H parsed as i32 above.
         [x, y, w, h] => Ok((*x, *y, *w as i32, *h as i32)),
         _ => Err(format!(
             "region needs 4 values (X Y W H, or slurp's X,Y WxH), got {}",
@@ -649,9 +619,6 @@ fn parse_region(tokens: &[String]) -> Result<(i64, i64, i32, i32), String> {
     }
 }
 
-/// Resolve the output path the compositor will write to. It must be absolute —
-/// the compositor's working directory differs from the client's. `-` is left
-/// empty for `run` to fill with a [`StdoutCapture`].
 fn resolve_output_path(output: &Option<String>) -> Result<String, String> {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -672,10 +639,6 @@ fn resolve_output_path(output: &Option<String>) -> Result<String, String> {
     Ok(abs.to_string_lossy().into_owned())
 }
 
-/// The file `screenshot -o -` has the compositor write before it is relayed to
-/// stdout: created new under `$XDG_RUNTIME_DIR/asciiwm/`, a directory only this
-/// user can enter, so no one else can plant or read it, and removed when this
-/// drops.
 struct StdoutCapture {
     path: PathBuf,
 }
@@ -712,9 +675,6 @@ impl Drop for StdoutCapture {
     }
 }
 
-/// Read pushed `Event` lines until the server closes the connection, printing
-/// each one (raw JSON with `--json`, else the human-readable block). Flushes
-/// per event so a downstream pipe (jq, a script) sees each snapshot promptly.
 fn stream_events(
     mut reader: impl BufRead,
     out: &mut impl Write,
@@ -724,7 +684,7 @@ fn stream_events(
     loop {
         line.clear();
         if reader.read_line(&mut line)? == 0 {
-            return Ok(()); // server closed the connection
+            return Ok(());
         }
         let trimmed = line.trim_end();
         if trimmed.is_empty() {
@@ -751,7 +711,6 @@ fn print_response(out: &mut impl Write, response: Response) -> std::io::Result<(
         Response::Zoom(zoom) => writeln!(out, "{zoom}"),
         Response::Landing { x, y, zoom } => writeln!(out, "{x} {y} {zoom}"),
         Response::Layout(layout) => writeln!(out, "{layout}"),
-        // Scripts split this line on spaces; the canvas point is `--json` only.
         Response::Cursor { x, y, output, .. } => writeln!(out, "{x} {y} {output}"),
         Response::Focused(Some(w)) => {
             writeln!(
@@ -1014,7 +973,6 @@ mod tests {
         );
     }
 
-    /// An `asciiwm msg` command line, parsed the way `main` parses it.
     fn parse_msg(line: &str) -> Result<Msg, clap::Error> {
         use clap::Parser;
         match crate::Cli::try_parse_from(line.split_whitespace())?.command {
@@ -1076,7 +1034,6 @@ mod tests {
                 to: None
             }
         );
-        // A lone coordinate is still an error.
         assert!(
             to_request(&Msg::Move {
                 x: Some(1),
@@ -1087,8 +1044,6 @@ mod tests {
         );
     }
 
-    /// Canvas coordinates on the command line are read as i64, so a number
-    /// past the i32 range reaches the compositor as typed, for it to judge.
     #[test]
     fn canvas_coordinates_parse_past_the_i32_range() {
         let msg = parse_msg("asciiwm msg move 9000000000000001 -9000000000000001").unwrap();
@@ -1135,7 +1090,6 @@ mod tests {
                 to: None
             }
         );
-        // A lone dimension is an error, as is a non-positive one.
         assert!(
             to_request(&Msg::Resize {
                 width: Some(800),
@@ -1313,7 +1267,6 @@ mod tests {
 
     #[test]
     fn screenshot_to_stdout_leaves_the_path_for_its_capture_file() {
-        // Resolved against nothing, so it works from a deleted working directory.
         let req = to_request(&Msg::Screenshot {
             target: None,
             scale: 1.0,
@@ -1366,7 +1319,6 @@ mod tests {
 
     #[test]
     fn region_slurp_unquoted() {
-        // `$(slurp)` without quotes expands to two tokens.
         assert_eq!(
             parse_region(&tokens("1340,1135 768x361")).unwrap(),
             (1340, 1135, 768, 361)
@@ -1375,7 +1327,6 @@ mod tests {
 
     #[test]
     fn region_slurp_quoted() {
-        // `"$(slurp)"` is a single token containing a space.
         let one = vec!["1340,1135 768x361".to_string()];
         assert_eq!(parse_region(&one).unwrap(), (1340, 1135, 768, 361));
     }

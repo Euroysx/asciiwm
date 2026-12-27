@@ -1,22 +1,3 @@
-//! Output membership of windows and canvas layers: sends clients
-//! `wl_surface.enter`/`leave` for the outputs that show each one, and the
-//! `wp_fractional_scale_v1` scale of the output that shows most of it, larger
-//! while that output's zoom rests above 100%. Each popup's scale is picked on
-//! its own rect.
-//! Replaces the membership half of `Space::refresh`, driven from `post_render`
-//! and the idle turn via [`AsciiWm::refresh_window_outputs`].
-//!
-//! Where it differs from `Space`'s geometric-overlap default: an output is
-//! judged by the canvas its view shows (its camera, and its logical size over
-//! its zoom), not by its logical size alone; "most" is counted in screen
-//! pixels; a fullscreen or pinned window belongs only to its single home
-//! output, and a pinned one is judged by its screen rect, as it is drawn; and
-//! virtual placeholder outputs (dead `wl_output` global) are never entered.
-//!
-//! A canvas layer is judged like a canvas window once it is mapped and has a
-//! position. Screen-anchored layers belong to their layer map's output and
-//! are not judged here.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 
@@ -37,9 +18,6 @@ use asciiwm::sharp_zoom::{fit_texture, sharp_scale, wanted_scale};
 
 use super::{ClientState, AsciiWm, layer_is_mapped, output_state};
 
-/// Which outputs a window bbox belongs to: geometric overlap, restricted to a
-/// single allowed output when the window is bound to one (fullscreen home /
-/// pin target). Overlap rects are returned relative to the bbox origin.
 fn desired_memberships(
     bbox: Rectangle<f64, Logical>,
     outputs: &[(String, Rectangle<f64, Logical>)],
@@ -59,22 +37,13 @@ fn desired_memberships(
         .collect()
 }
 
-/// The outputs a window is entered on, so a pass leaves those that stop
-/// showing it.
 #[derive(Default)]
 struct WindowOutputs(RefCell<HashSet<Output>>);
 
-/// The outputs a canvas layer is entered on, so a refresh walks its surface
-/// tree only for outputs that show it or just stopped. Saves the walk;
-/// `Output::enter` already makes a repeat silent.
 struct LayerOutputs(RefCell<Vec<Output>>);
 
 impl AsciiWm {
-    /// Update the output membership of every window and canvas layer, sending
-    /// `wl_surface.enter`/`leave` as it changes.
     pub fn refresh_window_outputs(&self) {
-        // The placeholder of the last output unplugged counts here: with every
-        // monitor off, windows keep the sharp scale its view lent them.
         let mut any_sharp = false;
         let candidates: Vec<Candidate> = self
             .space
@@ -91,8 +60,6 @@ impl AsciiWm {
                 })
             })
             .collect();
-        // Per output, the canvas rect its view shows (its logical size only at
-        // zoom 1) and its screen rect, where pins are drawn.
         let (views, screens): (Vec<_>, Vec<_>) = candidates
             .iter()
             .map(|c| {
@@ -109,7 +76,6 @@ impl AsciiWm {
             })
             .unzip();
 
-        // Suspended elements have no surface to enter/leave — clients only.
         let windows: Vec<Window> = self
             .stage
             .windows()
@@ -120,16 +86,9 @@ impl AsciiWm {
             let Some(pos) = self.stage.position_of(window) else {
                 continue;
             };
-            // bbox_with_popups (not bbox): popup overhang past the toplevel must
-            // still keep the window entered, matching Space's semantics.
             let local = window.bbox_with_popups();
             let mut bbox = local.to_f64();
 
-            // A pin is drawn at its screen site at zoom 1 whatever the view's
-            // zoom, so it is judged on screen: through the canvas, a zoomed
-            // view would cut its overlap short and leave the subsurfaces and
-            // popups past the cut. A window is never both fullscreen and
-            // pinned (stage invariant).
             let pin = self.stage.pin_of(window);
             let (outputs, allowed) = match pin {
                 Some(site) => {
@@ -142,7 +101,6 @@ impl AsciiWm {
                 }
             };
 
-            // Drawn at zoom 1 on their one output: told its scale alone.
             let plain_only = allowed.is_some();
             let shown = |bbox| -> Vec<Shown> {
                 desired_memberships(bbox, outputs, allowed)
@@ -155,9 +113,7 @@ impl AsciiWm {
                     .collect()
             };
             let desired = shown(bbox);
-            // The scale is weighed on the window's own tree: an open menu
-            // reaching onto another output must not hand the window to it.
-            #[allow(clippy::disallowed_methods)] // the popup-less box is the point here
+            #[allow(clippy::disallowed_methods)]
             let own = Window::bbox(window);
             let weighed = (own != local).then(|| {
                 let mut own = own.to_f64();
@@ -171,19 +127,11 @@ impl AsciiWm {
             let mut entered = tracker.0.borrow_mut();
             for (candidate, overlap, _) in &desired {
                 entered.insert(candidate.output.clone());
-                // Walked every pass: a popup can open inside an overlap that
-                // stays the same. Not smithay's `output_enter`, which measures
-                // each popup from the root surface moved by its position alone
-                // and misses one that opens above or left of the window.
                 if let Some(root) = root.as_deref() {
-                    // From the bbox origin to the root surface's.
                     let overlap = Rectangle::new(overlap.loc + local.loc, overlap.size);
                     tree_output_update(root, geometry_loc, &candidate.output, Some(overlap));
                 }
             }
-            // A single retain covers every leave: window moved off an output,
-            // fullscreen/pin restriction, output unplugged, or output became a
-            // placeholder. A leave after teardown's `leave_all` is a no-op.
             entered.retain(|output| {
                 let keep = desired.iter().any(|(c, ..)| c.output == *output);
                 if !keep {
@@ -203,8 +151,6 @@ impl AsciiWm {
             );
             if let Some(root) = root.as_deref() {
                 if let Some(scale) = told {
-                    // The root's tree alone, not `Window::with_surfaces`: each
-                    // popup is told its own.
                     with_surfaces_surface_tree(root, |_, states| tell_scale(states, scale));
                 }
                 let anchor = pin.map_or(pos.to_f64(), |site| site.screen_pos.to_f64());
@@ -222,13 +168,6 @@ impl AsciiWm {
         }
 
         for cl in &self.canvas_layers {
-            // Until its first sized commit places it, the layer keeps the enter
-            // its creation sent and the commit path tells it its scale. Hidden,
-            // it keeps the outputs it entered: `output_update` would leave
-            // every surface that has no buffer. Its scale is judged as that of
-            // a layer no output shows: a sharp one stays while any output
-            // lends a factor and goes plain with the last, so the layer never
-            // reappears drawn at a scale no view asks for.
             let Some(pos) = cl.position else {
                 continue;
             };
@@ -257,23 +196,18 @@ impl AsciiWm {
                 );
                 continue;
             }
-            // Surfaces only: a rule's border or shadow is no surface, so it is
-            // neither entered nor weighed for the scale.
             let local = cl.surface.bbox_with_popups();
             let mut bbox = local.to_f64();
             bbox.loc += pos.to_f64();
             let desired: Vec<Shown> = desired_memberships(bbox, &views, None)
                 .into_iter()
                 .map(|(i, mut overlap)| {
-                    // From the bbox origin to the root surface's, which is
-                    // where `output_update` measures from.
                     overlap.loc += local.loc;
                     let candidate = &candidates[i];
                     (candidate, overlap, candidate.zoom)
                 })
                 .collect();
 
-            // Seeded with the creation-time enter, so it is left like any other.
             let tracker = cl
                 .surface
                 .user_data()
@@ -296,7 +230,6 @@ impl AsciiWm {
                     .map(|(i, overlap)| (&candidates[i], overlap, candidates[i].zoom))
                     .collect()
             };
-            // Weighed on its own tree, as a window's scale is.
             let own = cl.surface.bbox();
             let weighed = (own != local).then(|| {
                 let mut own = own.to_f64();
@@ -326,48 +259,28 @@ impl AsciiWm {
             );
         }
 
-        // Prune dead surfaces from every registry output's enter tracking,
-        // including placeholders (which windows never enter but layer surfaces
-        // still can).
         for o in self.space.outputs() {
             o.cleanup();
         }
     }
 }
 
-/// One output as the pass judges by it, read under a single lock of its state.
 struct Candidate {
     output: Output,
-    /// The view's camera and zoom as last synced.
     camera: Point<f64, Logical>,
     zoom: f64,
-    /// What the output's last zoom rest lends the scales it tells.
     factor: f64,
-    /// Read live: on the frame a zoom starts, this pass runs before the
-    /// settle has looked.
     moving: bool,
 }
 
-/// An output that shows a window or canvas layer, the overlap measured from a
-/// window's bbox origin or a canvas layer's root surface, and the zoom it is
-/// drawn at.
 type Shown<'a> = (&'a Candidate, Rectangle<i32, Logical>, f64);
 
-/// The sharp scale a window, canvas layer or popup holds, and the plain scale
-/// of the output that told it, while it holds one: the hold keeps it, and off
-/// every screen it is told that plain scale again once no output lends a
-/// factor.
 #[derive(Default)]
 struct SharpHeld(Cell<Option<(f64, f64)>>);
 
-/// A popup's [`SharpHeld`], in its surface's data: `None` until it is first
-/// judged on its own rect, and again once its role is destroyed, since a
-/// surface can be shown as a popup again.
 #[derive(Default)]
 struct PopupHeld(Cell<Option<Option<(f64, f64)>>>);
 
-/// The sharp scale `window` holds, if any: its buffer was asked to be that
-/// dense, so a close or resize bake of it may be as fine.
 pub(crate) fn held_sharp_scale(window: &Window) -> Option<f64> {
     held_sharp(window.user_data()).map(|(scale, _)| scale)
 }
@@ -380,17 +293,6 @@ fn plain_scale(candidate: &Candidate) -> f64 {
     candidate.output.current_scale().fractional_scale()
 }
 
-/// The output whose scale a window or canvas layer is told: the one that shows
-/// most of it, counted in screen pixels (each overlap times the square of the
-/// zoom it is drawn at). Counted on the canvas, an output zoomed out to an
-/// overview would win a window from the output showing most of it at full size.
-///
-/// Neither is bound to one viewport — it can straddle several outputs at once,
-/// and panning carries it between them with no client-visible event — so
-/// membership, which already runs after every frame, is the only place the
-/// scale can follow from. Equal weight resolves to the larger `scale`, so a
-/// window split exactly down the middle is never the one that gets stretched.
-/// `None` when it is panned entirely off every output.
 fn preferred_output<'a>(
     desired: &[Shown<'a>],
     scale: impl Fn(&Candidate) -> f64,
@@ -408,18 +310,6 @@ fn preferred_output<'a>(
         .map(|(candidate, ..)| *candidate)
 }
 
-/// The scale a window or canvas layer is to be told: that of its
-/// [`preferred_output`], or, resting zoomed in, that output's sharp one
-/// (`asciiwm::sharp_zoom`), within `texture_limit`. `user_data` keeps what it
-/// holds; `root` is its root surface. `plain_only`: a fullscreen or pinned
-/// window, drawn at zoom 1. A window of the X bridge is told plain too
-/// ([`from_x_bridge`]). `set_preferred_scale` swallows repeats, so telling it
-/// stays inert until the scale really changes.
-///
-/// Off every screen it keeps the scale it has (`None`), unless `any_sharp` is
-/// false (no output, placeholders included, lends a factor) and it still holds
-/// a sharp one: then it is told the plain scale it had, rather than keep the
-/// larger buffers and re-wrap in plain sight when it is next seen.
 fn scale_to_tell(
     user_data: &UserDataMap,
     root: Option<&WlSurface>,
@@ -441,8 +331,6 @@ fn scale_to_tell(
     scale
 }
 
-/// [`scale_to_tell`] from the hold `held`, returning the hold after. Measures
-/// `root`'s tree, so never called under its lock.
 fn pick_scale(
     held: Option<(f64, f64)>,
     root: Option<&WlSurface>,
@@ -478,16 +366,6 @@ fn pick_scale(
     (Some(scale), (scale > plain).then_some((scale, plain)))
 }
 
-/// Tell each popup of `root`, at any depth, the scale picked on its own rect,
-/// as its window's is: `shown` and `plain_only` judge a rect as the window is
-/// judged, `anchor` is where the popups are placed from (a window's geometry
-/// origin, a canvas layer's root surface) on the canvas or, for a pin, on
-/// screen. `told` and `held`: what the window is told this pass and holds.
-///
-/// One not yet judged starts from its window's hold: born while the view
-/// moves, it keeps what the window holds until the view rests. A popup with no
-/// rect ([`popup_rect`]), or of an X-bridge window, is told its window's
-/// scale: the bridge sizes a menu by the scale its window is told.
 #[allow(clippy::too_many_arguments)]
 fn tell_popup_scales<'a>(
     root: &WlSurface,
@@ -511,8 +389,6 @@ fn tell_popup_scales<'a>(
             Some(rect) => {
                 let mut rect = rect.to_f64();
                 rect.loc += anchor;
-                // The hold is read and written under the surface's lock, which
-                // `pick_scale` takes again to measure the tree.
                 let own = with_states(surface, |states| {
                     states
                         .data_map
@@ -542,9 +418,6 @@ fn tell_popup_scales<'a>(
     }
 }
 
-/// `popup`'s rect, from where its root places popups: its surface tree, or,
-/// before its first buffer, the rect its last configure gave it, so that
-/// buffer is already drawn at the right scale. `None` when neither has a size.
 fn popup_rect(popup: &PopupKind, location: Point<i32, Logical>) -> Option<Rectangle<i32, Logical>> {
     let origin = location - popup.geometry().loc;
     let tree = bbox_from_surface_tree(popup.wl_surface(), origin);
@@ -554,8 +427,6 @@ fn popup_rect(popup: &PopupKind, location: Point<i32, Logical>) -> Option<Rectan
     let PopupKind::Xdg(xdg) = popup else {
         return None;
     };
-    // `location` counts the committed offset of the popup itself, which the
-    // configured rect replaces.
     let committed =
         xdg.with_committed_state(|state| state.map(|s| s.geometry.loc).unwrap_or_default());
     let configured = xdg.with_pending_state(|state| state.geometry);
@@ -563,9 +434,6 @@ fn popup_rect(popup: &PopupKind, location: Point<i32, Logical>) -> Option<Rectan
         .then(|| Rectangle::new(location - committed + configured.loc, configured.size))
 }
 
-/// The longest side of the root's own surface tree: its subsurfaces and any
-/// client shadow in, popups out, as in the weighing of the outputs: opening a
-/// menu changes neither the output that decides the scale nor its bound.
 fn own_tree_side(root: Option<&WlSurface>) -> i32 {
     root.map_or(0, |root| {
         let size = bbox_from_surface_tree(root, (0, 0)).size;
@@ -573,10 +441,6 @@ fn own_tree_side(root: Option<&WlSurface>) -> i32 {
     })
 }
 
-/// Told more than its output's plain scale, the X bridge keeps an X window's
-/// pixel size and divides its Wayland size by the scale, so the window would
-/// shrink at every rest above 100%. Asked only where a sharp scale would be
-/// told, and of popups: a client lookup.
 fn from_x_bridge(root: Option<&WlSurface>) -> bool {
     root.and_then(|root| root.client()).is_some_and(|client| {
         client
@@ -591,10 +455,6 @@ fn tell_scale(states: &SurfaceData, scale: f64) {
     });
 }
 
-/// `output_update` for the surface tree of `root` and for each of its popups,
-/// with `overlap` measured from `root`'s origin; `None` leaves them all.
-/// `geometry_loc` is where the popups are placed from, in `root`'s frame: a
-/// window's geometry origin, a canvas layer's root surface origin.
 fn tree_output_update(
     root: &WlSurface,
     geometry_loc: Point<i32, Logical>,
@@ -603,16 +463,12 @@ fn tree_output_update(
 ) {
     output_update(output, overlap, root);
     for (popup, location) in PopupManager::popups_for_surface(root) {
-        // Where `bbox_with_popups` puts the popup's own surface origin.
         let origin = geometry_loc + location - popup.geometry().loc;
         let overlap = overlap.map(|o| Rectangle::new(o.loc - origin, o.size));
         output_update(output, overlap, popup.wl_surface());
     }
 }
 
-/// Leave every output for a canvas layer's surface tree and popups, for a role
-/// destroyed under a surface that lives on: the enter record dies with the role.
-/// A dead surface is skipped: its tree can no longer be walked.
 pub(crate) fn send_layer_output_leaves<'a>(
     layer: &LayerSurface,
     outputs: impl IntoIterator<Item = &'a Output>,
@@ -625,10 +481,6 @@ pub(crate) fn send_layer_output_leaves<'a>(
     }
 }
 
-/// Leave every output for a popup's surface tree and forget its hold, for a
-/// popup role destroyed under a surface that may live on: the pass walks only
-/// live popups, and the surface shown as a popup again starts unjudged. A
-/// dead surface is skipped.
 pub(crate) fn end_popup_membership<'a>(
     surface: &WlSurface,
     outputs: impl IntoIterator<Item = &'a Output>,
@@ -646,8 +498,6 @@ pub(crate) fn end_popup_membership<'a>(
     });
 }
 
-/// Send `output_leave` for every output the window is tracked on and clear the
-/// tracker — the `Space::unmap_elem` contract, replicated for window unmap.
 pub(crate) fn send_output_leaves(window: &Window) {
     let Some(tracker) = window.user_data().get::<WindowOutputs>() else {
         return;
@@ -673,7 +523,6 @@ mod tests {
             ("A".to_string(), rect(0, 0, 100, 100).to_f64()),
             ("B".to_string(), rect(100, 0, 100, 100).to_f64()),
         ];
-        // Spans x 50..150, y 10..60 — straddles the A|B seam at x=100.
         let bbox = rect(50, 10, 100, 50).to_f64();
         let desired = desired_memberships(bbox, &outputs, None);
         assert_eq!(
@@ -699,7 +548,6 @@ mod tests {
             ("A".to_string(), rect(0, 0, 100, 100).to_f64()),
             ("B".to_string(), rect(100, 0, 100, 100).to_f64()),
         ];
-        // Window sits entirely over B, but only A is allowed.
         let bbox = rect(120, 0, 50, 50).to_f64();
         assert!(desired_memberships(bbox, &outputs, Some("A")).is_empty());
     }

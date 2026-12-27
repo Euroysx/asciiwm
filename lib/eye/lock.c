@@ -1,16 +1,3 @@
-// The lock screen: a scene that watches the pointer, a clock and a password box made of characters.
-// Works on any compositor with ext-session-lock-v1, which keeps the screen locked whatever happens here.
-//
-//   awm-lock SCENE RRGGBB   lock; returns once the screen is locked
-//   awm-lock --sleep [--ask] SCENE RRGGBB   the sleep screen: a key or a click opens it, or with --ask the password
-//   awm-lock --check        read a password from stdin, say whether it would open the screen
-//
-// Built with -DLOGIN it is the login screen, awm-login SCENE RRGGBB: greetd checks the password and
-// starts the desktop, see login.h.
-//
-// Three processes. One asks PAM, so a slow answer never stops the picture. One draws and reads the
-// keyboard. One watches: if drawing crashes or hangs, it starts again without the scene, because a
-// fault in a picture must not cost anybody their session. SIGUSR1 opens the screen, as in swaylock.
 #define _GNU_SOURCE
 #include "lock-protocol.h"
 #include "viewporter.h"
@@ -41,7 +28,7 @@
 #include <xkbcommon/xkbcommon.h>
 #ifdef WORDS
 #include <pango/pangocairo.h>
-#undef MIN // paint.h has its own
+#undef MIN
 #undef MAX
 #endif
 #if !defined LOCK_TEST_PASSWORD && !defined LOGIN
@@ -70,19 +57,18 @@ static bool redraw = true;
 #include "sheet.h"
 
 enum { OPENED, REFUSED = 10, NO_PROTOCOL, NO_DISPLAY, NO_PAM, FAILED };
-#define GONE (opened ? OPENED : NO_DISPLAY) // the compositor ended; after a login that was the plan
+#define GONE (opened ? OPENED : NO_DISPLAY)
 #define LONGEST 512
 #define SECOND 1000000LL
 #ifdef LOGIN
 #include "login.h"
 #endif
-struct question { // to the checking process
+struct question {
     char password[LONGEST];
-    int who, desk; // only for a login
+    int who, desk;
 };
 
-// ---------------------------------------------------------------- the password check
-struct answer { // what the checking process says; `verdict` is -1 while it only passes on a message
+struct answer {
     int verdict;
     char text[160];
 };
@@ -107,7 +93,7 @@ static void pass_on(const char *text, int tell) {
 }
 static bool check(const struct question *q, int tell) { return sign_in(people[q->who].name, q->password, q->desk, pass_on, tell); }
 #else
-#ifdef LOCK_TEST_PASSWORD // only ever compiled by the tests: failed tries would lock a real account
+#ifdef LOCK_TEST_PASSWORD
 static const char *user_name(void) { return "you"; }
 static const char *service(void) { return "test"; }
 static bool verify(const char *password, int tell) {
@@ -119,7 +105,6 @@ static const char *user_name(void) {
     struct passwd *who = getpwuid(getuid());
     return who ? who->pw_name : NULL;
 }
-// The rules for a login differ by distribution; the first one that exists is used.
 static const char *service(void) {
     static const char *known[] = {"awm-lock", "system-auth", "common-auth", "base-auth", "swaylock", "gtklock", "hyprlock", "login"};
     static const char *folders[] = {"/etc/pam.d", "/usr/lib/pam.d"};
@@ -145,8 +130,8 @@ static int converse(int n, const struct pam_message **ask, struct pam_response *
         return PAM_BUF_ERR;
     for (int i = 0; i < n; i++)
         if (ask[i]->msg_style == PAM_PROMPT_ECHO_OFF || ask[i]->msg_style == PAM_PROMPT_ECHO_ON)
-            r[i].resp = strdup(t->password); // PAM wipes and frees it
-        else if (t->tell >= 0 && ask[i]->msg) { // "account locked", "touch the reader"
+            r[i].resp = strdup(t->password);
+        else if (t->tell >= 0 && ask[i]->msg) {
             struct answer a = {.verdict = -1};
             snprintf(a.text, sizeof a.text, "%s", ask[i]->msg);
             all(t->tell, &a, sizeof a, true);
@@ -184,7 +169,6 @@ static void checker(int in, int out) {
     _exit(0);
 }
 
-// ---------------------------------------------------------------- state
 struct screen {
     struct wl_output *output;
     uint32_t id;
@@ -195,7 +179,7 @@ struct screen {
     struct wl_buffer *dark;
     struct screen *next;
 };
-static struct screen *screens, *here; // `here` has the scene and the password box
+static struct screen *screens, *here;
 static struct ext_session_lock_manager_v1 *manager;
 static struct ext_session_lock_v1 *lock;
 static struct wl_subcompositor *subs;
@@ -203,34 +187,28 @@ static struct wl_seat *seat;
 static struct wl_pointer *pointer;
 static struct wl_keyboard *keyboard;
 static bool plain, locked, finished, opened, asleep;
-// The sleep screen: no box, the scene looks around by itself and follows the mouse when it moves.
-// The lock screen turns into it when nobody types. `freely`: no password is needed to leave it.
 static bool dream, freely, left_freely;
-static float drowsy; // 0 awake, 1 asleep: the clock slides between its two places
+static float drowsy;
 #ifndef DOZE
-#define DOZE 60 // seconds until the lock screen falls asleep
+#define DOZE 60
 #endif
-#define STILL 600 // seconds until a sleeping picture stops, and with it nearly all of the work
-static int said = -1; // tells the waiting command that the screen is locked
+#define STILL 600
+static int said = -1;
 static volatile sig_atomic_t told_to_open;
 
 static char password[LONGEST];
 static int used, marks;
-static int64_t born[LONGEST]; // when each mark appeared
+static int64_t born[LONGEST];
 static bool caps, checking, again, empty_once;
 static int tries;
 static char status[200], layout[48];
 static bool bad;
 static int64_t wrong_at = -10 * SECOND, asked_at, touched_at, typed_at = -10 * SECOND, status_until;
 static int ask = -1, hear = -1;
-static float ax = .5f, ay = .4f; // the pointer, 0 to 1
+static float ax = .5f, ay = .4f;
 static bool pointing, face_due = true;
 static float accent[3] = {.37f, .85f, .82f};
 
-// ---------------------------------------------------------------- sleep or lock
-// The first byte of the lock file. 's': a sleep screen that opens freely. 'L': somebody asked for a
-// real lock. 'K': the screen heard it and wants the password. Going to sleep locks a screen that may
-// be showing the sleep screen already, and that request must never be lost to a key pressed meanwhile.
 static int held = -1;
 static char kind(void) {
     char c = 0;
@@ -240,11 +218,10 @@ static void set_kind(char c) {
     if (pwrite(held, &c, 1, 0) != 1)
         exit(FAILED);
 }
-// Another awm-lock has the screen. True once it asks for the password, false if it is gone.
 static int make_it_lock(void) {
     for (int k = 0, sure = 0; k < 1000; k++) {
         if (!flock(held, LOCK_EX | LOCK_NB))
-            return OPENED; // it opened before it heard us: lock anew
+            return OPENED;
         char c = kind();
         sure = c == 'K' ? sure + 1 : 0;
         if (sure > 1)
@@ -256,10 +233,9 @@ static int make_it_lock(void) {
     return FAILED;
 }
 
-// ---------------------------------------------------------------- the clock and the password box
 #define FACE_W 640
 #ifdef LOGIN
-#define FACE_H 330 // room for the desktops and the power keys
+#define FACE_H 330
 #else
 #define FACE_H 292
 #endif
@@ -274,7 +250,7 @@ static struct wl_surface *face;
 static struct wl_subsurface *face_role;
 static int fscale = 1, face_x, face_y;
 struct letters {
-    int cw, ch; // in pixels of the buffer
+    int cw, ch;
     unsigned char *px;
 };
 static struct letters small, large;
@@ -306,13 +282,12 @@ static struct letters cast(int w, int h, float size, float baseline) {
     cairo_surface_destroy(s);
     return l;
 }
-static inline void over(uint32_t *to, const float *c, int a) { // premultiplied, 0 <= a <= 255
+static inline void over(uint32_t *to, const float *c, int a) {
     uint32_t d = *to, back = 255 - a, out = 0;
     for (int n = 0; n < 3; n++)
         out |= (uint32_t)(((int)(sat(c[n]) * 255) * a + (d >> (16 - 8 * n) & 255) * back) / 255) << (16 - 8 * n);
     *to = out | (a + (d >> 24) * back / 255) << 24;
 }
-// One character with its top left at x, y in layout pixels; `block` fills its cell behind it.
 static void put_letter(uint32_t *px, const struct letters *l, float x, float y, int ch, const float *ink, float a, const float *block) {
     int w = FACE_W * fscale, h = FACE_H * fscale, left = lrintf(x * fscale), top = lrintf(y * fscale);
     const unsigned char *g = l->px && ch > 32 && ch < 127 ? l->px + (size_t)(ch - 32) * l->ch * l->cw : NULL;
@@ -325,19 +300,18 @@ static void put_letter(uint32_t *px, const struct letters *l, float x, float y, 
                 over(to, ink, g[j * l->cw + i] * a);
         }
 }
-static float warmth(float x, float y, float reach) { // of a point of the face, from the pointer
+static float warmth(float x, float y, float reach) {
     if (!pointing || !here)
         return 0;
     return expf(-(sq(x - (ax * here->w - face_x)) + sq(y - (ay * here->h - face_y))) / (2 * reach * reach));
 }
-static void hue(float *out, float k) { // 0 night, 1 the colour of the scene, 2 white
+static void hue(float *out, float k) {
     static const float night[3] = {.016f, .027f, .05f};
     for (int n = 0; n < 3; n++) {
         float c = checking || now() - wrong_at > 1500000 ? accent[n] : (float[]){1, .30f, .28f}[n];
         out[n] = k <= 1 ? night[n] + (c - night[n]) * k : c + (1 - c) * (k - 1);
     }
 }
-// HH:MM as an oblique solid: lit on top, shaded at the side, built from the program's own words.
 #define ROWS 12
 #define DEEP 3
 static void draw_clock(uint32_t *px, const char *text) {
@@ -387,7 +361,6 @@ static void draw_clock(uint32_t *px, const char *text) {
             if (depth < 0)
                 continue;
             float x = x0 + i * 6, y = y0 + j * 9, heat = warmth(x + 3, y + 4.5f, 46);
-            // It is brushed aside where the pointer passes.
             float dx = x - (ax * here->w - face_x), dy = y - (ay * here->h - face_y), d = hypotf(dx, dy) + 1;
             float back[3], front[3];
             bool roof = !depth && !FULL(i, j - 1);
@@ -398,8 +371,6 @@ static void draw_clock(uint32_t *px, const char *text) {
                 front, 1, back);
         }
 }
-// The language chosen in Settings. `awm lock` hands over its words, see lock_words() in lang.py; without them,
-// without Pango and after a crash everything here is English.
 enum { TYPE_IT, WAKES_IT, CHECKING, CAPS_ON, WRONG, WRONG_AGAIN, DATE_ORDER, DAY_NAMES, MONTH_NAMES = DAY_NAMES + 7, PHRASES = MONTH_NAMES + 12 };
 #ifdef WORDS
 static char *phrases[PHRASES];
@@ -490,7 +461,6 @@ static void write_line(cairo_t *cr, const char *text, float y, float size, const
     cairo_set_source_rgb(cr, c[0], c[1], c[2]);
     cairo_show_text(cr, text);
 }
-// Three Z that rise from the clock, grow, sway and step aside for the pointer.
 static void draw_snore(uint32_t *px) {
     const float every = 5.4f, t = now() % (int64_t)(every * 1000 * SECOND) / 1e6f;
     for (int k = 0; k < 3; k++) {
@@ -509,7 +479,6 @@ static void draw_snore(uint32_t *px) {
     }
 }
 #ifdef LOGIN
-// Places to click, noted while they are drawn.
 enum { NOWHERE, PERSON, BEFORE, AFTER, POWER };
 static struct {
     float x, y, w;
@@ -580,7 +549,7 @@ static void draw_box(uint32_t *px) {
         }
         for (int i = 0; i < BOX; i++) {
             float x = x0 + i * 9, y = y0 + r * 18, heat = warmth(x + 4, y + 9, 60);
-            if (checking) { // a light runs around it
+            if (checking) {
                 float around = fmodf((t - asked_at) / 1e6f * 1.4f, 1) * 2 * BOX, at = r == 2 ? 2 * BOX - i : i;
                 if (r != 1)
                     heat = fmaxf(heat, expf(-sq(fminf(fabsf(around - at), 2 * BOX - fabsf(around - at)) / 5)));
@@ -593,7 +562,6 @@ static void draw_box(uint32_t *px) {
             put_letter(px, &small, x, y, ch, c, .92f, back);
         }
     }
-    // One mark for every character, which tumbles before it settles. It never depends on the character.
     int room = BOX - 9, n = MIN(marks, room);
     hue(c, 1.5f);
     put_letter(px, &small, x0 + 2 * 9, y0 + 18, '>', c, 1, NULL);
@@ -656,7 +624,7 @@ static void draw_face(void) {
     }
     cairo_surface_t *img = cairo_image_surface_create_for_data((unsigned char *)s->ptr, CAIRO_FORMAT_ARGB32, w, h, w * 4);
     cairo_t *cr = cairo_create(img);
-    if (!night_cloud) { // night behind the letters, so they read over any scene
+    if (!night_cloud) {
         night_cloud = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
         cairo_t *sc = cairo_create(night_cloud);
         cairo_pattern_t *g = cairo_pattern_create_radial(0, 0, 0, 0, 0, 1);
@@ -679,7 +647,7 @@ static void draw_face(void) {
     localtime_r(&stamp, &tm);
     char text[96], day[200], dated[256];
     const char *hours = getenv("AWM_CLOCK");
-    bool half = hours && !strcmp(hours, "12");  // the big digits stay digits; AM or PM goes with the date
+    bool half = hours && !strcmp(hours, "12");
     if (half)
         snprintf(text, sizeof text, "%d:%02d", tm.tm_hour % 12 ? tm.tm_hour % 12 : 12, tm.tm_min);
     else
@@ -734,8 +702,7 @@ static void tell(const char *text, bool wrong, float seconds) {
     face_due = true;
 }
 
-// ---------------------------------------------------------------- screens
-static void darken(struct screen *s) { // a first picture at once: the screen counts as locked from then on
+static void darken(struct screen *s) {
     if (!s->w || !s->h)
         return;
     uint32_t *px;
@@ -774,7 +741,7 @@ static void leave_screen(void) {
     face_role = NULL, face = NULL, here = NULL;
     drop_sheets();
 }
-static void settle(void) { // the size or scale of `here` changed
+static void settle(void) {
     surface = here->surface, viewport = here->viewport;
     width = here->w, height = here->h;
     bw = bh = 0;
@@ -812,7 +779,7 @@ static void move_to(struct screen *s) {
     wl_surface_set_input_region(face, none);
     wl_region_destroy(none);
     settle();
-    wl_surface_commit(s->surface); // puts the face in its place
+    wl_surface_commit(s->surface);
 }
 static void sized(void *p, struct ext_session_lock_surface_v1 *role, uint32_t serial, uint32_t w, uint32_t h) {
     struct screen *s = p;
@@ -860,7 +827,6 @@ static void uncover(struct screen *s) {
     free(s);
 }
 
-// ---------------------------------------------------------------- keyboard and mouse
 static struct xkb_context *xkb;
 static struct xkb_keymap *keymap;
 static struct xkb_state *keys;
@@ -869,7 +835,7 @@ static int64_t erase_next;
 static uint32_t erase_key;
 static int erase_wait = 500, erase_rate = 25;
 
-static void stirred(void) { // somebody is there: a sleeping screen plays along, but sleeps on
+static void stirred(void) {
     touched_at = now();
     asleep = false, face_due = true;
 }
@@ -888,7 +854,7 @@ static void erase_one(void) {
         return;
     do
         used--;
-    while (used && (password[used] & 0xc0) == 0x80); // a whole character, not a byte
+    while (used && (password[used] & 0xc0) == 0x80);
     explicit_bzero(password + used, sizeof password - used);
     marks = MAX(0, marks - 1);
     face_due = true;
@@ -910,7 +876,7 @@ static void act(int what, int step) {
         if (persons < 2)
             return;
         who = (who + persons + step) % persons, desk = people[who].session;
-        clear(); // it was typed for somebody else
+        clear();
     } else
         people[who].session = desk = (desk + desks + (what == BEFORE ? -1 : 1)) % desks;
 }
@@ -920,7 +886,6 @@ static void submit(void) {
         again = true;
         return;
     }
-    // Enter alone is mostly a way to wake the screen, and every wrong try counts against the account.
     if (!used && !empty_once) {
         empty_once = true;
         tell("Type your password. Enter again tries an empty one.", false, 4);
@@ -935,7 +900,7 @@ static void submit(void) {
     bool sent = all(ask, &q, sizeof q, true);
     explicit_bzero(&q, sizeof q);
     if (!sent)
-        exit(FAILED); // the watcher starts a new one
+        exit(FAILED);
     clear();
     checking = true, asked_at = now();
     tell("", false, 0);
@@ -992,8 +957,6 @@ static void kb_key(void *p, struct wl_keyboard *k, uint32_t serial, uint32_t tim
     if (state != WL_KEYBOARD_KEY_STATE_PRESSED) {
         if (key == erase_key)
             erase_next = 0;
-        // On the release, so no window ever finds this key held down. The release of the
-        // shortcut that started the sleep screen does not count.
         left_freely |= down && freely;
         return;
     }
@@ -1029,7 +992,7 @@ static void kb_mods(void *p, struct wl_keyboard *k, uint32_t serial, uint32_t do
     xkb_state_update_mask(keys, down, latched, fixed, 0, 0, group);
     bool on = xkb_state_mod_name_is_active(keys, XKB_MOD_NAME_CAPS, XKB_STATE_MODS_LOCKED) > 0;
     char name[48] = "";
-    if (xkb_keymap_num_layouts(keymap) > 1) { // the usual reason a right password is wrong
+    if (xkb_keymap_num_layouts(keymap) > 1) {
         const char *l = xkb_keymap_layout_get_name(keymap, xkb_state_serialize_layout(keys, XKB_STATE_LAYOUT_EFFECTIVE));
         snprintf(name, sizeof name, "%s", l ? l : "");
     }
@@ -1083,7 +1046,7 @@ static void ptr_button(void *p, struct wl_pointer *q, uint32_t serial, uint32_t 
 #ifdef LOGIN
     static int meant;
     if (state)
-        meant = drowsy ? NOWHERE : under_pointer(); // a click that wakes it does nothing else
+        meant = drowsy ? NOWHERE : under_pointer();
     else if (meant && meant == under_pointer())
         act(meant, 1);
 #endif
@@ -1091,7 +1054,6 @@ static void ptr_button(void *p, struct wl_pointer *q, uint32_t serial, uint32_t 
 }
 static void ptr_axis(void *p, struct wl_pointer *q, uint32_t time, uint32_t axis, wl_fixed_t value) {}
 static const struct wl_pointer_listener ptr_events = {.enter = ptr_enter, .leave = ptr_leave, .motion = ptr_motion, .button = ptr_button, .axis = ptr_axis};
-// Without this a tablet could not leave the sleep screen.
 static struct wl_touch *touch;
 static void finger_down(void *p, struct wl_touch *q, uint32_t serial, uint32_t time, struct wl_surface *s, int32_t id, wl_fixed_t x, wl_fixed_t y) {
     pointing = true;
@@ -1157,7 +1119,7 @@ static void add(void *p, struct wl_registry *r, uint32_t n, const char *iface, u
         s->output = wl_registry_bind(r, n, &wl_output_interface, MIN(2, version));
         wl_output_add_listener(s->output, &out_events, s);
         s->next = screens, screens = s;
-        if (lock) // plugged in while locked
+        if (lock)
             cover(s);
     }
 }
@@ -1211,7 +1173,6 @@ static void heard(void) {
 #ifdef LOCK_TEST_PASSWORD
     fprintf(stderr, "refused\n");
 #endif
-    // What PAM had to say, such as a locked account, matters more than a count.
     if (!*status) {
         char text[200];
         const char *phrase = ++tries > 1 ? in_words(WRONG_AGAIN, "That is not it ({#0} tries)") : in_words(WRONG, "That is not it");
@@ -1228,7 +1189,6 @@ static void heard(void) {
 }
 #ifdef LOGIN
 static int64_t leaving;
-// Small files that tell the script around us how far this got.
 static void mark(const char *what) {
     char path[300];
     const char *run = getenv("XDG_RUNTIME_DIR");
@@ -1247,12 +1207,12 @@ static void quit_compositor(void) {
     _exit(1);
 }
 #endif
-static int draw(void) { // the process with the picture; returns once the screen is open again
+static int draw(void) {
     int there[2], back[2];
     if (pipe2(there, O_CLOEXEC) || pipe2(back, O_CLOEXEC))
         return FAILED;
 #ifdef LOGIN
-    signal(SIGCHLD, SIG_IGN); // nobody waits for what `power` starts
+    signal(SIGCHLD, SIG_IGN);
 #endif
     pid_t parent = getpid(), child = fork();
     if (child < 0)
@@ -1272,7 +1232,7 @@ static int draw(void) { // the process with the picture; returns once the screen
     ask = there[1], hear = back[0];
     mlock(password, sizeof password);
     signal(SIGPIPE, SIG_IGN);
-    struct sigaction open_up = {.sa_handler = on_signal}; // without SA_RESTART: it has to end the wait
+    struct sigaction open_up = {.sa_handler = on_signal};
     sigaction(SIGUSR1, &open_up, NULL);
 #ifdef LOCK_TEST_PASSWORD
     signal(SIGUSR2, get_stuck);
@@ -1311,12 +1271,11 @@ static int draw(void) { // the process with the picture; returns once the screen
     init_font();
     int64_t next = 0, drawn = 0, moved = now();
     int minute = -1;
-    freely = kind() == 's'; // read anew after a crash: a lock stays a lock
+    freely = kind() == 's';
     drowsy = dream;
     touched_at = now();
     struct pollfd fds[] = {{wl_display_get_fd(display), POLLIN, 0}, {hear, POLLIN, 0}};
     while (true) {
-        // A scene that never comes back ends this process, and the watcher starts a plain one.
         alarm(15);
 #ifdef LOCK_TEST_PASSWORD
         while (stuck) {
@@ -1331,14 +1290,13 @@ static int draw(void) { // the process with the picture; returns once the screen
             wl_display_roundtrip(display);
             return OPENED;
         }
-        if (locked && kind() == 'L') { // heard before a key that came at the same moment
+        if (locked && kind() == 'L') {
             if (freely)
                 stirred();
             freely = false;
             set_kind('K');
         }
 #ifdef LOGIN
-        // The desktop starts once the compositor under this is gone. Until then the picture stays.
         if (opened && !leaving) {
             leaving = now();
             remember();
@@ -1358,7 +1316,7 @@ static int draw(void) { // the process with the picture; returns once the screen
 #endif
             clear();
             ext_session_lock_v1_unlock_and_destroy(lock);
-            wl_display_roundtrip(display); // it has to arrive, or the screen stays shut
+            wl_display_roundtrip(display);
             return OPENED;
         }
         int64_t t = now();
@@ -1373,7 +1331,7 @@ static int draw(void) { // the process with the picture; returns once the screen
             minute = stamp / 60, face_due = true;
         if (!dream && !checking && t - touched_at > DOZE * SECOND) {
             dream = true;
-            clear(); // half a password does not wait for the next person
+            clear();
             tell("", false, 0);
         }
         if (!asleep && dream && t - touched_at > STILL * SECOND)
@@ -1387,11 +1345,9 @@ static int draw(void) { // the process with the picture; returns once the screen
         if (cursor_shown && t - touched_at > 4 * SECOND)
             show_cursor(false);
         bool lively = checking || (!asleep && marks && t - born[marks - 1] < SECOND * 6 / 10) || t - wrong_at < SECOND * 17 / 10 || sliding;
-        int beat = dream && !lively ? 50000 : 33000; // of the clock and what moves around it
+        int beat = dream && !lively ? 50000 : 33000;
         if (!asleep && !plain && here && t >= next) {
-            // While you type it looks at the box, not at the pointer.
             bool box = t - typed_at < 2 * SECOND;
-            // Asleep and left alone, its gaze goes for a slow walk; the mouse calls it back.
             float far = dream ? sat((t - touched_at - 5 * SECOND) / 3e6f) : 0, walk = t % (3600 * SECOND) / 1e6f;
             far *= far * (3 - 2 * far);
             float wx = .5f + .30f * sinf(walk * .43f) + .12f * sinf(walk * 1.03f), wy = .44f + .22f * sinf(walk * .61f + 1) + .08f * sinf(walk * 1.37f);
@@ -1403,7 +1359,7 @@ static int draw(void) { // the process with the picture; returns once the screen
             return FAILED;
         if ((lively || (dream && !asleep)) && t - drawn > beat)
             face_due = true;
-        if (!dream && !lively && t - drawn > 530000) // the caret
+        if (!dream && !lively && t - drawn > 530000)
             face_due = true;
         if (face_due && t - drawn > 15000) {
             draw_face();
@@ -1415,7 +1371,7 @@ static int draw(void) { // the process with the picture; returns once the screen
                 return GONE;
             fds[0].events |= POLLOUT;
         }
-        int64_t until = t + SECOND; // at least once a second, so the clock is right after a sleep
+        int64_t until = t + SECOND;
         if (!asleep && !plain && here)
             until = MIN(until, next);
         if (face_due)
@@ -1444,7 +1400,6 @@ static int draw(void) { // the process with the picture; returns once the screen
 }
 
 int main(int argc, char **argv) {
-    // The password is in this memory: no core files, and no other program of yours may read it.
     setrlimit(RLIMIT_CORE, &(struct rlimit){0, 0});
 #ifndef LOCK_TEST_PASSWORD
     prctl(PR_SET_DUMPABLE, 0);
@@ -1492,7 +1447,7 @@ int main(int argc, char **argv) {
     held = open(path, O_CLOEXEC | O_CREAT | O_RDWR | O_NOFOLLOW, 0600);
     if (held < 0)
         return FAILED;
-    if (flock(held, LOCK_EX | LOCK_NB)) { // one of these has the screen already
+    if (flock(held, LOCK_EX | LOCK_NB)) {
         int rc = ask_for_it ? make_it_lock() : REFUSED;
         if (rc != OPENED)
             return rc == REFUSED ? 0 : rc;
@@ -1504,7 +1459,7 @@ int main(int argc, char **argv) {
     pid_t watcher = fork();
     if (watcher < 0)
         return FAILED;
-    if (watcher) { // the command you ran: it waits until the screen is locked, then ends
+    if (watcher) {
         close(done[1]);
         char ok;
         ssize_t n;
@@ -1524,7 +1479,7 @@ int main(int argc, char **argv) {
     }
     close(done[0]);
     setsid();
-#ifndef LOCK_TEST_PASSWORD // whoever reads the output of the command must not wait for the unlocking
+#ifndef LOCK_TEST_PASSWORD
     int nowhere = open("/dev/null", O_RDWR | O_CLOEXEC);
     for (int fd = 0; fd < 3 && nowhere >= 0; fd++)
         dup2(nowhere, fd);
@@ -1545,7 +1500,7 @@ int main(int argc, char **argv) {
                 close(done[1]);
             said = tell_locked[1];
 #ifdef WORDS
-            if (!round) // not again after a crash: the fonts could be the reason
+            if (!round)
                 learn_words();
 #endif
             _exit(draw());
@@ -1561,7 +1516,7 @@ int main(int argc, char **argv) {
             if (write(done[1], &ok, 1) < 0) {
             }
             close(done[1]);
-            done[1] = -1; // its number belongs to another file from now on
+            done[1] = -1;
         }
         int state = 0;
         if (worker < 0 || waitpid(worker, &state, 0) < 0)
@@ -1578,7 +1533,7 @@ int main(int argc, char **argv) {
         usleep(MIN(2000, 150 * (round + 1)) * 1000);
     }
 #ifdef LOGIN
-    if (rc != OPENED) // then the script around us offers a text login
+    if (rc != OPENED)
         quit_compositor();
 #endif
     _exit(rc);

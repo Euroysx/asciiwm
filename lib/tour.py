@@ -27,8 +27,8 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import awmlib as dl  # noqa: E402
 
-RHO = 1.35          # how much a flight prefers zooming out over travelling
-SECONDS = .62       # per unit of path length
+RHO = 1.35
+SECONDS = .62
 RATE = 1 / 90
 
 
@@ -36,7 +36,6 @@ class TakenOver(Exception):
     """Somebody else moved the view."""
 
 
-# ------------------------------------------------------------------ the path
 def flight(start, end, width):
     """Path from one (x, y, zoom) to another. Returns (length, at(s))."""
     x0, y0, z0 = start
@@ -86,7 +85,6 @@ def frames(start, end, width, speed=1.0):
     return took, view
 
 
-# ------------------------------------------------------------------ the stops
 def zones(signs, windows, limit=2600):
     """Every sign with the windows closest to it, in the order of the signs."""
     found = [[s, []] for s in signs]
@@ -128,7 +126,7 @@ def stops(st, kind=None, places=None):
         return [(n, (*map(float, p['camera']), float(p['zoom']))) for n, p in places.items()]
     if kind == 'signs':
         return [(s.get('title', '').removeprefix('AsciiWm sign · '), fit([s, *near], 90))
-                for s, near in zones(reading_order(signs), rest)]  # AsciiWm's own cards belong to a place too
+                for s, near in zones(reading_order(signs), rest)]
     return [(w.get('title') or w['app_id'], fit([w], 70)) for w in reading_order(apps)]
 
 
@@ -138,7 +136,6 @@ def overview(st):
     return x, y, z
 
 
-# ------------------------------------------------------------------ steering
 class Pilot:
     """One IPC connection that steers the view and notices when you do."""
 
@@ -177,13 +174,12 @@ class Pilot:
 
     def steer(self, view):
         x, y, z = view
-        # Sent together, so nobody can slip in between the look and the change.
         before, _, _, after = self.ask('Landing', {'Camera': [x, y]}, {'Zoom': z}, 'Landing')
         if self.sent and not self.mine(before):
-            theirs = before['Landing']  # give back the view they asked for
+            theirs = before['Landing']
             self.ask({'Camera': [theirs['x'], theirs['y']]}, {'Zoom': theirs['zoom']})
             raise TakenOver
-        after = after['Landing']  # the zoom may have been held to its limits
+        after = after['Landing']
         self.sent = after['x'], after['y'], after['zoom']
 
     def fly(self, end, width, speed):
@@ -227,7 +223,7 @@ def stop_running():
         except OSError:
             lock.seek(0)
             pid = lock.read().strip()
-            if pid.isdecimal():  # the holder of the lock wrote it, so it is alive and ours
+            if pid.isdecimal():
                 os.kill(int(pid), signal.SIGTERM)
             return True
 

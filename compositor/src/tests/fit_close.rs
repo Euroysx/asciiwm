@@ -1,9 +1,3 @@
-//! Closing a window while it is fit. A snapped fit pushes the window's cluster
-//! aside, and the unfit that brings it home never runs for a window that goes
-//! away, so the close pulls the cluster back the way the unfit would. A suspend
-//! leaves it, since the stand-in keeps the fitted spot, and a close that pushed
-//! nothing moves nothing: closes don't tidy gaps.
-
 use asciiwm::config::Action;
 use asciiwm::desktop_entry::DesktopEntryCache;
 use smithay::desktop::Window;
@@ -20,7 +14,6 @@ use super::{
     motion, park_view, settle, tick_until_settled, window_by_app_id,
 };
 
-/// Map `app_id` at `size` and park it at canvas `pos`.
 fn map_at(
     f: &mut Fixture,
     id: ClientId,
@@ -35,7 +28,6 @@ fn map_at(
     (surface, window)
 }
 
-/// Client-initiated close, driven to the server.
 fn client_close(f: &mut Fixture, id: ClientId, surface: &WlSurface) {
     f.client(id).window(surface).destroy();
     f.roundtrip(id);
@@ -46,8 +38,6 @@ fn position(f: &mut Fixture, window: &Window) -> Point<i32, Logical> {
     f.state().stage.position_of_i32(window).unwrap()
 }
 
-/// `primary` (400x300) with `neighbour` (300x300) docked a gap to its right.
-/// Returns the primary's surface, both windows, and where the neighbour docked.
 fn docked_pair(f: &mut Fixture, id: ClientId) -> (WlSurface, Window, Window, Point<i32, Logical>) {
     let gap = f.state().config.snap_gap as i32;
     let (surface, primary) = map_at(f, id, "primary", (400, 300), (900, 300));
@@ -58,7 +48,6 @@ fn docked_pair(f: &mut Fixture, id: ClientId) -> (WlSurface, Window, Window, Poi
     (surface, primary, neighbour, docked)
 }
 
-/// Run a fit to completion: the configure acked and the camera landed.
 fn fit_and_settle(f: &mut Fixture, id: ClientId, surface: &WlSurface, snapped: bool, w: &Window) {
     if snapped {
         f.state().fit_window_snapped(w);
@@ -84,8 +73,6 @@ fn closing_a_snapped_fit_window_pulls_its_neighbour_back() {
         docked,
         "precondition: the fit pushed the neighbour aside"
     );
-    // Zoomed out so the pushed neighbour is on screen: an element that starts
-    // off screen moves without a slide.
     f.state().with_output_state(|os| {
         os.zoom = 0.5;
         os.camera = Point::from((0.0, -500.0));
@@ -109,10 +96,6 @@ fn closing_a_snapped_fit_window_pulls_its_neighbour_back() {
     );
 }
 
-/// After the fit, a drag on the left neighbour's right edge pushes the fit
-/// window right, wavering on the way. The close finds the cluster around where
-/// the window was pushed to: the left neighbour comes back to where it docked,
-/// the right one to where it docked plus the push.
 #[test]
 fn closing_a_snapped_fit_window_a_drag_pushed_pulls_its_neighbours_back() {
     let mut f = Fixture::new();
@@ -131,7 +114,6 @@ fn closing_a_snapped_fit_window_a_drag_pushed_pulls_its_neighbours_back() {
         docked,
         "precondition: the fit pushed both neighbours aside"
     );
-    // The fit pushed the left neighbour off screen; the grab needs its edge on.
     park_view(&mut f, Point::from((-500.0, 0.0)), 1.0);
     let edge_x = f64::from(position(&mut f, &left).x + 400);
     let edge = ResizeEdge::Right;
@@ -168,9 +150,6 @@ fn closing_a_snapped_fit_window_a_drag_pushed_pulls_its_neighbours_back() {
     );
 }
 
-/// Under the defaults, an app that opens maximized is placed beside the
-/// focused window and its queued maximize fits the cluster, pushing that window
-/// aside. Closing the app puts it back.
 #[test]
 fn closing_an_app_that_opened_maximized_puts_its_neighbour_back() {
     let mut f = Fixture::new();
@@ -304,8 +283,6 @@ fn closing_an_unfit_window_leaves_the_gap() {
     assert_eq!(position(&mut f, &neighbour), docked);
 }
 
-/// A plain fit pushes nothing, so its close pulls nothing — not even a window
-/// docked against the fitted window afterwards.
 #[test]
 fn closing_a_plain_fit_window_leaves_a_window_docked_to_it() {
     let mut f = Fixture::new();
@@ -332,8 +309,6 @@ fn closing_a_plain_fit_window_leaves_a_window_docked_to_it() {
     assert_eq!(position(&mut f, &neighbour), docked);
 }
 
-/// A fit window that went fullscreen is still fit underneath, and its close
-/// still owes the cluster the fit pushed.
 #[test]
 fn closing_a_fit_window_from_fullscreen_pulls_its_neighbour_back() {
     let mut f = Fixture::new();
@@ -356,9 +331,6 @@ fn closing_a_fit_window_from_fullscreen_pulls_its_neighbour_back() {
     assert_eq!(position(&mut f, &neighbour), docked);
 }
 
-/// A client that disconnects instead of closing has its title bar torn down
-/// before the close runs; the neighbour docked against that bar comes back
-/// with the rest.
 #[test]
 fn a_disconnect_pulls_back_the_neighbour_docked_above_the_title_bar() {
     let mut f = Fixture::new();

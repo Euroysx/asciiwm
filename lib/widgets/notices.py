@@ -24,8 +24,8 @@ if __name__ == '__main__' and 'libgtk4-layer-shell' not in os.environ.get('LD_PR
     env = dict(os.environ, LD_PRELOAD=LIB + (':' + os.environ['LD_PRELOAD'] if os.environ.get('LD_PRELOAD') else ''))
     os.execve(sys.executable, [sys.executable] + sys.argv, env)
 
-WIDE, SHOWN = 380, 4            # px, and how many at once; the rest wait
-STAY = {0: 4.0, 1: 7.0, 2: 0.0}  # seconds by urgency; 0 stays until it is dismissed
+WIDE, SHOWN = 380, 4
+STAY = {0: 4.0, 1: 7.0, 2: 0.0}
 EXPIRED, DISMISSED, CLOSED = 1, 2, 3
 NAME, PATH = 'org.freedesktop.Notifications', '/org/freedesktop/Notifications'
 XML = """<node><interface name="org.freedesktop.Notifications">
@@ -40,7 +40,7 @@ XML = """<node><interface name="org.freedesktop.Notifications">
 <signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
 </interface></node>"""
 TAGS = re.compile(r'</?(?:b|i|u|a|p|tt|big|small|span|img)\b[^<>]*>', re.I)
-SAME = 'x-canonical-private-synchronous', 'x-dunst-stack-tag'  # volume keys and the like replace their last one
+SAME = 'x-canonical-private-synchronous', 'x-dunst-stack-tag'
 
 
 def plain(text, most=600):
@@ -58,7 +58,7 @@ class Notice:
         self.actions = [(k, plain(v, 40)) for k, v in zip(actions[::2], actions[1::2])]
         level = hints.get('urgency', 1)
         self.level = level if level in STAY else 1
-        self.left = wait / 1000 if wait > 0 else 0.0 if wait == 0 else STAY[self.level]  # seconds it still stays
+        self.left = wait / 1000 if wait > 0 else 0.0 if wait == 0 else STAY[self.level]
         self.forever = not self.left
         value = hints.get('value')
         self.value = max(0, min(100, value)) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
@@ -158,7 +158,7 @@ def main():
     body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=17, margin_bottom=15,
                    margin_start=17, margin_end=17)
     card.append(body)
-    over = Gtk.EventControllerMotion()  # reading takes the time it takes
+    over = Gtk.EventControllerMotion()
     win.add_controller(over)
     bus = None
     clock = {'timer': 0, 'last': 0}
@@ -191,7 +191,7 @@ def main():
                 path = unquote(urlparse(name).path) if name.startswith('file://') else name
                 if not path.startswith('/'):
                     if path.endswith('-symbolic'):
-                        return None  # one dark colour: nothing to see on a dark ground
+                        return None
                     theme = Gtk.IconTheme.get_for_display(win.get_display())
                     if not theme.has_icon(path):
                         return None
@@ -246,7 +246,6 @@ def main():
                 b.get_child().set_ellipsize(Pango.EllipsizeMode.END)
                 line.append(b)
             box.append(line)
-        # A click answers it, a right click only puts it away.
         for number, call in ((1, lambda: act(notice.id, 'default')), (3, lambda: end(notice.id, DISMISSED))):
             click = Gtk.GestureClick(button=number)
             click.connect('released', lambda _g, _n, _x, _y, c=call: c())
@@ -318,7 +317,7 @@ def main():
             try:
                 pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
                                     'GetConnectionUnixProcessID', GLib.Variant('(s)', (notice.sender,)), None, 0, 500, None).unpack()[0]
-            except GLib.Error:  # it sent this and ended, as notify-send does
+            except GLib.Error:
                 pid = 0
             window = owner((dl.state() or {}).get('windows', []), notice, pid)
             if window:
@@ -350,7 +349,7 @@ def main():
         dl.write_pid('notices', os.getpid())
         atexit.register(dl.clear_pid, 'notices')
 
-    def lost(*_):  # somebody else does it, or took over
+    def lost(*_):
         loop.quit()
     Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.REPLACE | Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
                      got_bus, got_name, lost)

@@ -1,4 +1,3 @@
-# A whole NixOS in a virtual machine: log in to AsciiWm, use it, lock and open it.
 { pkgs, module }:
 pkgs.testers.runNixOSTest {
   name = "asciiwm";
@@ -39,12 +38,10 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds(alice("asciiwm msg --json state") + " | grep -q foot", timeout=30)
         machine.wait_until_succeeds("pgrep -x Xwayland", timeout=30)
         machine.screenshot("desktop")
-        # Super + D opens the menu: this goes through the launcher, which looks for programs.
         machine.send_key("meta_l-d")
         machine.sleep(4)
         machine.screenshot("menu")
         machine.send_key("esc")
-        # The lock screen takes a real password.
         machine.execute(alice("awm lock >/dev/null 2>&1 &"))
         machine.wait_until_succeeds("pgrep -x awm-lock", timeout=30)
         machine.sleep(3)
@@ -55,7 +52,6 @@ pkgs.testers.runNixOSTest {
         machine.send_chars("open-sesame\n")
         machine.wait_until_fails("pgrep -x awm-lock", timeout=30)
         machine.screenshot("open")
-        # In a window of a desktop: here of the first AsciiWm, with a folder of its own.
         machine.execute(alice("env -u ASCIIWM_SOCKET -u AWM_ROOT XDG_DATA_HOME=$HOME/second asciiwm >/tmp/second.log 2>&1 &"))
         machine.wait_until_succeeds("ls /run/user/1000/asciiwm/ipc-wayland-2.sock", timeout=120)
         second = alice("ASCIIWM_SOCKET=/run/user/1000/asciiwm/ipc-wayland-2.sock asciiwm msg --json state")

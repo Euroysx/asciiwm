@@ -1,6 +1,3 @@
-// Character-cell scenes. Every frame fills a grid of glyph + colour; only the
-// cells that differ are drawn again. Motion comes from the pointer and coasts
-// to a full stop, so an untouched canvas costs nothing.
 #define NG 95
 static unsigned char font[NG][CH][CW];
 static int GW, GH, PW, PH, dmg[4];
@@ -8,8 +5,8 @@ static uint32_t *cells;
 static float *grain, *field[8];
 static float coast, flow, mx, my, lx, ly;
 static bool alive;
-static int pace = 22000; // microseconds between samples while a scene moves
-static bool endless;     // the scene runs on its own clock and never settles
+static int pace = 22000;
+static bool endless;
 static Point last;
 typedef struct {
     float x, y, z;
@@ -64,7 +61,6 @@ static inline void cell(int i, int j, char ch, float r, float g, float b) {
 static inline char shade(float d, float rough) {
     return glyphs[(int)(sat(d) * 14.9f + rough * .95f)];
 }
-// Glyph that runs along a line perpendicular to a gradient given in pixels.
 static inline char along(float gx0, float gy0) {
     float a = atan2f(gx0, -gy0);
     int k = (int)floorf(a / .785398f + .5f) & 3;
@@ -122,7 +118,6 @@ static float step3(float a, float b, float x) {
     return x * x * (3 - 2 * x);
 }
 
-// ---- skull: ray-marched bone that turns to the pointer; the jaw drops with speed.
 static float smin(float a, float b, float k) {
     float h = fmaxf(k - fabsf(a - b), 0) / k;
     return fminf(a, b) - h * h * k * .25f;
@@ -133,7 +128,6 @@ static inline float ell(float x, float y, float z, float a, float b, float d) {
     float k = sqrtf(x * x + y * y + z * z), q = sqrtf(sq(x / a) + sq(y / b) + sq(z / d));
     return k * (k - 1) / fmaxf(q, 1e-4f);
 }
-// Both halves are baked into distance grids once, so a frame only does lookups.
 #define BX 50
 #define BY 124
 #define BZ 108
@@ -186,25 +180,24 @@ static inline float look(const float *g, float x, float y, float z) {
     float b = (f[0] + (f[1] - f[0]) * x) * (1 - y) + (f[BX] + (f[BX + 1] - f[BX]) * x) * y;
     return a + (b - a) * z;
 }
-static inline V3 hinge(V3 p) { // the jaw swings below the ear
+static inline V3 hinge(V3 p) {
     float y = p.y + .30f, z = p.z - .02f;
     return (V3){fabsf(p.x), y * jaw_c + z * jaw_s - .30f, -y * jaw_s + z * jaw_c + .02f};
 }
 static float bone(V3 p) {
     float d = look(baked[0], fabsf(p.x), p.y, p.z);
     if (d < p.y + .16f)
-        return d; // the jaw cannot be closer
+        return d;
     V3 q = hinge(p);
     return fminf(d, look(baked[1], q.x, q.y, q.z));
 }
-// Darkness between teeth; painted, because the gaps are thinner than a cell.
 static float gaps(V3 p) {
     V3 q = hinge(p);
     bool up = p.y > -.785f && p.y < -.585f, low = q.y > -.945f && q.y < -.765f && !up;
     if (p.z < .3f || (!up && !low))
         return 0;
     float a = fabsf(atan2f(p.x, p.z - .24f)) * (up ? 4.1f : 4.6f), f = fabsf(a - roundf(a));
-    float root = up ? (p.y + .785f) / .2f : (-.765f - q.y) / .18f; // gums reach up between teeth
+    float root = up ? (p.y + .785f) / .2f : (-.765f - q.y) / .18f;
     return expf(-sq(f / (.13f + .10f * root)));
 }
 static V3 turn(V3 p, float cy, float sy, float cx, float sx) {
@@ -233,7 +226,6 @@ static void skull(bool first) {
     light = turn(light, cy, sy, cx, sx);
     const float cam = 5.2f;
     V3 ro = turn((V3){0, 0, cam}, cy, sy, cx, sx);
-    // sockets projected back to the screen, for the embers
     float ex[2], ey[2];
     for (int k = 0; k < 2; k++) {
         float X = k ? .262f : -.262f, Y = -.012f, Z = .60f;
@@ -241,7 +233,6 @@ static void skull(bool first) {
         float y = Y * cx - z * sx, zz = Y * sx + z * cx, f = cam / (cam - zz);
         ex[k] = ox + x * f * unit + 17 * u, ey[k] = oy - y * f * unit + 11 * v;
     }
-    // A coarse cone per 4x2 block finds empty space once for its eight cells.
     float *depth = field[1];
     for (int j = 0; j < GH; j += 2)
         for (int i = 0; i < GW; i += 4) {
@@ -308,7 +299,6 @@ static void skull(bool first) {
         }
 }
 
-// ---- ink: marbled paper stirred by a real incompressible flow, then healing.
 static void ink_paper(void) {
     for (int j = 0; j < GH; j++)
         for (int i = 0; i < GW; i++) {
@@ -330,7 +320,6 @@ static void swap(int a, int b) {
     field[a] = field[b], field[b] = t;
 }
 static void ink_step(Point a, Point b) {
-    // 0 paper, 1-2 velocity (cells/step), 3-4 offset, 5 heat, 6 pressure, 7 spare
     const float asp = 49.f / 144;
     float x0 = a.x / CW, y0 = a.y / CH, x1 = b.x / CW, y1 = b.y / CH, ux = x1 - x0, uy = y1 - y0;
     float len = hypotf(ux * CW, uy * CH);
@@ -370,7 +359,7 @@ static void ink_step(Point a, Point b) {
     for (int k = 0; k < GW * GH; k++)
         field[3][k] -= field[1][k], field[4][k] -= field[2][k];
     advect(7, 1, .968f);
-    advect(6, 2, .968f); // pressure is only a warm start; reuse it as scratch
+    advect(6, 2, .968f);
     swap(7, 1);
     swap(6, 2);
     memset(field[6], 0, (size_t)GW * GH * 4);
@@ -399,7 +388,7 @@ static void inkwell(bool first) {
             float v = f[k], gx0 = (f[k + (i < GW - 1)] - f[k - (i > 0)]) / 14, gy0 = (f[k + (j < GH - 1) * GW] - f[k - (j > 0) * GW]) / 24;
             float grad = hypotf(gx0, gy0) + 1e-5f, band = floorf(v), z = v - band;
             const float *c0 = pal[((int)band % 5 + 5) % 5];
-            float edge = fminf(z, 1 - z) / grad; // pixels to the nearest contour
+            float edge = fminf(z, 1 - z) / grad;
             float line = sat(1.35f - edge / 6.5f), inner = .26f + .58f * z * z + .15f * sinf(z * 25) * z;
             float heat = field[5][k], l = fmaxf(inner, 0) * .86f + heat * .35f;
             char ch = line > .42f ? along(gx0, gy0) : shade(l * .95f, grain[k]);
@@ -409,7 +398,6 @@ static void inkwell(bool first) {
         }
 }
 
-// ---- matrix: falling code that streams around a glass sphere on the pointer.
 static struct {
     float y, speed, len;
 } drops[4096][3];
@@ -448,13 +436,11 @@ static void matrix(bool first) {
             float l, h, glass = 0, spec = 0;
             int si = i, sj = j;
             if (r > R0) {
-                // Streamlines of ideal flow past a cylinder pick the source column.
                 si = (int)((gxp + dx * (1 - sq(R0 / r))) / CW);
                 float squeeze = sq(R0 / r);
                 l = 1 + .9f * expf(-(r - R0) / (R0 * .26f)) + .2f * squeeze;
             } else {
                 float q = r / R0, z = sqrtf(1 - q * q);
-                // The lens turns the code upside down and magnifies its middle.
                 si = (int)((gxp - dx * (.45f + 1.5f * (1 - z))) / CW);
                 sj = (int)((gyp - dy * (.45f + 1.5f * (1 - z))) / CH);
                 glass = q * q * q * q * q * q;
@@ -476,15 +462,13 @@ static void matrix(bool first) {
         }
 }
 
-// ---- torii: the pointer carries the moon; low moons burn red over the water.
 static float gate(float u, float v) {
-    // distance-like mask of a vermilion shrine gate standing in the sea
     float a = fabsf(u), lift = .034f * sq(a / .30f), m = 0;
     float post = a - (.172f + .040f * (v - .30f));
     if (fabsf(post) < .0165f + .004f * (v > .665f) && v > .245f && v < .705f)
         m = 1 - .55f * sq(post / .0165f);
     if (a < .305f + (.215f - v) * .35f && v > .178f - lift && v < .206f - lift)
-        m = 1.1f; // roof beam
+        m = 1.1f;
     if (a < .272f && v > .211f - lift * .8f && v < .238f - lift * .7f)
         m = .72f;
     if (a < .222f && v > .312f && v < .340f)
@@ -527,7 +511,6 @@ static void torii(bool first) {
                     float a = (.66f + .34f * z) * (1 - .52f * step3(.52f, .74f, crater));
                     d = a, R = Mr * a * 1.15f, G = Mg * a * 1.12f, B = Mb * a * 1.1f, ch = 0;
                 }
-                // two ranges of islands, edge-lit by the moon
                 for (int q = 0; q < 2; q++) {
                     float x = u * (q ? 2.7f : 1.55f) + q * 9 + 12;
                     float ridge = sea - (q ? .006f : .016f) - (q ? .13f : .19f) * sq(noise(x, 3.3f)) * (.10f + .9f * sq(sat(fabsf(u) * 1.35f))) - .012f * noise(x * 8, 9);
@@ -567,7 +550,6 @@ static void torii(bool first) {
         }
 }
 
-// ---- peaks: fly an endless range; steer with the pointer, moving is throttle.
 #define TM 512
 static float ground[TM][TM];
 static float height_at(float x, float y) {
@@ -601,7 +583,7 @@ static void peaks(bool first) {
     fly_a += u * .030f * coast;
     fly_x += cosf(fly_a) * coast * .95f, fly_y += sinf(fly_a) * coast * .95f;
     float floor0 = 0;
-    for (int k = 0; k < 26; k++) // climb early for whatever lies ahead
+    for (int k = 0; k < 26; k++)
         floor0 = fmaxf(floor0, height_at(fly_x + cosf(fly_a) * k * 5, fly_y + sinf(fly_a) * k * 5) - k * .55f);
     float goal = fmaxf(floor0 + 13, 48) + 16 * (.5f - v);
     fly_h = first ? goal : fly_h + .07f * (goal - fly_h);
@@ -620,13 +602,12 @@ static void peaks(bool first) {
             row = MAX(0, row);
             float hx = height_at(x + 1.4f, y) - height_at(x - 1.4f, y), hy = height_at(x, y + 1.4f) - height_at(x, y - 1.4f);
             float n = 1 / sqrtf(hx * hx + hy * hy + 7.84f), steep = 2.8f * n;
-            // a low sun behind the range: slopes facing it catch fire
             float lit = 1.25f * sat(.42f * steep - (hx * LX + hy * LY) * n * -.95f);
             float back = .50f + .85f * sat(.42f + (hx * LX + hy * LY) * n * .8f);
             float snow = step3(20, 36, h + 16 * (steep - .55f)), fog = 1 - expf(-sq(z / 210));
             float R = (.24f + .44f * snow) * back + lit * (.80f + .62f * snow), G = (.33f + .56f * snow) * back + lit * (.33f + .58f * snow),
                   B = (.56f + .72f * snow) * back + lit * (.20f + .44f * snow);
-            float side = hx * -sa + hy * ca; // slope across the view decides the stroke
+            float side = hx * -sa + hy * ca;
             for (int j = row; j < top; j++) {
                 float g = grain[j * GW + i], l = .22f * R + .6f * G + .3f * B;
                 char ch = j == row && fabsf(side) < 1.3f ? '^' : steep < .52f && g > .30f ? (side > 0 ? '/' : '\\') : shade(l * 1.12f + .05f, g);
@@ -646,18 +627,16 @@ static void peaks(bool first) {
     }
 }
 
-// ---- knot: a trefoil you spin by flicking the pointer. It keeps its momentum.
 #define KU 1900
 #define KV 72
 static V3 knot_p[KU][KV], knot_n[KU][KV];
 static float spin[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1}, wx, wy;
-static void rotate3(float a, float b) { // yaw then pitch, in view space
+static void rotate3(float a, float b) {
     float ca = cosf(a), sa = sinf(a), cb = cosf(b), sb = sinf(b), t[9];
     float m[9] = {ca, 0, sa, sb * sa, cb, -sb * ca, -cb * sa, sb, cb * ca};
     for (int r = 0; r < 3; r++)
         for (int k = 0; k < 3; k++)
             t[r * 3 + k] = m[r * 3] * spin[k] + m[r * 3 + 1] * spin[3 + k] + m[r * 3 + 2] * spin[6 + k];
-    // re-orthonormalise so days of spinning do not shear the model
     float l = 1 / sqrtf(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
     t[0] *= l, t[1] *= l, t[2] *= l;
     float q = t[0] * t[3] + t[1] * t[4] + t[2] * t[5];
@@ -722,10 +701,9 @@ static void knot(bool first) {
             s *= s, s *= s, s *= s, s *= s, s *= s;
             lum[q] = .07f + .74f * fmaxf(0, nx * L[0] + ny * L[1] + nz * L[2]) + s;
             rim[q] = sq(1 - fmaxf(nz, 0));
-            // braided stripes make the twist of the tube readable
             hue[q] = i / (float)KU * 2 + .10f * sinf(tau * (k / (float)KV * 2 + i * 27 / (float)KU));
         }
-    for (int j = 1; j < GH - 1; j++) // close pinholes between samples
+    for (int j = 1; j < GH - 1; j++)
         for (int i = 1, k = j * GW + 1; i < GW - 1; i++, k++) {
             float side = fminf(zb[k - 1], zb[k + 1]), post = fminf(zb[k - GW], zb[k + GW]);
             if (zb[k] >= fmaxf(side, post) * .93f)
@@ -744,7 +722,6 @@ static void knot(bool first) {
                 cell(i, j, shade(a * 1.1f + e * .25f + .08f, grain[k]), R * 1.35f + .02f, G * 1.35f + .02f, B * 1.35f + .04f);
                 continue;
             }
-            // field lines bend round the pointer behind the knot
             float dx = px - mx, dy = py - my, r = hypotf(dx, dy) / PH, a = expf(-r * 3.6f), cx = (px - ox) / PH, cy = (py - oy) / PH;
             float ring = cosf(38 * logf(hypotf(cx, cy) + .10f) + 3 * atan2f(cy, cx) + 7 * a);
             float on = step3(.72f, 1, ring), f = on * (.20f + .65f * a) + a * .14f;
@@ -772,9 +749,6 @@ static void knot(bool first) {
 #include "manta.h"
 #include "tiger.h"
 static void cells_render(struct slot *s) {
-    // A clock that only counts up loses its small steps: after three days an endless
-    // scene ran a third too slow, after a week it stood still. Start it afresh long
-    // before that, if possible while nobody could see it.
     static int64_t born, painted;
     int64_t t = now();
     bool stale = endless && (t - born > 8 * 3600000000LL || (t - born > 3600000000LL && t - painted > 3000000));

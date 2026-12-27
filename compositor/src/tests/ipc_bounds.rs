@@ -1,8 +1,3 @@
-//! IPC requests carrying coordinates or sizes the canvas math can't hold are
-//! refused before they change anything, and the bookmark registry stays
-//! bounded however it is filled: IPC, the `set-bookmark` action, or a restored
-//! session.
-
 use std::collections::BTreeMap;
 
 use smithay::utils::Point;
@@ -42,7 +37,6 @@ fn a_camera_target_past_the_canvas_range_is_refused() {
     f.add_output(1, (1920, 1080));
     let before = f.state().landing_view();
 
-    // Finite, but past where f64 still resolves every pixel.
     assert!(dispatch(Request::Camera(Some((1e17, 0.0))), f.state()).is_err());
     assert!(dispatch(Request::Camera(Some((0.0, -2e16))), f.state()).is_err());
     assert_eq!(f.state().landing_view(), before, "nothing moved");
@@ -170,8 +164,6 @@ fn a_screenshot_region_past_the_range_is_refused() {
     }
 }
 
-/// A screen point in range lands, zoomed out from a view panned by hand near the
-/// edge, past the canvas range.
 #[test]
 fn a_screen_region_landing_past_the_canvas_range_is_refused() {
     let mut f = Fixture::new();
@@ -209,7 +201,6 @@ fn the_registry_takes_no_new_name_past_256_bookmarks() {
     assert!(!f.state().bookmarks.contains_key("one-more"));
     assert_eq!(f.state().bookmarks.len(), 256);
 
-    // A name already there is an update, not a new entry.
     assert!(set_bookmark(&mut f, "b0", (777.0, 777.0)).is_ok());
     f.state().execute_action(&Action::SetBookmark("b0".into()));
     assert_ne!(f.state().bookmarks["b0"], [777.0, 777.0]);
@@ -219,7 +210,6 @@ fn the_registry_takes_no_new_name_past_256_bookmarks() {
 fn a_bookmark_name_longer_than_256_bytes_is_refused() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
-    // 129 two-byte characters: 129 chars, 258 bytes.
     let long = "é".repeat(129);
 
     assert!(set_bookmark(&mut f, &long, (0.0, 0.0)).is_err());
@@ -250,7 +240,6 @@ fn a_restored_session_drops_bookmarks_out_of_bounds() {
         bookmarks,
     };
     session::write(&path, &envelope, false).unwrap();
-    // JSON has no infinity, but serde reads an overflowing literal as one.
     let json = std::fs::read_to_string(&path)
         .unwrap()
         .replace("1e17", "1e999");

@@ -26,7 +26,7 @@ class Painter(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        out = pathlib.Path(self.tmp.name) / 'bar-strip.so'  # a fresh file, so a fresh state, for every test
+        out = pathlib.Path(self.tmp.name) / 'bar-strip.so'
         flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'cairo'], text=True).split()
         subprocess.run(['cc', '-O1', '-Wall', '-Werror', '-shared', '-fPIC', ROOT / 'lib/eye/strip.c', *flags, '-lm',
                         '-o', out], check=True)
@@ -140,7 +140,7 @@ class Painter(unittest.TestCase):
             blank = self.paint()
             self.items(skin.Item(skin.ISLAND, 0, 10, 0, 380, 42, 21), skin.Item(skin.DATE, 0, 20, 3, 200, 36, 0, 0xffffff, text.encode()[:8]))
             self.assertGreater(self.light(self.paint(), 20, 180), self.light(blank, 20, 180), text)
-        self.assertEqual(self.lib.strip_date_width('ZÁŘ'.encode()), 0)  # the bar shows its words instead
+        self.assertEqual(self.lib.strip_date_width('ZÁŘ'.encode()), 0)
 
     def panel(self, **more):
         self.assertTrue(self.lib.strip_open(300, 400, 1))
@@ -183,7 +183,7 @@ class Painter(unittest.TestCase):
             self.items(skin.Item(skin.PANEL, 0, 0, 0, 300, 400),
                        *(skin.Item(skin.BUTTON, skin.LIT | skin.HELD, *map(float, (20, 60 + 40*n, 260, 36)))
                          if n == held else row for n, row in enumerate(rows)))
-            self.settle(150, 78)  # the pointer lies on the first row all the time
+            self.settle(150, 78)
             out = ct.create_string_buffer(300 * 400 * 4)
             self.lib.strip_paint(ct.addressof(out))
             return out.raw
@@ -225,13 +225,13 @@ class Painter(unittest.TestCase):
             return list(out)
         plain = draw(0, 0, 0)
         self.assertTrue(all(p >> 24 == 255 for p in plain))
-        self.assertGreater(len(set(plain)), 20)  # characters, not a flat colour
+        self.assertGreater(len(set(plain)), 20)
         red = [p for y in range(h) for p in plain[y*w + 120:y*w + 190]]
         self.assertGreater(sum(p >> 16 & 255 for p in red), 2 * sum(p & 255 for p in red))
         clear = draw(150, 60, 50)
         self.assertEqual(clear[60*w + 150] & 0xffffff, 0xd02020)
         self.assertEqual(clear[60*w + 20], plain[60*w + 20])
-        for size in ((1, 1), (3, 200), (200, 3)):  # odd shapes must not write past the end
+        for size in ((1, 1), (3, 200), (200, 3)):
             self.lib.strip_picture(ct.addressof(source), ct.addressof(out), *size, 0, 0, 40)
 
     def test_missing_painter_is_not_an_error(self):

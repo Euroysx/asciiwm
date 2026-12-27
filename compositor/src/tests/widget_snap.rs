@@ -1,9 +1,3 @@
-//! Snapping is scoped to a class. A widget — the element `widget = "movable"` hands
-//! to the pointer — aligns to the widget layer, and a window never aligns to a
-//! widget. Cluster membership follows the same split with one narrowing: an
-//! immovable widget is a fine thing to snap *to* and a broken thing to be moved
-//! by one, so it never joins a cluster.
-
 use std::collections::HashSet;
 
 use asciiwm::layout::snap::SnapState;
@@ -13,7 +7,6 @@ use crate::state::StageWindow;
 
 use super::{Fixture, canvas_loc, config, map_window, window_by_app_id};
 
-/// Camera at the canvas origin, zoom 1: canvas == screen.
 fn origin_view(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.zoom = 1.0;
@@ -21,8 +14,6 @@ fn origin_view(f: &mut Fixture) {
     });
 }
 
-/// Two movable widgets, one immovable widget and one ordinary window, each
-/// parked where the test names it.
 fn row(f: &mut Fixture) -> (StageWindow, StageWindow, StageWindow, StageWindow) {
     let id = f.add_client();
     map_window(f, id, "dock", (200, 100));
@@ -53,10 +44,6 @@ widget = true
 app_id = "terminal"
 "#;
 
-/// A movable widget dragged a hair past a widget's edge docks to it; the same
-/// hair against an application window docks nowhere. Neither direction crosses
-/// the layer: the widget's target list holds no windows, the window's holds no
-/// widgets.
 #[test]
 #[allow(clippy::mutable_key_type)]
 fn a_movable_widget_snaps_to_widgets_and_never_to_a_window() {
@@ -65,8 +52,6 @@ fn a_movable_widget_snaps_to_widgets_and_never_to_a_window() {
     origin_view(&mut f);
     let (dock, panel, _nailed, terminal) = row(&mut f);
 
-    // Dock and terminal are the two candidates, far enough apart that a snap to
-    // one cannot be mistaken for a snap to the other.
     f.state().map_window(dock.clone(), (0, 0), false);
     f.state().map_window(terminal.clone(), (2000, 0), false);
 
@@ -89,7 +74,6 @@ fn a_movable_widget_snaps_to_widgets_and_never_to_a_window() {
         "and a window's snap layer holds no widgets"
     );
 
-    // Three pixels short of docking to the dock's right edge, one gap past it.
     let natural = Point::from((dock_rect.x_high + gap - 3.0, dock_rect.y_low));
     let snapped =
         f.state()
@@ -99,7 +83,6 @@ fn a_movable_widget_snaps_to_widgets_and_never_to_a_window() {
         "the panel docked a gap off the dock's right edge ({snapped:?})"
     );
 
-    // The same approach against the terminal leaves it where the pointer left it.
     let terminal_rect = f.state().snap_rect_for(&terminal).unwrap();
     let panel_w = panel.geometry().size.w as f64;
     let natural = Point::from((
@@ -115,10 +98,6 @@ fn a_movable_widget_snaps_to_widgets_and_never_to_a_window() {
     );
 }
 
-/// A cluster drag carries the widgets flush against it and no others: an
-/// immovable widget stays nailed where it is, and an ordinary window beside the
-/// same row is not the dragged widget's layer either. A window's own cluster
-/// keeps the mirror rule — it never claims a widget.
 #[test]
 fn a_widget_cluster_carries_movable_widgets_only() {
     let mut f = Fixture::with_config(config(RULES));
@@ -126,8 +105,6 @@ fn a_widget_cluster_carries_movable_widgets_only() {
     origin_view(&mut f);
     let (dock, panel, nailed, terminal) = row(&mut f);
 
-    // One row at the snap gap — the distance `adjacent_side` calls clustered —
-    // in the order: nailed | panel | dock | terminal.
     let gap = f.state().config.snap_gap as i32;
     let slot = |i| Point::from((-200 - gap + i * (200 + gap), 0));
     f.state()
@@ -155,8 +132,6 @@ fn a_widget_cluster_carries_movable_widgets_only() {
         "and neither is an application window"
     );
 
-    // The ordinary window, flush against a widget it cannot cluster with, finds
-    // nothing of its own layer to move.
     let window_cluster = f
         .state()
         .cluster_snapshot_for_drag(&terminal, canvas_loc(slot(3)));

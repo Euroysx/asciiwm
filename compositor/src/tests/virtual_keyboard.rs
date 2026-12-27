@@ -1,11 +1,3 @@
-//! `zwp_virtual_keyboard_v1` (`src/protocols/virtual_keyboard.rs`): a virtual
-//! key resolves against the virtual keyboard's *own* keymap and modifiers, a
-//! bound combo runs the compositor action with press and release swallowed,
-//! and anything else reaches the focused client under the virtual keyboard's
-//! keymap, which a physical key afterwards must find restored to the seat's.
-//! A seat layout reload overwrites that keymap, so the next virtual key sends
-//! it again.
-
 use smithay::input::keyboard::xkb;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_v1::{
     self, ZwpVirtualKeyboardV1,
@@ -34,9 +26,6 @@ pub(super) fn compile_keymap(layout: &str) -> xkb::Keymap {
     .expect("compile a keymap")
 }
 
-/// `b`'s virtual keyboard presses and releases `KEY_A` into `a`'s focused
-/// window under a `de` keymap — not the seat's `us`, so a client holding it
-/// is observable. Returns the keyboard and the keymap text.
 fn press_a_through_virtual_keyboard(
     f: &mut Fixture,
     a: ClientId,
@@ -75,8 +64,6 @@ fn a_virtual_key_reaches_the_focused_window_with_the_virtual_keyboards_keymap_fi
     assert_eq!(
         f.client(a).drain_keyboard_events(),
         vec![
-            // A keymap change carries a modifiers resync — here the virtual
-            // keyboard's default, nothing depressed.
             KeyboardEvent::Keymap(text),
             KeyboardEvent::Modifiers {
                 mods_depressed: 0,
@@ -102,8 +89,6 @@ fn an_on_screen_keyboard_uploading_the_seats_own_layout_costs_the_client_nothing
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     let a = f.add_client();
-    // The keyboard binds off the seat global, which only shows up after the
-    // first roundtrip; a second one sees the keymap that bind provokes.
     f.double_roundtrip(a);
 
     let initial = f.client(a).drain_keyboard_events();
@@ -259,10 +244,6 @@ fn a_bound_combo_still_fires_after_a_keymap_reupload_that_follows_modifiers() {
     f.client(b).virtual_keyboard_modifiers(&vk, mask);
     f.roundtrip(b);
 
-    // `gb`, not `de`: both differ from `us` as text, but `de` makes the
-    // physical `=` key a dead accent at the base level, which would fail the
-    // binding on the sym alone — this scenario must fail only if the
-    // *modifiers* are lost across the re-upload.
     let k2 = compile_keymap("gb");
     f.client(b)
         .virtual_keyboard_keymap(&vk, &k2.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1));
@@ -362,7 +343,6 @@ fn a_physical_key_after_virtual_typing_restores_the_seat_keymap_first() {
     let b = f.add_client();
 
     let (_vk, virtual_text) = press_a_through_virtual_keyboard(&mut f, a, b);
-    // Leave only what the physical key produces.
     f.client(a).drain_keyboard_events();
 
     key_press(&mut f, KEY_B);
@@ -522,7 +502,6 @@ fn a_layout_reload_resends_a_held_virtual_keymap_before_the_next_virtual_key() {
 
     f.state()
         .reload_config_from_contents("[input.keyboard]\nlayout = \"de\"\n");
-    // The headless fixture has no backend to drain a queued mode intent.
     f.state().pending_mode_changes.clear();
     f.roundtrip(a);
     assert!(
@@ -583,8 +562,6 @@ fn a_layout_group_selected_before_a_keymap_reupload_still_resolves_the_bound_sym
 
     let b = f.add_client();
     let vk = f.client(b).create_virtual_keyboard();
-    // Two groups, and only the second one — `de` — puts the bound `z` on the
-    // physical `y` key, so the binding fires from the group alone.
     let keymap = compile_keymap("us,de");
     let text = keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1);
     f.client(b).virtual_keyboard_keymap(&vk, &text);
@@ -621,10 +598,6 @@ fn a_layout_group_selected_before_a_keymap_reupload_still_resolves_the_bound_sym
     );
 }
 
-/// The seat's-own-layout path deliberately sends no keymap, so it records no
-/// keymap to restore either — but the modifiers an on-screen keyboard sends
-/// still reach the client, and a held on-screen Shift must not outlive the
-/// next physical key.
 #[test]
 fn a_physical_key_resets_the_modifiers_an_identical_keymap_upload_left_held() {
     let mut f = Fixture::new();

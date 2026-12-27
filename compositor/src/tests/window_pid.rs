@@ -1,8 +1,3 @@
-//! Every live window in the `state` reply carries the PID of the process that
-//! opened its Wayland connection, whichever list reports it: canvas, pinned or
-//! fullscreen. The fixture's clients connect over a socketpair made in this
-//! process, so that PID is the test's own.
-
 use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, Response, StateInfo, WindowSelector};
 

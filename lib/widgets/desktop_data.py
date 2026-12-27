@@ -81,7 +81,6 @@ def set_power(name):
 
 
 def players():
-    # The desktop and the nested compositor may use separate activation buses.
     rt = Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))
     buses = []
     for path in [rt/'bus', *rt.glob('asciiwm-canvas-*.bus')]:
@@ -189,7 +188,7 @@ def battery(root=Path('/sys/class/power_supply')):
 MAKERS = {'0x10de': 'NVIDIA', '0x1002': 'AMD', '0x8086': 'Intel', '0x1af4': 'Virtual', '0x15ad': 'VMware', '0x1a03': 'ASPEED'}
 CHIPS = {'v3d': 'VideoCore', 'msm': 'Adreno', 'adreno': 'Adreno', 'panfrost': 'Mali', 'panthor': 'Mali', 'lima': 'Mali',
          'etnaviv': 'Vivante', 'asahi': 'Apple GPU', 'powervr': 'PowerVR', 'tegra-gr3d': 'Tegra'}
-NOT_CARDS = {'', 'vgem', 'vkms', 'evdi', 'vfio-pci', 'faux_driver'}  # no graphics hardware, or handed to a virtual machine
+NOT_CARDS = {'', 'vgem', 'vkms', 'evdi', 'vfio-pci', 'faux_driver'}
 
 
 def card_name(dev, ids=('/usr/share/hwdata/pci.ids', '/usr/share/misc/pci.ids')):
@@ -211,7 +210,7 @@ def card_name(dev, ids=('/usr/share/hwdata/pci.ids', '/usr/share/misc/pci.ids'))
                         full = line.split(None, 1)[1].strip()
                         name = re.sub(r'.*\[(.+)\].*', r'\1', full)
                         name = re.sub(r'^GeForce | (Max-Q|Mobile|Laptop GPU|Series)\b.*$|(?<=\dM) Graphics$', '', name).strip()
-                        if len(name) > 28:  # one number can stand for a row of models
+                        if len(name) > 28:
                             name = name[:27].rpartition('/')[0].strip() + '/…' if '/' in name[:27] else name[:27] + '…'
                         return name if '[' in full else f'{maker or ""} {name}'.strip()
         except OSError:
@@ -262,8 +261,8 @@ class Graphics:
     NVIDIA's driver only answers its own tool, and answering wakes the card: one that sleeps is left
     alone and an idle one is asked rarely. AMD has a file for the whole card. For all others the kernel
     counts, for each program, the time it kept the card busy; Intel can also tell how long it rested."""
-    REST = 20  # seconds between questions to an idle NVIDIA card
-    RESCAN = 60  # a card in a dock can come and go
+    REST = 20
+    RESCAN = 60
 
     def __init__(self, drm='/sys/class/drm', pci='/sys/bus/pci/devices', proc='/proc', ask=ask_nvidia):
         self.drm, self.pci, self.proc, self.ask = Path(drm), Path(pci), Path(proc), ask
@@ -309,9 +308,9 @@ class Graphics:
                 for name, (busy, whole, many) in engines.items():
                     before = was.get(name)
                     if not was and whole is None and dev in self.counted:
-                        before = 0, None  # it started since the last look, and so did its count
+                        before = 0, None
                     if before:
-                        busy = max(busy, before[0])  # a driver may briefly tell less than it did
+                        busy = max(busy, before[0])
                         run, out_of = spent.get((dev, name), (0, 0))
                         span = (whole - before[1] if whole is not None and before[1] is not None else now - self.at) * many
                         spent[dev, name] = run + busy - before[0], max(out_of, span)
@@ -363,7 +362,7 @@ class Graphics:
                 continue
             busy = number(dev/'gpu_busy_percent')
             card['busy'] = None if busy is None else min(1.0, busy/100)
-            if busy is None and read(dev/'profiling') != '0':  # a Mali whose counters are off would say 0
+            if busy is None and read(dev/'profiling') != '0':
                 count.append((dev, card))
             used, total = (number(dev/f'mem_info_vram_{n}') for n in ('used', 'total'))
             card['vram'] = (used/2**20, total/2**20) if used is not None and total else None
@@ -396,7 +395,6 @@ def matches(windows, query):
             q in f"{w.get('app_id','')} {w.get('title','')} #{w['id']}".casefold()]
 
 
-# ------------------------------------------------------------------ connections
 def fields(line):
     """One line of `nmcli -t`: colon separated, with colons in names escaped."""
     return [re.sub(r'\\(.)', r'\1', part) for part in re.split(r'(?<!\\):', line)]
@@ -451,7 +449,7 @@ def wifi_join(ssid, password=None):
         return 'No answer from the network'
     if not p.returncode:
         return None
-    if ssid not in before and ssid in known_networks():  # do not keep a profile with a wrong password
+    if ssid not in before and ssid in known_networks():
         cmd('nmcli', 'connection', 'delete', 'id', ssid, timeout=5)
     text = p.stdout.lower()
     if 'secrets were required' in text or 'password' in text or 'property is invalid' in text:
@@ -544,7 +542,6 @@ def bt_pair(mac):
     return True
 
 
-# ------------------------------------------------------------------ keep awake
 AWAKE = ('systemd-inhibit' if shutil.which('systemd-inhibit') else 'elogind-inhibit', '--what=idle:sleep', '--who=AsciiWm', '--why=Keep awake')
 AWAKE_LID = (AWAKE[0], '--no-ask-password', '--what=idle:sleep:handle-lid-switch', '--who=AsciiWm', '--why=Keep awake')
 
@@ -583,13 +580,13 @@ def awake_lid():
 def awake_hold(owner=None):
     """Start a hold and remember it. Returns its pid, or None when it was refused."""
     wait = ('tail', f'--pid={owner}', '-f', '/dev/null') if owner else ('sleep', 'infinity')
-    for hold in ((AWAKE_LID, AWAKE) if awake_lid() else (AWAKE,)):  # no lid rather than no hold at all
+    for hold in ((AWAKE_LID, AWAKE) if awake_lid() else (AWAKE,)):
         try:
             p = sp.Popen([*hold, *wait], stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL, start_new_session=True)
         except OSError:
             return None
         try:
-            p.wait(.4)  # refused at once
+            p.wait(.4)
         except sp.TimeoutExpired:
             awake_file().parent.mkdir(parents=True, exist_ok=True)
             awake_file().write_text(str(p.pid))
@@ -616,7 +613,7 @@ def keep_awake(on, owner=None):
             return False
         awake_wish().touch()
     elif not on:
-        awake_wish().unlink(missing_ok=True)  # first, or the bar takes the hold again
+        awake_wish().unlink(missing_ok=True)
         if pid:
             awake_drop(pid)
         awake_file().unlink(missing_ok=True)
@@ -634,7 +631,7 @@ def set_awake_lid(on, owner=None):
     if new:
         awake_drop(old)
     if on and not (new and b'handle-lid-switch' in (Path('/proc')/str(new)/'cmdline').read_bytes()):
-        awmlib.set_pref('awake_lid', False)  # not allowed here: do not show a promise
+        awmlib.set_pref('awake_lid', False)
         return False
     return bool(new)
 
@@ -644,7 +641,6 @@ def awake_again(owner=None):
     return awake_wish().exists() and not awake_pid() and keep_awake(True, owner)
 
 
-# ------------------------------------------------------------------ weather (open-meteo.com, no account)
 SKY = [((0,), 'Clear', 'clear_day'), ((1, 2), 'Partly cloudy', 'partly_cloudy_day'), ((3,), 'Cloudy', 'cloud'),
        ((45, 48), 'Fog', 'foggy'), (range(51, 58), 'Drizzle', 'rainy'), (range(61, 68), 'Rain', 'rainy'),
        (range(71, 78), 'Snow', 'weather_snowy'), (range(80, 83), 'Showers', 'rainy'),
@@ -693,7 +689,6 @@ def degrees(celsius, unit='C'):
     return f'{celsius*9/5+32 if unit == "F" else celsius:.0f}°'
 
 
-# ------------------------------------------------------------------ trading terminal
 def terminal_running(prefix=None, proc=Path('/proc')):
     """Is MetaTrader 5 running, and in this Wine prefix if one is named? Only looks, never touches it."""
     want = Path(prefix).expanduser().resolve() if prefix else None
@@ -724,6 +719,6 @@ def recording():
 def leave(how):
     """Lock, log out, sleep, restart or shut down the whole PC."""
     awm = str(Path(__file__).resolve().parent.parent/'awm')
-    power = 'systemctl' if shutil.which('systemctl') else 'loginctl'  # elogind's, on a system without systemd
+    power = 'systemctl' if shutil.which('systemctl') else 'loginctl'
     return cmd(*{'lock': (awm, 'lock'), 'logout': (awm, 'logout'), 'sleep': (power, 'suspend'),
                  'restart': (power, 'reboot'), 'off': (power, 'poweroff')}[how], timeout=10) is not None

@@ -1,9 +1,3 @@
-//! `exec-terminal` / `exec-launcher` auto-detection: `$TERMINAL` / `$LAUNCHER`
-//! if set, else the first of a preference list installed on `PATH`, else
-//! `foot` / `fuzzel`. Both variables are read from the env children get, so
-//! the config's `[env]` counts. Every test sets both overrides empty and
-//! `PATH` to a private dir, so the process env never leaks in.
-
 use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -58,7 +52,6 @@ fn only_executable_regular_files_count() {
     let dir = TempDir::new();
     install(dir.path(), "foot", 0o644);
     std::fs::create_dir(dir.path().join("alacritty")).unwrap();
-    // One execute bit is enough, as for `execvp`.
     install(dir.path(), "ptyxis", 0o701);
     assert_eq!(detect_terminal(&env_for(&dir)), "ptyxis");
 }

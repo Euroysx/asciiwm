@@ -1,8 +1,3 @@
-//! Suspended-window conformance: the hit contract (§4.3), focus model (§7),
-//! obstacle inflation (§4.1), and snap/cluster exclusion. Construction goes
-//! through the test-only [`AsciiWm::insert_suspended_for_test`] hook —
-//! production never builds a suspended element in this chunk.
-
 use asciiwm::canvas::{CanvasLoc, Chrome};
 use asciiwm::config::{BTN_LEFT, Config};
 use asciiwm::layout::snap::SnapState;
@@ -19,8 +14,6 @@ use super::{
     window_by_app_id,
 };
 
-/// The default config. A stand-in has its bar under any decoration mode; a
-/// client window has one only where a test calls `give_ssd`.
 fn default_config() -> Config {
     config("")
 }
@@ -46,8 +39,6 @@ fn keyboard_focus_none(f: &mut Fixture) -> bool {
         .is_none()
 }
 
-/// A click on a suspended body must not reach the window beneath: the cascade
-/// short-circuits with no surface focus and `pointer_over` not `Layer`.
 #[test]
 fn suspended_body_does_not_leak_to_window_beneath() {
     let mut f = Fixture::with_config(default_config());
@@ -58,7 +49,6 @@ fn suspended_body_does_not_leak_to_window_beneath() {
     origin_view(&mut f);
     let pos = f.state().stage.position_of_i32(&client).unwrap();
 
-    // Suspended window directly over the client, same rect, raised on top.
     let sid = f.state().insert_suspended_for_test(
         1,
         canvas_loc(pos),
@@ -68,18 +58,15 @@ fn suspended_body_does_not_leak_to_window_beneath() {
     );
     let center = pt(pos.x as f64 + 200.0, pos.y as f64 + 150.0);
 
-    // The client is genuinely hittable there…
     assert!(
         f.state().surface_under(center, None).is_some(),
         "the client beneath is hittable"
     );
-    // …but the suspended window is the topmost decoration hit.
     assert!(matches!(
         f.state().decoration_under(center),
         Some((DecoTarget::Suspended(_), DecorationHit::Body))
     ));
 
-    // Drive real pointer focus at the body center.
     f.state().warp_pointer(center);
     f.state().refresh_pointer_focus();
     assert!(
@@ -100,15 +87,11 @@ fn suspended_body_does_not_leak_to_window_beneath() {
     f.state().dismiss_suspended(sid);
 }
 
-/// The padding strip right of the close button is chrome, not a hole: a point
-/// there resolves to the stand-in's title bar (drag-to-move) and does not leak
-/// to a client whose body lies beneath the drawn bar.
 #[test]
 fn suspended_bar_right_pad_strip_is_chrome() {
     let mut f = Fixture::with_config(default_config());
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
-    // A client whose body reaches up into the stand-in's title-bar band.
     map_window(&mut f, id, "beneath", (400, 300));
     let client = window_by_app_id(&mut f, "beneath").unwrap();
     origin_view(&mut f);
@@ -119,16 +102,12 @@ fn suspended_bar_right_pad_strip_is_chrome() {
         .state()
         .insert_suspended_for_test(1, (500, 500), Size::from((400, 300)), "s", "S");
 
-    // A point in the 8px strip right of the close button, within the bar band:
-    // x in [500+400-8, 500+400), y in [500-25, 500).
     let strip = pt(500.0 + 400.0 - 4.0, 500.0 - 13.0);
 
-    // A client is genuinely hittable there (its body reaches into the band)…
     assert!(
         f.state().surface_under(strip, None).is_some(),
         "a client body lies beneath the drawn bar strip"
     );
-    // …but the strip resolves to the stand-in's title bar, not a hole.
     assert!(
         matches!(
             f.state().decoration_under(strip),
@@ -136,7 +115,6 @@ fn suspended_bar_right_pad_strip_is_chrome() {
         ),
         "the right-pad strip is a title-bar hit"
     );
-    // And the pointer cascade yields nothing over it — no leak to the client.
     assert!(
         f.state().pointer_focus_under(strip, strip).is_none(),
         "the strip gives no pointer focus to the client beneath"
@@ -145,15 +123,11 @@ fn suspended_bar_right_pad_strip_is_chrome() {
     f.state().dismiss_suspended(sid);
 }
 
-/// The client-SSD twin of `suspended_bar_right_pad_strip_is_chrome`: a live
-/// window's own bar has the same pad strip, and the widened band that fixes it
-/// has to reach ordinary client chrome too, not just the stand-in's.
 #[test]
 fn client_ssd_bar_right_pad_strip_is_chrome() {
     let mut f = Fixture::with_config(default_config());
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
-    // A client whose body reaches up into the decorated window's bar band.
     map_window(&mut f, id, "beneath", (400, 300));
     let beneath = window_by_app_id(&mut f, "beneath").unwrap();
     map_window(&mut f, id, "w", (400, 300));
@@ -161,15 +135,11 @@ fn client_ssd_bar_right_pad_strip_is_chrome() {
     give_ssd(&mut f, &window);
     origin_view(&mut f);
 
-    // Park the decorated window off the strip first, so the setup assertion
-    // below observes the client beneath rather than assuming it.
     f.state()
         .map_window(StageWindow::Client(window.clone()), (5000, 5000), false);
     f.state()
         .map_window(StageWindow::Client(beneath.clone()), (500, 400), false);
 
-    // A point in the 8px strip right of the close button, within the bar band:
-    // x in [500+400-8, 500+400), y in [500-25, 500).
     let strip = pt(500.0 + 400.0 - 4.0, 500.0 - 13.0);
     assert_eq!(
         f.state().surface_under(strip, None).map(|(t, _)| t.0),
@@ -177,9 +147,6 @@ fn client_ssd_bar_right_pad_strip_is_chrome() {
         "the client beneath genuinely owns the strip before the bar covers it"
     );
 
-    // Mapping an existing entry re-pushes it, so this both places the decorated
-    // window over the strip and lifts it back above `beneath` — which the
-    // parking step above had left on top.
     f.state()
         .map_window(StageWindow::Client(window.clone()), (500, 500), false);
 
@@ -190,17 +157,12 @@ fn client_ssd_bar_right_pad_strip_is_chrome() {
         ),
         "the right-pad strip of a live window's own bar is chrome, not a hole"
     );
-    // The strip is chrome: it must not leak pointer focus to the client beneath,
-    // nor deliver out-of-bounds pointer events to the window itself.
     assert!(
         f.state().pointer_focus_under(strip, strip).is_none(),
         "the strip gives no pointer focus to the client beneath or the window"
     );
 }
 
-/// A bare (modifier-less) mouse move binding does not beat suspended chrome: a
-/// close-button click dismisses the stand-in. The same click with the modifier
-/// held wins — it grabs the stand-in (focus + raise) without dismissing it.
 #[test]
 fn suspended_chrome_beats_bare_but_not_modifier_move_binding() {
     let config = config(
@@ -214,13 +176,10 @@ fn suspended_chrome_beats_bare_but_not_modifier_move_binding() {
     f.add_output(1, (1920, 1080));
     origin_view(&mut f);
 
-    // The close button of a stand-in at (500,500), 400x300, bar 25:
-    // x in [500+400-25-8, 500+400-8), y in [500-25, 500).
     let close = pt(500.0 + 400.0 - 20.0, 500.0 - 12.0);
     let serial = SERIAL_COUNTER.next_serial();
     let pointer = f.state().seat.get_pointer().unwrap();
 
-    // Bare click: chrome wins, so the close button dismisses the stand-in.
     let sid = f
         .state()
         .insert_suspended_for_test(1, (500, 500), Size::from((400, 300)), "s", "S");
@@ -241,8 +200,6 @@ fn suspended_chrome_beats_bare_but_not_modifier_move_binding() {
         "a bare move binding loses to chrome: the close button dismissed the stand-in"
     );
 
-    // Same click with the modifier held: the binding wins — it grabs the
-    // stand-in (focus + raise) without dismissing it.
     let sid2 = f
         .state()
         .insert_suspended_for_test(1, (500, 500), Size::from((400, 300)), "s", "S");
@@ -267,10 +224,6 @@ fn suspended_chrome_beats_bare_but_not_modifier_move_binding() {
     f.state().dismiss_suspended(sid2);
 }
 
-/// Occlusion for the gesture/action paths: `element_under` / `element_under_raw`
-/// (which back the swipe and touch resize gestures — move goes through the
-/// stand-in-aware pick) find no client through an opaque stand-in, and
-/// `FocusCenter` centers the stand-in itself, not the hidden client beneath it.
 #[test]
 fn suspended_body_occludes_gesture_hit_tests_and_focus_center() {
     let mut f = Fixture::with_config(default_config());
@@ -281,7 +234,6 @@ fn suspended_body_occludes_gesture_hit_tests_and_focus_center() {
     origin_view(&mut f);
     let cpos = f.state().stage.position_of_i32(&client).unwrap();
 
-    // A stand-in overlapping the client but offset, raised on top.
     let spos = Point::from((cpos.x + 100, cpos.y + 50));
     let sid = f.state().insert_suspended_for_test(
         1,
@@ -291,14 +243,11 @@ fn suspended_body_occludes_gesture_hit_tests_and_focus_center() {
         "Sus",
     );
 
-    // A point inside the stand-in body that also lies within the client's bbox.
     let over = pt(spos.x as f64 + 150.0, spos.y as f64 + 150.0);
     assert!(
         f.state().surface_under(over, None).is_some(),
         "the client beneath is genuinely hittable there"
     );
-    // But the client-only hit-tests (gesture resize) find nothing — the opaque
-    // stand-in occludes it.
     assert!(
         f.state().element_under(over).is_none(),
         "element_under does not reach the client through the stand-in"
@@ -308,11 +257,7 @@ fn suspended_body_occludes_gesture_hit_tests_and_focus_center() {
         "element_under_raw (touch gesture resize) does not either"
     );
 
-    // FocusCenter over the stand-in centers the stand-in: the focus intent lands
-    // on it and the client beneath takes no seat focus.
     f.state().warp_pointer(over);
-    // The pull after a camera warp or animation ending over the stand-in
-    // resolves to no pointer focus — the hidden client gets no stray enter.
     f.state().refresh_pointer_focus();
     assert!(
         f.state()
@@ -337,8 +282,6 @@ fn suspended_body_occludes_gesture_hit_tests_and_focus_center() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Focusing a suspended window's body raises it and records a `Suspended`
-/// intent while leaving seat keyboard focus empty (THE GATE precondition).
 #[test]
 fn suspended_body_focus_and_raise() {
     let mut f = Fixture::with_config(default_config());
@@ -350,7 +293,6 @@ fn suspended_body_focus_and_raise() {
     let sid = f
         .state()
         .insert_suspended_for_test(1, (600, 400), Size::from((400, 300)), "s", "S");
-    // Map another client on top so the suspended isn't already topmost.
     let id2 = f.add_client();
     map_window(&mut f, id2, "b", (300, 300));
 
@@ -362,7 +304,6 @@ fn suspended_body_focus_and_raise() {
         keyboard_focus_none(&mut f),
         "a suspended window holds no seat focus"
     );
-    // Topmost element on the stage is the suspended one.
     assert!(
         f.state()
             .stage
@@ -377,8 +318,6 @@ fn suspended_body_focus_and_raise() {
     f.state().dismiss_suspended(sid);
 }
 
-/// The label sub-rect is a distinct hit region (relaunch); the rest of the body
-/// is `Body` (focus + raise).
 #[test]
 fn suspended_label_region_is_distinct() {
     let mut f = Fixture::with_config(default_config());
@@ -388,20 +327,16 @@ fn suspended_label_region_is_distinct() {
         .state()
         .insert_suspended_for_test(1, (500, 500), Size::from((400, 300)), "s", "S");
 
-    // Simulate a rendered label centered in the body (render doesn't run in the
-    // headless fixture).
     let s = f.state().find_suspended(sid).unwrap();
     s.chrome.borrow_mut().label_rect = Some(Rectangle::new(
         Point::from((150, 130)),
         Size::from((100, 40)),
     ));
 
-    // A point inside the label rect relaunches.
     assert!(matches!(
         f.state().decoration_under(pt(500.0 + 200.0, 500.0 + 150.0)),
         Some((DecoTarget::Suspended(_), DecorationHit::Label))
     ));
-    // A body point outside the label focuses + raises.
     assert!(matches!(
         f.state().decoration_under(pt(500.0 + 20.0, 500.0 + 20.0)),
         Some((DecoTarget::Suspended(_), DecorationHit::Body))
@@ -410,9 +345,6 @@ fn suspended_label_region_is_distinct() {
     f.state().dismiss_suspended(sid);
 }
 
-/// THE GATE: a `Suspended` intent only counts while seat keyboard focus is
-/// empty. Something else holding focus (a launcher/layer) closes the gate, so
-/// Enter would go there instead.
 #[test]
 fn suspended_focus_gate_closes_when_seat_focus_taken() {
     let mut f = Fixture::with_config(default_config());
@@ -431,9 +363,6 @@ fn suspended_focus_gate_closes_when_seat_focus_taken() {
         "gate open while seat focus is empty"
     );
 
-    // A non-window focus owner (an exclusive layer surface / lock screen) takes
-    // seat keyboard focus without clearing the suspended intent — `focus_changed`
-    // only tracks windows. Model that: hand the seat a surface, keep the intent.
     let server_surface = super::server_surface(&window_by_app_id(&mut f, "launcher").unwrap());
     let _ = surface;
     let serial = SERIAL_COUNTER.next_serial();
@@ -450,9 +379,6 @@ fn suspended_focus_gate_closes_when_seat_focus_taken() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Alt-Tab: a focused suspended window is the cycle anchor (it's never in
-/// history), so a fresh cycle returns to the history head client, skipping the
-/// suspended window entirely.
 #[test]
 fn alt_tab_skips_suspended_and_anchors_to_head() {
     let mut f = Fixture::with_config(default_config());
@@ -466,14 +392,13 @@ fn alt_tab_skips_suspended_and_anchors_to_head() {
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&a, serial);
     let serial = SERIAL_COUNTER.next_serial();
-    f.state().raise_and_focus(&b, serial); // history head = b
+    f.state().raise_and_focus(&b, serial);
 
     let sid = f
         .state()
         .insert_suspended_for_test(1, (900, 400), Size::from((300, 300)), "s", "S");
     f.state().focus_and_raise_suspended(sid);
 
-    // The anchor is the suspended element…
     let anchor = f.state().cycle_anchor();
     assert!(
         anchor
@@ -482,7 +407,6 @@ fn alt_tab_skips_suspended_and_anchors_to_head() {
             .is_some_and(|s| s.id == sid),
         "cycle anchor is the focused suspended window"
     );
-    // …and stepping returns to the history head (b), never the suspended one.
     let target = f.state().stage.cycle_step(false, anchor.as_ref());
     assert_eq!(
         target.and_then(|w| w.client().cloned()),
@@ -494,8 +418,6 @@ fn alt_tab_skips_suspended_and_anchors_to_head() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Hovering a suspended window under focus-follows-mouse sets the `Suspended`
-/// intent (focus-only; no seat focus).
 #[test]
 fn hover_sets_suspended_intent() {
     let mut f = Fixture::with_config(config(
@@ -521,8 +443,6 @@ fn hover_sets_suspended_intent() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A stand-in owns no toplevel to activate, but hovering onto one must still
-/// clear the `Activated` hint off whichever real window held it.
 #[test]
 fn hover_onto_suspended_deactivates_the_previous_window() {
     let mut f = Fixture::with_config(config(
@@ -536,13 +456,9 @@ fn hover_onto_suspended_deactivates_the_previous_window() {
     map_window(&mut f, id, "a", (400, 300));
     let a = window_by_app_id(&mut f, "a").unwrap();
 
-    // Well clear of wherever auto-placement put A, so the two never overlap.
     let sid = f
         .state()
         .insert_suspended_for_test(1, (5000, 300), Size::from((400, 300)), "s", "S");
-    // Inserting the stand-in exclusively activates it too (a no-op on the wire,
-    // no toplevel) which already cleared A; re-focus A here so the assertion
-    // below isolates the hover path.
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&a, serial);
     assert!(is_activated(&a));
@@ -563,11 +479,6 @@ fn hover_onto_suspended_deactivates_the_previous_window() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A widget's own SSD chrome topmost over a stand-in, a stacking the stage
-/// never produces. The widget's chrome must still win the walk here and
-/// `hover_focus_window` bails on the widget gate, so the point must not fall
-/// through to the stand-in underneath: no focus intent at all, not even the
-/// stand-in's.
 #[test]
 fn hover_on_a_widgets_title_bar_over_a_stand_in_focuses_neither() {
     let mut f = Fixture::with_config(config(
@@ -580,12 +491,6 @@ fn hover_on_a_widgets_title_bar_over_a_stand_in_focuses_neither() {
     ));
     f.add_output(1, (1920, 1080));
     origin_view(&mut f);
-    // Park the cursor on bare canvas before anything is staged. A viewport
-    // move re-runs hover focus (see `refresh_pointer_focus`), and leaving the
-    // cursor at the output origin would have it resting on the stand-in from
-    // the moment that lands — the scenario needs "nothing focused yet" as its
-    // starting state, since the assertion below is that the bar focuses
-    // neither.
     f.state().warp_pointer(pt(1000.0, 500.0));
 
     let sid = f
@@ -597,13 +502,10 @@ fn hover_on_a_widgets_title_bar_over_a_stand_in_focuses_neither() {
     let widget = window_by_app_id(&mut f, "widget").unwrap();
     f.state()
         .map_window(StageWindow::Client(widget.clone()), (0, 25), false);
-    // The stage keeps every widget below every non-widget, a stand-in
-    // included; raised by hand to put its title bar over the stand-in.
     f.state().stage.raise(&widget);
     give_ssd(&mut f, &widget);
     assert!(f.state().window_focus.is_none());
 
-    // The widget's title bar (y in [0, 25)) sits over the stand-in's body.
     let bar = pt(100.0, 10.0);
     f.state().warp_pointer(bar);
     f.state().maybe_hover_focus(bar);
@@ -616,9 +518,6 @@ fn hover_on_a_widgets_title_bar_over_a_stand_in_focuses_neither() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A client's own invisible resize margin can reach over a neighbouring
-/// stand-in. A band never covers a neighbour's frame, so hover lands on the
-/// stand-in's body, since it's what's genuinely there.
 #[test]
 fn hover_on_a_clients_resize_margin_overhanging_a_stand_in_focuses_the_stand_in() {
     let mut f = Fixture::with_config(config(
@@ -639,7 +538,6 @@ fn hover_on_a_clients_resize_margin_overhanging_a_stand_in_focuses_the_stand_in(
     f.state()
         .map_window(StageWindow::Client(a.clone()), (400, 0), false);
 
-    // A's left resize margin overhangs the stand-in's right edge: x in [392, 400).
     let overhang = pt(396.0, 150.0);
     f.state().warp_pointer(overhang);
     f.state().maybe_hover_focus(overhang);
@@ -652,8 +550,6 @@ fn hover_on_a_clients_resize_margin_overhanging_a_stand_in_focuses_the_stand_in(
     f.state().dismiss_suspended(sid);
 }
 
-/// Dismissing a focused suspended window runs a close-style focus-follow back to
-/// the most-recent client.
 #[test]
 fn dismiss_runs_focus_follow() {
     let mut f = Fixture::with_config(default_config());
@@ -688,9 +584,6 @@ fn dismiss_runs_focus_follow() {
     );
 }
 
-/// A CSD-origin stand-in (csd=true) wears the same bar as any other: the same
-/// CloseButton / TitleBar hits and bar strip above the body. The origin only
-/// changes adopt geometry, not chrome.
 #[test]
 fn csd_stand_in_has_uniform_bar_hits() {
     let mut f = Fixture::with_config(default_config());
@@ -700,7 +593,6 @@ fn csd_stand_in_has_uniform_bar_hits() {
         f.state()
             .insert_suspended_csd_for_test(1, (500, 500), Size::from((400, 300)), "s", "S");
 
-    // Barred like any stand-in: a full bar strip sits above the body.
     let elem = StageWindow::Suspended(f.state().find_suspended(sid).unwrap());
     let bar = f.state().config.decorations.title_bar_height;
     assert_eq!(f.state().window_ssd_bar(&elem), bar);
@@ -712,7 +604,6 @@ fn csd_stand_in_has_uniform_bar_hits() {
         "frame top includes the bar strip"
     );
 
-    // The close button sits on the right of the bar; the rest of the band drags.
     assert!(matches!(
         f.state()
             .decoration_under(pt(500.0 + 400.0 - 20.0, 500.0 - 12.0)),
@@ -722,7 +613,6 @@ fn csd_stand_in_has_uniform_bar_hits() {
         f.state().decoration_under(pt(500.0 + 50.0, 500.0 - 12.0)),
         Some((DecoTarget::Suspended(_), DecorationHit::TitleBar))
     ));
-    // The body itself is a plain Body hit.
     assert!(matches!(
         f.state().decoration_under(pt(500.0 + 200.0, 500.0 + 150.0)),
         Some((DecoTarget::Suspended(_), DecorationHit::Body))
@@ -731,14 +621,10 @@ fn csd_stand_in_has_uniform_bar_hits() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A plain-LMB body press on a stand-in is focus-only for both origins — the
-/// bar drags, not the body. The centered Label still relaunches.
 #[test]
 fn stand_in_body_is_focus_only() {
     let body = pt(500.0 + 200.0, 500.0 + 150.0);
 
-    // A body press only focuses, for both an SSD-origin and a CSD-origin
-    // stand-in — neither body drags.
     for csd in [false, true] {
         let mut f = Fixture::with_config(default_config());
         f.add_output(1, (1920, 1080));
@@ -771,7 +657,6 @@ fn stand_in_body_is_focus_only() {
         f.state().dismiss_suspended(sid);
     }
 
-    // The centered Label still relaunches — it is not swallowed by the body.
     {
         let tmp = super::real::TempDir::new();
         std::fs::write(
@@ -788,8 +673,6 @@ fn stand_in_body_is_focus_only() {
         let sid =
             f.state()
                 .insert_suspended_for_test(1, (500, 500), Size::from((400, 300)), "s", "S");
-        // Simulate a rendered label centered in the body (render doesn't run in
-        // the headless fixture).
         f.state()
             .find_suspended(sid)
             .unwrap()
@@ -822,9 +705,6 @@ fn stand_in_body_is_focus_only() {
     }
 }
 
-/// A CSD-origin stand-in's bar is a real drag target and its close button
-/// really dismisses — the uniform chrome grammar isn't just hit-testing, the
-/// interactions it drives are the same as an SSD-origin stand-in's.
 #[test]
 fn csd_stand_in_bar_drags_and_close_button_dismisses() {
     let mut f = Fixture::with_config(default_config());
@@ -832,7 +712,6 @@ fn csd_stand_in_bar_drags_and_close_button_dismisses() {
     origin_view(&mut f);
     let pointer = f.state().seat.get_pointer().unwrap();
 
-    // A bare press on the title-bar band starts a move grab.
     let sid =
         f.state()
             .insert_suspended_csd_for_test(1, (500, 500), Size::from((400, 300)), "s", "S");
@@ -852,7 +731,6 @@ fn csd_stand_in_bar_drags_and_close_button_dismisses() {
     );
     f.state().dismiss_suspended(sid);
 
-    // The close button dismisses it, same as an SSD-origin stand-in.
     let sid2 =
         f.state()
             .insert_suspended_csd_for_test(1, (500, 500), Size::from((400, 300)), "s", "S");
@@ -872,8 +750,6 @@ fn csd_stand_in_bar_drags_and_close_button_dismisses() {
     );
 }
 
-/// Auto-placement treats a suspended window as an obstacle, including its title
-/// bar strip above the content rect.
 #[test]
 fn auto_placement_obstacle_includes_bar_strip() {
     let mut f = Fixture::with_config(default_config());
@@ -888,13 +764,10 @@ fn auto_placement_obstacle_includes_bar_strip() {
         .map_window(StageWindow::Client(anchor.clone()), (500, 500), true);
     let _ = placing_surface;
 
-    // A suspended obstacle just below the anchor.
     let sid = f
         .state()
         .insert_suspended_for_test(1, (500, 760), Size::from((200, 200)), "s", "S");
 
-    // window_ssd_bar treats a suspended window as always-SSD, and its frame
-    // (obstacle rect) extends a full bar height above its content.
     let elem = StageWindow::Suspended(f.state().find_suspended(sid).unwrap());
     assert_eq!(f.state().window_ssd_bar(&elem), 25);
     let frame = f.state().visual_frame_rect(&elem).unwrap();
@@ -903,7 +776,6 @@ fn auto_placement_obstacle_includes_bar_strip() {
         "the obstacle rect includes the title-bar strip"
     );
 
-    // Placement adjacent to the anchor must not land on the suspended frame.
     if let Some(pos) = f.state().place_adjacent_to(
         &StageWindow::Client(anchor.clone()),
         &placing,
@@ -911,7 +783,7 @@ fn auto_placement_obstacle_includes_bar_strip() {
         Chrome { bar: 25, border: 0 },
     ) {
         let (x, y) = (pos.x(), pos.y());
-        let new_top = y - 25.0; // frame top (above content)
+        let new_top = y - 25.0;
         let overlaps = x < frame.x_high
             && frame.x_low < x + 200.0
             && new_top < frame.y_high
@@ -922,15 +794,8 @@ fn auto_placement_obstacle_includes_bar_strip() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A stand-in is a full auto-placement citizen, not just an obstacle: with a
-/// neighbor of the same frame gap-adjacent to the anchor, a new window lands in
-/// the exact same slot whether that neighbor is a live SSD window or a stand-in
-/// — so the stand-in is an eligible adjacency target, placed beside, not just
-/// avoided.
 #[test]
 fn auto_placement_treats_a_stand_in_like_a_window() {
-    // "nb" is SSD via a rule, so its live frame (bar + default border) matches a
-    // stand-in's; every other placement input is identical across the two scenes.
     let toml = "[[window_rules]]\napp_id = \"nb\"\ndecoration = \"server\"\n";
 
     let place = |stand_in: bool| -> Option<CanvasLoc> {
@@ -945,7 +810,6 @@ fn auto_placement_treats_a_stand_in_like_a_window() {
         let _ = placing_surface;
         f.state()
             .map_window(StageWindow::Client(anchor.clone()), (500, 500), true);
-        // Neighbor gap-adjacent to the anchor's right edge, so it clusters.
         let nb_pos = (760, 500);
         if stand_in {
             f.state()
@@ -963,7 +827,6 @@ fn auto_placement_treats_a_stand_in_like_a_window() {
             Size::from((200, 200)),
             Chrome { bar: 25, border: 0 },
         );
-        // A throwaway measurement fixture — the scene is never torn down.
         f.skip_baseline_check();
         pos
     };
@@ -977,9 +840,6 @@ fn auto_placement_treats_a_stand_in_like_a_window() {
     );
 }
 
-/// The map-time anchor snapshot captures a focused stand-in the same way it
-/// captures a focused live window — under sloppy focus, hovering a stand-in
-/// focuses it, so it must be able to anchor a newly-mapped window.
 #[test]
 fn focused_anchor_element_captures_a_focused_stand_in() {
     let mut f = Fixture::with_config(default_config());
@@ -1001,21 +861,15 @@ fn focused_anchor_element_captures_a_focused_stand_in() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A new window auto-places beside a focused stand-in: the map-time snapshot
-/// anchors on the stand-in, so placement docks the new window gap-adjacent to
-/// the stand-in's frame instead of dropping on top of it.
 #[test]
 fn auto_placement_anchors_a_new_window_against_a_focused_stand_in() {
     let mut f = Fixture::with_config(default_config());
     f.add_output(1, (1920, 1080));
     origin_view(&mut f);
-    // A visible stand-in the user is hovering (sloppy focus focuses it).
     let sid = f
         .state()
         .insert_suspended_for_test(1, (500, 500), Size::from((200, 200)), "s", "S");
     f.state().focus_and_raise_suspended(sid);
-    // new_toplevel snapshots the focus that existed *before* the new window —
-    // the stand-in — so capture it now, before mapping steals focus.
     let anchor = f.state().focused_anchor_element();
 
     let id = f.add_client();
@@ -1030,7 +884,6 @@ fn auto_placement_anchors_a_new_window_against_a_focused_stand_in() {
         .auto_placement_pos(&placing, anchor.as_ref(), Size::from((200, 200)), chrome)
         .expect("auto placement anchored on the stand-in");
 
-    // Seat the new window and compare frames: docked gap-adjacent, not overlapping.
     f.state()
         .map_window(StageWindow::Client(placing.clone()), pos, true);
     let new_frame = f
@@ -1053,9 +906,6 @@ fn auto_placement_anchors_a_new_window_against_a_focused_stand_in() {
     f.state().dismiss_suspended(sid);
 }
 
-/// If the anchored stand-in is dismissed between the snapshot and the placement,
-/// the anchor no longer resolves and placement degrades to the same center
-/// fallback (`None`) as a closed live anchor — no special-casing.
 #[test]
 fn auto_placement_falls_back_when_the_anchored_stand_in_is_dismissed() {
     let mut f = Fixture::with_config(default_config());
@@ -1071,7 +921,6 @@ fn auto_placement_falls_back_when_the_anchored_stand_in_is_dismissed() {
     map_window(&mut f, id, "placing", (200, 200));
     let placing = window_by_app_id(&mut f, "placing").unwrap();
 
-    // The stand-in vanishes before the new window's placement runs.
     f.state().dismiss_suspended(sid);
 
     let chrome = f
@@ -1085,9 +934,6 @@ fn auto_placement_falls_back_when_the_anchored_stand_in_is_dismissed() {
     );
 }
 
-/// Navigation parity: with no focused window, `center-window` (the nearest
-/// fallback) considers stand-ins, so it lands on the nearest one and sets the
-/// suspended focus intent — Enter then relaunches it.
 #[test]
 fn center_window_fallback_lands_on_stand_in() {
     let mut f = Fixture::with_config(default_config());
@@ -1096,11 +942,9 @@ fn center_window_fallback_lands_on_stand_in() {
     map_window(&mut f, id, "far", (200, 200));
     origin_view(&mut f);
     let far = window_by_app_id(&mut f, "far").unwrap();
-    // Park the live window far from the viewport center.
     f.state()
         .map_window(StageWindow::Client(far), (5000, 5000), true);
 
-    // A stand-in straddling the viewport center.
     let vc = f.state().viewport_center_canvas();
     let sid = f.state().insert_suspended_for_test(
         1,
@@ -1110,7 +954,6 @@ fn center_window_fallback_lands_on_stand_in() {
         "S",
     );
 
-    // Clear focus so center-window takes the nearest-fallback path.
     let serial = SERIAL_COUNTER.next_serial();
     f.state().set_window_focus(None, serial);
 
@@ -1124,9 +967,6 @@ fn center_window_fallback_lands_on_stand_in() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Directional `center-nearest` also treats a stand-in as a candidate: with a
-/// stand-in to the right of the origin (and a live window far the other way), a
-/// rightward swipe lands on the stand-in with the suspended intent set.
 #[test]
 fn center_nearest_reaches_a_stand_in() {
     use asciiwm::config::{Action, Direction};
@@ -1137,7 +977,6 @@ fn center_nearest_reaches_a_stand_in() {
     origin_view(&mut f);
     let left = window_by_app_id(&mut f, "left").unwrap();
     let vc = f.state().viewport_center_canvas();
-    // A live window far to the left of the origin, a stand-in to the right.
     f.state().map_window(
         StageWindow::Client(left),
         (vc.x as i32 - 2000, vc.y as i32),
@@ -1164,8 +1003,6 @@ fn center_nearest_reaches_a_stand_in() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Where the stand-in's visual center lands on screen once the pending camera
-/// animation settles. A centering action puts it at the usable viewport center.
 fn settled_center_screen(f: &mut Fixture, sid: SuspendedId) -> Point<f64, Logical> {
     let camera = f.state().camera_target().expect("a camera target was set");
     let zoom = f.state().zoom_target().expect("a zoom target was set");
@@ -1192,9 +1029,6 @@ fn assert_centers_on(f: &mut Fixture, sid: SuspendedId) {
     );
 }
 
-/// `focus-center` over a stand-in that is already fully on screen still centers
-/// it and resets zoom, matching what it does for a live window. The reveal-only
-/// semantics of `msg focus` (pan only when clipped) belong to the IPC verb.
 #[test]
 fn focus_center_centers_a_fully_visible_stand_in() {
     let mut f = Fixture::with_config(default_config());
@@ -1202,7 +1036,6 @@ fn focus_center_centers_a_fully_visible_stand_in() {
     origin_view(&mut f);
     f.state().set_zoom(0.8);
 
-    // Fully on screen at this zoom, but far from the viewport center.
     let sid = f
         .state()
         .insert_suspended_for_test(1, (100, 100), Size::from((400, 300)), "s", "S");
@@ -1213,8 +1046,6 @@ fn focus_center_centers_a_fully_visible_stand_in() {
         "the stand-in starts fully visible"
     );
 
-    // Canvas coords — outside the body under a screen-space reading, so the
-    // hit-test's coordinate space is pinned by the zoom being off 1:1.
     f.state().warp_pointer(pt(450.0, 380.0));
     f.state()
         .execute_action(&asciiwm::config::Action::FocusCenter);
@@ -1229,9 +1060,6 @@ fn focus_center_centers_a_fully_visible_stand_in() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A focused stand-in holds no seat keyboard focus, so `center-window` can't
-/// find it through `focused_window` — it still centers the stand-in rather than
-/// falling back to whichever element sits nearest the viewport center.
 #[test]
 fn center_window_centers_the_focused_stand_in() {
     let mut f = Fixture::with_config(default_config());
@@ -1240,8 +1068,6 @@ fn center_window_centers_the_focused_stand_in() {
     map_window(&mut f, id, "near", (400, 300));
     origin_view(&mut f);
 
-    // The live window sits nearer the viewport center than the stand-in, so the
-    // nearest-fallback would claim it.
     let vc = f.state().viewport_center_canvas();
     let near = window_by_app_id(&mut f, "near").unwrap();
     f.state().map_window(
@@ -1270,9 +1096,6 @@ fn center_window_centers_the_focused_stand_in() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Directional `center-nearest` centers a stand-in it reaches even when that
-/// stand-in is already fully visible, and — like the live-window path — leaves
-/// zoom where it is.
 #[test]
 fn center_nearest_centers_a_fully_visible_stand_in() {
     use asciiwm::config::{Action, Direction};
@@ -1311,9 +1134,6 @@ fn center_nearest_centers_a_fully_visible_stand_in() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A focused stand-in anchors the directional search the way a focused window
-/// does: it becomes the cone origin, so repeating the direction steps past it
-/// instead of re-selecting it.
 #[test]
 fn center_nearest_steps_past_the_focused_stand_in() {
     use asciiwm::config::{Action, Direction};
@@ -1321,7 +1141,6 @@ fn center_nearest_steps_past_the_focused_stand_in() {
     f.add_output(1, (1920, 1080));
     origin_view(&mut f);
 
-    // Two stand-ins right of the viewport center, both fully visible.
     let near =
         f.state()
             .insert_suspended_for_test(1, (1100, 440), Size::from((300, 200)), "near", "Near");
@@ -1338,8 +1157,6 @@ fn center_nearest_steps_past_the_focused_stand_in() {
         "the first press lands on the nearer stand-in"
     );
 
-    // The camera hasn't animated yet, so the viewport center is unchanged — only
-    // the anchor can carry the search past the stand-in it just landed on.
     f.state()
         .execute_action(&Action::CenterNearest(Direction::Right));
     assert!(
@@ -1351,9 +1168,6 @@ fn center_nearest_steps_past_the_focused_stand_in() {
     f.state().dismiss_suspended(far);
 }
 
-/// A suspended stand-in is a snap target like any window: its `snap_rect_for`
-/// equals the frame the live window had (body + SSD bar + border), and it
-/// counts in `all_windows_with_snap_rects`.
 #[test]
 fn suspended_is_a_snap_target() {
     let mut f = Fixture::with_config(default_config());
@@ -1377,15 +1191,12 @@ fn suspended_is_a_snap_target() {
         .state()
         .snap_rect_for(&elem)
         .expect("stand-in has a snap rect");
-    // Body top-left (600, 400), size 400×300; SSD bar + default border inflate
-    // it exactly as the live window's rect would have been.
     let bar = f.state().window_ssd_bar(&elem) as f64;
     let bw = f.state().default_border_width() as f64;
     assert_eq!(rect.x_low, 600.0 - bw);
     assert_eq!(rect.x_high, 600.0 + 400.0 + bw);
     assert_eq!(rect.y_low, 400.0 - bar - bw);
     assert_eq!(rect.y_high, 400.0 + 300.0 + bw);
-    // The navigation alias reports the same rect.
     assert_eq!(
         f.state().visual_frame_rect(&elem).map(|r| r.x_low),
         Some(rect.x_low)
@@ -1394,8 +1205,6 @@ fn suspended_is_a_snap_target() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Every stand-in's snap rect includes the title-bar strip above the body,
-/// regardless of origin — its top edge is `loc - bar - border`.
 #[test]
 fn stand_in_snap_rect_includes_bar_strip() {
     let mut f = Fixture::with_config(default_config());
@@ -1427,8 +1236,6 @@ fn stand_in_snap_rect_includes_bar_strip() {
     f.state().dismiss_suspended(csd);
 }
 
-/// A client dragged against a stand-in's edge snaps to it, docking side-by-side
-/// with the configured gap — the same magnetic snap it gets against a window.
 #[test]
 #[allow(clippy::mutable_key_type)]
 fn client_snaps_to_a_stand_in() {
@@ -1449,7 +1256,6 @@ fn client_snaps_to_a_stand_in() {
     let gap = f.state().config.snap_gap;
     let a_w = a.geometry().size.w as f64;
 
-    // Drag A so its right edge lands just short of the stand-in's left edge.
     let natural = Point::from((target.x_low - gap - a_w + 3.0, 300.0));
     let mut snap = SnapState::default();
     let excludes = std::collections::HashSet::new();
@@ -1465,8 +1271,6 @@ fn client_snaps_to_a_stand_in() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A stand-in dragged against a client's edge snaps to it — the suspended move
-/// grab's snap math is the client move grab's, so it docks the same way.
 #[test]
 #[allow(clippy::mutable_key_type)]
 fn stand_in_snaps_to_a_client() {
@@ -1486,7 +1290,6 @@ fn stand_in_snaps_to_a_client() {
         .insert_suspended_for_test(1, (1400, 300), Size::from((400, 300)), "s", "S");
     let standin = StageWindow::Suspended(f.state().find_suspended(sid).unwrap());
 
-    // Drag the stand-in so its left edge lands just short of docking to A's right.
     let natural = Point::from((a_rect.x_high + gap - 3.0, 300.0));
     let mut snap = SnapState::default();
     let excludes = std::collections::HashSet::new();
@@ -1502,9 +1305,6 @@ fn stand_in_snaps_to_a_client() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A stand-in is an ordinary cluster member: it bridges two clients it sits
-/// between, so the whole run is one snap-cluster — this is what keeps a cluster
-/// intact when its middle window is suspended.
 #[test]
 #[allow(clippy::mutable_key_type)]
 fn stand_in_bridges_a_cluster() {
@@ -1519,7 +1319,6 @@ fn stand_in_bridges_a_cluster() {
     f.state()
         .map_window(StageWindow::Client(a.clone()), (400, 300), true);
 
-    // Stand-in gap-adjacent to A's right (border is 0 in this config).
     let sid =
         f.state()
             .insert_suspended_for_test(1, (800 + gap, 300), Size::from((200, 300)), "s", "S");
@@ -1527,7 +1326,6 @@ fn stand_in_bridges_a_cluster() {
     let idc = f.add_client();
     map_window(&mut f, idc, "c", (300, 300));
     let c = window_by_app_id(&mut f, "c").unwrap();
-    // Gap-adjacent to the stand-in's right edge (800+gap+200).
     f.state()
         .map_window(StageWindow::Client(c.clone()), (1000 + 2 * gap, 300), true);
 
@@ -1546,8 +1344,6 @@ fn stand_in_bridges_a_cluster() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A group move carries a stand-in member along at its frozen offset, and the
-/// move never leaks the stand-in into the fit / fullscreen / pin sets.
 #[test]
 #[allow(clippy::mutable_key_type)]
 fn group_move_carries_stand_in_without_membership_leak() {
@@ -1574,7 +1370,6 @@ fn group_move_carries_stand_in_without_membership_leak() {
     assert_eq!(*member, standin);
     assert_eq!(*offset, Point::from((f64::from(400 + gap), 0.0)));
 
-    // Apply the move the grab would: primary to a new spot, member at + offset.
     let new_a = CanvasLoc::from((900, 500));
     for (m, off) in &members {
         f.state().map_window(m.clone(), new_a.moved_by(*off), false);
@@ -1596,10 +1391,6 @@ fn group_move_carries_stand_in_without_membership_leak() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A `move-snapped-windows` binding initiated ON a stand-in group-moves its
-/// cluster — the stand-in is the primary and a client partner rides along —
-/// instead of dragging the stand-in out of its cluster (plain `move-window`
-/// stays single-window). Drives the grab entry points: press then one motion.
 #[test]
 fn group_move_on_stand_in_carries_cluster_partner() {
     use smithay::input::pointer::MotionEvent;
@@ -1615,7 +1406,6 @@ fn group_move_on_stand_in_carries_cluster_partner() {
     origin_view(&mut f);
     let gap = f.state().config.snap_gap as i32;
 
-    // A stand-in with a client partner adjacent on its right → one cluster.
     let sid = f
         .state()
         .insert_suspended_for_test(1, (400, 300), Size::from((400, 300)), "s", "S");
@@ -1625,7 +1415,6 @@ fn group_move_on_stand_in_carries_cluster_partner() {
     f.state()
         .map_window(StageWindow::Client(client.clone()), (800 + gap, 300), true);
 
-    // Held-modifier group-move press over the stand-in body starts the grab.
     let pointer = f.state().seat.get_pointer().unwrap();
     let held = ModifiersState {
         logo: true,
@@ -1647,7 +1436,6 @@ fn group_move_on_stand_in_carries_cluster_partner() {
         .position_of_i32(&StageWindow::Client(client.clone()))
         .unwrap();
 
-    // Drag by (+100, +50); the client partner rides the same delta.
     let event = MotionEvent {
         location: pt(600.0, 500.0),
         serial: SERIAL_COUNTER.next_serial(),
@@ -1669,15 +1457,10 @@ fn group_move_on_stand_in_carries_cluster_partner() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A suspended resize derives cluster participation from the BINDING variant,
-/// like a client's — not from the SSD-border config flag. `resize-window-snapped`
-/// cascades a snapped neighbor even with `decoration_resize_snapped = false`, and
-/// plain `resize-window` leaves it alone even with the flag on.
 #[test]
 fn suspended_resize_cluster_follows_binding_variant() {
     use smithay::input::pointer::MotionEvent;
 
-    // Snapped variant + flag OFF → the neighbor still cascades.
     {
         let config = config(
             r#"
@@ -1707,7 +1490,6 @@ fn suspended_resize_cluster_follows_binding_variant() {
             ..Default::default()
         };
         let serial = SERIAL_COUNTER.next_serial();
-        // Right third of the stand-in → a right-edge resize.
         f.state()
             .try_suspended_button(&pointer, pt(700.0, 450.0), BTN_LEFT, serial, held);
         let before = f
@@ -1734,7 +1516,6 @@ fn suspended_resize_cluster_follows_binding_variant() {
         f.state().dismiss_suspended(sid);
     }
 
-    // Plain variant + flag ON → the neighbor stays put.
     {
         let config = config(
             r#"
@@ -1790,9 +1571,6 @@ fn suspended_resize_cluster_follows_binding_variant() {
     }
 }
 
-/// Two adjacent restored stand-ins (all a session materialize produces) form a
-/// cluster with no live client involved — membership is geometry-derived, so it
-/// comes for free.
 #[test]
 #[allow(clippy::mutable_key_type)]
 fn restored_adjacent_stand_ins_form_a_cluster() {

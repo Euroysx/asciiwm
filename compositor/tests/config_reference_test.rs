@@ -1,11 +1,3 @@
-//! Guards `config.reference.toml` against drifting from the compiled-in
-//! defaults — it doubles as documentation, so a stale documented default would
-//! mislead every user who reads it.
-//!
-//! Reconstructing the file per its grammar (see
-//! `dev/docs/reference-config-format.md`) must yield TOML that parses to exactly
-//! `Config::from_toml("")`.
-
 use asciiwm::config::{
     ACTION_NAMES, AdaptivePanAction, AdaptivePanType, Config, ContinuousAction, GestureTrigger,
     MouseAction,
@@ -16,16 +8,12 @@ use std::collections::{BTreeMap, BTreeSet};
 mod docs_common;
 use docs_common::{REFERENCE, documented_fields, entries, marker_blocks, reference_section};
 
-/// Leaves only the bindings that a config sets itself.
 const NO_DEFAULTS: &str = r#"disable_defaults = ["keys", "mouse", "gestures", "touch"]"#;
 
-/// Rebuild a plain TOML config from the reference by uncommenting every
-/// documented default and keeping the uncommented `[section]` headers.
 fn reconstruct(reference: &str) -> String {
     let mut out = String::new();
     for line in reference.lines() {
         if let Some(rest) = line.strip_prefix("# ") {
-            // `# #` introduces prose / an example body — never active config.
             if rest.starts_with('#') {
                 continue;
             }
@@ -39,8 +27,6 @@ fn reconstruct(reference: &str) -> String {
     out
 }
 
-/// Diff two configs' pretty-Debug output as a line multiset, so HashMap
-/// (binding map) ordering doesn't produce spurious differences.
 fn debug_diff(reference: &Config, code: &Config) -> String {
     fn line_counts(c: &Config) -> BTreeMap<String, i32> {
         let mut counts = BTreeMap::new();
@@ -64,8 +50,6 @@ fn debug_diff(reference: &Config, code: &Config) -> String {
     diff
 }
 
-/// `deny_unknown_fields` catches a documented field the code dropped; a warning
-/// catches a documented default that violates a clamp or is deprecated.
 #[test]
 fn reference_reconstruction_parses_without_warnings() {
     let reconstructed = reconstruct(REFERENCE);
@@ -79,8 +63,6 @@ fn reference_reconstruction_parses_without_warnings() {
     );
 }
 
-/// A config is merged over the built-in bindings, so without `NO_DEFAULTS` one that
-/// the reference lacks would be there anyway.
 #[test]
 fn reference_defaults_match_code_defaults() {
     let reconstructed = reconstruct(REFERENCE);
@@ -99,8 +81,6 @@ fn reference_defaults_match_code_defaults() {
     );
 }
 
-/// True for a `"combo" = "action"` line, distinguishing real bindings from
-/// prose that merely opens with a quoted word.
 fn is_binding_line(body: &str) -> bool {
     let Some(rest) = body.strip_prefix('"') else {
         return false;
@@ -111,9 +91,6 @@ fn is_binding_line(body: &str) -> bool {
     rest[close + 1..].trim_start().starts_with("= \"")
 }
 
-/// Every documented binding — active default or `# #` example — must parse
-/// without warnings, so a renamed or removed action lingering in an example
-/// surfaces here (a bad action is collected as a warning, not a hard error).
 #[test]
 fn reference_documented_bindings_parse() {
     let mut by_section: BTreeMap<&str, String> = BTreeMap::new();
@@ -123,8 +100,6 @@ fn reference_documented_bindings_parse() {
             section = Some(line);
             continue;
         }
-        // Filters out prose that opens with a quoted word (`"wallpaper", "none"...`),
-        // which lacks the `= "` of a real binding's quoted LHS.
         let body = line.trim_start_matches(['#', ' ']);
         if is_binding_line(body)
             && let Some(sec) = section
@@ -147,8 +122,6 @@ fn reference_documented_bindings_parse() {
     }
 }
 
-/// The field names serde lists after "expected one of" in a `deny_unknown_fields`
-/// rejection — the backtick-quoted tokens.
 fn expected_fields(err: &str) -> Vec<String> {
     let (_, tail) = err
         .split_once("expected one of")
@@ -160,10 +133,6 @@ fn expected_fields(err: &str) -> Vec<String> {
         .collect()
 }
 
-/// Assert the fields documented under `Supported fields:` and the fields serde
-/// accepts are the same set, both ways — the only check keeping the two in
-/// lockstep. A field added in code but missing an entry fails the forward
-/// direction; an entry for a field that no longer exists fails the reverse.
 fn assert_fields_match(bogus_toml: &str, heading: &str) {
     let err = Config::from_toml_collect(bogus_toml)
         .expect_err("an unknown field must be rejected by deny_unknown_fields")
@@ -210,7 +179,6 @@ fn hot_corner_fields_are_all_documented() {
     );
 }
 
-/// The reference text from a `[table]` header up to the next one.
 fn reference_table(table: &str) -> &'static str {
     let (_, after) = REFERENCE
         .split_once(&format!("\n[{table}]\n"))
@@ -218,9 +186,6 @@ fn reference_table(table: &str) -> &'static str {
     after.split("\n[").next().unwrap()
 }
 
-/// The action names documented in the lists of `[keybindings]` titled `Actions:`,
-/// `Window actions:` and so on. The first word of an entry is the action name; rows
-/// of one list that share a name collapse via the set.
 fn documented_actions() -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for block in marker_blocks(reference_table("keybindings"), |line| {
@@ -241,13 +206,8 @@ fn documented_actions() -> BTreeSet<String> {
     names
 }
 
-/// Keeps `ACTION_NAMES` and the documented lists of actions in lockstep: every
-/// listed action must be a real, parseable binding, and the two name sets must
-/// match exactly.
 #[test]
 fn keybinding_actions_are_all_documented() {
-    // Sample-parse: each canonical sample must parse cleanly, proving every
-    // const entry names a real action (a bad action surfaces as a warning).
     for (name, sample) in ACTION_NAMES {
         let toml = format!("[keybindings]\n\"ctrl+F1\" = \"{sample}\"\n");
         let (_, warnings) = Config::from_toml_collect(&toml)
@@ -258,8 +218,6 @@ fn keybinding_actions_are_all_documented() {
         );
     }
 
-    // `none` is the unbind sentinel handled outside `parse_action`, but it is a
-    // documented, bindable value, so it belongs in the catalog.
     let code: BTreeSet<String> = ACTION_NAMES
         .iter()
         .map(|(n, _)| n.to_string())
@@ -281,8 +239,6 @@ fn keybinding_actions_are_all_documented() {
     );
 }
 
-/// The names that the variants of an enum have in the reference. It doesn't compile
-/// while a variant has none; one after the semicolon is documented elsewhere.
 macro_rules! names {
     ($($variant:pat => $name:literal,)* $(; $elsewhere:pat)?) => {{
         let _ = |value| match value { $($variant => {})* $($elsewhere => {})? };
@@ -304,8 +260,6 @@ fn continuous_actions() -> BTreeSet<&'static str> {
     )
 }
 
-/// Whether a binding without the default ones gives no warning. A `<ms>` in the
-/// action stands for a time.
 fn accepted(table: &str, trigger: &str, action: &str) -> bool {
     let action = action.replace("<ms>", "400");
     let toml = format!("[bindings]\n{NO_DEFAULTS}\n[{table}]\n\"{trigger}\" = \"{action}\"\n");
@@ -314,8 +268,6 @@ fn accepted(table: &str, trigger: &str, action: &str) -> bool {
     warnings.is_empty()
 }
 
-/// Asserts that the list `title` in `[table]` of the reference has exactly the actions
-/// in `code`, and that each can be bound to one of the `triggers`.
 fn assert_actions_match(table: &str, title: &str, code: BTreeSet<&str>, triggers: [&str; 2]) {
     let blocks = marker_blocks(reference_table(table), |line| line == title);
     let documented: Vec<(String, String)> = blocks.iter().flat_map(|b| entries(b)).collect();
@@ -363,8 +315,6 @@ fn continuous_actions_are_all_documented() {
     );
 }
 
-/// The list in `[gestures]` has the types that a trackpad binding takes, the one in
-/// `[touch]` those of a touch binding, and the titles say with how many fingers.
 #[test]
 fn gesture_types_are_all_documented() {
     let types = names!(
@@ -384,7 +334,6 @@ fn gesture_types_are_all_documented() {
         GestureTrigger::DoubletapHoldSwipe { .. } => "doubletap-hold-swipe",
     );
     let title = Regex::new(r"Gesture types \((\d) to (\d) fingers\):").unwrap();
-    // "`N-finger-swipe-up`: a swipe up, or with -down, -left or -right at the end".
     let other_ending = Regex::new(r" -([a-z]+)").unwrap();
     let mut in_a_list = BTreeSet::new();
     for table in ["gestures", "touch"] {
@@ -437,16 +386,9 @@ fn gesture_types_are_all_documented() {
     );
 }
 
-/// The docs claim threshold gestures accept "any action from the [keybindings]
-/// Actions list" with no exceptions — this keeps that literally true: every
-/// action parses clean on the threshold triggers. Bare `center-nearest` is the
-/// one direction-from-swipe special case: valid on a swipe, rejected on triggers
-/// that carry no direction.
 #[test]
 fn threshold_gestures_accept_every_action() {
     for (name, sample) in ACTION_NAMES {
-        // Covers the base-swipe threshold branch, the per-direction/pinch-in/hold
-        // triggers, and the touch tap arm.
         for (section, trigger) in [
             ("gestures.anywhere", "4-finger-swipe-up"),
             ("gestures.anywhere", "4-finger-pinch-in"),
@@ -482,10 +424,6 @@ fn threshold_gestures_accept_every_action() {
     }
 }
 
-/// Touch and trackpad share the same swipe/pinch/grab rules (touch only adds its
-/// own tap / doubletap arms), so pin their agreement: across every shared trigger
-/// kind, a candidate is accepted by both parsers or rejected by both — no
-/// exceptions.
 #[test]
 fn gesture_and_touch_rules_match() {
     const KINDS: &[&str] = &["swipe", "swipe-up", "pinch", "pinch-in", "doubletap-swipe"];
@@ -510,11 +448,6 @@ fn gesture_and_touch_rules_match() {
     }
 }
 
-/// Every ```` ```toml ```` example in the README and in `docs/` must be valid,
-/// warning-free config, so a hand-written one can't drift into broken TOML
-/// unnoticed. The generated blocks are skipped: their examples come from the
-/// reference, where `tests/config_docs_test.rs` checks them, and some are fragments
-/// with no section header of their own.
 #[test]
 fn doc_config_examples_parse() {
     let mut pages = vec![docs_common::repo().join("README.md")];

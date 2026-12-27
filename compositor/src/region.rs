@@ -4,15 +4,8 @@ use std::collections::BTreeSet;
 use smithay::utils::{Logical, Rectangle};
 use smithay::wayland::compositor::{RectangleKind, RegionAttributes};
 
-/// Most rects a client's region is decomposed from, or into. Past either, the
-/// region's bounding box stands in for it: decomposing is cubic in the rects
-/// given, the result can be quadratic in them, and blur walks the result on
-/// every frame it draws.
 pub const MAX_REGION_RECTS: usize = 256;
 
-/// Decompose a `RegionAttributes` (set of additive/subtractive rects) into a
-/// non-overlapping list of rects covering the same area, or into its bounding
-/// box past [`MAX_REGION_RECTS`].
 pub fn region_to_non_overlapping_rects(
     region: &RegionAttributes,
     output: &mut Vec<Rectangle<i32, Logical>>,
@@ -34,8 +27,6 @@ pub fn region_to_non_overlapping_rects(
     }
 }
 
-/// The smallest rect holding every non-empty rect of `rects`, in `i64` since
-/// the sides are a client's to choose.
 fn bounding_box(
     rects: impl Iterator<Item = Rectangle<i32, Logical>>,
 ) -> Option<Rectangle<i32, Logical>> {
@@ -175,8 +166,6 @@ mod tests {
         assert_eq!(rects_of(&region), [rect(0, 0, 100, 100)]);
     }
 
-    /// Few rects can still decompose into many: staggered columns split every
-    /// band, so the output is quadratic in the input.
     #[test]
     fn a_region_decomposing_into_more_rects_than_the_cap_becomes_its_bounding_box() {
         let n = 32;

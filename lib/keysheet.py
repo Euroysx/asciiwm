@@ -8,7 +8,6 @@ from gi.repository import Gtk, Gdk, GLib, Pango
 
 root = Path(__file__).resolve().parent
 
-# ---------- effective bindings straight from the compositor ----------
 def ipc_socket():
     if (root/'.standalone').is_file():
         import awmlib
@@ -20,8 +19,6 @@ def ipc_socket():
     p = Path(rt) / 'asciiwm' / f'ipc-{wl}.sock'
     if p.is_socket():
         return str(p)
-    # Wayland display unset or wrong (launched from a shell): fall back to the
-    # single running instance, never guess between several.
     socks = sorted((Path(rt) / 'asciiwm').glob('ipc-wayland-*.sock'))
     ours = [s for s in socks if s.is_socket() and s.stat().st_uid == os.getuid()]
     return str(ours[0]) if len(ours) == 1 else None
@@ -51,7 +48,7 @@ def parse_config():
     except Exception:
         return {}
     out = {'keys': [], 'mouse': [], 'gestures': []}
-    mod = cfg.get('mod_key', 'alt') + '+'  # no compositor to ask, so not the window manager
+    mod = cfg.get('mod_key', 'alt') + '+'
     def real(k):
         return mod + k[4:] if k.startswith('mod+') else k
     for k, v in cfg.get('keybindings', {}).items():
@@ -83,7 +80,6 @@ def read_bindings():
             pass
     return parse_config()
 
-# ---------- vocabulary ----------
 LAUNCH = {
     'alt+d': 'App launcher',
     'alt+return': 'Terminal (foot)',
@@ -297,13 +293,13 @@ def build(data):
     for key, scope, action in data.get('keys', []):
         grp, text = describe(action)
         rows = g[grp if grp in g else 'canvas']
-        if action.endswith('/awm center'):  # one key, two things: a line for each
+        if action.endswith('/awm center'):
             text, twice = text.split(' · ')
             rows += [(key_text(key), text), (key_text(key) + ' ' + key_text(key.split('+')[-1]), twice)]
             continue
         rows.append((key_text(key), text))
     if not is_session():
-        g['system'] = []  # the desktop around the window has these keys
+        g['system'] = []
     mrows = [(key, scope) for key, scope, _ in data.get('mouse', [])]
     acts = {key: action for key, _, action in data.get('mouse', [])}
     scopes = {}
@@ -335,7 +331,6 @@ def build(data):
         g[name] = out
     return g
 
-# ---------- ui ----------
 CSS = """
 window { background:#0d131d; color:#eef3ff; font-family:'Google Sans Flex',sans-serif; font-size:13px; border-radius:16px; }
 .sheet { padding:18px 20px 15px; border:1px solid #33415a; border-radius:16px; }
@@ -352,7 +347,6 @@ entry { background:#121b29; color:#eef3ff; border:1px solid #33415a; border-radi
 .off { opacity:.16; }
 """
 
-# On top, where cards are drawn with characters.
 ASCII = """
 window, .sheet { border-radius:0; border-color:transparent; }
 .sheet { padding:22px 24px 19px; }
@@ -450,7 +444,7 @@ def main():
 
     shown = []
     many = 3 if view[0] >= 1400 else 2
-    room = max(24, int((view[0] - 190) / many - 200) // 7)  # letters of a description
+    room = max(24, int((view[0] - 190) / many - 200) // 7)
 
     def section(title, rows, parent):
         if not rows:
@@ -461,16 +455,15 @@ def main():
         for i, (key, text) in enumerate(rows):
             english = f'{key} {text}'
             if lang:
-                # Left and Right are keys here, not places.
                 key = lang.own(key) if key.split(' + ')[-1] in ('Left', 'Right') else lang.t(key)
                 text = lang.t(text)
             k = Gtk.Label(label=key, xalign=0, css_classes=['key'])
             k.set_size_request(118, -1)
             d = Gtk.Label(label=text, xalign=0, css_classes=['desc'])
-            if ascii_look:  # these letters are wider
+            if ascii_look:
                 wide = len(text) + sum(ord(c) > 0x2e7f for c in text)
                 d.set_width_chars(min(wide, room))
-                if wide > room:  # a second line before anything is cut off
+                if wide > room:
                     d.set_wrap(True)
                     d.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
                     d.set_lines(2)
@@ -483,7 +476,6 @@ def main():
         parent.append(grid)
 
     cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=22)
-    # Never taller than the screen: what does not fit scrolls.
     outer.append(Gtk.ScrolledWindow(child=cols, propagate_natural_height=True, propagate_natural_width=True,
                                     max_content_height=max(200, int(view[1]) - 230), max_content_width=int(view[0]) - 90))
     sections = [(title, data[name]) for title, name in (

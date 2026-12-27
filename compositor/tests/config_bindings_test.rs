@@ -1,8 +1,6 @@
 use asciiwm::config::{Action, Config, Direction};
 use smithay::input::keyboard::{Keysym, ModifiersState, keysyms};
 
-// ── Modifier helpers ─────────────────────────────────────────────────────
-
 fn mods(alt: bool, ctrl: bool, shift: bool, logo: bool) -> ModifiersState {
     ModifiersState {
         alt,
@@ -41,8 +39,6 @@ fn no_mods() -> ModifiersState {
     ModifiersState::default()
 }
 
-// ── Super+Return → ExecTerminal, Super+d → ExecLauncher ─────────────────
-
 #[test]
 fn super_return_resolves_to_exec_terminal() {
     let config = Config::default();
@@ -65,8 +61,6 @@ fn super_d_resolves_to_exec_launcher() {
     );
 }
 
-// ── Super+q → CloseWindow ────────────────────────────────────────────────
-
 #[test]
 fn super_q_resolves_to_close_window() {
     let config = Config::default();
@@ -77,8 +71,6 @@ fn super_q_resolves_to_close_window() {
         "Super+q should resolve to CloseWindow"
     );
 }
-
-// ── Super+Shift+Arrow → MoveToSnap ──────────────────────────────────────
 
 #[test]
 fn super_shift_up_resolves_to_move_to_snap_up() {
@@ -121,7 +113,6 @@ fn super_shift_right_resolves_to_move_to_snap_right() {
     );
 }
 
-/// `nudge-window` has no default chord but stays bindable.
 #[test]
 fn nudge_window_still_binds_explicitly() {
     let config = Config::from_toml(
@@ -140,8 +131,6 @@ fn nudge_window_still_binds_explicitly() {
         "an explicit nudge-window binding resolves"
     );
 }
-
-// ── Super+Ctrl+Arrow → ResizeToSnap, Super+Ctrl+Shift+Arrow → PanViewport ─
 
 #[test]
 fn super_ctrl_arrows_resolve_to_resize_to_snap() {
@@ -176,8 +165,6 @@ fn super_ctrl_shift_arrows_resolve_to_pan_viewport() {
         );
     }
 }
-
-// ── Unbound / wrong modifier → None ─────────────────────────────────────
 
 #[test]
 fn unbound_key_returns_none() {
@@ -217,8 +204,6 @@ fn super_shift_return_returns_none() {
     assert!(result.is_none(), "Super+Shift+Return should not be bound");
 }
 
-// ── Super+a → HomeToggle ─────────────────────────────────────────────────
-
 #[test]
 fn super_a_resolves_to_home_toggle() {
     let config = Config::default();
@@ -229,8 +214,6 @@ fn super_a_resolves_to_home_toggle() {
         "Super+a should resolve to HomeToggle"
     );
 }
-
-// ── Super+c → CenterWindow ───────────────────────────────────────────────
 
 #[test]
 fn super_c_resolves_to_center_window() {
@@ -252,8 +235,6 @@ fn super_c_does_not_conflict_with_close_window() {
         "Super+c must not resolve to CloseWindow (that is Super+q)"
     );
 }
-
-// ── Super+Arrow → FocusNearest ──────────────────────────────────────────
 
 #[test]
 fn super_up_resolves_to_focus_nearest_up() {
@@ -299,8 +280,6 @@ fn super_right_resolves_to_focus_nearest_right() {
     );
 }
 
-// ── Alt+Tab → CycleWindows (default cycle modifier is Alt) ───────────────
-
 #[test]
 fn alt_tab_resolves_to_cycle_windows_forward() {
     let config = Config::default();
@@ -322,8 +301,6 @@ fn alt_shift_tab_resolves_to_cycle_windows_backward() {
         "Alt+Shift+Tab should resolve to CycleWindows {{ backward: true }}"
     );
 }
-
-// ── Ctrl+Print → window screenshot to the clipboard ──────────────────────
 
 #[test]
 fn ctrl_print_resolves_to_window_screenshot_spawn() {

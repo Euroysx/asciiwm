@@ -1,6 +1,3 @@
-// Move a virtual mouse along a path given on stdin, one "milliseconds x y" per line.
-// Only ever talks to the socket it is handed, which tools/showcase.py has checked is
-// the private Sway. It never opens a device or looks for a display by name.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

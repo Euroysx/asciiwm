@@ -23,14 +23,10 @@ HOME = Path.home()
 UNIT = 'asciiwm.service'
 SCENE_VERSION = 1
 WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power')
-# Avoid shadowing the standard library calendar module in the script directory.
 WIDGET_SCRIPTS = {n: ('month.py' if n == 'calendar' else 'jump.py' if n == 'mission' else f'{n}.py') for n in WIDGET_NAMES}
 INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power')
-# Cards placed beside each other near the middle of the view.
 CARDS = tuple(n for n in INTERACTIVE if n not in ('focus', 'notes', 'todo'))
 
-# Fixed card sizes, also used for placement. Keep in sync with the widget
-# scripts' set_default_size calls.
 WIDGET_SIZES = {
     'clock': (286, 214),
     'sessions': (330, 300),
@@ -39,9 +35,9 @@ WIDGET_SIZES = {
     'notes': (640, 430),
     'todo': (350, 420),
     'map': (340, 236),
-    'jump': (880, 580),  # maximum; adapts to output and window count
-    'mission': (1200, 700),  # full-screen overview
-    'settings': (300, 420),  # settings panel
+    'jump': (880, 580),
+    'mission': (1200, 700),
+    'settings': (300, 420),
     'calendar': (374, 388),
     'calc': (314, 400),
     'stopwatch': (348, 360),
@@ -58,7 +54,6 @@ WIDGET_SIZES = {
 }
 
 
-# ------------------------------------------------------------------ paths
 def root() -> Path:
     here = Path(__file__).resolve().parent
     if (here / '.standalone').is_file():
@@ -94,7 +89,6 @@ def pictures_dir() -> Path:
     return HOME / 'Pictures'
 
 
-# ------------------------------------------------------------------ process helpers
 def _run(*cmd, timeout=6, env=None):
     """Never raises: a program that is not installed reads as exit 127, one that takes too long as 124."""
     try:
@@ -143,7 +137,6 @@ def ipc_socket(refresh: bool = False) -> str | None:
         return None
     cands = [s for s in d.glob('ipc-*.sock') if s.is_socket()]
     if (root()/'.standalone').is_file():
-        # Ignore all other sessions, even if only one socket is visible.
         matches = []
         for candidate in cands:
             try:
@@ -163,7 +156,6 @@ def ipc_socket(refresh: bool = False) -> str | None:
                     return _socket_cache
             except OSError:
                 continue
-        # Never use a different compositor while the managed instance starts.
         return None
     ours = [s for s in cands if s.stat().st_uid == os.getuid()]
     if len(ours) == 1:
@@ -310,7 +302,6 @@ def close_window(w) -> bool:
     return msg_ok('close', '--id', str(w))
 
 
-# ------------------------------------------------------------------ window picking
 def _score(pattern: str, w: dict) -> int:
     p = pattern.lower().strip()
     app = (w.get('app_id') or '').lower()
@@ -323,7 +314,6 @@ def _score(pattern: str, w: dict) -> int:
         return 700 - app.index(p)
     if p and p in title:
         return 500 - title.index(p)
-    # subsequence match on app_id (typing "nts" finds "notes")
     it = iter(app)
     if p and all(ch in it for ch in p):
         return 300
@@ -336,7 +326,6 @@ def pick_window(pattern: str, st: dict | None = None) -> dict | None:
     return ranked[0][1] if ranked and ranked[0][0] > 0 else None
 
 
-# ------------------------------------------------------------------ geometry
 def bbox(ws: list[dict]) -> tuple[float, float, float, float]:
     """(x0, y0, x1, y1) in canvas coords (Y-up) for window frames."""
     xs, ys = [], []
@@ -427,7 +416,7 @@ def map_transform(rect: tuple[float, float, float, float],
     s = min((rw - 2 * pad) / ww, (rh - 2 * pad) / wh)
     s = max(s, 1e-9)
     ox = rx + rw / 2 - (x0 + x1) / 2 * s
-    oy = ry + rh / 2 + (y0 + y1) / 2 * s  # Y-up -> Y-down
+    oy = ry + rh / 2 + (y0 + y1) / 2 * s
     return s, ox, oy
 
 
@@ -441,8 +430,6 @@ def map_to_world(mx: float, my: float, t: tuple[float, float, float]) -> tuple[f
     return (mx - ox) / s, (oy - my) / s
 
 
-# Scratchpads: summon / tuck away one window per name, without ever closing it.
-# `cmd` runs through `launch` inside the canvas; `apps` are the app_ids it may map as.
 SCRATCHPADS = {
     'terminal': {'apps': ('foot',), 'cmd': ('foot',)},
     'calc': {'apps': ('gnome-calculator', 'org.gnome.calculator'), 'cmd': ('gnome-calculator',)},
@@ -500,7 +487,6 @@ def tuck_spot(w: dict, st: dict, home=None) -> tuple[float, float]:
 
 
 
-# Moving backgrounds: name -> (layer namespace, accent). The eye renders as awm-vermilion.
 BACKDROPS = {
     'eye': ('awm-vermilion', '#ff8a7a'), 'skull': ('awm-skull', '#ffa45c'), 'ink': ('awm-ink', '#ff7d8f'),
     'matrix': ('awm-matrix', '#6fe88a'), 'torii': ('awm-torii', '#ff7a55'),
@@ -647,7 +633,7 @@ def tune(changes: dict) -> bool:
     return True
 
 
-SEE_THROUGH = 35  # percent, when it is first switched on
+SEE_THROUGH = 35
 
 
 def solid() -> float:
@@ -673,7 +659,6 @@ def see_through(percent: float) -> bool:
         return False
     if new < 1:
         set_pref('see_through', round(percent))
-    # A window that was given an opacity of its own (focus mode does that) ignores the config.
     for w in (state() or {}).get('windows', []) if new != old else []:
         got = canvas_json('opacity', '--id', str(w['id'])) or {}
         if abs(((got.get('Ok') or {}).get('Opacity') or 0) - old) < .005:
@@ -688,7 +673,6 @@ def one_screen(st: dict | None = None) -> list[str]:
     return ['-o', name] if name and len(outputs) > 1 else []
 
 
-# ------------------------------------------------------------------ files
 def set_aside(path: Path) -> None:
     """Before saving over a file that cannot be read, such as one edited by hand: keep it."""
     try:
@@ -741,7 +725,6 @@ def set_config_value(text: str, table: str, key: str, value) -> str:
         scalar = '"%s"' % str(value).replace('\\', '\\\\').replace('"', '\\"')
     lines = text.splitlines()
     header = '[%s]' % table
-    # Table '' is the top of the file, before the first header.
     start = -1 if not table else next((i for i, line in enumerate(lines) if line.strip() == header), None)
     if start is None:
         body = text if not text or text.endswith('\n') else text + '\n'
@@ -767,7 +750,6 @@ def set_config_value(text: str, table: str, key: str, value) -> str:
     return '\n'.join(lines) + ('\n' if text.endswith('\n') else '')
 
 
-# ------------------------------------------------------------------ preferences and session
 def say(text: str) -> str:
     """One of AsciiWm's own sentences in the language chosen in Settings, for messages from outside a window."""
     try:
@@ -862,8 +844,8 @@ def bar_ascii() -> bool:
 
 
 BAR_SIDES = {'top': 'Top', 'bottom': 'Bottom', 'left': 'Left', 'right': 'Right'}
-BAR_ROOM = 58  # px a bar at the top or bottom takes from the view, its margin included
-BAR_SIDE_ROOM = 70  # the same for one at the left or right
+BAR_ROOM = 58
+BAR_SIDE_ROOM = 70
 
 
 def bar_side() -> str:
@@ -901,7 +883,7 @@ def choose(title: str, rows=None, prompt: str = 'Type to search', wide: int = 54
         env['LD_PRELOAD'] = ':'.join(p for p in (layer, env.get('LD_PRELOAD')) if p)
         got = sp.run(['/usr/bin/python3', str(root()/'widgets/menu.py'), '--list'], text=True, stdout=sp.PIPE, env=env,
                      input=json.dumps({'title': title, 'rows': rows, 'prompt': prompt}))
-        if got.returncode in (0, 2) or got.returncode < 0:  # 2: closed without a choice
+        if got.returncode in (0, 2) or got.returncode < 0:
             return _chosen(got.stdout, rows) if got.returncode == 0 else None
     cmd = ['fuzzel', '--dmenu', '--config=/dev/null', f'--prompt={prompt}  ', f'--width={wide}',
            f'--lines={min(15, len(rows or []))}', '--font=monospace:size=11',
@@ -945,7 +927,6 @@ def session_widgets(st: dict) -> dict:
     return found
 
 
-# ------------------------------------------------------------------ places and layouts
 def places() -> dict:
     """Saved views: {name: {'camera': [x, y], 'zoom': z}}."""
     got = read_json(awm_state() / 'places.json', {})
@@ -957,7 +938,6 @@ def save_places(items: dict) -> None:
     write_json(awm_state() / 'places.json', items)
 
 
-# ------------------------------------------------------------------ signs
 SIGN_COLOURS = ('#86e0d1', '#ffc27a', '#8fb8ff', '#ff8fa3', '#b9a1ff', '#9be08a')
 
 
@@ -1021,7 +1001,6 @@ def match_layout(wanted: list, live: list) -> list:
     return out
 
 
-# ------------------------------------------------------------------ settings backups
 def backups() -> list:
     """Newest first."""
     return sorted((awm_state() / 'backups').glob('*.toml'), reverse=True)
@@ -1063,7 +1042,6 @@ def restore_config(path: Path) -> bool:
     return True
 
 
-# ------------------------------------------------------------------ scenes
 def scenes_dir() -> Path:
     p = awm_state() / 'scenes'
     p.mkdir(parents=True, exist_ok=True)
@@ -1177,7 +1155,6 @@ def match_scene(saved: list[dict], current: list[dict]) -> tuple[list[tuple[dict
     return matched, missing, extra
 
 
-# ------------------------------------------------------------------ notes and todo
 def notes_path() -> Path:
     return awm_state() / 'notes.json'
 
@@ -1243,7 +1220,6 @@ def add_todo(text: str) -> dict:
     return it
 
 
-# ------------------------------------------------------------------ widget pid helpers
 def widget_pid_path(name: str) -> Path:
     import hashlib
     namespace = hashlib.sha256(os.fsencode(root())).hexdigest()[:16]
@@ -1293,7 +1269,6 @@ def find_widget_window(name: str, st: dict | None = None) -> dict | None:
     return widget_running(name, st)
 
 
-# ------------------------------------------------------------------ placement
 def widget_target(name: str, st: dict | None = None) -> tuple[float, float]:
     """Where a new widget should sit: display widgets on a left rail,
     interactive ones in the emptiest spot near the view centre."""
@@ -1306,11 +1281,10 @@ def widget_target(name: str, st: dict | None = None) -> tuple[float, float]:
     bar_l, bar_t, bar_r, bar_b = (n / z for n in bar_room(st))
 
     if name in ('clock', 'sessions', 'sysmon'):
-        # left rail, top down, in the order the three are listed
         rail = ['clock', 'sessions', 'sysmon']
         top = first = max(30, bar_t)
         left = max(34, bar_l)
-        for card in rail:  # a second column where the screen is not high enough for one
+        for card in rail:
             cw, ch = WIDGET_SIZES[card]
             if top > first and top + ch > 2 * hh - bar_b:
                 left, top = left + max(WIDGET_SIZES[c][0] for c in rail) + 16, first
@@ -1319,11 +1293,7 @@ def widget_target(name: str, st: dict | None = None) -> tuple[float, float]:
             top += ch + 16
         return round(cx - hw + left + w / 2), round(cy + hh - top - h / 2)
 
-    # interactive: scan a grid for the least overlap, prefer above-centre
     ws = windows(st)
-    # Leave room for four small cards without moving previously placed windows.
-    # At 100% the cells fit even on a 1440x900 canvas. On smaller outputs
-    # clamp to the visible rectangle and prefer unobstructed positions.
     if name in CARDS:
         def rank(point):
             x, y = point

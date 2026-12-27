@@ -1,7 +1,4 @@
 {
-    // Minimal white-on-black touch bar: keyboard toggle left; wifi/volume/battery/clock right.
-    // Launch with:
-    //   waybar -c ~/.config/waybar/touchbar.jsonc -s ~/.config/waybar/touchbar.css
     "layer": "top",
     "position": "bottom",
     "height": 52,
@@ -18,7 +15,6 @@
     },
 
     "network": {
-        // icon only; tap toggles the % inline, hover shows it in the tooltip
         "format-wifi": "{icon}",
         "format-ethernet": "󰈁",
         "format-disconnected": "󰤭",
@@ -38,9 +34,6 @@
     },
 
     "battery": {
-        // format-icons keyed by status: "charging" gives a lightning ramp that still
-        // tracks capacity. Driving charge state through the icon (not a format-charging
-        // string) keeps format-alt working, so tap-to-reveal fires while charging too.
         "format": "{icon}",
         "format-alt": "{icon}  {capacity}%",
         "format-icons": {

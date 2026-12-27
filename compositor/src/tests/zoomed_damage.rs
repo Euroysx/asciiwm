@@ -1,15 +1,3 @@
-//! Idle-frame damage of a real window drawn through the compositor's own
-//! element path and smithay's damage tracker, on a surfaceless GL context.
-//!
-//! The tracker skips what an element declares opaque, so an opaque region
-//! larger than the pixels really covered leaves stale ones behind. The
-//! scenarios at the end draw a window moving or resizing over another through
-//! one tracker and one buffer, as a backend does, and compare each frame with a
-//! full redraw of the same elements.
-//!
-//! `#[ignore]`d out of the default lane (needs Mesa's surfaceless EGL,
-//! self-skipping when that is missing); each scenario takes [`gl::lock`] first.
-
 use image::RgbaImage;
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::damage::OutputDamageTracker;
@@ -25,11 +13,6 @@ use super::{Fixture, PositionOfI32, gl, map_window, window_by_app_id};
 const OUTPUT: (i32, i32) = (1920, 1080);
 const WINDOW: (u16, u16) = (400, 300);
 
-/// Nothing opaque sits beneath the window, so its own opaque regions, rounded
-/// corner bands included, are the only ones the tracker sees. The radius is pinned
-/// because the band height follows it: a changed default could stop the bands
-/// collapsing at the zoom under test and leave nothing to catch. The shadow is off
-/// so it can't add damage of its own.
 const CONFIG: &str = r#"
 [background]
 type = "none"
@@ -50,9 +33,6 @@ fn compose(f: &mut Fixture, output: &Output) -> Vec<crate::render::OutputRenderE
     elements
 }
 
-/// A fixture with `renderer` installed and an opaque window mapped, the view
-/// parked at `zoom` with the window centred, then moved by `camera_shift`
-/// canvas px.
 fn opaque_window_in_view(
     renderer: GlesRenderer,
     zoom: f64,
@@ -66,7 +46,6 @@ fn opaque_window_in_view(
     let surface = map_window(&mut f, client, "opaque", WINDOW);
     f.client(client)
         .set_opaque_region(&surface, &[(0, 0, WINDOW.0 as i32, WINDOW.1 as i32)]);
-    // smithay rebuilds a surface's opaque regions only when a new buffer arrives.
     let window = f.client(client).window(&surface);
     window.attach_new_buffer();
     window.commit();
@@ -107,11 +86,6 @@ fn has_csd_window(elements: &[crate::render::OutputRenderElements]) -> bool {
         .any(|element| matches!(element, crate::render::OutputRenderElements::CsdWindow(_)))
 }
 
-/// Map an opaque window, park the view at `zoom` with the window centred, and
-/// draw an age-0 frame followed by an idle age-1 frame. Returns the idle frame's
-/// damage rects and whether the window's content was composed as a plain
-/// `CsdWindow`: an animated one reports no opaque regions, so there would be no
-/// band to re-damage and an empty result would prove nothing.
 fn damage_of_two_frames(
     renderer: GlesRenderer,
     zoom: f64,
@@ -160,9 +134,6 @@ fn an_idle_frame_has_no_damage_when_zoom_collapses_the_corner_bands() {
     assert_eq!(idle_damage, vec![]);
 }
 
-/// Magnified with the camera off the whole canvas px, each frame moves the
-/// window by a device-px offset. Two frames composed apart over an idle view
-/// carry the same one, so the second damages nothing.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn an_idle_magnified_frame_off_the_grid_has_no_damage() {
@@ -185,8 +156,6 @@ fn an_idle_magnified_frame_off_the_grid_has_no_damage() {
     assert_eq!(damage, None);
 }
 
-/// Opaque, non-uniform content, so a pixel left behind or drawn twice differs
-/// from the one that belongs there. `seed` tells two windows' contents apart.
 fn pattern(w: i32, h: i32, seed: u8) -> Vec<u8> {
     let mut buf = vec![0u8; (w * h * 4) as usize];
     for y in 0..h {
@@ -204,8 +173,6 @@ fn pattern(w: i32, h: i32, seed: u8) -> Vec<u8> {
     buf
 }
 
-/// [`pattern`] with the corners cut away to transparency, as a client that
-/// draws its own rounded window does.
 fn client_rounded(w: i32, h: i32, seed: u8) -> Vec<u8> {
     let mut buf = pattern(w, h, seed);
     let r = CLIENT_RADIUS;
@@ -222,15 +189,10 @@ fn client_rounded(w: i32, h: i32, seed: u8) -> Vec<u8> {
     buf
 }
 
-/// Alpha 1/255 is enough for the window to be frosted and close enough to
-/// invisible that the frost is what shows.
 fn ghost(w: i32, h: i32) -> Vec<u8> {
     super::render_pixels::solid_bgra(w, h, [0, 0, 0, 1], false)
 }
 
-/// Commit `size` worth of `pixels` on `surface`, declaring all of it opaque
-/// when `opaque`. The buffer arrives with the commit, which is what makes
-/// smithay rebuild the surface's opaque regions.
 fn commit_content(
     f: &mut Fixture,
     id: ClientId,
@@ -249,7 +211,6 @@ fn commit_content(
     f.double_roundtrip(id);
 }
 
-/// The opaque region the client declares for `content`.
 fn declared_opaque(content: Content, size: (u16, u16)) -> Vec<(i32, i32, i32, i32)> {
     let (w, h) = (i32::from(size.0), i32::from(size.1));
     match content {
@@ -293,8 +254,6 @@ fn map_content(
     surface
 }
 
-/// What a backend draws with: one tracker over one buffer that is one frame old
-/// from the second frame on.
 struct TrackedOutput {
     tracker: OutputDamageTracker,
     texture: GlesTexture,
@@ -337,8 +296,6 @@ fn draw(
     RgbaImage::from_raw(OUTPUT.0 as u32, OUTPUT.1 as u32, bytes.to_vec()).unwrap()
 }
 
-/// A window `top` over an opaque window `under`, the view parked at `zoom`
-/// with the canvas origin at the centre of the output.
 struct Scene {
     f: Fixture,
     output: Output,
@@ -355,39 +312,21 @@ const UNDER: (u16, u16) = (500, 350);
 const TOP: (u16, u16) = (240, 180);
 const CLIENT_RADIUS: i32 = 10;
 
-/// Per-channel slack at every zoom. A pixel drawn through a damage rect can come
-/// out one level from the same pixel drawn in a whole-frame pass, depending on
-/// the machine's rasterizer; the cause is not established. The content is smooth
-/// between its wrap lines (a few levels per device pixel), so a level cannot by
-/// itself expose a shift of under a pixel; what exposes stale or misplaced
-/// content is everything else the scenes draw: the windows' edges, the pattern's
-/// wrap lines (jumps of about 250 levels), the title bar, the frost and the
-/// corner check.
 const RASTER_ROUNDING: u8 = 1;
 
-/// What the top window paints.
 #[derive(Clone, Copy, PartialEq)]
 enum Content {
     Opaque,
-    /// Opaque with transparent corners, and a declared opaque region that
-    /// covers all of it.
     ClientRounded,
-    /// Opaque, with the opaque region declared as three rects that overlap each
-    /// other and between them cover all of it; the compositor rounds the
-    /// corners.
     OverlappingOpaque,
-    /// Almost invisible, in a window the config frosts.
     Ghost,
 }
 
 impl Scene {
-    /// `None` when this machine has no EGL.
     fn new(toml: &str, zoom: f64, content: Content) -> Option<Self> {
         Self::on_output(toml, None, zoom, content)
     }
 
-    /// [`Scene::new`] on an output at fractional `scale`, or with no scale of
-    /// its own at `None`.
     fn on_output(toml: &str, scale: Option<f64>, zoom: f64, content: Content) -> Option<Self> {
         let blur = content == Content::Ghost;
         let app_id = if blur { "frosted" } else { "top" };
@@ -462,8 +401,6 @@ impl Scene {
         self.f.state().stage.set_position(&top, at);
     }
 
-    /// Draw the frame through the tracker and again from nothing, and assert
-    /// they are the same picture. Returns the frame.
     fn assert_frame_matches_a_full_redraw(&mut self, what: &str) -> RgbaImage {
         let mut backend = self.f.state().backend.take().expect("a renderer");
         let renderer = backend.renderer();
@@ -521,10 +458,6 @@ impl Drop for Scene {
     }
 }
 
-/// Where the top window goes frame by frame: across the under window's corner
-/// and edges, by steps that land between device pixels at the zooms below,
-/// ending in nudges that leave the window's new corners on pixels its old body
-/// covered.
 const MOVES: [(i32, i32); 8] = [
     (-350, -230),
     (-301, -171),
@@ -536,7 +469,6 @@ const MOVES: [(i32, i32); 8] = [
     (61, 42),
 ];
 
-/// The device pixel `inset` px in from where canvas point `at` lands.
 fn device_pixel(scene: &Scene, at: (f64, f64), inset: u32) -> (u32, u32) {
     let os = crate::state::output_state(&scene.output);
     let x = ((at.0 - os.camera.x) * os.zoom).ceil() as u32 + inset;
@@ -544,13 +476,6 @@ fn device_pixel(scene: &Scene, at: (f64, f64), inset: u32) -> (u32, u32) {
     (x, y)
 }
 
-/// A tracker and a redraw can agree on a corner both got wrong, so the corner
-/// of a window with rounded ones is also checked against what the same frame
-/// shows once the window is gone: the window beneath. The sample lies within a
-/// device pixel of the corner's anti-aliased rim, where another GL
-/// implementation may round a level or two apart; a corner left stale, or
-/// culled by an over-claimed opaque region, is transparent black or tens of
-/// levels off.
 fn assert_corner_shows_the_window_beneath(
     scene: &Scene,
     with_window: &RgbaImage,
@@ -558,9 +483,6 @@ fn assert_corner_shows_the_window_beneath(
 ) {
     let at = MOVES[MOVES.len() - 1];
     let zoom = crate::state::output_state(&scene.output).zoom;
-    // Inside the cut-away and inside what an over-claimed opaque region covers,
-    // which starts a logical pixel in from the window's edge: 1.5 logical px
-    // in, as device pixels.
     let inset = (1.5 * zoom).floor().max(1.0) as u32;
     let (x, y) = device_pixel(scene, (f64::from(at.0), f64::from(at.1)), inset);
 
@@ -580,9 +502,6 @@ fn assert_corner_shows_the_window_beneath(
     );
 }
 
-/// The window really draws what the scene is about: at canvas point `at`,
-/// inside the window and over the window beneath, the frame differs clearly
-/// from the frame without the window.
 fn assert_window_shows_at(
     scene: &Scene,
     with_window: &RgbaImage,
@@ -787,8 +706,6 @@ fn a_rounded_window_resizing_over_another_leaves_no_stale_pixels() {
     }
 }
 
-/// The compositor cuts the rounded corners out of what the client declares
-/// opaque, and a client may declare it as several overlapping rects.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_rounded_window_with_overlapping_opaque_rects_moving_over_another_leaves_no_stale_pixels() {
@@ -799,20 +716,15 @@ fn a_rounded_window_with_overlapping_opaque_rects_moving_over_another_leaves_no_
     assert_moving_window_matches_full_redraws(&mut scene);
 }
 
-/// [`ROUNDED`] with a canvas of `size` and a line of `color`.
 fn bordered(size: &str, color: &str) -> String {
     format!("{ROUNDED}\n[canvas]\nsize = {size}\n\n[canvas.outline]\ncolor = \"{color}\"\n")
 }
 
 fn reload(scene: &mut Scene, toml: &str) {
     scene.f.state().reload_config_from_contents(toml);
-    // The headless fixture has no backend to drain a queued mode intent.
     scene.f.state().pending_mode_changes.clear();
 }
 
-/// The void and the line move with the camera and with the rect, and a
-/// recoloured line repaints, with no stale pixels left behind. Every config
-/// carries the output's `scale`, so a reload keeps it.
 fn assert_the_edge_leaves_no_stale_pixels(scale: Option<f64>, zoom: f64) {
     let outputs = scale
         .map(|s| format!("\n[[outputs]]\nname = \"HEADLESS-1\"\nscale = {s}\n"))
@@ -866,8 +778,6 @@ fn the_void_and_the_line_leave_no_stale_pixels_at_a_fractional_scale_and_zoomed_
     assert_the_edge_leaves_no_stale_pixels(None, 1.5);
 }
 
-/// Reloads that each change one thing about the edge, the line's thickness,
-/// then its opacity, then `void`, repaint it with no stale pixels.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_reload_of_the_lines_thickness_or_opacity_or_of_the_void_leaves_no_stale_pixels() {
@@ -898,8 +808,6 @@ fn a_reload_of_the_lines_thickness_or_opacity_or_of_the_void_leaves_no_stale_pix
     }
 }
 
-/// The box round the windows moves under a still camera when a window off the
-/// view moves: its void and line leave no stale pixels.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn the_void_leaves_no_stale_pixels_as_the_windows_box_moves_under_a_still_camera() {
@@ -930,8 +838,6 @@ fn the_void_leaves_no_stale_pixels_as_the_windows_box_moves_under_a_still_camera
     }
 }
 
-/// Whether a cell has a character depends on what is around it, so a letter the
-/// app draws, and says is all that changed, changes pixels it said nothing about.
 fn assert_typing_leaves_no_stale_characters(scale: Option<f64>, zoom: f64) {
     let _gl = gl::lock();
     let toml = "[background]\ntype = \"none\"\n[decorations]\nshadow = false\n\
@@ -984,7 +890,6 @@ fn typing_over_characters_leaves_no_stale_ones_at_a_fractional_scale() {
     assert_typing_leaves_no_stale_characters(Some(1.5), 1.0);
 }
 
-/// An idle app commits nothing, so only the settings themselves can repaint it.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_reload_of_the_characters_repaints_an_idle_app() {

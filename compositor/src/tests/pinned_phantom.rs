@@ -1,29 +1,3 @@
-//! A screen-pinned window renders at a fixed screen position, always at scale
-//! 1, but its stage entry is a canvas rect sized from the window's own
-//! geometry and re-anchored only when the camera moves. At zoom != 1 that rect
-//! is a phantom on two counts: it spans `zoom` times the linear screen extent
-//! the window really occupies, and a zoom change with a stationary camera
-//! leaves its origin behind as well. Canvas-space hit-tests must skip it; the
-//! paths that genuinely need pinned coverage ask `pinned_window_under` /
-//! `pinned_element_under` in screen space instead.
-//!
-//! The hover and gesture halves of this live with their own subsystems
-//! (`hover_focus.rs`, `gesture_resize.rs`). Four consumers here read the
-//! phantom through `element_under` / `element_under_raw`: binding context, a
-//! bound `MouseAction::Action`'s raise, click-to-focus, and the touch tap. The
-//! two raises carry no pinned arm of their own — `try_pinned_button` consumes a
-//! press over a real pin before either can run — so the click scenario pins them
-//! by pinning it.
-//!
-//! That screen-space arm also answers for a pinned window's chrome, so the
-//! `resize_on_border` margin scenarios live here as well.
-//!
-//! A related but separate defect also lives here: `pinned_decoration_under`'s
-//! `Covered` answer (a pin's content or popup owns a point, but not its
-//! chrome) must stop the caller rather than fall through to
-//! `decoration_under`, which skips pins and would answer for a canvas window
-//! drawn behind the one actually there.
-
 use asciiwm::canvas::{CanvasPos, canvas_to_screen};
 use asciiwm::config::{BTN_LEFT, BTN_RIGHT, BindingContext};
 use asciiwm::stage::PinnedSite;
@@ -50,7 +24,6 @@ use super::{
     is_activated, map_popup, map_window, motion, server_surface, to_canvas, window_by_app_id,
 };
 
-/// Every window here is 400x300 so a rect test needs only its origin.
 const W: f64 = 400.0;
 const H: f64 = 300.0;
 
@@ -61,8 +34,6 @@ pinned_to_screen = true
 size = [400, 300]
 "#;
 
-/// The pin rule plus a single-finger tap, so one finger drives the tap path a
-/// 3-finger tap drives on real hardware.
 const PIN_RULE_WITH_TAP: &str = r#"
 [[window_rules]]
 app_id = "pin"
@@ -73,8 +44,6 @@ size = [400, 300]
 "1-finger-tap" = "center-window"
 "#;
 
-/// The pin rule plus a one-finger drag bound to window move. On-canvas, because
-/// a finger landing on chrome holds no surface and so starts in that context.
 const PIN_RULE_WITH_TOUCH_MOVE: &str = r#"
 [[window_rules]]
 app_id = "pin"
@@ -85,11 +54,8 @@ size = [400, 300]
 "1-finger-swipe" = "move-window"
 "#;
 
-/// evdev code, the space `key_press` reports in.
 const KEY_LEFTALT: u32 = 56;
 
-/// The pin rule with the invisible resize border switched off. No border is
-/// drawn, so nothing is left of the margin round any window.
 const PIN_RULE_NO_BORDER_RESIZE: &str = r#"
 [mouse]
 resize_on_border = false
@@ -100,10 +66,6 @@ pinned_to_screen = true
 size = [400, 300]
 "#;
 
-/// [`PIN_RULE_NO_BORDER_RESIZE`] with an 8 px border drawn round the pin and
-/// round the "canvas" window: all the option leaves of their margins, which
-/// holds the probes 4 px outside them. The pin's frame grows by the border on
-/// every side, so its content stays 400x300.
 const PIN_RULE_NO_BORDER_RESIZE_BORDERED: &str = r#"
 [mouse]
 resize_on_border = false
@@ -119,8 +81,6 @@ app_id = "canvas"
 border_width = 8
 "#;
 
-/// A smaller pin (200x150) for the chrome fall-through scenarios below, whose
-/// geometry is worked out against that exact size.
 const PIN_RULE_SMALL: &str = r#"
 [[window_rules]]
 app_id = "pin"
@@ -144,9 +104,6 @@ fn to_screen(f: &mut Fixture, canvas: Point<f64, Logical>) -> Point<f64, Logical
     canvas_to_screen(CanvasPos(canvas), camera, zoom).0
 }
 
-/// A pinned window on a 1920x1080 output, then zoom 2 without a pan. Returns
-/// the pin, the screen site it keeps rendering at, and the canvas origin its
-/// stage entry still claims.
 fn pin_then_zoom(
     f: &mut Fixture,
     id: ClientId,
@@ -155,15 +112,10 @@ fn pin_then_zoom(
     let pin = window_by_app_id(f, "pin").unwrap();
     let site = f.state().stage.pin_of(&pin).unwrap().screen_pos;
     let phantom = f.state().stage.position_of_i32(&pin).unwrap();
-    // Pins re-anchor on camera moves only, so zooming alone strands the entry.
     f.state().with_output_state(|os| os.zoom = 2.0);
     (pin, site, phantom)
 }
 
-/// Re-anchor every pin to the live view the way a camera move does, so the
-/// phantom rect's *origin* is right and only its extent is still wrong.
-/// `update_output_from_camera` re-anchors only when the camera differs from the
-/// output's cached position, so nudge it away and back.
 fn resync_pins(f: &mut Fixture) {
     let camera = f.state().camera();
     f.state()
@@ -173,9 +125,6 @@ fn resync_pins(f: &mut Fixture) {
     f.state().update_output_from_camera();
 }
 
-/// Assert `canvas` sits in the band the phantom rect claims but the pinned
-/// window does not actually cover — without this the scenarios below could pass
-/// by aiming somewhere the bug never reached.
 fn assert_phantom_band(
     f: &mut Fixture,
     site: Point<i32, Logical>,
@@ -193,10 +142,6 @@ fn assert_phantom_band(
     );
 }
 
-/// Binding context of the resize margin just outside a pinned window and just
-/// outside a canvas one, under `rules`. Zoom stays 1 so the margin is the only
-/// thing in play — the phantom rect coincides with the pin there and reaches no
-/// further than it does.
 fn margin_contexts(rules: &str) -> (BindingContext, BindingContext) {
     let mut f = Fixture::with_config(config(rules));
     f.add_output(1, (1920, 1080));
@@ -214,8 +159,6 @@ fn margin_contexts(rules: &str) -> (BindingContext, BindingContext) {
         false,
     );
 
-    // 4 px outside the left edge, halfway down: inside the 8 px margin, outside
-    // every window's own rect.
     let pinned = to_canvas(&mut f, pt(site.x as f64 - 4.0, site.y as f64 + 150.0));
     let unpinned = pt(origin.x as f64 - 4.0, origin.y as f64 + 150.0);
     (
@@ -224,9 +167,6 @@ fn margin_contexts(rules: &str) -> (BindingContext, BindingContext) {
     )
 }
 
-/// Whether the resize margin just outside a pinned window, and just outside a
-/// canvas one, hands the window pointer focus — the same two points
-/// `margin_contexts` asks the binding question about, put to the focus cascade.
 fn margin_takes_pointer_focus(rules: &str) -> (bool, bool) {
     let mut f = Fixture::with_config(config(rules));
     f.add_output(1, (1920, 1080));
@@ -259,10 +199,6 @@ fn margin_takes_pointer_focus(rules: &str) -> (bool, bool) {
     (pinned, unpinned)
 }
 
-/// Binding context 4 px above a *server-decorated* canvas window's title bar —
-/// inside the margin the frame adds above the bar, outside the bar and the
-/// content. A server frame reads its margin through its own arm, so the CSD
-/// pair above can't answer for it.
 fn ssd_margin_context(rules: &str) -> BindingContext {
     let mut f = Fixture::with_config(config(rules));
     f.add_output(1, (1920, 1080));
@@ -279,10 +215,6 @@ fn ssd_margin_context(rules: &str) -> BindingContext {
         .pointer_context(pt(origin.x as f64 + 200.0, origin.y as f64 - bar - 4.0))
 }
 
-/// Whether a left press in a canvas window's left-edge resize margin starts a
-/// compositor resize, driven through the real button dispatch. `Resizing` is
-/// seeded by `begin_client_resize` and nothing else, so this reports the resize
-/// half of the band rather than merely that some grab took the pointer.
 fn margin_press_starts_resize(rules: &str) -> bool {
     use crate::grabs::ResizeState;
     use smithay::wayland::compositor::with_states;
@@ -293,8 +225,6 @@ fn margin_press_starts_resize(rules: &str) -> bool {
     let id = f.add_client();
     map_window(&mut f, id, "canvas", (400, 300));
     let window = window_by_app_id(&mut f, "canvas").unwrap();
-    // Canvas == screen, so the margin point below is on the viewport for the
-    // pointer to reach.
     f.state().with_output_state(|os| {
         os.zoom = 1.0;
         os.camera = pt(0.0, 0.0);
@@ -323,11 +253,6 @@ fn margin_press_starts_resize(rules: &str) -> bool {
     resizing
 }
 
-/// The resize margin is compositor chrome: it yields no client pointer focus
-/// (`surface_under` and `pinned_window_under` return None so out-of-bounds pointer
-/// events are not sent to the client), but it occludes anything rendered beneath.
-/// With the option off what is left of it is the drawn border, so the second
-/// half draws one round both windows.
 #[test]
 fn the_resize_margin_takes_no_pointer_focus_whether_or_not_it_resizes() {
     assert_eq!(
@@ -342,10 +267,6 @@ fn the_resize_margin_takes_no_pointer_focus_whether_or_not_it_resizes() {
     );
 }
 
-/// The option off with no border drawn: nothing is left of the margin, so it
-/// occludes nothing. The probes of `margin_takes_pointer_focus`, each over a
-/// canvas window drawn behind: under the pin, and under the upper window,
-/// stacked below it.
 #[test]
 fn without_resize_on_border_the_window_behind_a_borderless_margin_takes_pointer_focus() {
     let mut f = Fixture::with_config(config(PIN_RULE_NO_BORDER_RESIZE));
@@ -378,7 +299,6 @@ fn without_resize_on_border_the_window_behind_a_borderless_margin_takes_pointer_
             "precondition: the window behind covers its probe"
         );
     }
-    // Mapped last, so it is the upper of the two canvas windows.
     f.state().map_window(
         StageWindow::Client(canvas.clone()),
         canvas_loc(origin),
@@ -401,9 +321,6 @@ fn without_resize_on_border_the_window_behind_a_borderless_margin_takes_pointer_
     );
 }
 
-/// The option at its default: with the border live the margin is chrome, so
-/// both answers are on-window and the point really is in the band. Paired with
-/// the scenario below, which changes only what the option is set to.
 #[test]
 fn the_live_resize_margin_binds_as_window_pinned_or_not() {
     assert_eq!(
@@ -413,8 +330,6 @@ fn the_live_resize_margin_binds_as_window_pinned_or_not() {
     );
 }
 
-/// With the option off and no border drawn nothing is left of the margin, so
-/// both points are the bare canvas they lie on.
 #[test]
 fn without_resize_on_border_a_borderless_margin_binds_as_canvas_pinned_or_not() {
     assert_eq!(
@@ -424,9 +339,6 @@ fn without_resize_on_border_a_borderless_margin_binds_as_canvas_pinned_or_not() 
     );
 }
 
-/// With `resize_on_border = false` what is left of the margin is the drawn
-/// border, and it is the window's on both paths, it just can't be dragged:
-/// the decoration channel reports it in both modes, pinned or not.
 #[test]
 fn a_drawn_border_binds_as_window_pinned_or_not() {
     assert_eq!(
@@ -436,9 +348,6 @@ fn a_drawn_border_binds_as_window_pinned_or_not() {
     );
 }
 
-/// The same for a server-decorated window, whose margin wraps the title bar as
-/// well and comes from the other arm of the geometry. With the option off the
-/// strip is the window's under its drawn border.
 #[test]
 fn a_resize_margin_above_a_server_frame_binds_as_window_either_way() {
     assert_eq!(
@@ -451,9 +360,6 @@ fn a_resize_margin_above_a_server_frame_binds_as_window_either_way() {
     );
 }
 
-/// The other half of that separation: what the option *does* gate still works.
-/// The same drawn border starts no resize, so it binds on-window without the
-/// drag following it.
 #[test]
 fn a_drawn_border_starts_no_resize() {
     assert!(
@@ -466,8 +372,6 @@ fn a_drawn_border_starts_no_resize() {
     );
 }
 
-/// With the option off and no border drawn, the strip above a server frame's
-/// title bar is the bare canvas it lies on.
 #[test]
 fn without_resize_on_border_the_strip_above_a_borderless_server_frame_binds_as_canvas() {
     assert_eq!(
@@ -477,8 +381,6 @@ fn without_resize_on_border_the_strip_above_a_borderless_server_frame_binds_as_c
     );
 }
 
-/// Nothing is drawn in the phantom band, so a binding there is an on-canvas
-/// binding — the stale rect must not make it read as on-window.
 #[test]
 fn binding_context_in_the_phantom_band_is_on_canvas() {
     let mut f = Fixture::with_config(config(PIN_RULE));
@@ -496,10 +398,6 @@ fn binding_context_in_the_phantom_band_is_on_canvas() {
     );
 }
 
-/// The extent half of the phantom on its own: after a camera move the entry's
-/// origin is correct again, yet a 400x300 window still claims 400x300 *canvas*
-/// units — 800x600 screen pixels at zoom 2. No amount of re-anchoring fixes
-/// the outer band; only skipping the entry does.
 #[test]
 fn binding_context_in_the_phantom_band_is_on_canvas_after_a_resync() {
     let mut f = Fixture::with_config(config(PIN_RULE));
@@ -509,8 +407,6 @@ fn binding_context_in_the_phantom_band_is_on_canvas_after_a_resync() {
     resync_pins(&mut f);
     let phantom = f.state().stage.position_of_i32(&pin).unwrap();
 
-    // Three-quarters across the phantom rect: still inside it, but well past
-    // the half that the window's real screen extent accounts for.
     let band = pt(phantom.x as f64 + 300.0, phantom.y as f64 + 225.0);
     assert_phantom_band(&mut f, site, phantom, band);
 
@@ -521,9 +417,6 @@ fn binding_context_in_the_phantom_band_is_on_canvas_after_a_resync() {
     );
 }
 
-/// The regression the screen-space arm exists to prevent: with the canvas walk
-/// skipping pinned windows, a point on the pinned window as drawn would read as
-/// bare canvas and every on-window binding over it would stop applying.
 #[test]
 fn binding_context_on_a_pinned_window_as_drawn_is_on_window() {
     let mut f = Fixture::with_config(config(PIN_RULE));
@@ -545,8 +438,6 @@ fn binding_context_on_a_pinned_window_as_drawn_is_on_window() {
     );
 }
 
-/// Click-to-focus through the real dispatch entry point: the window rendered in
-/// the phantom band takes the click, not the pin whose stale rect covers it.
 #[test]
 fn a_click_in_the_phantom_band_focuses_the_window_really_there() {
     let mut f = Fixture::with_config(config(PIN_RULE));
@@ -556,8 +447,6 @@ fn a_click_in_the_phantom_band_focuses_the_window_really_there() {
 
     map_window(&mut f, id, "under", (400, 300));
     let under = window_by_app_id(&mut f, "under").unwrap();
-    // Cover the phantom rect exactly, then re-raise the pin: the click must
-    // reach `under` by skipping the phantom, not because `under` is on top.
     f.state().map_window(
         StageWindow::Client(under.clone()),
         canvas_loc(phantom),
@@ -580,10 +469,6 @@ fn a_click_in_the_phantom_band_focuses_the_window_really_there() {
     assert!(!is_activated(&pin));
 }
 
-/// The extent half of the phantom through the click path. The origin is right
-/// again after the resync, so re-anchoring pins on every zoom — the other
-/// conceivable fix — would still leave this band claimed; only skipping the
-/// entry clears it.
 #[test]
 fn a_click_in_the_phantom_band_focuses_the_window_really_there_after_a_resync() {
     let mut f = Fixture::with_config(config(PIN_RULE));
@@ -604,8 +489,6 @@ fn a_click_in_the_phantom_band_focuses_the_window_really_there_after_a_resync() 
     f.state().raise_and_focus(&pin, serial);
     assert!(is_activated(&pin), "precondition: the pin starts focused");
 
-    // Three-quarters across the phantom rect: past the half the window's real
-    // screen extent accounts for, so no re-anchoring could reach it.
     let band = pt(phantom.x as f64 + 300.0, phantom.y as f64 + 225.0);
     assert_phantom_band(&mut f, site, phantom, band);
 
@@ -619,12 +502,6 @@ fn a_click_in_the_phantom_band_focuses_the_window_really_there_after_a_resync() 
     assert!(!is_activated(&pin));
 }
 
-/// The click path's screen-space arm, mirroring the tap one below: a press on
-/// the pinned window as drawn targets the pin, not the canvas window the walk
-/// reaches once the phantom rect is out of the way. `try_pinned_button` is the
-/// only dispatch arm that can answer here — the raise sites past it (a bound
-/// `MouseAction::Action`, the click-to-focus fallback) read `element_under`,
-/// which skips pins.
 #[test]
 fn a_click_on_a_pinned_window_as_drawn_targets_it() {
     let mut f = Fixture::with_config(config(PIN_RULE));
@@ -638,8 +515,6 @@ fn a_click_on_a_pinned_window_as_drawn_targets_it() {
         "precondition: the phantom rect must not cover the pin as drawn"
     );
 
-    // A canvas window right where the pin is drawn — visually behind it, and
-    // the only thing the canvas walk can find there.
     map_window(&mut f, id, "beneath", (400, 300));
     let beneath = window_by_app_id(&mut f, "beneath").unwrap();
     let origin = Point::from((on_pin.x as i32 - 80, on_pin.y as i32 - 70));
@@ -669,10 +544,6 @@ fn a_click_on_a_pinned_window_as_drawn_targets_it() {
     assert!(!is_activated(&beneath));
 }
 
-/// With `resize_on_border` off what is left of the margin around a pinned
-/// window is its drawn border, chrome that resizes nothing, but it still
-/// belongs to the pin — a click there must not fall through to the canvas
-/// window drawn behind the pin.
 #[test]
 fn a_click_in_a_pinned_windows_drawn_border_targets_the_pin() {
     let mut f = Fixture::with_config(config(PIN_RULE_NO_BORDER_RESIZE_BORDERED));
@@ -696,7 +567,6 @@ fn a_click_in_a_pinned_windows_drawn_border_targets_the_pin() {
         "precondition: the border still belongs to the pin"
     );
 
-    // Behind the pin's border: the only thing the canvas walk can find there.
     map_window(&mut f, id, "beneath", (400, 300));
     let beneath = window_by_app_id(&mut f, "beneath").unwrap();
     let origin = Point::from((margin_canvas.x as i32 - 80, margin_canvas.y as i32 - 70));
@@ -726,8 +596,6 @@ fn a_click_in_a_pinned_windows_drawn_border_targets_the_pin() {
     assert!(!is_activated(&beneath));
 }
 
-/// With the option off and no border drawn nothing of the pin is beside it, so
-/// a click there reaches the canvas window drawn behind and focuses it.
 #[test]
 fn without_resize_on_border_a_click_beside_a_borderless_pin_reaches_the_window_behind() {
     let mut f = Fixture::with_config(config(PIN_RULE_NO_BORDER_RESIZE));
@@ -777,9 +645,6 @@ fn without_resize_on_border_a_click_beside_a_borderless_pin_reaches_the_window_b
     assert!(!is_activated(&pin));
 }
 
-/// A press other than a bare left one on a pin's live border starts no resize,
-/// but the border is still the pin's — the press must not fall through to the
-/// canvas window drawn behind the pin either.
 #[test]
 fn a_right_press_on_a_pinned_windows_border_targets_the_pin() {
     let mut f = Fixture::with_config(config(PIN_RULE));
@@ -811,7 +676,6 @@ fn a_right_press_on_a_pinned_windows_border_targets_the_pin() {
          or this scenario would be exercising that binding instead"
     );
 
-    // Behind the pin's border: the only thing the canvas walk can find there.
     map_window(&mut f, id, "beneath", (400, 300));
     let beneath = window_by_app_id(&mut f, "beneath").unwrap();
     let origin = Point::from((margin_canvas.x as i32 - 80, margin_canvas.y as i32 - 70));
@@ -841,10 +705,6 @@ fn a_right_press_on_a_pinned_windows_border_targets_the_pin() {
     assert!(!is_activated(&beneath));
 }
 
-/// A held modifier keeps a press off the title bar's own chrome arm, so the
-/// bound move has to find its window some other way — and the bar, giving no
-/// pointer focus, must still resolve to the pin rather than to the canvas
-/// window drawn behind it.
 #[test]
 fn alt_left_on_a_pins_title_bar_moves_the_pin_not_the_window_behind() {
     let mut f = Fixture::with_config(config(PIN_RULE));
@@ -866,7 +726,6 @@ fn alt_left_on_a_pins_title_bar_moves_the_pin_not_the_window_behind() {
         "precondition: the probe point must land on the pin's title bar"
     );
 
-    // Behind the pin's bar: the only thing the canvas walk can find there.
     map_window(&mut f, id, "beneath", (400, 300));
     let beneath = window_by_app_id(&mut f, "beneath").unwrap();
     let origin = Point::from((bar_canvas.x as i32 - 80, bar_canvas.y as i32 - 70));
@@ -900,8 +759,6 @@ fn alt_left_on_a_pins_title_bar_moves_the_pin_not_the_window_behind() {
     );
 }
 
-/// A subsurface is part of the pin as drawn, but it is not the toplevel's own
-/// surface — a lookup that matches only that one finds no window for it.
 #[test]
 fn a_click_on_a_pins_subsurface_targets_the_pin() {
     let mut f = Fixture::with_config(config(PIN_RULE));
@@ -956,8 +813,6 @@ fn a_click_on_a_pins_subsurface_targets_the_pin() {
     assert!(!is_activated(&beneath));
 }
 
-/// A tap in the phantom band lands on empty canvas, so it must leave focus
-/// alone — the pin is nowhere near the finger.
 #[test]
 fn a_tap_in_the_phantom_band_does_not_take_the_pinned_window() {
     let mut f = Fixture::with_config(config(PIN_RULE_WITH_TAP));
@@ -979,8 +834,6 @@ fn a_tap_in_the_phantom_band_does_not_take_the_pinned_window() {
         "precondition: nothing but the phantom rect covers the tap point"
     );
 
-    // The recorded tap time is the control below; a double tap clears it, so
-    // pin down that it starts clear and the touch is what sets it.
     assert!(
         f.state().touch_state.last_three_finger_tap.is_none(),
         "precondition: no tap has been recorded yet"
@@ -989,8 +842,6 @@ fn a_tap_in_the_phantom_band_does_not_take_the_pinned_window() {
     touch_up(&mut f, 0);
     f.double_roundtrip(id);
 
-    // The focus assertions below are pure negatives: they would also hold if the
-    // sequence never reached the tap path. Only `apply_tap` records a tap time.
     assert!(
         f.state().touch_state.last_three_finger_tap.is_some(),
         "control: the finger's down/up must have been recognized as a tap"
@@ -1002,9 +853,6 @@ fn a_tap_in_the_phantom_band_does_not_take_the_pinned_window() {
     assert!(!is_activated(&pin));
 }
 
-/// The tap path's screen-space arm: a finger on the pinned window as drawn
-/// targets the pin, not whichever canvas window happens to sit at the same
-/// point once the phantom rect is out of the way.
 #[test]
 fn a_tap_on_a_pinned_window_as_drawn_targets_it() {
     let mut f = Fixture::with_config(config(PIN_RULE_WITH_TAP));
@@ -1018,8 +866,6 @@ fn a_tap_on_a_pinned_window_as_drawn_targets_it() {
         "precondition: the phantom rect must not cover the pin as drawn"
     );
 
-    // A canvas window right where the pin is drawn — visually behind it, and
-    // the only thing the canvas walk can find there.
     map_window(&mut f, id, "beneath", (400, 300));
     let beneath = window_by_app_id(&mut f, "beneath").unwrap();
     let origin = Point::from((on_pin.x as i32 - 80, on_pin.y as i32 - 70));
@@ -1033,8 +879,6 @@ fn a_tap_on_a_pinned_window_as_drawn_targets_it() {
         "precondition: the canvas window covers the tap point"
     );
 
-    // The recorded tap time is the control below; a double tap clears it, so
-    // pin down that it starts clear and the touch is what sets it.
     assert!(
         f.state().touch_state.last_three_finger_tap.is_none(),
         "precondition: no tap has been recorded yet"
@@ -1043,9 +887,6 @@ fn a_tap_on_a_pinned_window_as_drawn_targets_it() {
     touch_up(&mut f, 0);
     f.double_roundtrip(id);
 
-    // Touch-down already focuses what it lands on, so the assertions below would
-    // hold even if the finger's lift never resolved as a tap. Only `apply_tap`
-    // records a tap time.
     assert!(
         f.state().touch_state.last_three_finger_tap.is_some(),
         "control: the finger's down/up must have been recognized as a tap"
@@ -1057,9 +898,6 @@ fn a_tap_on_a_pinned_window_as_drawn_targets_it() {
     assert!(!is_activated(&beneath));
 }
 
-/// The tap path's chrome half: a finger on a pin's border holds no surface, so
-/// the touch-down focuses nothing and the tap has to resolve the pin itself —
-/// not the canvas window drawn behind it.
 #[test]
 fn a_tap_on_a_pins_border_targets_the_pin_not_the_window_behind() {
     let mut f = Fixture::with_config(config(PIN_RULE_WITH_TAP));
@@ -1117,11 +955,6 @@ fn a_tap_on_a_pins_border_targets_the_pin_not_the_window_behind() {
     assert!(!is_activated(&beneath));
 }
 
-/// The touch gesture grab's move picker over a pin's chrome: a one-finger drag
-/// along the pin's border moves the pin, not the canvas window drawn behind
-/// it. Driven by one finger so it reaches the picker the way a multi-finger
-/// drag does on real hardware — a finger on the bar itself would take the
-/// direct title-bar move instead.
 #[test]
 fn a_touch_move_from_a_pins_border_moves_the_pin_not_the_window_behind() {
     let mut f = Fixture::with_config(config(PIN_RULE_WITH_TOUCH_MOVE));
@@ -1131,8 +964,6 @@ fn a_touch_move_from_a_pins_border_moves_the_pin_not_the_window_behind() {
     let pin = window_by_app_id(&mut f, "pin").unwrap();
     let site = f.state().stage.pin_of(&pin).unwrap().screen_pos;
 
-    // Straight down the pin's left border: still in the band once the drag
-    // passes the dead zone and the picker runs.
     let start_screen = pt(site.x as f64 - 4.0, site.y as f64 + 100.0);
     let along_screen = start_screen + pt(0.0, 40.0);
     for probe in [start_screen, along_screen] {
@@ -1177,10 +1008,6 @@ fn a_touch_move_from_a_pins_border_moves_the_pin_not_the_window_behind() {
     );
 }
 
-/// The pin moves by the finger's exact screen travel from where the swipe was
-/// recognized (the grab anchors there, past the dead zone), whatever the camera
-/// and zoom: under a panned, zoomed view a canvas-space slip in the grab's
-/// offset would land the pin elsewhere.
 #[test]
 fn a_touch_move_of_a_pin_follows_the_finger_by_its_exact_screen_travel() {
     let mut f = Fixture::with_config(config(PIN_RULE_WITH_TOUCH_MOVE));
@@ -1209,8 +1036,6 @@ fn a_touch_move_of_a_pin_follows_the_finger_by_its_exact_screen_travel() {
     );
 }
 
-/// Map P (CSD pin, 200x150 via [`PIN_RULE_SMALL`]) and return its client-side
-/// surface (for `map_popup`) and screen site.
 fn map_small_pin(f: &mut Fixture, id: ClientId) -> (WlSurface, Point<i32, Logical>) {
     let client_surface = map_window(f, id, "pin", (200, 150));
     let pin = window_by_app_id(f, "pin").unwrap();
@@ -1218,9 +1043,6 @@ fn map_small_pin(f: &mut Fixture, id: ClientId) -> (WlSurface, Point<i32, Logica
     (client_surface, site)
 }
 
-/// A plain 100x100 client "beneath" positioned so `probe`'s canvas coordinate
-/// lands in its left resize band, mid-height — never a corner. Returns
-/// `probe`'s canvas coordinate.
 fn window_beneath(
     f: &mut Fixture,
     id: ClientId,
@@ -1238,10 +1060,6 @@ fn window_beneath(
     canvas_probe
 }
 
-/// A pinned window's own content silences its chrome walk at `probe`: the
-/// caller must stop there, not fall through to the canvas window drawn behind
-/// the pin, which is exactly what the canvas-space fallback would otherwise
-/// answer for.
 #[test]
 fn pinned_content_does_not_fall_through_to_the_window_beneath() {
     let mut f = Fixture::with_config(config(PIN_RULE_SMALL));
@@ -1249,7 +1067,6 @@ fn pinned_content_does_not_fall_through_to_the_window_beneath() {
     let id = f.add_client();
     let (_client_surface, site) = map_small_pin(&mut f, id);
 
-    // Inside P's body: content, not chrome, but still the pin's own surface.
     let probe = pt(site.x as f64 + 96.0, site.y as f64 + 75.0);
     let canvas_probe = window_beneath(&mut f, id, probe);
 
@@ -1269,8 +1086,6 @@ fn pinned_content_does_not_fall_through_to_the_window_beneath() {
         "the pin's own content owns this point; the walk must stop, not fall through"
     );
 
-    // Latch a decoration cursor on P's own left band first; an already-clear
-    // latch would hold for a caller that never touches it.
     let band = to_canvas(&mut f, pt(site.x as f64 - 4.0, site.y as f64 + 75.0));
     f.state().update_decoration_cursor(band);
     assert!(
@@ -1290,9 +1105,6 @@ fn pinned_content_does_not_fall_through_to_the_window_beneath() {
     );
 }
 
-/// The popup half of the same scenario: a pin's own popup silences its chrome
-/// walk exactly like its content does, so the caller must stop rather than
-/// fall through to the window drawn behind the pin.
 #[test]
 fn a_popup_over_a_pinned_band_does_not_fall_through_either() {
     let mut f = Fixture::with_config(config(PIN_RULE_SMALL));
@@ -1303,10 +1115,6 @@ fn a_popup_over_a_pinned_band_does_not_fall_through_either() {
     let popup_surface = map_popup(&mut f, id, &client_surface);
     grow_popup(&mut f, id, &popup_surface, (200, 100));
 
-    // The default positioner centers the 200x100 popup on P's top-left
-    // corner, so its right half laps over P's left band — the same band
-    // `popups.rs`'s `popup_over_a_pinned_parents_resize_band_is_not_a_chrome_hit`
-    // already relies on.
     let probe = pt(site.x as f64 - 4.0, site.y as f64 + 10.0);
     let canvas_probe = window_beneath(&mut f, id, probe);
 
@@ -1326,8 +1134,6 @@ fn a_popup_over_a_pinned_band_does_not_fall_through_either() {
         "the pin's own popup owns this point; the walk must stop, not fall through"
     );
 
-    // Same latch-then-clear as the content twin: the same left band, below the
-    // popup's bottom edge so P's own chrome still answers there.
     let band = to_canvas(&mut f, pt(site.x as f64 - 4.0, site.y as f64 + 75.0));
     f.state().update_decoration_cursor(band);
     assert!(
@@ -1350,10 +1156,6 @@ fn a_popup_over_a_pinned_band_does_not_fall_through_either() {
     f.double_roundtrip(id);
 }
 
-/// A pin's popup is part of the pin as drawn — the canvas counts a window's
-/// popups as its own — so a swipe starting on one moves the pin, not the
-/// canvas window behind the popup. The test popup takes no grab, like a
-/// tooltip or an autocomplete list, so nothing else claims the input first.
 #[test]
 fn a_swipe_move_from_a_pins_popup_moves_the_pin_not_the_window_behind() {
     let mut f = Fixture::with_config(config(PIN_RULE_SMALL));
@@ -1364,8 +1166,6 @@ fn a_swipe_move_from_a_pins_popup_moves_the_pin_not_the_window_behind() {
     let popup_surface = map_popup(&mut f, id, &client_surface);
     grow_popup(&mut f, id, &popup_surface, (200, 100));
 
-    // The popup is centered on P's top-left corner, so up and left of it the
-    // popup overhangs clear of P and its margin.
     let probe = pt(site.x as f64 - 50.0, site.y as f64 - 20.0);
     let canvas_probe = to_canvas(&mut f, probe);
 
@@ -1414,13 +1214,8 @@ fn a_swipe_move_from_a_pins_popup_moves_the_pin_not_the_window_behind() {
     f.double_roundtrip(id);
 }
 
-/// A drawn border belongs to its pin, whatever is drawn beneath it. The upper
-/// pin's border here lies over the lower pin's title bar: a bound drag there is
-/// the upper pin's, exactly as it is over the lower pin's content.
 #[test]
 fn alt_left_on_a_pins_drawn_border_over_a_lower_pins_bar_moves_the_upper_pin() {
-    // The upper frame grows by its 8 px border on every side, so its content
-    // stays 400x300.
     let mut f = Fixture::with_config(config(
         r#"
 [mouse]
@@ -1460,8 +1255,6 @@ border_width = 8
 
     map_window(&mut f, id, "upper", (400, 300));
     let upper = window_by_app_id(&mut f, "upper").unwrap();
-    // The upper pin's bottom edge on the top of the lower pin's bar, so its
-    // 8 px bottom border covers the bar's top 8 px.
     let upper_site = PinnedSite {
         output: lower_site.output.clone(),
         screen_pos: lower_site.screen_pos - Point::from((0, bar + 300)),
@@ -1497,8 +1290,6 @@ border_width = 8
     );
 }
 
-/// With the option off and no border drawn nothing of the upper pin lies over
-/// the lower pin's title bar, so a bound drag there is the lower pin's.
 #[test]
 fn without_resize_on_border_alt_left_beside_a_borderless_pin_drags_the_lower_pin_drawn_there() {
     let mut f = Fixture::with_config(config(
@@ -1525,8 +1316,6 @@ size = [400, 300]
     map_window(&mut f, id, "upper", (400, 300));
     let upper = window_by_app_id(&mut f, "upper").unwrap();
 
-    // The upper pin's bottom edge on the top of the lower pin's bar, the probe
-    // 4 px below it: in the 8 px margin the option on would give the upper pin.
     let bar = f.state().config.decorations.title_bar_height;
     let lower_site = f.state().stage.pin_of(&lower).unwrap().clone();
     let upper_site = PinnedSite {
@@ -1573,30 +1362,19 @@ size = [400, 300]
     );
 }
 
-/// The `Miss` non-vacuity guard: a pin exists on the output, but nowhere near
-/// this canvas window's own resize band, so the band must still answer from
-/// the canvas walk. Without this, the whole fix could have been "a pinned
-/// window's presence silences chrome everywhere," which would also make the
-/// `Covered` tests above pass.
 #[test]
 fn chrome_beside_every_pin_still_answers_from_the_canvas() {
     let mut f = Fixture::with_config(config(PIN_RULE_SMALL));
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
-    // Via the helper: its `pin_of` unwrap is what keeps this test from passing
-    // vacuously if the rule ever stopped pinning, since an unpinned "pin" would
-    // make the walk return `Miss` from its `has_pinned` guard alone.
     let (_client_surface, _site) = map_small_pin(&mut f, id);
 
-    // A canvas origin the fixture camera leaves far outside the output's screen
-    // rect, so no pin's screen site could ever reach it.
     map_window(&mut f, id, "canvas", (400, 300));
     let window = window_by_app_id(&mut f, "canvas").unwrap();
     let origin = Point::from((5000, 5000));
     f.state()
         .map_window(StageWindow::Client(window), canvas_loc(origin), false);
 
-    // 4px outside the left edge, mid-height: inside the resize border.
     let probe = pt(origin.x as f64 - 4.0, origin.y as f64 + 150.0);
 
     f.state().update_decoration_cursor(probe);
@@ -1611,9 +1389,6 @@ fn chrome_beside_every_pin_still_answers_from_the_canvas() {
     );
 }
 
-/// The touch twin of `pinned_content_does_not_fall_through_to_the_window_beneath`:
-/// a finger on a pinned window's resize band must not start a drag on an SSD
-/// window's title bar drawn behind the pin.
 #[test]
 fn a_tap_on_a_pinned_resize_band_does_not_move_the_window_beneath() {
     let mut f = Fixture::with_config(config(PIN_RULE_SMALL));
@@ -1621,13 +1396,9 @@ fn a_tap_on_a_pinned_resize_band_does_not_move_the_window_beneath() {
     let id = f.add_client();
     let (_client_surface, site) = map_small_pin(&mut f, id);
 
-    // P's left band, mid-height.
     let probe = pt(site.x as f64 - 4.0, site.y as f64 + 75.0);
     let canvas_probe = to_canvas(&mut f, probe);
 
-    // A plain CSD "beneath" would offer the canvas walk only a resize border,
-    // which it discards anyway — so this has to be SSD for the fall-through to
-    // be observable at all.
     map_window(&mut f, id, "beneath", (100, 100));
     let window = window_by_app_id(&mut f, "beneath").unwrap();
     give_ssd(&mut f, &window);
@@ -1660,8 +1431,6 @@ fn a_tap_on_a_pinned_resize_band_does_not_move_the_window_beneath() {
     touch_up(&mut f, 0);
 }
 
-/// An SSD pin's padding strip right of the close button is chrome too,
-/// mirroring `suspended_bar_right_pad_strip_is_chrome` and its client-SSD twin.
 #[test]
 fn pinned_bar_right_pad_strip_is_chrome() {
     let mut f = Fixture::with_config(config(PIN_RULE_SMALL));
@@ -1671,8 +1440,6 @@ fn pinned_bar_right_pad_strip_is_chrome() {
     let pin = window_by_app_id(&mut f, "pin").unwrap();
     give_ssd(&mut f, &pin);
 
-    // A point in the 8px strip right of the close button, within the bar
-    // band: x in [site.x+200-8, site.x+200), y in [site.y-25, site.y).
     let strip = pt(site.x as f64 + 200.0 - 4.0, site.y as f64 - 13.0);
 
     assert!(
@@ -1684,8 +1451,6 @@ fn pinned_bar_right_pad_strip_is_chrome() {
     );
 }
 
-/// A fullscreen window covers a pin on its output entirely: the resize margin
-/// around the pin must yield to it exactly as the pin's content and chrome do.
 #[test]
 fn a_pins_resize_margin_does_not_punch_through_a_fullscreen_window() {
     let mut f = Fixture::with_config(config(PIN_RULE));

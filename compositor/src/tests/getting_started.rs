@@ -1,7 +1,3 @@
-//! A walk through `docs/getting-started.md`: each test does what one numbered
-//! section tells the reader to do, on the default config, and checks what the
-//! section promises. A failure quotes the sentence it stands for.
-
 use std::fmt::Display;
 
 use smithay::desktop::Window;
@@ -35,10 +31,8 @@ use super::{
     pointer_focus, server_surface, settle, window_by_app_id,
 };
 
-/// `Mod` is the Super key.
 const MOD: u32 = KEY_LEFTMETA;
 
-/// Each arrow key, its name, and the way it points on the canvas, y down.
 const ARROWS: [(u32, &str, (f64, f64)); 4] = [
     (KEY_UP, "Up", (0.0, -1.0)),
     (KEY_DOWN, "Down", (0.0, 1.0)),
@@ -73,8 +67,6 @@ fn press_and_settle(f: &mut Fixture, keys: &[u32]) {
     settle(f);
 }
 
-/// Answer the last configure as a client does. A 0x0 one leaves the size to
-/// the client, which keeps the size it has.
 fn adopt(f: &mut Fixture, id: ClientId, surface: &WlSurface) {
     f.double_roundtrip(id);
     let last = f.client(id).window(surface).configures_received.last();
@@ -112,7 +104,6 @@ fn view(f: &mut Fixture) -> (Point<f64, Logical>, f64) {
     (f.state().camera(), f.state().zoom())
 }
 
-/// Puts `at` in the middle of the screen at `zoom`.
 fn look_at(f: &mut Fixture, at: Point<f64, Logical>, zoom: f64) {
     let vc = f.state().usable_center_screen();
     park_view(f, at - vc.downscale(zoom), zoom);
@@ -163,7 +154,6 @@ fn section_1_starting() {
 
 #[test]
 fn section_2_opening_windows() {
-    // A real terminal cannot start here: the spawn is recorded instead.
     let _spawns = capture_spawns();
     let mut f = started();
     let env = f.state().config.child_env.clone();
@@ -202,7 +192,6 @@ fn section_2_opening_windows() {
         format_args!("the middle of the view is at {mid:?}, the second window at {b:?}"),
     );
 
-    // An app that can be started again, which a put-away would leave a stand-in for.
     let entries = TempDir::new();
     inject_cache(&mut f, &entries, &["second"]);
     combo(&mut f, &[MOD, KEY_Q]);
@@ -281,7 +270,6 @@ fn section_3_moving_around() {
         );
     }
 
-    // Far from the other window, so the two are not one cluster.
     let on_first = center(&mut f, &first);
     look_at(&mut f, on_first, 1.0);
     let grip = screen_of(&mut f, on_first);
@@ -306,7 +294,6 @@ fn section_3_moving_around() {
         );
     }
 
-    // Alone on the canvas, so no neighbour stops a step.
     let mut f = started();
     let (id, surface, window) = open(&mut f, "window", (400, 300));
 
@@ -552,8 +539,6 @@ fn section_4_finding_the_way_back() {
     look_at(&mut f, near_c, 0.8);
     let on_a = center(&mut f, &a);
     click(&mut f, &mouse, on_a, BTN_LEFT);
-    // Away from the clicked window, so `Mod+C` can't pass by going to the one
-    // under the pointer.
     let on_c = center(&mut f, &c);
     pointer_to(&mut f, &mouse, on_c);
     press_and_settle(&mut f, &[MOD, KEY_C]);
@@ -586,7 +571,6 @@ fn section_4_finding_the_way_back() {
         ),
     );
 
-    // The page names no key for pinning or fullscreen.
     click(&mut f, &mouse, at, BTN_LEFT);
     f.state().execute_action(&Action::TogglePinToScreen);
     let pinned = |f: &mut Fixture| {
@@ -679,10 +663,8 @@ fn section_5_locking_and_quitting() {
         let mut f = Fixture::new();
         f.state().session_store.path = Some(path.clone());
         f.add_output(1, (1920, 1080));
-        // A window comes back only if its app can be started again.
         inject_cache(&mut f, &entries, &["term"]);
         let (id, _, term) = open(&mut f, "term", (400, 300));
-        // The write a second after the opening, so the view's write is on the 5 s interval.
         f.state().session_store_write_now();
 
         combo(&mut f, &[MOD, KEY_L]);
@@ -706,15 +688,12 @@ fn section_5_locking_and_quitting() {
             "test setup: the app has the keyboard"
         );
         keys(&mut f, id);
-        // Checked last before the quit: a round-trip runs timers, and a write
-        // that fired would leave nothing for Quit to save.
         assert!(
             f.state().session_store_debounce_remaining().is_some(),
             "test setup: the view's write is pending"
         );
 
         combo(&mut f, &[MOD, KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_Q]);
-        // The loop's stop flag is not observable here; what Quit does first is.
         let pending = f.state().session_store_debounce_remaining();
         promise(
             pending.is_none(),
@@ -730,10 +709,8 @@ fn section_5_locking_and_quitting() {
         (left_at, place)
     };
 
-    // The next start: a second compositor on the same session file.
     let mut f = Fixture::new();
     f.state().session_store.path = Some(path);
-    // Before the monitor, as at a real start: it connects with its saved view.
     f.state().load_session();
     f.hotplug_output(1, (1920, 1080));
     let back = view(&mut f);

@@ -20,12 +20,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import awmlib as dl
 import lang
 
-KEYS = 'asdfghjklqwe'  # one per tile: grid_size() allows up to 4 x 3
+KEYS = 'asdfghjklqwe'
 MODE = 'mission' if '--mission' in sys.argv else 'jump'
 
 
 def targets(st):
-    # A stable snapshot: opening/closing another app must not reassign a letter.
     cards = {'awm-' + name for name in dl.WIDGET_NAMES}
     return sorted((w for w in st.get('windows', []) if w.get('id') is not None
                    and not w.get('is_widget') and not w.get('suspended')
@@ -49,7 +48,6 @@ def mission_cols(count, limit, width, height):
 
 
 def thumbnail(w, sock, longest=300):
-    # Only explicit requests use the compositor capture API. Never write a file.
     scale = min(1, longest / max(1, *(w.get('size') or (300, 160))))
     try:
         result = sp.run([dl.root()/'asciiwm', 'msg', 'screenshot', '--scale', str(scale),
@@ -116,7 +114,7 @@ class Jump:
         LS.set_exclusive_zone(self.win, -1)
         LS.set_keyboard_mode(self.win, LS.KeyboardMode.EXCLUSIVE)
         css = Gtk.CssProvider()
-        import chars  # after the layer shell, which must load before GTK
+        import chars
         fancy = dl.cards_ascii()
         self.lib = lib = chars.painter() if fancy else None
         css.load_from_string(CSS + (chars.PANEL if fancy else ''))
@@ -227,7 +225,6 @@ class Jump:
             card.append(row)
             if self.previews:
                 picture = self.picture() if self.lib else Gtk.Picture(can_shrink=True, alternative_text='Window preview')
-                # Don't let a portrait or late-loading texture resize/reposition tiles.
                 frame = Gtk.Overlay()
                 frame.set_size_request(1, 88)
                 frame.set_vexpand(self.mode == 'mission')
@@ -299,7 +296,6 @@ if __name__ == '__main__':
     sock = dl.ipc_socket()
     if not sock or dl.display_name() != os.environ.get('WAYLAND_DISPLAY'):
         sys.exit('Start Window Jump inside AsciiWm')
-    # One shared lock: jump and mission are the same overlay, never both at once.
     with dl.widget_pid_path('jump').with_suffix('.lock').open('a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -314,7 +310,6 @@ if __name__ == '__main__':
             if dl.read_pid(MODE) == os.getpid():
                 dl.clear_pid(MODE)
     if chosen is not None:
-        # Unmap the exclusive layer before giving the client keyboard focus.
         now = targets(dl.state() or {})
         if any(all(w.get(k) == chosen.get(k) for k in ('id', 'pid', 'app_id')) for w in now):
             os.execl(dl.root()/'awm', 'awm', 'fit', '--id', str(chosen['id']))

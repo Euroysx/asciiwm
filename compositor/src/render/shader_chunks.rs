@@ -1,13 +1,3 @@
-//! Chunked shader-bake background. Bakes a static `u_camera`-only GLSL shader
-//! into canvas-aligned GPU-texture chunks on demand, so panning samples cached
-//! textures instead of re-running the fragment shader every frame.
-//!
-//! Mirrors the pyramidal-TIFF chunked path ([`super::tile_chunks`]) — same LOD
-//! pyramid, same `PixelSnapRescaleElement` display, same LRU eviction — but the
-//! per-chunk source is a *synchronous GPU bake* of the shader, not a decoded
-//! TIFF tile. The shader is an infinite function of canvas position, so there's
-//! no worker pool, no wrap instances, and no finite-image clipping.
-
 use std::collections::{HashMap, HashSet};
 
 use smithay::backend::allocator::Fourcc;
@@ -31,41 +21,20 @@ use super::elements::{
 use super::renderer::AsciiRenderer;
 use super::tile_chunks::{ChunkMeta, evict_lru_to_budget, exact_chunk_span, pick_lod};
 
-/// LOD-0 chunk span in canvas units (= LOD-0 image pixels). Matches the TIFF
-/// path's LOD-0 target so visible-chunk counts per viewport stay comparable.
 const BASE_CHUNK_CANVAS: i32 = 1024;
 
-/// Number of LOD levels. LOD k spans `BASE << k` canvas units, so LOD 7 reaches
-/// zoom ≈ 1/128 — past asciiwm's practical zoom-out.
 const N_LODS: u32 = 8;
 
-/// Fine-refinement bakes per frame. The resident coarse cover (see
-/// [`ShaderChunkCache::render_elements`]) is baked unbudgeted, but it's the
-/// coarsest LOD so it's baked once and reused across pans; this caps only the
-/// sharp target-LOD bakes so a fast pan can't stall a frame. Tuned via Tracy.
 const BAKE_BUDGET: usize = 2;
 
-/// One-shot bake cap on the frame the target LOD changes. Baking only
-/// `BAKE_BUDGET` of the freshly-unbaked LOD leaves the viewport blur-popping
-/// through the coarse cover for several frames; this sharpens a normal new LOD
-/// in one frame. Still bounded so a pathologically large visible set (8K /
-/// fractional scale) degrades to a 2-frame fill, not a synchronous GPU stall.
 const LOD_SWITCH_BAKE_BUDGET: usize = 16;
 
-/// Apron width, in baked texels, added on every side of a chunk. Display-time
-/// bilinear sampling reaches at most one texel past the sampled point, so a
-/// 1-texel apron of true neighbor-continuation pixels is enough to stop edge
-/// clamping — the source of visible inter-chunk seams.
 const APRON_TEXELS: i32 = 1;
 
 fn bake_px_for(output_scale: f64) -> i32 {
     ((BASE_CHUNK_CANVAS as f64) * output_scale).round().max(1.0) as i32
 }
 
-/// Padded-bake dimensions for a chunk: `(area_canvas, fbo_texels, apron_canvas)`
-/// — the padded canvas span the shader renders into, the square texture it lands
-/// in, and the per-side border width. `apron_canvas` rounds up so the apron is
-/// always ≥ one full texel even when `scale < 1` at coarse LODs.
 fn apron_dims(chunk_size: i32, bake_px: i32) -> (i32, i32, i32) {
     let scale = bake_px as f64 / chunk_size as f64;
     let apron_canvas = ((APRON_TEXELS as f64 / scale).ceil() as i32).max(1);
@@ -74,11 +43,6 @@ fn apron_dims(chunk_size: i32, bake_px: i32) -> (i32, i32, i32) {
     (area_canvas, fbo_texels, apron_canvas)
 }
 
-/// Interior crop (the `chunk_size` region) of an apron-padded bake, in buffer
-/// (texel) coords — the sub-rect the displayed chunk actually samples. Returned
-/// as fractional texels so the interior maps to `[origin, origin + chunk_size]`
-/// exactly regardless of `fbo_texels` rounding, and identically for every chunk
-/// at a LOD (so the only residual is a shared sub-texel offset, never a seam).
 fn interior_src(chunk_size: i32, bake_px: i32) -> Rectangle<f64, Buffer> {
     let (area_canvas, fbo_texels, apron_canvas) = apron_dims(chunk_size, bake_px);
     let texels_per_canvas = fbo_texels as f64 / area_canvas as f64;
@@ -96,41 +60,20 @@ fn interior_src(chunk_size: i32, bake_px: i32) -> Rectangle<f64, Buffer> {
 
 pub struct ShaderChunkCache {
     shader: GlesPixelProgram,
-    /// The shader's camera period, where it is known; see [`shader_camera`].
     period: Option<Size<f64, Logical>>,
     chunk_bg_shader: GlesTexProgram,
-    /// Per-LOD chunk span in canvas units: `BASE << lod`.
     chunk_canvas_sizes: Vec<i32>,
-    /// Baked-texture resolution per chunk = `BASE * output_scale` (1:1 device
-    /// pixels at each LOD's native zoom). Constant across LODs.
     bake_px: i32,
     chunks: HashMap<(u32, i64, i64), GlesTexture>,
     chunk_elements: HashMap<(u32, i64, i64), TileShaderElement>,
     chunk_meta: HashMap<(u32, i64, i64), ChunkMeta>,
-    /// The shader drawn live, with the `u_camera` it last pushed, for a view
-    /// whose chunks could not be placed exactly (see [`Self::render_elements`]).
     live: Option<(PixelShaderElement, (f32, f32))>,
     vram_bytes: u64,
-    /// LRU ceiling in bytes (`[background] cache_budget_mb`). Each chunk is
-    /// `bake_px² * 4` bytes (~4 MB at scale 1.0).
     vram_budget_bytes: u64,
     frame_counter: u64,
-    /// True while any visible target-LOD chunk is still unbaked. Drives the
-    /// udev loop to re-fire so refinement completes without external damage
-    /// (mirrors the TIFF path's `has_pending_loads`).
     pending: bool,
-    /// True when the visible working set alone exceeds the budget: fine refine
-    /// is skipped (coarse cover only) so the cache stays blurry but stable
-    /// instead of thrash-evicting visible chunks every frame. Tracked so the
-    /// transition logs once, not per frame.
     degraded: bool,
-    /// `target_lod` from the previous frame, to detect LOD switches. The
-    /// `BAKE_BUDGET` throttle paces *pan* (new chunks revealed continuously); a
-    /// LOD switch reveals a small viewport-bounded set once, so it gets the
-    /// larger one-shot `LOD_SWITCH_BAKE_BUDGET` instead.
     last_target_lod: Option<u32>,
-    /// [`Self::shrink`] already ran for the current fullscreen session. The
-    /// caller fires it per frame, not once on entry.
     shrunk: bool,
 }
 
@@ -167,16 +110,6 @@ impl ShaderChunkCache {
         self.bake_px == bake_px_for(output_scale)
     }
 
-    /// Free the sharp per-LOD bakes while a fullscreen window occludes the
-    /// canvas, keeping the coarsest-LOD cover — that cover is the never-blank
-    /// floor (the role `fallback_texture` plays on the TIFF path), so the exit
-    /// frame draws a resident background and refines from it at `BAKE_BUDGET`
-    /// instead of baking a cold cache.
-    ///
-    /// Retaining bakes across fullscreen is only safe because `bake_px` is fixed
-    /// at construction from the output scale, and every output change goes
-    /// through `RenderCache::output_geometry_changed`, which drops the cache
-    /// when the scale it was baked for is gone.
     pub fn shrink(&mut self) {
         if self.shrunk {
             return;
@@ -187,12 +120,7 @@ impl ShaderChunkCache {
         self.chunk_elements
             .retain(|(lod, _, _), _| *lod == coarsest);
         self.vram_bytes = retain_lod_meta(&mut self.chunk_meta, coarsest);
-        // Left true, this marks the output dirty every vblank for the whole
-        // fullscreen session — and nothing runs to clear it, since the bake
-        // loop that owns the flag is skipped while fullscreen.
         self.pending = false;
-        // `last_target_lod` survives so the exit frame claims BAKE_BUDGET rather
-        // than the one-shot LOD_SWITCH_BAKE_BUDGET a cold cache would.
     }
 
     fn n_lods(&self) -> u32 {
@@ -207,23 +135,10 @@ impl ShaderChunkCache {
         self.pending
     }
 
-    /// Bake chunk `(lod, cx, cy)` into a texture by rendering the shader once
-    /// with the `size` uniform = the chunk's (apron-padded, see [`apron_dims`])
-    /// canvas span and `u_camera` = its top-left canvas position, through
-    /// [`shader_camera`] as the live shader's is. Goes through the same
-    /// `PixelShaderElement` draw path as the live shader, so baked pixels match
-    /// live output exactly. On GPU failure the chunk is left uncached, so the
-    /// coarse-to-fine resolve falls back to a coarser LOD.
     fn bake_chunk(&mut self, renderer: &mut GlesRenderer, lod: u32, cx: i64, cy: i64, frame: u64) {
         let chunk_size = self.chunk_canvas_size_at(lod);
         let origin = chunk_origin(cx, cy, chunk_size);
         let bake_px = self.bake_px;
-        // bake_px interior texels cover chunk_size canvas units (scale < 1 at
-        // coarse LODs). The PixelShaderElement area is the apron-padded span in
-        // canvas (logical) units, so geometry(scale) = area_canvas * scale ≈
-        // fbo_px, covering the FBO (exactly at integer output_scale; up to ~0.5
-        // texel short at the far edge otherwise — that slack lands in the
-        // discarded apron, not the interior crop).
         let scale = bake_px as f64 / chunk_size as f64;
         let (area_canvas, fbo_px, apron_canvas) = apron_dims(chunk_size, bake_px);
 
@@ -241,16 +156,9 @@ impl ShaderChunkCache {
         #[cfg(feature = "profile-with-tracy")]
         drop(_alloc_span);
 
-        // Render over [origin - apron, origin + chunk_size + apron]; u_camera
-        // shifts by the apron so the shader still sees the chunk's own canvas
-        // positions.
         let area = Rectangle::<i32, Logical>::from_size((area_canvas, area_canvas).into());
         let apron = f64::from(apron_canvas);
         let corner = origin - Point::from((apron, apron));
-        // u_time/u_zoom, the velocities and the rect are pushed because the
-        // program declares all of BG_UNIFORMS; eligible shaders don't read them
-        // (the eligibility gate rejects shaders that do), so the constants are
-        // inert.
         let elem = PixelShaderElement::new(
             self.shader.clone(),
             area,
@@ -329,8 +237,6 @@ impl ShaderChunkCache {
         );
     }
 
-    /// The shader drawn live over `viewport`, as the uncached background draws
-    /// it.
     fn live_element<R: AsciiRenderer>(
         &mut self,
         viewport: Rectangle<f64, Logical>,
@@ -361,7 +267,6 @@ impl ShaderChunkCache {
             );
             (elem, u_camera)
         });
-        // Both no-ops while the view holds still, so a static frame is undamaged.
         elem.resize(area, Some(vec![area]));
         if *pushed != u_camera {
             elem.update_uniforms(uniforms());
@@ -374,15 +279,6 @@ impl ShaderChunkCache {
         )))
     }
 
-    /// Per-frame entry point. Bakes the resident coarsest-LOD cover (baked once,
-    /// reused across pans) and a budgeted slice of sharp target-LOD chunks, then
-    /// emits one `PixelSnapRescaleElement` per visible cell — the finest cached
-    /// chunk covering it. Never blank: the coarsest cover always covers the
-    /// viewport. Evicts over budget last, so chunks chosen for display this
-    /// frame survive.
-    ///
-    /// Where a chunk index or origin over `viewport` would not be exact, the
-    /// shader draws live instead.
     pub fn render_elements<R: AsciiRenderer>(
         &mut self,
         viewport: Rectangle<f64, Logical>,
@@ -394,8 +290,6 @@ impl ShaderChunkCache {
         #[cfg(feature = "profile-with-tracy")]
         let _span = tracy_client::span!("ShaderChunkCache::render_elements");
 
-        // Only reached on a frame that draws the canvas, so the next shrink has
-        // fresh work to do.
         self.shrunk = false;
         self.frame_counter = self.frame_counter.wrapping_add(1);
         let frame = self.frame_counter;
@@ -403,8 +297,6 @@ impl ShaderChunkCache {
         let target_lod = pick_lod(zoom, self.n_lods());
         let coarsest = self.n_lods() - 1;
 
-        // A chunk origin, or its bake's apron corner, sits at most one coarsest
-        // chunk outside the viewport.
         let coarsest_span = f64::from(self.chunk_canvas_size_at(coarsest));
         if !exact_chunk_span(viewport, 2.0 * coarsest_span) {
             self.pending = false;
@@ -429,10 +321,6 @@ impl ShaderChunkCache {
             }
         }
 
-        // Resident coarse cover: the coarsest LOD spans a huge canvas area per
-        // chunk, so the few cover cells are baked once and reused across pans —
-        // the never-blank floor under the sharp layer. Stamp each frame so the
-        // LRU keeps them resident.
         let coarsest_size = self.chunk_canvas_size_at(coarsest);
         let cover = visible_chunks(viewport, coarsest_size);
         for (cx, cy) in &cover {
@@ -447,10 +335,6 @@ impl ShaderChunkCache {
         let target_size = self.chunk_canvas_size_at(target_lod);
         let visible_target = visible_chunks(viewport, target_size);
 
-        // Graceful degrade: if cover + sharp working set can't both fit the
-        // budget, baking sharp chunks would just evict still-visible ones every
-        // frame (thrash + a busy-loop via `pending`). Skip fine refine and show
-        // the coarse cover — blurrier, but stable.
         let chunk_bytes = |canvas_size: i32| {
             let (_, fbo_px, _) = apron_dims(canvas_size, self.bake_px);
             (fbo_px as u64).pow(2) * 4
@@ -470,12 +354,6 @@ impl ShaderChunkCache {
             }
         }
 
-        // Budgeted fine refine at the target LOD. Unbaked cells show the coarse
-        // cover (or a finer intermediate from a prior zoom) until a later frame
-        // sharpens them; `pending` keeps the udev loop firing meanwhile. Skipped
-        // when target == coarsest (deep zoom-out) or degraded.
-        // Larger one-shot budget the frame the LOD changes; see
-        // [`LOD_SWITCH_BAKE_BUDGET`].
         let lod_changed = self.last_target_lod != Some(target_lod);
         let budget = if lod_changed {
             LOD_SWITCH_BAKE_BUDGET
@@ -500,18 +378,10 @@ impl ShaderChunkCache {
             }
         }
 
-        // Don't record on a degraded frame: it skips baking, so claiming the LOD
-        // would rob the next healthy frame of its one-shot fill. The coarsest LOD
-        // does count as serviced (its cover is always resident), so zooming back
-        // in from deep zoom-out still triggers a fresh fill.
         if !degraded {
             self.last_target_lod = Some(target_lod);
         }
 
-        // Resolve coarse-to-fine: for each visible target cell, display the
-        // finest cached chunk covering it. The coarsest is always present, so
-        // this never comes up empty. Stamp the chosen chunk so an intermediate
-        // cover still on screen survives eviction.
         let mut to_render: HashSet<(u32, i64, i64)> = HashSet::with_capacity(visible_target.len());
         for (cx, cy) in &visible_target {
             let canvas_x = cx * i64::from(target_size);
@@ -535,8 +405,6 @@ impl ShaderChunkCache {
 
         let camera_whole = Point::<f64, Logical>::from((camera.x.round(), camera.y.round()));
 
-        // Deterministic order: smaller LOD (sharp) first = topmost in smithay's
-        // z-order, so the sharp target layer draws over the coarse cover.
         let mut ordered: Vec<_> = to_render.into_iter().collect();
         ordered.sort_unstable();
 
@@ -544,7 +412,6 @@ impl ShaderChunkCache {
         for key in ordered {
             let (lod, cx, cy) = key;
             let chunk_size = self.chunk_canvas_size_at(lod);
-            // Camera-relative before it narrows.
             let origin = chunk_origin(cx, cy, chunk_size);
             let area = Rectangle::new(
                 Point::from((
@@ -572,8 +439,6 @@ impl ShaderChunkCache {
                     Kind::Unspecified,
                 )
             });
-            // Crop to the apron interior (see [`set_src`]). Both calls are
-            // no-ops when unchanged, so a static frame produces no damage.
             elem.set_src(interior_src(chunk_size, self.bake_px));
             elem.resize(area, Some(opaque));
             let mut elem = PixelSnapRescaleElement::from_element(
@@ -586,20 +451,11 @@ impl ShaderChunkCache {
             out.push(OutputRenderElements::TileBgChunk(elem));
         }
 
-        // Evict last so chunks chosen for display this frame (stamped above) are
-        // protected. Their textures are already cloned into `out`, so even if a
-        // chunk were dropped from the map the current frame still renders.
         self.evict_over_budget();
         out
     }
 }
 
-/// Drop every chunk finer than `keep_lod` from `meta` and return the byte total
-/// of what stayed. Split out as a pure function so the recount is unit-testable
-/// without GLES. Recounting rather than zeroing is load-bearing: entries survive
-/// this, and a counter that under-reports them lets `evict_lru_to_budget`
-/// `saturating_sub` its way to a permanent floor of 0, after which the budget
-/// stops being enforced at all.
 pub(crate) fn retain_lod_meta(
     meta: &mut HashMap<(u32, i64, i64), ChunkMeta>,
     keep_lod: u32,
@@ -608,15 +464,11 @@ pub(crate) fn retain_lod_meta(
     meta.values().map(|m| m.bytes).sum()
 }
 
-/// Top-left canvas position of chunk `(cx, cy)` at a given chunk span.
 pub(crate) fn chunk_origin(cx: i64, cy: i64, chunk_canvas_size: i32) -> Point<f64, Logical> {
     let size = f64::from(chunk_canvas_size);
     Point::from((cx as f64 * size, cy as f64 * size))
 }
 
-/// Chunk indices `(cx, cy)` whose canvas rect intersects `viewport`, a whole
-/// rect inside the exact range (see [`exact_chunk_span`]). Infinite grid — no
-/// image bounds, no wrap. `div_euclid` handles negative canvas coords.
 pub(crate) fn visible_chunks(
     viewport: Rectangle<f64, Logical>,
     chunk_canvas_size: i32,
@@ -678,7 +530,6 @@ mod tests {
 
     #[test]
     fn visible_negative_canvas() {
-        // Viewport straddling the origin: covers chunks (-1,-1)..(0,0).
         assert_eq!(
             visible_chunks(rect(-100, -100, 200, 200), 1024),
             vec![(-1, -1), (0, -1), (-1, 0), (0, 0)]
@@ -687,7 +538,6 @@ mod tests {
 
     #[test]
     fn visible_exact_boundary() {
-        // Viewport exactly one chunk wide starting at a boundary → one chunk.
         assert_eq!(visible_chunks(rect(1024, 0, 1024, 1), 1024), vec![(1, 0)]);
     }
 
@@ -702,13 +552,8 @@ mod tests {
         assert!(visible_chunks(rect(0, 0, 100, 100), 0).is_empty());
     }
 
-    /// 2^53 - 2^21: a whole number of chunks at every LOD, as near the edge of
-    /// the exact range as a viewport and two coarsest chunks of margin allow.
     const NEAR_LIMIT: f64 = 9_007_199_252_643_840.0;
 
-    /// Far out, past where an i32 index overflows and up to the edge of the
-    /// exact range, the visible chunks are the base chunks moved by whole
-    /// chunks, and each sits where its base chunk does against the viewport.
     #[test]
     fn far_chunks_are_the_base_chunks_translated() {
         let base = rect(-300, 500, 802, 602);
@@ -774,8 +619,6 @@ mod tests {
             total, 350,
             "must be the sum of the surviving entries' bytes"
         );
-        // The whole point: entries survive, so a zeroed counter would
-        // permanently under-report the cache and break budget enforcement.
         assert_ne!(total, 0);
     }
 

@@ -1,9 +1,3 @@
-//! A layer surface asking for `OnDemand` keyboard interactivity takes the
-//! keyboard as it maps, the way a click on it would, so a launcher takes typing
-//! as it shows. Only a screen layer drawn over the windows does, and only when
-//! the user can see it and no exclusive layer or higher claim outranks it; every
-//! other layer still waits for a click.
-
 use asciiwm::config::{BTN_LEFT, BTN_RIGHT};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Point, SERIAL_COUNTER};
@@ -27,7 +21,6 @@ use super::{
     pointer_focus, server_surface, tick_until_settled, window_by_app_id,
 };
 
-/// The 200×150 on-demand panel, on `layer`.
 fn on_demand_on(layer: Layer) -> LayerConfigureProps {
     LayerConfigureProps {
         layer: Some(layer),
@@ -35,8 +28,6 @@ fn on_demand_on(layer: Layer) -> LayerConfigureProps {
     }
 }
 
-/// Create a layer with `namespace` and `props` and show it. Returns the client
-/// surface.
 fn map_layer(
     f: &mut Fixture,
     id: ClientId,
@@ -48,7 +39,6 @@ fn map_layer(
     surface
 }
 
-/// [`map_layer`] on `output`.
 fn map_layer_on_output(
     f: &mut Fixture,
     id: ClientId,
@@ -67,7 +57,6 @@ fn map_layer_on_output(
     surface
 }
 
-/// The screen layer with `namespace`.
 fn screen_layer(f: &mut Fixture, namespace: &str) -> smithay::desktop::LayerSurface {
     f.state()
         .space
@@ -81,13 +70,10 @@ fn screen_layer(f: &mut Fixture, namespace: &str) -> smithay::desktop::LayerSurf
         .expect("test setup bug: no screen layer has that namespace")
 }
 
-/// The server surface of the screen layer with `namespace`.
 pub(super) fn layer_root(f: &mut Fixture, namespace: &str) -> WlSurface {
     screen_layer(f, namespace).wl_surface().clone()
 }
 
-/// For a test asserting a layer takes nothing: a hidden one never does, so
-/// the assert would prove nothing.
 fn assert_layer_mapped(f: &mut Fixture, namespace: &str) {
     assert!(
         layer_is_mapped(&screen_layer(f, namespace)),
@@ -95,8 +81,6 @@ fn assert_layer_mapped(f: &mut Fixture, namespace: &str) {
     );
 }
 
-/// Wallpapers and desktop widgets live under the windows and keep taking the
-/// keyboard only from a click.
 #[test]
 fn an_on_demand_layer_under_the_windows_takes_no_keyboard_as_it_maps() {
     for layer in [Layer::Bottom, Layer::Background] {
@@ -115,8 +99,6 @@ fn an_on_demand_layer_under_the_windows_takes_no_keyboard_as_it_maps() {
     }
 }
 
-/// A layer a rule places on the canvas, often off screen, keeps taking the
-/// keyboard only from a click.
 #[test]
 fn an_on_demand_canvas_layer_takes_no_keyboard_as_it_maps() {
     let mut f = Fixture::with_config(config(
@@ -147,8 +129,6 @@ position = [600, 0]
     );
 }
 
-/// A layer that maps behind the lock screen is not handed the keyboard by the
-/// unlock.
 #[test]
 fn an_on_demand_layer_mapped_while_locked_leaves_the_window_the_keyboard_at_unlock() {
     let mut f = Fixture::new();
@@ -180,9 +160,6 @@ fn an_on_demand_layer_mapped_while_locked_leaves_the_window_the_keyboard_at_unlo
     );
 }
 
-/// A fullscreen window hides every layer of its output but `Overlay`: a `Top`
-/// layer mapping under it takes no keyboard, and the fullscreen ending does
-/// not hand it one.
 #[test]
 fn an_on_demand_top_layer_mapped_under_a_fullscreen_window_leaves_it_the_keyboard() {
     let mut f = Fixture::new();
@@ -233,9 +210,6 @@ fn an_on_demand_overlay_layer_mapped_over_a_fullscreen_window_takes_the_keyboard
     );
 }
 
-/// A layer taking the keyboard as it maps leaves the window its focus intent,
-/// so a click on the fullscreen window has to take the keyboard back from the
-/// layer though the window is already the one focused.
 #[test]
 fn a_click_on_a_fullscreen_window_takes_the_keyboard_back_from_an_overlay_layer() {
     let mut f = Fixture::new();
@@ -268,8 +242,6 @@ fn a_click_on_a_fullscreen_window_takes_the_keyboard_back_from_an_overlay_layer(
     );
 }
 
-/// The same with the layer on another output, where a `Top` layer is not
-/// hidden by the fullscreen window.
 #[test]
 fn a_click_on_a_fullscreen_window_takes_the_keyboard_back_from_a_layer_on_another_output() {
     let TwoOutputs {
@@ -308,9 +280,6 @@ fn a_click_on_a_fullscreen_window_takes_the_keyboard_back_from_a_layer_on_anothe
     );
 }
 
-/// A click on the layer holding the keyboard over a fullscreen window leaves
-/// it the keyboard, also once a click on another output took the window's
-/// focus.
 #[test]
 fn a_click_on_an_overlay_layer_holding_the_keyboard_over_a_fullscreen_window_keeps_it() {
     let TwoOutputs {
@@ -357,8 +326,6 @@ fn a_click_on_an_overlay_layer_holding_the_keyboard_over_a_fullscreen_window_kee
     );
 }
 
-/// Over a fullscreen window as anywhere else, a click gives an `OnDemand`
-/// layer the keyboard.
 #[test]
 fn a_click_on_an_on_demand_overlay_layer_over_a_fullscreen_window_takes_the_keyboard() {
     let mut f = Fixture::new();
@@ -396,8 +363,6 @@ fn a_click_on_an_on_demand_overlay_layer_over_a_fullscreen_window_takes_the_keyb
     );
 }
 
-/// A click on a layer that takes no keyboard, an on-screen display say, is a
-/// click elsewhere for the layer holding the keyboard, fullscreen or not.
 #[test]
 fn a_click_on_a_none_overlay_over_a_fullscreen_window_drops_a_claim_held_elsewhere() {
     let mut f = Fixture::new();
@@ -416,7 +381,6 @@ fn a_click_on_a_none_overlay_over_a_fullscreen_window_drops_a_claim_held_elsewhe
         Some(layer_root(&mut f, "panel")),
         "test setup bug: the on-demand layer must take the keyboard as it maps"
     );
-    // Screen y 0-400, clear of the panel at y 465-615.
     map_layer(
         &mut f,
         lid,
@@ -437,8 +401,6 @@ fn a_click_on_a_none_overlay_over_a_fullscreen_window_drops_a_claim_held_elsewhe
     );
 }
 
-/// A click on a notification over a fullscreen game gives the game the
-/// keyboard, so typing goes to the game and not a window on another output.
 #[test]
 fn a_click_on_a_none_overlay_over_a_fullscreen_window_takes_the_keyboard_from_another_output() {
     let TwoOutputs {
@@ -485,10 +447,6 @@ fn a_click_on_a_none_overlay_over_a_fullscreen_window_takes_the_keyboard_from_an
     );
 }
 
-/// A press held on a `Top` layer keeps the pointer on it after a window goes
-/// fullscreen over it, so a second press elsewhere still finds that layer
-/// under the pointer. The hidden layer gets no keyboard from it, and the press
-/// still drops a claim held elsewhere.
 #[test]
 fn a_press_while_a_press_is_held_on_a_layer_a_fullscreen_window_hides_gives_it_no_keyboard() {
     let mut f = Fixture::new();
@@ -498,7 +456,6 @@ fn a_press_while_a_press_is_held_on_a_layer_a_fullscreen_window_hides_gives_it_n
     let device = FakeDevice::mouse();
     let game_surface = map_window(&mut f, wid, "game", (800, 600));
     let game = server_surface(&window_by_app_id(&mut f, "game").unwrap());
-    // Screen y 0-400, clear of the panels at y 465-615.
     map_layer(
         &mut f,
         lid,
@@ -543,8 +500,6 @@ fn a_press_while_a_press_is_held_on_a_layer_a_fullscreen_window_hides_gives_it_n
     );
 }
 
-/// A layer that maps while an exclusive layer holds the keyboard claims
-/// nothing, so when the exclusive layer goes the keyboard is the window's.
 #[test]
 fn an_on_demand_layer_mapped_under_an_exclusive_layer_claims_nothing() {
     let mut f = Fixture::new();
@@ -627,8 +582,6 @@ fn an_overlay_layer_mapping_takes_the_keyboard_from_a_top_layer_holding_it() {
     );
 }
 
-/// A canvas layer is drawn among the windows whatever layer it asked for, so
-/// the keyboard it holds goes to a screen layer mapping over the windows.
 #[test]
 fn a_top_layer_mapping_takes_the_keyboard_from_a_canvas_layer_that_asked_for_overlay() {
     let mut f = Fixture::with_config(config(
@@ -665,8 +618,6 @@ position = [600, 0]
     );
 }
 
-/// A layer that asks for no keyboard gives its claim up: asking for `OnDemand`
-/// again, still shown, takes a click as for any layer that did not just map.
 #[test]
 fn an_on_demand_layer_switched_to_none_and_back_does_not_take_the_keyboard_back() {
     let mut f = Fixture::new();
@@ -696,8 +647,6 @@ fn an_on_demand_layer_switched_to_none_and_back_does_not_take_the_keyboard_back(
     );
 }
 
-/// Stepping up to `Exclusive` and back down keeps the claim: the layer holds
-/// the keyboard throughout.
 #[test]
 fn an_on_demand_layer_switched_to_exclusive_and_back_keeps_the_keyboard() {
     let mut f = Fixture::new();
@@ -716,8 +665,6 @@ fn an_on_demand_layer_switched_to_exclusive_and_back_keeps_the_keyboard() {
     );
 }
 
-/// A popup opening on a shown layer is no map of the layer: it does not take
-/// back a keyboard the window was given since.
 #[test]
 fn a_popup_opening_on_a_shown_on_demand_layer_does_not_take_the_keyboard() {
     let mut f = Fixture::new();
@@ -741,8 +688,6 @@ fn a_popup_opening_on_a_shown_on_demand_layer_does_not_take_the_keyboard() {
     );
 }
 
-/// A window that focuses as it opens takes the keyboard from a layer that took
-/// it as it mapped.
 #[test]
 fn a_window_opening_after_an_on_demand_layer_mapped_takes_the_keyboard() {
     let mut f = Fixture::new();
@@ -766,10 +711,8 @@ fn a_window_opening_after_an_on_demand_layer_mapped_takes_the_keyboard() {
     );
 }
 
-/// evdev code of A, which nothing binds.
 pub(super) const KEY_A: u32 = 30;
 
-/// Press and release A, and return the key events each of `ids` got.
 pub(super) fn type_a(f: &mut Fixture, ids: [ClientId; 2]) -> [Vec<KeyboardEvent>; 2] {
     for id in ids {
         f.client(id).drain_keyboard_events();
@@ -786,8 +729,6 @@ pub(super) fn type_a(f: &mut Fixture, ids: [ClientId; 2]) -> [Vec<KeyboardEvent>
     })
 }
 
-/// Typing goes where the keyboard went: to the layer from its map on, and to
-/// the window again once the layer hides.
 #[test]
 fn typing_reaches_an_on_demand_layer_from_its_map_and_the_window_after_its_hide() {
     let mut f = Fixture::new();
@@ -844,8 +785,6 @@ fn the_last_of_two_on_demand_layers_on_one_level_to_map_takes_the_keyboard() {
     }
 }
 
-/// A layer role destroyed and taken anew on the same surface starts unmapped:
-/// its bufferless first commit takes nothing, and its first buffer is a map.
 #[test]
 fn a_layer_role_recreated_on_its_surface_takes_the_keyboard_once_shown() {
     let mut f = Fixture::new();
@@ -882,9 +821,6 @@ fn a_layer_role_recreated_on_its_surface_takes_the_keyboard_once_shown() {
     );
 }
 
-/// A fullscreen window hides the layers of its own output only: a `Top` layer
-/// mapping on another output takes the keyboard, one mapping on the window's
-/// output does not.
 #[test]
 fn a_top_layer_takes_the_keyboard_as_it_maps_only_off_the_fullscreen_windows_output() {
     for on_fullscreen_output in [false, true] {
@@ -932,8 +868,6 @@ fn a_top_layer_takes_the_keyboard_as_it_maps_only_off_the_fullscreen_windows_out
     }
 }
 
-/// A layer taking the keyboard as it maps closes a window's menu that held the
-/// keyboard, and nothing of the menu's grab is left behind.
 #[test]
 fn an_on_demand_layer_mapping_closes_a_windows_menu() {
     let mut f = Fixture::new();

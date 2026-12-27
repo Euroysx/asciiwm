@@ -27,25 +27,14 @@ use self::protocol::{
     socket_path,
 };
 
-/// Reject a command line longer than this (without a newline) — bounds the
-/// per-connection buffer against a client that never terminates a command.
 pub(crate) const MAX_COMMAND_SIZE: usize = 1 << 20;
 
-/// Connections served at once. One past it is accepted and closed straight
-/// away, which also takes it off the level-triggered listener.
 pub(crate) const MAX_CONNECTIONS: usize = 1024;
 
-/// Cap how long the writes of one reply may block in all, so a stuck or
-/// trickling reader can't hang the loop. It starts once the reply is ready, so
-/// a slow command (a large screenshot) doesn't eat into it.
 pub(crate) const WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// The largest size a request may ask for: a looser outer gate than the
-/// stand-in size cap, which clamps a suspended window afterward. Coordinates
-/// share session restore's [`crate::state::POSITION_LIMIT`].
 pub(crate) const SIZE_LIMIT: i32 = 32767;
 
-/// The range of the screen coordinates of a `Region` with `from_screen`.
 pub(crate) const SCREEN_COORD_LIMIT: i64 = i32::MAX as i64;
 
 fn check_point(x: i64, y: i64) -> Result<(), String> {
@@ -78,9 +67,6 @@ impl IpcServer {
         Self::new_at(event_loop, socket_path(wayland_display)?)
     }
 
-    /// Bind the IPC listener at an explicit path instead of the
-    /// `WAYLAND_DISPLAY`-derived one. Tests point this at a private temp dir so
-    /// they never touch the live session's socket directory.
     pub fn new_at(
         event_loop: &LoopHandle<'static, AsciiWm>,
         socket_path: PathBuf,
@@ -88,7 +74,6 @@ impl IpcServer {
         Self::with_cap(event_loop, socket_path, MAX_CONNECTIONS)
     }
 
-    /// [`Self::new_at`], serving at most `max_connections` at once.
     pub(crate) fn with_cap(
         event_loop: &LoopHandle<'static, AsciiWm>,
         socket_path: PathBuf,
@@ -105,8 +90,6 @@ impl IpcServer {
 
         tracing::info!("IPC socket started at {}", socket_path.display());
 
-        // Each connection's callback holds a clone; calloop drops it with the
-        // source, so the count is the live connections plus this one.
         let slots = Rc::new(());
         crate::listener::insert_listener(event_loop, "IPC", listener, move |listener, state| {
             loop {
@@ -120,8 +103,6 @@ impl IpcServer {
                     Ok((stream, _)) => accept_client(state, stream, slots.clone()),
                     Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(()),
                     Err(e) if crate::listener::out_of_resources(&e) => return Err(e),
-                    // Any other accept error must never tear down the
-                    // compositor — log and keep serving.
                     Err(e) => {
                         tracing::warn!("IPC accept error: {e}");
                         return Ok(());
@@ -141,9 +122,6 @@ impl Drop for IpcServer {
     }
 }
 
-/// Tell a connection past the cap why it is closed, so `asciiwm msg` reports
-/// more than a missing reply. Never blocks: a fresh socket takes one short
-/// line, and a write that fails anyway changes nothing.
 fn refuse_connection(stream: UnixStream, max_connections: usize) {
     let _ = stream.set_nonblocking(true);
     let reply: Reply = Err(format!(
@@ -155,9 +133,6 @@ fn refuse_connection(stream: UnixStream, max_connections: usize) {
     }
 }
 
-/// Register an accepted connection as its own calloop source. The closure owns a
-/// per-connection read buffer so partial commands survive across event-loop
-/// ticks, and the connection's `slot` for as long as the source lives.
 fn accept_client(state: &mut AsciiWm, stream: UnixStream, slot: Rc<()>) {
     if let Err(e) = stream.set_nonblocking(true) {
         tracing::warn!("IPC: failed to set client nonblocking: {e}");
@@ -165,8 +140,6 @@ fn accept_client(state: &mut AsciiWm, stream: UnixStream, slot: Rc<()>) {
     }
     let mut buffer: Vec<u8> = Vec::with_capacity(256);
     let source = Generic::new(stream, Interest::READ, Mode::Level);
-    // The callback hands a `&mut NoIoDrop<UnixStream>` which derefs to
-    // `&UnixStream`; its Read/Write impls take `&self`, so a shared ref suffices.
     let registered = state
         .loop_handle
         .insert_source(source, move |_, stream, state| {
@@ -178,10 +151,6 @@ fn accept_client(state: &mut AsciiWm, stream: UnixStream, slot: Rc<()>) {
     }
 }
 
-/// Read once, answering each complete `\n`-terminated command the buffer then
-/// holds. The source is level-triggered, so anything still unread brings the
-/// callback back on the next turn of the loop, and a client streaming requests
-/// can't keep the loop here.
 fn serve_connection(
     mut stream: &UnixStream,
     buffer: &mut Vec<u8>,
@@ -189,7 +158,7 @@ fn serve_connection(
 ) -> PostAction {
     let mut chunk = [0u8; 1024];
     let n = match stream.read(&mut chunk) {
-        Ok(0) => return disconnect(stream, state), // EOF
+        Ok(0) => return disconnect(stream, state),
         Ok(n) => n,
         Err(e) if e.kind() == ErrorKind::WouldBlock => return PostAction::Continue,
         Err(e) => {
@@ -202,21 +171,15 @@ fn serve_connection(
         tracing::warn!("IPC command too large, disconnecting");
         return disconnect(stream, state);
     }
-    // Only the bytes just read can complete a command: rescanning a long
-    // partial one on every read would stall the loop.
     if !chunk[..n].contains(&b'\n') {
         return PostAction::Continue;
     }
     while let Some(nl) = buffer.iter().position(|&b| b == b'\n') {
         let line: Vec<u8> = buffer.drain(..=nl).collect();
-        // A half-written pushed event must be flushed before any
-        // reply, or the reply lands mid-line and corrupts framing.
         if flush_pending_events(stream, state).is_err() {
             return disconnect(stream, state);
         }
         let written = match serde_json::from_slice::<Request>(&line[..nl]) {
-            // Needs the raw stream to register a push channel, so it's
-            // handled here rather than through the stream-less dispatch.
             Ok(Request::Subscribe) => subscribe(stream, state),
             Ok(request) => write_reply(stream, &dispatch(request, state)),
             Err(e) => write_reply(stream, &Err(format!("invalid request: {e}"))),
@@ -225,24 +188,16 @@ fn serve_connection(
             return disconnect(stream, state);
         }
     }
-    // A long command leaves its capacity behind on a connection that may live
-    // on as a subscriber.
     buffer.shrink_to(4096);
     PostAction::Continue
 }
 
-/// Tear down a connection, forgetting its subscription. Must run while the
-/// serving fd is still open: once calloop closes it, the fd number can be
-/// reused by a new connection, and a stale registry entry keyed on it would
-/// swallow that connection's own `Subscribe`.
 fn disconnect(stream: &UnixStream, state: &mut AsciiWm) -> PostAction {
     let fd = stream.as_raw_fd();
     state.ipc_subscribers.retain(|s| s.fd != fd);
     PostAction::Remove
 }
 
-/// Blocking-flush any pushed-event bytes still pending on this connection's
-/// subscription (the client is mid-request, so it's reading).
 fn flush_pending_events(stream: &UnixStream, state: &mut AsciiWm) -> std::io::Result<()> {
     let fd = stream.as_raw_fd();
     let Some(sub) = state.ipc_subscribers.iter_mut().find(|s| s.fd == fd) else {
@@ -261,9 +216,6 @@ fn flush_pending_events(stream: &UnixStream, state: &mut AsciiWm) -> std::io::Re
 }
 
 pub(crate) fn dispatch(request: Request, state: &mut AsciiWm) -> Reply {
-    // The animated setters (Camera/Zoom) only stash a target — they don't
-    // self-schedule a frame — so every state-changing command needs the kick.
-    // Pure queries don't, and shouldn't force a redraw.
     if is_mutating(&request) {
         state.mark_all_dirty();
     }
@@ -277,7 +229,6 @@ pub(crate) fn dispatch(request: Request, state: &mut AsciiWm) -> Reply {
         Request::State => Ok(cmd_state(state)),
         Request::Bindings => Ok(Response::Bindings(bindings_info(&state.config))),
         Request::DebugCounters => Ok(Response::DebugCounters(state.debug_counters())),
-        // Handled in serve_connection, which has the raw stream Subscribe needs.
         Request::Subscribe => unreachable!("Subscribe is handled before dispatch"),
         Request::Focus(arg) => cmd_focus(arg, state),
         Request::Move { window, to } => cmd_move(window, to, state),
@@ -320,9 +271,6 @@ fn is_mutating(request: &Request) -> bool {
             | Request::Action(_)
             | Request::RelaunchCommand { command: Some(_), .. }
             | Request::RelaunchCommand { clear: true, .. }
-            // Setting or deleting a bookmark can flip an active-bookmark incumbent
-            // without moving the camera; the per-frame refresh needs a render to
-            // pick it up. Bare get/list (no `to`, no `delete`) stays a pure query.
             | Request::Bookmark { to: Some(_), .. }
             | Request::Bookmark { delete: true, .. }
     )
@@ -335,10 +283,6 @@ fn cmd_camera(arg: Option<(f64, f64)>, state: &mut AsciiWm) -> Reply {
             Ok(Response::Camera { x, y })
         }
         Some((x, y)) => {
-            // Before the exit, so a malformed request can't tear down fullscreen
-            // on its way to being rejected. serde_json parses `1e999` as `inf`
-            // without error, and an infinite target never satisfies the camera
-            // animation's arrival test — the viewport would never settle again.
             if !x.is_finite() || !y.is_finite() {
                 return Err("camera coordinates must be finite numbers".to_string());
             }
@@ -348,15 +292,9 @@ fn cmd_camera(arg: Option<(f64, f64)>, state: &mut AsciiWm) -> Reply {
                     crate::state::CAMERA_LIMIT
                 ));
             }
-            // Exit before deriving the target below: a fullscreen output
-            // refuses camera moves, and the target is derived from the zoom,
-            // which the park pins at 1.0 until the exit restores it.
             if state.is_fullscreen() {
                 state.exit_fullscreen();
             }
-            // (x, y) is the viewport center, Y-up. Through the anchor at the
-            // zoom the view is heading to: a flight still under way steers by
-            // its anchor every tick, which would drop a bare camera target.
             if let Some(output) = state.active_output() {
                 let size = state.get_viewport_size();
                 let center = Point::from((size.w as f64 / 2.0, size.h as f64 / 2.0));
@@ -376,16 +314,10 @@ fn cmd_zoom(arg: Option<f64>, state: &mut AsciiWm) -> Reply {
             if !zoom.is_finite() || zoom <= 0.0 {
                 return Err("zoom must be a positive number".to_string());
             }
-            // As in `cmd_camera`: exit first, since `zoom_to_anchored` below
-            // anchors on the view the output is heading to, which the exit
-            // restores.
             if state.is_fullscreen() {
                 state.exit_fullscreen();
             }
-            // Same bounds as keyboard/gesture zoom; reply reports what was applied.
             let clamped = zoom.clamp(state.min_zoom(), state.config.zoom_max);
-            // Hold the centre of the view it is heading to (like keyboard
-            // zoom): a `camera` request still in flight keeps its point there.
             state.zoom_to_anchored(clamped);
             Ok(Response::Zoom(clamped))
         }
@@ -401,9 +333,6 @@ fn cmd_landing(state: &AsciiWm) -> Response {
 fn cmd_cursor(state: &mut AsciiWm) -> Reply {
     let pointer = state.seat.get_pointer().ok_or("no pointer")?;
     let output = state.active_output().ok_or("no output")?;
-    // The pointer is in canvas space on the active output, which follows it —
-    // except while locked, when the stored location is already screen space
-    // (see `SessionLockHandler::lock`).
     let location = pointer.current_location();
     let (camera, zoom, origin) = {
         let os = crate::state::output_state(&output);
@@ -435,12 +364,6 @@ fn cmd_layout(short: bool, state: &mut AsciiWm) -> Reply {
     Ok(Response::Layout(active_layout_short(state)))
 }
 
-/// The `input.keyboard.layout` token at the active XKB group index (e.g. `ru`),
-/// for status bars that want the code rather than the full display name.
-///
-/// The stored config always matches the loaded keymap (init pins it on the
-/// invalid-config fallback, reload swaps both together), so the index resolves;
-/// the display-name fallback only guards a malformed token (e.g. a trailing comma).
 pub(crate) fn active_layout_short(state: &mut AsciiWm) -> String {
     let Some(keyboard) = state.seat.get_keyboard() else {
         return state.active_layout.clone();
@@ -451,8 +374,6 @@ pub(crate) fn active_layout_short(state: &mut AsciiWm) -> String {
         .unwrap_or_else(|| state.active_layout.clone())
 }
 
-/// The `index`-th code in a comma-separated layout list, trimmed; `None` if the
-/// index is out of range or the token is empty (e.g. a trailing comma).
 fn layout_code(layout_list: &str, index: usize) -> Option<String> {
     layout_list
         .split(',')
@@ -519,8 +440,6 @@ fn cmd_state(state: &mut AsciiWm) -> Response {
     Response::State(Box::new(state_info(state)))
 }
 
-/// Build the full state snapshot shared by the `state` reply and subscription
-/// events, so the two representations can't drift.
 pub(crate) fn state_info(state: &mut AsciiWm) -> StateInfo {
     let windows = state.window_inventory();
     let (fullscreen, pinned) = state.screen_space_inventory();
@@ -552,7 +471,6 @@ pub(crate) fn state_info(state: &mut AsciiWm) -> StateInfo {
         })
         .collect();
 
-    // The focused output's incumbent — the value ext-workspace advertises.
     let active_bookmark =
         active.and_then(|o| crate::state::output_state(&o).active_bookmark.clone());
 
@@ -588,9 +506,6 @@ pub(crate) fn canvas_info(state: &AsciiWm) -> CanvasInfo {
     }
 }
 
-/// Resolve a selector to a live window. `None` = the focused window. AppId
-/// matching is a case-insensitive substring search that skips widgets; id
-/// lookup is exact and reaches widgets too.
 fn window_by_selector(
     state: &AsciiWm,
     selector: Option<&WindowSelector>,
@@ -622,19 +537,12 @@ fn window_by_selector(
     }
 }
 
-/// Whether `window` is still to be put on screen: its placement is to come, or
-/// it is held back for a deferred adopt. Until then its position and size are
-/// provisional.
 fn not_on_screen_yet(state: &AsciiWm, window: &smithay::desktop::Window) -> bool {
     window
         .wl_surface()
         .is_some_and(|s| state.queues_geometry_request(&s))
 }
 
-/// Resolve a selector to a suspended window's [`SuspendedId`], if it names one.
-/// `None` selector resolves to the gated-focused suspended window. Id matches
-/// the stage `ElementId` (the IPC handle, stable across suspend/relaunch);
-/// AppId is a case-insensitive substring match on the original app_id.
 fn suspended_by_selector(
     state: &AsciiWm,
     selector: Option<&WindowSelector>,
@@ -658,8 +566,6 @@ fn suspended_by_selector(
     }
 }
 
-/// IPC handle + app_id for a suspended window (its stage `ElementId`), for the
-/// `Focused` reply.
 fn suspended_focused_info(state: &AsciiWm, id: SuspendedId) -> Option<protocol::FocusedWindow> {
     let element = state
         .stage
@@ -673,8 +579,6 @@ fn suspended_focused_info(state: &AsciiWm, id: SuspendedId) -> Option<protocol::
 
 fn cmd_focus(arg: Option<WindowSelector>, state: &mut AsciiWm) -> Reply {
     let Some(selector) = arg else {
-        // Report the focused window, preferring a live client and falling back
-        // to a focused suspended stand-in.
         if let Some(w) = state.focused_window() {
             return Ok(Response::Focused(Some(focused_window_info(state, &w))));
         }
@@ -683,8 +587,6 @@ fn cmd_focus(arg: Option<WindowSelector>, state: &mut AsciiWm) -> Reply {
             .and_then(|id| suspended_focused_info(state, id));
         return Ok(Response::Focused(info));
     };
-    // A live client wins over a same-named suspended stand-in; a selector that
-    // resolves only to a stand-in navigates to it (focus + raise + pan).
     let window = match window_by_selector(state, Some(&selector)) {
         Ok(window) => window,
         Err(e) => {
@@ -699,16 +601,10 @@ fn cmd_focus(arg: Option<WindowSelector>, state: &mut AsciiWm) -> Reply {
         }
     };
     state.touch_young_window(&window);
-    // Widgets are only reachable by id (the app_id search skips them) and can't
-    // take focus.
     if window.is_widget() {
         let id = focused_window_info(state, &window).id;
         return Err(format!("window #{id} is a widget and cannot be focused"));
     }
-    // A window not on screen yet is about to be put somewhere, and before its
-    // first buffer a keyboard enter is unusable: the placement's own focus is
-    // then a no-op, so the client could stay unfocused. Its placement or reveal
-    // decides whether it takes the keyboard.
     if not_on_screen_yet(state, &window) {
         let id = focused_window_info(state, &window).id;
         return Err(format!(
@@ -735,8 +631,6 @@ fn focused_window_info(
     }
 }
 
-/// Reuses the config-file parser so the IPC `action` command stays in lockstep
-/// with keybindable actions.
 fn cmd_action(spec: &str, state: &mut AsciiWm) -> Reply {
     let action = asciiwm::config::parse_action(spec)?;
     if let Some(window) = state.focused_window() {
@@ -746,9 +640,6 @@ fn cmd_action(spec: &str, state: &mut AsciiWm) -> Reply {
     Ok(Response::Ok)
 }
 
-/// List / get / set / delete bookmarks. The registry is a flat name → [x, y]
-/// (Y-up) map that the config seeds and set-bookmark/reload also mutate; every
-/// change here marks the durable session dirty. Never touches zoom.
 fn cmd_bookmark(
     name: Option<String>,
     to: Option<(f64, f64)>,
@@ -767,9 +658,7 @@ fn cmd_bookmark(
         return Ok(Response::Ok);
     }
     match (name, to) {
-        // No name and no coordinates → list everything (BTreeMap sorts by name).
         (None, None) => Ok(Response::Bookmarks(state.bookmarks.clone())),
-        // Coordinates without a name can't identify a bookmark to set.
         (None, Some(_)) => Err("bookmark coordinates require a name".to_string()),
         (Some(name), None) => {
             let &[x, y] = state
@@ -785,10 +674,6 @@ fn cmd_bookmark(
     }
 }
 
-/// Resolve a selector to a stage element, **live client first**: a selector
-/// naming both a client and a stand-in must reach the client, and only one
-/// matching nothing live falls back to a stand-in. The order decides which
-/// target an ambiguous `AppId` hits, so every window verb shares this.
 fn element_by_selector(
     state: &AsciiWm,
     selector: Option<&WindowSelector>,
@@ -813,8 +698,6 @@ fn cmd_move(window: Option<WindowSelector>, to: Option<(i64, i64)>, state: &mut 
     }
     let window = match element_by_selector(state, window.as_ref())? {
         StageWindow::Client(window) => window,
-        // No client to reconfigure: read or set the stand-in's canvas position
-        // in place, without the re-raise `map_window` would carry.
         element @ StageWindow::Suspended(_) => {
             let size = asciiwm::stage::StageElement::size(&element);
             let chrome = state.element_chrome(&element);
@@ -840,23 +723,14 @@ fn cmd_move(window: Option<WindowSelector>, to: Option<(i64, i64)>, state: &mut 
             if not_on_screen_yet(state, &window) {
                 return Err("this window is not on screen yet".to_string());
             }
-            // Committed geometry, matching what `msg state` and the state file
-            // derive a position from, so the two can't disagree mid-settle.
             let size = window.geometry().size;
             let loc = state.stage.position_of(&window).unwrap_or_default();
-            // The read arm answers before the canvas guard below, so it is the one
-            // `move` path a fullscreen window — which wears no chrome — reaches.
             let chrome = state.reported_chrome(&window);
             let (x, y) = asciiwm::canvas::content_to_rule(loc, size, chrome);
             Ok(Response::Position { x, y })
         }
         Some((x, y)) => {
             state.touch_young_window(&window);
-            // A pinned window renders at its pin, a fullscreen one at its
-            // camera park, and one whose placement is still to come — or that
-            // is held back for a deferred adopt — is about to be put somewhere:
-            // writing the canvas position would silently do nothing, displace
-            // the park, or be overwritten.
             if state.is_pinned(&window)
                 || state.is_window_fullscreen(&window)
                 || not_on_screen_yet(state, &window)
@@ -867,12 +741,8 @@ fn cmd_move(window: Option<WindowSelector>, to: Option<(i64, i64)>, state: &mut 
                         .into(),
                 );
             }
-            // Activating is only consistent when the target already holds
-            // focus; a selector can reach any window. Widgets never activate.
             let activate = state.focused_window().as_ref() == Some(&window) && !window.is_widget();
             let (x, y) = state.map_window_to_rule_point(&window, x, y, activate);
-            // The restack bumps the blur geometry generation, which frosted
-            // windows over the widget's old and new rect sample.
             if window.is_widget() {
                 state.enforce_below_windows();
             }
@@ -888,8 +758,6 @@ fn cmd_resize(
 ) -> Reply {
     let element = element_by_selector(state, window.as_ref())?;
 
-    // Fullscreen-aware because the read arm below answers before the canvas
-    // guard; on the set path the guard rejects a fullscreen window anyway.
     let chrome = state.reported_chrome(&element);
 
     let Some((width, height)) = to else {
@@ -898,8 +766,6 @@ fn cmd_resize(
         {
             return Err("this window is not on screen yet".to_string());
         }
-        // Committed size, matching what `msg state` and the state file report,
-        // so the two can't disagree mid-settle.
         let size = chrome.frame_size(asciiwm::stage::StageElement::size(&element));
         return Ok(Response::Size {
             width: size.w,
@@ -914,10 +780,6 @@ fn cmd_resize(
         return Err("size must be positive".to_string());
     }
     check_size(width, height)?;
-    // A pinned window renders at its pin, a fullscreen one fills its output, an
-    // immovable widget is nailed to the canvas, and one held back for a deferred
-    // adopt is about to be replaced — none of them hold a canvas rect a resize
-    // could write.
     if !state.is_movable_window(&element) {
         return Err(
             "this window has no canvas size to set: it is pinned, fullscreen, an immovable \
@@ -925,38 +787,19 @@ fn cmd_resize(
                 .into(),
         );
     }
-    // A live grab recomputes the rect absolutely from its own start anchors on
-    // every motion tick, so anything written mid-drag is erased by the next one.
-    // The settling tail counts too: `handle_resize_commit` still owes a
-    // top/left edge compensation, and this call clears every witness
-    // `placement_owns_size` would have used to skip it.
-    //
-    // Only the window being dragged carries the state this reads, not the
-    // snapped neighbours a cluster drag carries along — a resize aimed at one of
-    // those is accepted and then overwritten by the drag's next tick.
     if state.element_under_interactive_grab(&element) {
         return Err(
             "this window is under an interactive move or resize, or still settling one".to_string(),
         );
     }
 
-    // The request names a visual frame; the client's own min/max hints, and
-    // everything downstream of here, are content-space. Deflate, clamp there, and
-    // re-inflate for the echo.
     let requested = chrome.content_size(Size::from((width, height)));
     let (width, height) =
         crate::state::resize_constraints(&element, chrome).clamp(requested.w, requested.h);
     let current = state.requested_element_size(&element);
     let loc = state.stage.position_of(&element).unwrap_or_default();
-    // Center-preserving: half the size delta off each axis. Chrome is a constant
-    // offset across the resize, so holding the frame's center is the same
-    // arithmetic as holding the content's and needs no term of its own.
     let loc = loc + Point::from(((current.w - width) / 2, (current.h - height) / 2));
-    // Raise a client, as `move` does; leave a stand-in's z-order alone, as
-    // `move` also does.
     let raise = matches!(element, StageWindow::Client(_));
-    // Absolute: this rect is the whole answer, so there is no promise for a later
-    // call to reconcile against.
     let given = state.resize_element_to(&element, Size::from((width, height)), loc, raise, None);
     let echo = chrome.frame_size(given);
     Ok(Response::Size {
@@ -965,9 +808,6 @@ fn cmd_resize(
     })
 }
 
-/// Runtime per-window opacity. A set writes a pin into the stored
-/// `AppliedWindowRule`, and applies to anything the compositor renders, so no
-/// widget/pinned/fullscreen guard.
 fn cmd_opacity(window: Option<WindowSelector>, value: Option<f64>, state: &mut AsciiWm) -> Reply {
     let window = window_by_selector(state, window.as_ref())?;
     let surface = window
@@ -982,14 +822,9 @@ fn cmd_opacity(window: Option<WindowSelector>, value: Option<f64>, state: &mut A
         }
         Some(v) => {
             state.touch_young_window(&window);
-            // Reject rather than clamp: the docs promise commands fail on bad values.
             if !v.is_finite() || !(0.0..=1.0).contains(&v) {
                 return Err("opacity must be between 0.0 and 1.0".to_string());
             }
-            // The placement pass still to come rewrites the stored record when a
-            // rule matches, so the value would be lost. A window only held back
-            // for a deferred adopt would keep it, and is refused anyway so every
-            // verb shares one "not on screen yet" rule.
             if not_on_screen_yet(state, &window) {
                 return Err("this window is not on screen yet".to_string());
             }
@@ -1010,7 +845,6 @@ fn cmd_opacity(window: Option<WindowSelector>, value: Option<f64>, state: &mut A
     }
 }
 
-/// Screen-pinning as a bool: the scriptable form of `toggle-pin-to-screen`.
 fn cmd_pin(window: Option<WindowSelector>, value: Option<bool>, state: &mut AsciiWm) -> Reply {
     let window = match element_by_selector(state, window.as_ref())? {
         StageWindow::Client(window) => window,
@@ -1021,8 +855,6 @@ fn cmd_pin(window: Option<WindowSelector>, value: Option<bool>, state: &mut Asci
         return Ok(Response::Pin(pinned));
     };
     state.touch_young_window(&window);
-    // Fullscreen holds the pin for its duration — entry stashes it, exit
-    // restores it — so neither direction is settable until the window leaves.
     if state.is_window_fullscreen(&window) {
         return Err("fullscreen windows can't be pinned".to_string());
     }
@@ -1030,19 +862,13 @@ fn cmd_pin(window: Option<WindowSelector>, value: Option<bool>, state: &mut Asci
         return Ok(Response::Pin(value));
     }
     if value {
-        // Not on screen yet: a pin would be taken from a provisional position,
-        // which the placement never re-derives, and the reveal maps a held-back
-        // window into a slot a pin would make visually inert.
         if not_on_screen_yet(state, &window) {
             return Err("this window is not on screen yet".to_string());
         }
         state.pin_window(&window)?;
     } else {
-        // Activating is only consistent when the target already holds focus; a
-        // selector can reach any window. Widgets never activate.
         let activate = state.focused_window().as_ref() == Some(&window) && !window.is_widget();
         state.unpin_window(&window, activate);
-        // The restack bumps the blur geometry generation (see `cmd_move`).
         if window.is_widget() {
             state.enforce_below_windows();
         }
@@ -1054,14 +880,10 @@ fn cmd_close(sel: Option<WindowSelector>, state: &mut AsciiWm) -> Reply {
     match window_by_selector(state, sel.as_ref()) {
         Ok(window) => {
             state.touch_young_window(&window);
-            // An explicit `msg close` is a real close — it must not convert
-            // under `suspend_on_close`.
             state.mark_real_close(&window);
             window.send_close();
             Ok(Response::Ok)
         }
-        // No live client — a suspended stand-in has none to close, so `msg
-        // close` dismisses it.
         Err(e) => match suspended_by_selector(state, sel.as_ref()) {
             Some(id) => {
                 state.dismiss_suspended(id);
@@ -1072,10 +894,6 @@ fn cmd_close(sel: Option<WindowSelector>, state: &mut AsciiWm) -> Reply {
     }
 }
 
-/// Suspend the window a selector names (the focused one when `None`) without
-/// touching focus, so it works whatever holds the keyboard, a lock or an
-/// exclusive layer included, and ends no fullscreen but the target's own. A
-/// window asciiwm cannot relaunch is closed instead, still with an Ok reply.
 fn cmd_suspend(sel: Option<WindowSelector>, state: &mut AsciiWm) -> Reply {
     let window = match window_by_selector(state, sel.as_ref()) {
         Ok(window) => window,
@@ -1090,35 +908,23 @@ fn cmd_suspend(sel: Option<WindowSelector>, state: &mut AsciiWm) -> Reply {
     if window.is_widget() {
         return Err("widgets cannot be suspended".to_string());
     }
-    // The window itself must not be a dialog/modal (same restriction as the
-    // `suspend-window` action).
     if window.parent_surface().is_some() || window.is_modal() {
         return Err("cannot suspend a dialog".to_string());
     }
-    // A window with an open modal child is ineligible too, as for the binding,
-    // whose focus would sit on the child.
     if state.topmost_modal_child(&window).is_some() {
         return Err("window has an open modal dialog".to_string());
     }
-    // A window whose placement is still to come has only a provisional size and
-    // position to make a stand-in from. One held back for a deferred adopt is
-    // the exception: it already has the slot its stand-in takes over.
     if !state.hidden_by_deferred_adopt(&window) && not_on_screen_yet(state, &window) {
         return Err("this window is not on screen yet".to_string());
     }
-    // Captured before `suspend_window` exits the fullscreen: until the client
-    // acks the exit it reports the fullscreen size, which the stand-in would
-    // otherwise take.
     let restore_rect = state.fullscreen_restore_rect(&window);
     state.suspend_window(&window, restore_rect);
     Ok(Response::Ok)
 }
 
-/// Relaunch a suspended window by selector (the focused stand-in when `None`).
 fn cmd_relaunch(sel: Option<WindowSelector>, state: &mut AsciiWm) -> Reply {
     let id = suspended_by_selector(state, sel.as_ref())
         .ok_or_else(|| "no suspended window matching selector".to_string())?;
-    // Captured before the call, so a failed relaunch can name the app in the error.
     let name = state
         .find_suspended(id)
         .map(|s| s.identity.display_name.clone());
@@ -1135,8 +941,6 @@ enum RelaunchTarget {
     Suspended(std::rc::Rc<crate::state::SuspendedWindow>),
 }
 
-/// Get, set, or clear a window's relaunch command; target resolution is
-/// documented on [`Request::RelaunchCommand`].
 fn cmd_relaunch_command(
     sel: Option<WindowSelector>,
     pids: &[u32],
@@ -1145,7 +949,6 @@ fn cmd_relaunch_command(
     clear: bool,
     state: &mut AsciiWm,
 ) -> Reply {
-    // A blank label is no label, so `{"label":"","clear":true}` still clears.
     let label = label.filter(|label| !label.trim().is_empty());
     if label.is_some() && command.is_none() {
         return Err("a label needs a command".to_string());
@@ -1182,11 +985,6 @@ fn cmd_relaunch_command(
         else {
             return Err("no window owned by this process or its ancestors".to_string());
         };
-        // The nearest process with any window decides, even when none of them
-        // can become a stand-in: walking on would land on the window of
-        // whatever launched it, e.g. the terminal a widget was started from.
-        // Dialogs don't count, so an app with one open still resolves to its
-        // main window.
         let mut eligible: Vec<_> = windows
             .into_iter()
             .filter(|w| !w.is_widget() && w.parent_surface().is_none() && !w.is_modal())
@@ -1234,17 +1032,11 @@ fn relaunch_command_reply(command: Option<RelaunchCommand>) -> Response {
     }))
 }
 
-/// Capture a screenshot synchronously to `path`.
-///
-/// The renderer lives on the backend, so we take it out of `state` to split the
-/// borrow (as the render loop does) and put it back on every path.
 fn cmd_screenshot(target: &ScreenshotTarget, scale: f64, path: &str, state: &mut AsciiWm) -> Reply {
     if !std::path::Path::new(path).is_absolute() {
         return Err("screenshot path must be absolute".to_string());
     }
     let (region, isolate) = resolve_screenshot_region(target, state)?;
-    // `window` captures isolate the window on transparency; every other target is
-    // a scene capture with the background.
     let include_background = !matches!(target, ScreenshotTarget::Window { .. });
 
     let mut backend = state
@@ -1272,21 +1064,16 @@ fn cmd_screenshot(target: &ScreenshotTarget, scale: f64, path: &str, state: &mut
     })
 }
 
-/// Resolve a screenshot target to an internal canvas rect (top-left, Y-down)
-/// and, for a `window` target, the element to compose in isolation (`None` for
-/// scene targets, which render every window).
 pub(crate) fn resolve_screenshot_region(
     target: &ScreenshotTarget,
     state: &AsciiWm,
 ) -> Result<(CanvasRect, Option<crate::state::StageWindow>), String> {
     let (rect, isolate) = screenshot_target_rect(target, state)?;
-    // Refused before the rect narrows: the capture works in i32 sizes from here.
     if rect.size.w > REL_I32_BOUND || rect.size.h > REL_I32_BOUND {
         return Err(format!(
             "region width and height must be at most {REL_I32_BOUND} canvas pixels"
         ));
     }
-    // Every target resolves to whole values, so the rounding is exact.
     let region = CanvasRect::new(
         CanvasLoc::rounded(rect.loc),
         Size::from((rect.size.w as i32, rect.size.h as i32)),
@@ -1294,7 +1081,6 @@ pub(crate) fn resolve_screenshot_region(
     Ok((region, isolate))
 }
 
-/// [`resolve_screenshot_region`]'s rect, before it is checked and narrowed.
 fn screenshot_target_rect(
     target: &ScreenshotTarget,
     state: &AsciiWm,
@@ -1306,10 +1092,6 @@ fn screenshot_target_rect(
             Ok((crate::state::output_viewport_rect(&output).to_f64(), None))
         }
         ScreenshotTarget::Window { window } => {
-            // A selector resolving only to a stand-in captures its chrome in
-            // isolation (docs promise suspended ids screenshot). Pinned and
-            // fullscreen clients capture fine too — `window_visual_rect` returns
-            // the right rect for both.
             let element = element_by_selector(state, window.as_ref())?;
             let rect = match &element {
                 StageWindow::Client(w) => window_visual_rect(state, w)
@@ -1322,9 +1104,6 @@ fn screenshot_target_rect(
             Ok((rect, Some(element)))
         }
         ScreenshotTarget::All => {
-            // Union over every canvas element, stand-ins included — the capture
-            // renders their chrome, so an all-suspended canvas must frame them,
-            // not error "no windows to capture".
             let mut acc: Option<Rectangle<f64, Logical>> = None;
             for element in state.stage.windows() {
                 let r = match element {
@@ -1345,9 +1124,6 @@ fn screenshot_target_rect(
                 });
             }
             let rect = acc.ok_or_else(|| "no windows to capture".to_string())?;
-            // Frame the windows with `fit_padding` canvas units of margin.
-            // `fit_padding` is defined as screen px at the fit zoom; applied in
-            // canvas units it equals that px count only at `--scale 1`.
             let pad = state.config.zoom_fit_padding.max(0.0).round();
             Ok((
                 Rectangle::new(
@@ -1371,9 +1147,6 @@ fn screenshot_target_rect(
             check_point(x, y)?;
             check_size(w, h)?;
             if from_screen {
-                // slurp coords live in the output *layout* space (`current_location()`,
-                // what wl_output/xdg-output advertise), NOT the output's position in the
-                // canvas Space (which tracks the camera). Map through the output hit.
                 let layout_range = -SCREEN_COORD_LIMIT..=SCREEN_COORD_LIMIT;
                 if !layout_range.contains(&x) || !layout_range.contains(&y) {
                     return Err(format!(
@@ -1398,14 +1171,9 @@ fn screenshot_target_rect(
                 };
                 let canvas_x = camera.x + (x - i64::from(layout_pos.x)) as f64 / zoom;
                 let canvas_y = camera.y + (y - i64::from(layout_pos.y)) as f64 / zoom;
-                // Zoomed out, a screen point in range can land on the canvas
-                // far past it.
                 if !crate::state::within_window_range(canvas_x, canvas_y) {
                     return Err("region lies past the canvas range".to_string());
                 }
-                // Above 1 the region is the smallest whole-px one holding the
-                // selection: rounding could miss its edges by half a zoom step
-                // and empty a small one.
                 let (loc, size) = if zoom > 1.0 {
                     let far_x = canvas_x + w as f64 / zoom;
                     let far_y = canvas_y + h as f64 / zoom;
@@ -1436,9 +1204,6 @@ fn screenshot_target_rect(
     }
 }
 
-/// A window's full visual extent on the canvas: its content plus everything its
-/// chrome paints around it, resolved the way `compose_capture_elements` draws
-/// it. `None` if the window has no location or zero size.
 fn window_visual_rect(
     state: &AsciiWm,
     window: &smithay::desktop::Window,
@@ -1454,13 +1219,9 @@ fn window_visual_rect(
     Some(chrome.reach_around(CanvasRect::new(loc, size).to_f64()))
 }
 
-/// A `SnapRect` (f64 canvas bounds) rounded out to whole canvas pixels, for
-/// framing a suspended stand-in in a screenshot region.
 fn snap_rect_to_rect(r: asciiwm::layout::snap::SnapRect) -> Rectangle<f64, Logical> {
     let x = r.x_low.floor();
     let y = r.y_low.floor();
-    // Anchor and extent round outward independently so fractional bounds stay
-    // covered (ceil of the difference can end short of x_high).
     let w = (r.x_high.ceil() - x).max(1.0);
     let h = (r.y_high.ceil() - y).max(1.0);
     Rectangle::new((x, y).into(), (w, h).into())
@@ -1474,18 +1235,12 @@ fn union_rect(a: Rectangle<f64, Logical>, b: Rectangle<f64, Logical>) -> Rectang
     Rectangle::new((x0, y0).into(), (x1 - x0, y1 - y0).into())
 }
 
-/// Serialize and send a reply over `stream`, within [`WRITE_TIMEOUT`].
 fn write_reply(stream: &UnixStream, reply: &Reply) -> std::io::Result<()> {
     let mut bytes = serde_json::to_vec(reply)?;
     bytes.push(b'\n');
     write_line(stream, &bytes, Instant::now() + WRITE_TIMEOUT)
 }
 
-/// Send a pre-serialized line on the request/reply path, waiting out a full
-/// socket so a large payload isn't truncated, but only until `deadline`. The
-/// stream stays nonblocking: a blocking write's `SO_SNDTIMEO` bounds each wait
-/// for buffer space, so a reader draining a little at a time could hold one
-/// write for as long as it liked.
 fn write_line(mut stream: &UnixStream, mut bytes: &[u8], deadline: Instant) -> std::io::Result<()> {
     while !bytes.is_empty() {
         match stream.write(bytes) {
@@ -1499,7 +1254,6 @@ fn write_line(mut stream: &UnixStream, mut bytes: &[u8], deadline: Instant) -> s
     Ok(())
 }
 
-/// Wait until `stream` takes more bytes, failing once `deadline` passes.
 fn wait_writable(stream: &UnixStream, deadline: Instant) -> std::io::Result<()> {
     let left = deadline.saturating_duration_since(Instant::now());
     if left.is_zero() {
@@ -1511,7 +1265,6 @@ fn wait_writable(stream: &UnixStream, deadline: Instant) -> std::io::Result<()> 
         revents: 0,
     };
     let ms = left.as_millis().clamp(1, i32::MAX as u128) as i32;
-    // SAFETY: one valid pollfd, alive for the whole call.
     match unsafe { libc::poll(&mut pollfd, 1, ms) } {
         0 => Err(ErrorKind::TimedOut.into()),
         -1 => match std::io::Error::last_os_error() {
@@ -1522,12 +1275,6 @@ fn wait_writable(stream: &UnixStream, deadline: Instant) -> std::io::Result<()> 
     }
 }
 
-/// A subscribed IPC connection: the serving stream's fd (for dedup and
-/// disconnect cleanup), a cloned write handle, and at most two buffered
-/// events — the unwritten tail of the one in flight, plus the newest queued
-/// one (older queued events are superseded, since each is a full snapshot).
-/// Writes never block, so a subscriber that stops reading just accumulates a
-/// queued event and converges once its socket drains.
 pub struct Subscriber {
     fd: std::os::fd::RawFd,
     stream: UnixStream,
@@ -1535,13 +1282,7 @@ pub struct Subscriber {
     queued: Option<Vec<u8>>,
 }
 
-/// Ack a `Subscribe`, push the current snapshot, and register the connection for
-/// future pushes. A repeat on an already-subscribed connection just re-sends the
-/// snapshot (deduped by the serving stream's fd). A failed `try_clone` replies
-/// `Err` and registers nothing.
 fn subscribe(stream: &UnixStream, state: &mut AsciiWm) -> std::io::Result<()> {
-    // Clone the write half before acking, so a clone failure surfaces as an
-    // error reply rather than a silently half-registered subscriber.
     let clone = match stream.try_clone() {
         Ok(c) => c,
         Err(e) => {
@@ -1549,8 +1290,6 @@ fn subscribe(stream: &UnixStream, state: &mut AsciiWm) -> std::io::Result<()> {
         }
     };
     write_reply(stream, &Ok(Response::Ok))?;
-    // The initial snapshot may block (bounded): the client just asked for it,
-    // so it's reading — same guarantee a `state` reply gets.
     let mut bytes = serde_json::to_vec(&Event::State(state_info(state)))?;
     bytes.push(b'\n');
     write_line(stream, &bytes, Instant::now() + WRITE_TIMEOUT)?;
@@ -1562,17 +1301,11 @@ fn subscribe(stream: &UnixStream, state: &mut AsciiWm) -> std::io::Result<()> {
             partial: Vec::new(),
             queued: None,
         });
-        // The dedupe hash may describe a broadcast made before this client
-        // (or with no subscriber at all): the next dirty tick must reach it.
         state.ipc_last_event_hash = None;
     }
     Ok(())
 }
 
-/// Push the current state to every subscriber, dropping the ones whose
-/// connection is gone. Writes never block: a subscriber still draining a
-/// previous event gets this one queued (superseding any older queued event)
-/// and converges once its socket drains.
 pub(crate) fn broadcast_state_event(state: &mut AsciiWm) {
     if state.ipc_subscribers.is_empty() {
         return;
@@ -1581,10 +1314,6 @@ pub(crate) fn broadcast_state_event(state: &mut AsciiWm) {
         return;
     };
     bytes.push(b'\n');
-    // A dirty tick that serializes to the same snapshot (e.g. the state-file
-    // write failing persistently and retrying) carries no information — don't
-    // re-send it. A new subscriber got the snapshot at subscribe time and resets
-    // the hash, so a repeat reaches it once.
     let digest = {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -1608,9 +1337,6 @@ pub(crate) fn broadcast_state_event(state: &mut AsciiWm) {
     state.ipc_subscribers = subs;
 }
 
-/// Retry buffered event writes for subscribers whose socket was full, so a
-/// stalled-then-recovered subscriber converges even when no new change fires a
-/// broadcast. Called per rendered frame while any subscriber exists.
 pub(crate) fn flush_subscriber_outboxes(state: &mut AsciiWm) {
     if state
         .ipc_subscribers
@@ -1622,8 +1348,6 @@ pub(crate) fn flush_subscriber_outboxes(state: &mut AsciiWm) {
     state.ipc_subscribers.retain_mut(drain_subscriber);
 }
 
-/// Write as much buffered event data as the socket accepts without blocking.
-/// `false` means the connection is gone.
 fn drain_subscriber(sub: &mut Subscriber) -> bool {
     loop {
         if sub.partial.is_empty() {
@@ -1636,14 +1360,11 @@ fn drain_subscriber(sub: &mut Subscriber) -> bool {
             return false;
         }
         if !sub.partial.is_empty() {
-            // Socket full — keep the tail for the next attempt.
             return true;
         }
     }
 }
 
-/// Write as much of `pending` as the socket accepts without blocking, keeping
-/// the rest. `false` means the connection is gone.
 fn try_drain(mut stream: &UnixStream, pending: &mut Vec<u8>) -> bool {
     while !pending.is_empty() {
         match stream.write(pending) {
@@ -1659,8 +1380,6 @@ fn try_drain(mut stream: &UnixStream, pending: &mut Vec<u8>) -> bool {
     true
 }
 
-/// The viewport center, Y-up — same representation as the state file, so `camera`,
-/// `state`, and the state file all agree.
 fn camera_center(state: &AsciiWm) -> (f64, f64) {
     asciiwm::canvas::viewport_center(state.camera(), state.zoom(), state.get_viewport_size())
 }
@@ -1676,8 +1395,6 @@ mod tests {
     fn a_reply_to_a_trickling_reader_gives_up_at_its_deadline_in_total() {
         let (server, mut peer) = UnixStream::pair().unwrap();
         server.set_nonblocking(true).unwrap();
-        // Draining a little at a time keeps every single write making progress,
-        // so only a bound across all of them can end it.
         let reader = std::thread::spawn(move || {
             let mut buf = [0u8; 4096];
             while matches!(peer.read(&mut buf), Ok(n) if n > 0) {

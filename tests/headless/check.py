@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 
 
-def until(test, description, seconds=15):  # generous: only a failure waits this long
+def until(test, description, seconds=15):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if test():
@@ -75,7 +75,6 @@ def exercise(tmp, binary, log, startup=False, hover=False, jump=False):
                GTK_A11Y='none', LANG='C.UTF-8')
 
     if jump:
-        # Stand-ins, so the bar's volume and media clicks never reach real audio.
         fake = tmp/'fake'
         fake.mkdir()
         (tmp/'volume').write_text('0.50')
@@ -95,7 +94,6 @@ esac""",
 list) for p in performance balanced power-saver; do [ $p = "$(cat %POWER%)" ] && m='*' || m=' '; echo "$m $p:"; done;;
 set) echo $2 >%POWER%;;
 esac""",
-            # A pretend network: joining, leaving and radios change files, never this machine.
             'nmcli': """case "$*" in
 *WIFI-HW*) echo "enabled:$(cat %RADIO%)";;
 'radio wifi on') echo enabled >%RADIO%;;
@@ -124,7 +122,6 @@ devices) echo 'Device AA:BB:CC:DD:EE:01 Test Buds'; echo 'Device AA:BB:CC:DD:EE:
 *'pair AA:BB:CC:DD:EE:02') : >%PAIRED%;;
 esac""",
             'rfkill': ':',
-            # Never the real ones: these would lock or stop the machine running the test.
             'loginctl': 'echo "session $*" >>%LOG%',
             'systemctl': 'case "$1" in suspend|reboot|poweroff) echo "session $*" >>%LOG%;; *) exec /usr/bin/systemctl "$@";; esac',
             'curl': """case "$*" in
@@ -161,13 +158,13 @@ esac"""}.items():
     if (binary.parent/'xwayland-satellite').is_file():
         shutil.copy2(binary.parent/'xwayland-satellite', root/'xwayland-satellite')
     (root/'.awm-setup-owner').write_text(str(root)+'\n')
-    run(REPO/'install.sh', '--no-hypr', timeout=120)  # it compiles the background renderer
+    run(REPO/'install.sh', '--no-hypr', timeout=120)
     config = root/'config.toml'
     text = re.sub(r'(?ms)^autostart = \[.*?\]$', 'autostart = []', config.read_text())
     text = text.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')
     if 'autostart = []' not in text or '[xwayland]\nenabled = false' not in text:
         raise RuntimeError('Unsupported config template')
-    if jump:  # the bar is measured against a backdrop that keeps still
+    if jump:
         text, plain = re.subn(r'type = "wallpaper"\npath = "[^"]*torii.jpg"', 'type = "default"', text)
         if not plain:
             raise RuntimeError('Unsupported background in the config template')
@@ -251,7 +248,7 @@ esac"""}.items():
                 print('Jump: OPEN, toggle, no camera change on cancel, click offscreen duplicate OK')
                 msg('action', 'exec', str(root/'awmw'), 'toggle', 'mission')
                 until(lambda: 'awm-mission' in state()['layers'], 'mission open')
-                time.sleep(1.0)  # thumbnails load in the background
+                time.sleep(1.0)
                 assert 'awm-mission' in state()['layers']
                 msg('action', 'exec', str(root/'awmw'), 'toggle', 'mission')
                 until(lambda: 'awm-mission' not in state()['layers'], 'mission close')
@@ -287,9 +284,7 @@ esac"""}.items():
                 until(lambda: pad_is(False), 'scratchpad hide')
                 time.sleep(.5)
                 toggle_pad()
-                # It is moved first and focused second: only then does the view stay where it is put.
                 until(lambda: pad_is(True) and foot_win()['is_focused'], 'scratchpad summon')
-                # The app itself must survive: suspending would close it.
                 assert foot_win()['pid'] == pad['pid'] and not foot_win().get('suspended')
                 print('Scratchpad: launch, hide, summon, same process OK')
 
@@ -301,9 +296,8 @@ esac"""}.items():
                     return bytes(image.get_data()[at:at+image.get_stride()])
 
                 msg('zoom', '1')
-                msg('camera', '0', '-20000')  # nothing but the bar on screen
+                msg('camera', '0', '-20000')
                 until(lambda: abs(state()['camera'][1]+20000) < .01, 'empty canvas')
-                # Everything that differs from this picture later counts as the bar, so wait for a still one.
                 frames = [grab()]
 
                 def still():
@@ -323,8 +317,8 @@ esac"""}.items():
                 changed = [i//4 for i in range(0, len(empty), 4) if empty[i:i+4] != drawn[i:i+4]]
                 left, right = changed[0], changed[-1]
                 assert left >= 4 and abs(left - (1439-right)) <= 2, ('bar is not centred', left, right)
-                top = 44  # canvas offset inside the headless desktop
-                zoom_x, gear_x = left+27, right-57  # power sits after the gear
+                top = 44
+                zoom_x, gear_x = left+27, right-57
                 drag(f'wheel:{zoom_x},{top+29},1')
                 until(lambda: state()['zoom'] < .99, 'scroll down zooms out')
                 drag(f'wheel:{zoom_x},{top+29},-1')
@@ -333,7 +327,6 @@ esac"""}.items():
                 until(lambda: state()['zoom'] < .9, 'zoom ring shows everything')
                 time.sleep(.8)
 
-                # Click a window on the radar, using the geometry the bar draws with.
                 st = state()
                 box, wins = dl.view_box(st), st['windows']
                 b = dl.bbox(wins)
@@ -357,7 +350,6 @@ esac"""}.items():
                     row = grab()
                     on = [row[i:i+4] != empty[i:i+4] for i in range(0, len(row), 4)]
                     edges = [i for i in range(1, len(on)) if on[i] != on[i-1]]
-                    # Ignore pixels that merely match the backdrop inside an island.
                     runs = []
                     for a, z in zip(edges[::2], edges[1::2]):
                         if runs and a - runs[-1][1] < 6:
@@ -385,7 +377,6 @@ esac"""}.items():
                     until(lambda: next(w for w in state()['windows'] if w['id'] == order[place])['is_focused'] and
                           state()['camera'][1] > -19000, f'app icon {place} flies to its window')
                     time.sleep(.5)
-                # With every part of the bar on, this screen has no room for the media button.
                 bar_prefs = home/'.local/state/awm/panel.json'
                 all_parts = bar_prefs.read_text() if bar_prefs.exists() else '{}'
 
@@ -416,7 +407,7 @@ esac"""}.items():
                 time.sleep(.5)
                 drag(f'click:{vol_x},{top+29}')
                 until(lambda: heard('set-mute @DEFAULT_AUDIO_SINK@ 0'), 'second click unmutes')
-                drag('move:720,500')  # new windows open at the mouse: keep them off the bar
+                drag('move:720,500')
                 for i in range(11-len(order)):
                     count = len(state()['windows'])
                     msg('action', 'exec', f'foot -a demo -T More-{i} -w 620x380 sleep 600')
@@ -429,7 +420,6 @@ esac"""}.items():
                 until(lambda: 'awm-mission' not in state()['layers'], 'mission closes again')
                 print('Bar: app icons, +N, media and volume clicks OK')
 
-                # Settings: click every control where it really is on screen.
                 config = root/'config.toml'
 
                 def tuned(table, key):
@@ -479,10 +469,10 @@ s.run()
                     def where():
                         return json.loads(spots.read_text())
 
-                    aside = 12  # px between the panel and the right edge
+                    aside = 12
 
                     def press(name, across=.5):
-                        time.sleep(.45)  # let the layout and the last change settle
+                        time.sleep(.45)
                         at = where()
                         x, y, w, h, shown = at[name]
                         wide, high = at['size']
@@ -551,7 +541,6 @@ s.run()
                             time.sleep(1.8)
                             assert kept('panel').get('awake_lid') is want, 'lid switch did not stay put'
 
-                    # Mouse: the choice is written, survives the check, and the compositor draws it.
                     page('mouse', 'ptr-asciiwm-arrow')
 
                     def pointer_look():
@@ -576,7 +565,7 @@ s.run()
                         for want in (not was, was):
                             press(name)
                             until(lambda: tuned(table, key) is want, f'{name} switch')
-                            time.sleep(1.8)  # edge pan bounces its value to clear a live toggle
+                            time.sleep(1.8)
                             assert tuned(table, key) is want, name + ' did not stay put'
 
                     def flipped(name):
@@ -618,7 +607,6 @@ s.run()
                     press('bar-all')
                     until(lambda: not hidden(), 'everything')
 
-                    # Every edge of the screen. The panel, at the right, stays clear of the bar.
                     def edges():
                         found = {}
                         for side, area in (('top', f'400,{top+12} 500x24'), ('bottom', f'400,{top+864} 500x24'),
@@ -638,8 +626,7 @@ s.run()
                         aside, was = 70 if side == 'right' else 12, side
                     assert len(islands()) == 5, 'the bar did not come back whole'
 
-                    # The bar's characters follow the mouse, lie still with it, and can be switched off.
-                    a, z = islands()[1]  # the tools: nothing there changes by itself
+                    a, z = islands()[1]
 
                     def tools():
                         return grab()[a*4:z*4]
@@ -659,7 +646,6 @@ s.run()
                     until(lambda: kept('panel').get('bar_ascii') is True, 'characters again')
                     page('look', 'cards-ascii')
 
-                    # So does the panel. Its own switch works at once.
                     def panel_look(x, y):
                         drag(f'move:{x},{y}')
                         time.sleep(2)
@@ -705,7 +691,6 @@ s.run()
                     assert panel.wait(5) == 0
                 print('Settings: six pages, mouse pointers, sliders, switches, power, widgets, bar parts, backup and restore OK')
 
-                # New cards: run each one with a map of its buttons, then click those.
                 mapper = tmp/'mapper.py'
                 mapper.write_text("""import json, os, runpy, sys
 script, out = sys.argv[1:3]
@@ -755,7 +740,7 @@ runpy.run_path(script, run_name='__main__')
                                 x = 720 + (w['position'][0]-st['camera'][0])*st['zoom'] - w['size'][0]/2 + b[2]
                                 y = 450 - (w['position'][1]-st['camera'][1])*st['zoom'] - w['size'][1]/2 + b[3]
                                 return round(x), round(top+y)
-                            if line:  # a person sees the list stop before clicking a row
+                            if line:
                                 drag('move:%d,%d' % target())
                                 time.sleep(.3)
                             drag('click:%d,%d' % target())
@@ -846,14 +831,13 @@ runpy.run_path(script, run_name='__main__')
                     push('Install in terminal')
                     until(lambda: any(w['title'] == 'Updates' and w['app_id'] == 'foot' for w in state()['windows']),
                           'install terminal')
-                    for w in state()['windows']:  # it would lie over the next card
+                    for w in state()['windows']:
                         if w['title'] == 'Updates' and w['app_id'] == 'foot':
                             msg('close', '--id', str(w['id']))
                     until(lambda: not any(w['title'] == 'Updates' and w['app_id'] == 'foot' for w in state()['windows']),
                           'terminal closed')
                 print('Cards: processes, places, layouts, watch, colours and updates OK')
 
-                # Connections, against the pretend network above.
                 def file(name):
                     return (tmp/name).read_text().strip()
 
@@ -904,7 +888,6 @@ runpy.run_path(script, run_name='__main__')
                     until(lambda: pasted() == '0.13', 'lot size copied, rounded down')
                 print('Cards: Wi-Fi, Bluetooth, weather and risk calculator OK')
 
-                # The same things from the bar, over the plain backdrop it was measured against.
                 config.write_text(good)
                 msg('action', 'reload-config')
                 until(lambda: not layer('awm-torii'), 'moving background stops')
@@ -914,7 +897,6 @@ runpy.run_path(script, run_name='__main__')
                 every = islands()
                 assert every[0][0] >= 4 and every[4][1] <= 1436, ('bar outgrew the screen', every)
 
-                # Show only some parts, so a button is clicked where it is really drawn.
                 def only(*names):
                     path = store/'panel.json'
                     path.with_suffix('.new').write_text(json.dumps({**kept('panel'), 'bar_hide': sorted(set(dl.BAR_PARTS) - set(names))}))
@@ -973,7 +955,6 @@ runpy.run_path(script, run_name='__main__')
                         drag(f'click:{x},{top+29}')
                     until(lambda: namespace not in state()['layers'], name + ' closes again')
 
-                # The app menu: search, open, remember, close with the same key, and the plain look.
                 proof, tool = tmp/'opened.txt', tmp/'zzprobe.sh'
                 tool.write_text(f'#!/bin/sh\nenv > {proof}.new && mv {proof}.new {proof}\n')
                 tool.chmod(0o755)
@@ -1015,7 +996,6 @@ runpy.run_path(script, run_name='__main__')
                 (store/'panel.json').write_text(json.dumps(before))
                 print('App menu: search, open, remember, close with its key and plain look OK')
 
-                # The same box finds windows, cards, shortcuts and sums; other lists look like it.
                 def ask(text, command=str(root/'launch') + ' alt+d'):
                     msg('action', 'exec', command)
                     until(shown, 'menu for ' + text)
@@ -1075,7 +1055,6 @@ runpy.run_path(script, run_name='__main__')
                 drag(f'wheel:{islands(2)[1][0]+20},{top+29},1')
                 until(lambda: (tmp/'media.log').read_text().count('light -c') == lights+1, 'brightness scroll')
 
-                # The power card warns while a trading terminal runs. Its stand-in is only a sleep.
                 prefix = home/'.wine-demo'
                 assert not dd.terminal_running(prefix)
                 with sp.Popen(['terminal64.exe', '60'], executable='/usr/bin/sleep', env=dict(env, WINEPREFIX=str(prefix))) as sleeper:
@@ -1106,7 +1085,6 @@ runpy.run_path(script, run_name='__main__')
                 only(*dl.BAR_PARTS)
                 print('Bar status: mic, brightness and power OK')
 
-                # A new compositor has no marker file. Widgets and Alt+1-4 places must come back.
                 msg('bookmark', '2', '1234', '567')
                 msg('action', 'exec', str(root/'awmw'), 'open', 'todo')
                 until(lambda: open_card('todo'), 'todo')
@@ -1211,14 +1189,11 @@ runpy.run_path(script, run_name='__main__')
                         drag(name)
                         until(lambda: focused() == [name], f'{name} at {zoom}')
                         after = state()
-                        # IPC lists the focused window first, not in stacking order.
                         if (before['camera'] != after['camera'] or
                                 {w['id']: w['position'] for w in before['windows']} !=
                                 {w['id']: w['position'] for w in after['windows']}):
                             raise RuntimeError('Hover moved a window or the camera')
                     print(f'{zoom:g}: pointer-only focus left/right/left, no pan OK')
-                # Overlap the windows and check that focusing the back window
-                # by its exposed edge doesn't bring it to the front.
                 msg('zoom', '1')
                 until(lambda: float(msg('zoom')) == 1, 'zoom reset')
                 msg('camera', '2000', '1000')

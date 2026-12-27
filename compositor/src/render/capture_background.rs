@@ -1,17 +1,3 @@
-//! Background rendering for off-screen captures.
-//!
-//! The live background lives in per-output caches keyed to each output's
-//! camera/zoom (see `background.rs`). A capture is a virtual viewport at an
-//! arbitrary camera/DPI, so it can't reuse those — it builds fresh background
-//! elements per tile, reusing the compiled shaders in `state.render`.
-//!
-//! Everything here is a deterministic function of canvas position (shaders read
-//! `u_camera`; textures sample by canvas coord), so capture tiles stitch with no
-//! overlap margin. The one exception, the gigapixel pyramidal-TIFF wallpaper, is
-//! captured from a single coarse LOD rather than its lazy chunk pool (full
-//! detail would need the streaming pool, which can't render an arbitrary region
-//! synchronously): zoomed-out captures look right, extreme-DPI ones go soft.
-
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::utils::RescaleRenderElement;
@@ -29,25 +15,15 @@ use super::background::{shader_camera, shader_canvas_rect, tile_camera_period};
 use super::bridge::GlesBridge;
 use super::elements::TileShaderElement;
 
-/// Largest dimension of the gigapixel-TIFF coarse LOD decoded for a capture.
-/// Bounds the one-shot decode/upload; the level is stretched over the full-res
-/// canvas extent, so detail degrades softly.
 const TIFF_LOD_CAP: u32 = 4096;
 
-/// A background prepared once for a capture, then emitted per tile.
 pub(crate) enum CaptureBackground {
-    /// Transparent — `window` captures, fullscreen, or an unavailable background.
     None,
-    /// Pixel shader (dot grid / custom / baked-chunk shader, rendered live).
-    /// `period` as [`shader_camera`] takes it; `canvas_rect` as
-    /// [`shader_canvas_rect`] gives it, one for every tile.
     Shader {
         shader: GlesPixelProgram,
         period: Option<Size<f64, Logical>>,
         canvas_rect: [f32; 4],
     },
-    /// A texture tiled across the canvas (single image, or a gigapixel TIFF's
-    /// coarse LOD). `tile_size` is the wrap period in canvas units.
     Tile {
         shader: GlesTexProgram,
         texture: GlesTexture,
@@ -55,9 +31,6 @@ pub(crate) enum CaptureBackground {
         tex_h: i32,
         tile_size: (f32, f32),
     },
-    /// A screen-fixed wallpaper stretched across `dest` — the canvas footprint of
-    /// the output the capture lands on. A region crops it (undistorted, as on
-    /// screen); off-screen areas stay transparent.
     Wallpaper {
         shader: GlesTexProgram,
         texture: GlesTexture,
@@ -65,8 +38,6 @@ pub(crate) enum CaptureBackground {
         tex_h: i32,
         dest: CanvasRect,
     },
-    /// A user shader sampling a texture (`type = "shader"` with a `texture`).
-    /// `canvas_rect` as for [`Self::Shader`].
     TexturedShader {
         shader: GlesTexProgram,
         texture: GlesTexture,
@@ -77,8 +48,6 @@ pub(crate) enum CaptureBackground {
 }
 
 impl CaptureBackground {
-    /// Build the background for a capture of `region`. `include` is false for the
-    /// `window` target (isolated on transparency) → always `None`.
     pub(crate) fn prepare(
         state: &mut crate::state::AsciiWm,
         renderer: &mut GlesRenderer,
@@ -104,13 +73,10 @@ impl CaptureBackground {
             BackgroundKind::Wallpaper(path) => {
                 wallpaper_bg(state, renderer, &path, region).unwrap_or(Self::None)
             }
-            // No built-in background: captures leave the canvas transparent.
             BackgroundKind::None => Self::None,
         }
     }
 
-    /// Background elements for one capture tile whose top-left canvas coord is
-    /// `tile_camera`, covering `tile_logical` canvas units.
     pub(crate) fn tile_elements(
         &self,
         tile_camera: Point<f64, Logical>,
@@ -131,8 +97,6 @@ impl CaptureBackground {
                     area,
                     Some(vec![area]),
                     1.0,
-                    // The live program still holds an output's last pushed
-                    // velocity; a capture's canvas is still.
                     vec![
                         Uniform::new("u_camera", shader_camera(tile_camera, *period)),
                         Uniform::new("u_time", time),
@@ -214,11 +178,6 @@ impl CaptureBackground {
                 tex_h,
                 dest,
             } => {
-                // Place the element at `dest`'s origin in tile-local coords so
-                // v_coords [0,1] span the output footprint (the tile sees its
-                // slice). The rounded per-tile offset can differ by <1px at
-                // fractional `--scale`, so a multi-tile wallpaper may show a
-                // hairline seam (unlike the canvas-space shader/tile backgrounds).
                 let loc = Point::<i32, Logical>::from((
                     rel_i32((dest.loc.x() - tile_camera.x).round()),
                     rel_i32((dest.loc.y() - tile_camera.y).round()),
@@ -290,9 +249,6 @@ fn wallpaper_bg(
     })
 }
 
-/// The wallpaper's canvas footprint: the viewport rect of the output the capture
-/// region sits on (wallpaper is screen-fixed and fills that output), falling back
-/// to the active output.
 fn wallpaper_dest(state: &crate::state::AsciiWm, region: CanvasRect) -> Option<CanvasRect> {
     let center = region.loc + Point::from((region.size.w / 2, region.size.h / 2));
     let output = state
@@ -326,9 +282,6 @@ fn textured_shader_bg(
     })
 }
 
-/// Decode a single coarse LOD of a pyramidal TIFF and tile it at the full-res
-/// canvas extent (so it lands exactly where the live chunked path would, just
-/// lower-res).
 fn tiff_tile_bg(
     state: &crate::state::AsciiWm,
     renderer: &mut GlesRenderer,
@@ -342,7 +295,6 @@ fn tiff_tile_bg(
     let lods: Vec<_> = source.lods().to_vec();
     let (full_w, full_h) = lods.first()?.image_dims;
 
-    // Finest LOD that fits one bounded texture; fall back to the coarsest.
     let lod_idx = match super::tile_chunks_tiff::whole_lod(&lods, TIFF_LOD_CAP) {
         Ok(i) => i,
         Err(e) => {

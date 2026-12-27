@@ -1,10 +1,3 @@
-//! `[input.trackpad]` `enable` / `disable_on_external_mouse`, and the
-//! `set-trackpad` action that overrides them for the rest of the session.
-//!
-//! The device side can't be exercised here — `input_devices` is only populated
-//! by the udev backend — so these cover `effective_send_events()`, the value
-//! `configure_trackpad` writes to each device.
-
 use asciiwm::config::{Action, SendEvents, TrackpadState};
 
 use super::{Fixture, config};
@@ -61,8 +54,6 @@ fn toggle_from_disable_on_external_mouse_goes_off() {
         "[input.trackpad]\ndisable_on_external_mouse = true\n",
     ));
 
-    // The trackpad is live whenever no mouse is attached, so the first press
-    // means "off" rather than "on".
     f.state()
         .execute_action(&Action::SetTrackpad(TrackpadState::Toggle));
     assert_eq!(f.state().trackpad_send_events, Some(SendEvents::Disabled));
@@ -78,8 +69,6 @@ fn reload_keeps_the_override_across_an_unrelated_trackpad_edit() {
     f.state()
         .execute_action(&Action::SetTrackpad(TrackpadState::Off));
 
-    // Editing a different knob re-applies every device, but the press stands:
-    // saving an unrelated line must not hand the trackpad back.
     f.state()
         .reload_config_from_contents("[input.trackpad]\naccel_speed = 0.5\n");
 
@@ -93,8 +82,6 @@ fn reload_that_resolves_to_the_same_mode_leaves_the_override_alone() {
     f.state()
         .execute_action(&Action::SetTrackpad(TrackpadState::Off));
 
-    // Spelling out the default the user is already on isn't a change, so it
-    // doesn't hand the trackpad back — pressing the key again does.
     f.state()
         .reload_config_from_contents("[input.trackpad]\nenable = true\n");
 

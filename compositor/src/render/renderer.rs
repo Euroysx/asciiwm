@@ -6,9 +6,6 @@ use smithay::backend::renderer::{
 
 use crate::backend::udev::{MultiGpuFrame, MultiGpuRenderer};
 
-// Shared renderer bounds so render code can stay generic over both the concrete
-// GlesRenderer (winit, single-GPU) and the multi-GPU MultiRenderer path. The
-// associated types sidestep unstable associated-type bounds.
 pub trait AsciiRenderer:
     ImportAll
     + ImportMem
@@ -37,7 +34,6 @@ where
     type AsciiError = R::Error;
 }
 
-// Reach the underlying GlesRenderer for Gles-only work (custom shader programs).
 pub trait AsGlesRenderer {
     fn as_gles_renderer(&mut self) -> &mut GlesRenderer;
 }
@@ -54,7 +50,6 @@ impl AsGlesRenderer for MultiGpuRenderer<'_> {
     }
 }
 
-// Same idea at frame granularity, for draw calls that need a raw GlesFrame.
 pub trait AsGlesFrame<'frame, 'buffer>
 where
     Self: 'frame,

@@ -1,12 +1,8 @@
-// ---- manta: a giant oceanic manta that banks after the plankton on your pointer.
-// A real surface: height map over span and chord, bent by the wing beat, rasterised into
-// a buffer of 2x2 samples per cell, then lit per sample. It lives on a level ground plane
-// (x right, y towards you, z up) and the camera looks down on that at an angle.
-#define MANTA_U 97  // vertices over the span
-#define MANTA_C 30  // and from the front edge to the rear
-#define MANTA_T 16  // tail joints
+#define MANTA_U 97
+#define MANTA_C 30
+#define MANTA_T 16
 #define MANTA_CT 128
-#define MANTA_F .80f // sine and cosine of the camera's height
+#define MANTA_F .80f
 #define MANTA_K .60f
 enum { MANTA_BACK, MANTA_BELLY, MANTA_MOUTH, MANTA_LOBE, MANTA_TAIL, MANTA_FIN, MANTA_EYE };
 typedef struct {
@@ -14,9 +10,9 @@ typedef struct {
     int id;
 } MANTA_Px;
 typedef struct {
-    V3 p, n;       // world, relative to the body centre
-    float a, b;    // where on the skin: across, forward
-    float x, y, z; // sample column, sample row, depth
+    V3 p, n;
+    float a, b;
+    float x, y, z;
 } MANTA_Vx;
 static struct {
     float x, y, a, v, yr, bank, ph, amp, eff, sense, head, unroll, gape, loop, wait, roll, still, next, ox, oy, spun, pitch;
@@ -26,11 +22,10 @@ static MANTA_Px *manta_px;
 static float *manta_z, manta_caus[MANTA_CT][MANTA_CT], manta_b;
 static struct {
     float x, y, d, e, s;
-} *manta_pl; // plankton
+} *manta_pl;
 static int manta_pn;
-static V3 manta_fw, manta_rt, manta_up; // body axes in the world
+static V3 manta_fw, manta_rt, manta_up;
 
-// Outline in half spans, every tenth of the wing: disc 2.2 times wider than long.
 static const float manta_le[] = {.385f, .380f, .335f, .312f, .280f, .232f, .165f, .078f, -.036f, -.186f, -.385f, -.62f};
 static const float manta_te[] = {-.490f, -.470f, -.375f, -.292f, -.235f, -.203f, -.190f, -.196f, -.216f, -.272f, -.392f, -.54f};
 static float manta_tab(const float *t, float u) {
@@ -48,10 +43,10 @@ static void manta_axes(void) {
     float w = manta_s.bank + manta_s.spun, cr = cosf(w), sr = sinf(w);
     V3 r = {-sa, ca, 0}, u = {-ca * sp, -sa * sp, cp};
     manta_fw = (V3){ca * cp, sa * cp, sp};
-    manta_rt = add3(add3((V3){0}, r, cr), u, -sr); // the inner wing goes down
+    manta_rt = add3(add3((V3){0}, r, cr), u, -sr);
     manta_up = add3(add3((V3){0}, u, cr), r, sr);
 }
-static V3 manta_centre(void) { // the loop is an offset on top of the way over the ground
+static V3 manta_centre(void) {
     float R = manta_s.loop > 0 ? .36f * manta_b : 0, s = sinf(manta_s.pitch) * R, z = (1 - cosf(manta_s.pitch)) * R;
     return (V3){manta_s.x + cosf(manta_s.a) * s, manta_s.y + sinf(manta_s.a) * s, z - manta_b * .05f * manta_s.amp * sinf(manta_s.ph - .5f)};
 }
@@ -64,7 +59,6 @@ static void manta_step(float h) {
     manta_s.still += h;
     if (d > 2 * r && fabsf(e0) < 2.7f)
         manta_s.sense = e0 > 0 ? 1 : -1;
-    // Aim for the tangent of a circle round the pointer, so it arrives without a sharp corner.
     float off = d > r ? asinf(r / d) : 1.571f + (1 - d / r) * .9f, err = manta_wrap(brg - manta_s.sense * off - manta_s.a);
     float cruise = .125f * big, near = step3(1.7f * r, r, d);
     float vt = fminf(cruise + fmaxf(d - 1.15f * r, 0) * 2.5f, 1.65f * big) * (.28f + .72f * sat(cosf(err) * 1.25f));
@@ -74,20 +68,19 @@ static void manta_step(float h) {
     bool looping = manta_s.loop > 0;
     if (looping)
         want = 0, vt = cruise;
-    float hide = 1 - .42f * sat(-cosf(manta_s.a) * (want > 0 ? 1 : -1)); // tilt less when that turns it edge-on to the camera
+    float hide = 1 - .42f * sat(-cosf(manta_s.a) * (want > 0 ? 1 : -1));
     manta_s.bank += (1.08f * hide * tanhf(want * .56f) - manta_s.bank) * manta_ease(h, .15f);
     manta_s.yr += (want - manta_s.yr) * manta_ease(h, .15f);
     manta_s.v += (vt - manta_s.v) * manta_ease(h, vt > manta_s.v ? .26f : .20f);
     manta_s.a = manta_wrap(manta_s.a + manta_s.yr * h);
     manta_s.x += cosf(manta_s.a) * manta_s.v * h, manta_s.y += sinf(manta_s.a) * manta_s.v * h;
-    // Somersault: wait for a moment if the pointer is far, then loop round it.
     if (manta_s.wait > 0 && !looping) {
         manta_s.wait -= h;
         if (d < 1.4f * b)
             manta_s.wait = 0, manta_s.loop = 1e-4f, manta_s.roll = 0, looping = true;
     }
     if (looping) {
-        manta_s.loop += h / (d > 1.7f * b ? .9f : 1.9f); // hurry if the pointer has left
+        manta_s.loop += h / (d > 1.7f * b ? .9f : 1.9f);
         float t = sat(manta_s.loop), k = manta_ease(h, .55f) * sat(t * 6);
         manta_s.x += (gx0 - cosf(manta_s.a) * .25f * b - manta_s.x) * k, manta_s.y += (gy0 + .22f * b - sinf(manta_s.a) * .25f * b - manta_s.y) * k;
         manta_s.pitch = tau * mixf(t, t * t * (3 - 2 * t), .85f);
@@ -95,7 +88,6 @@ static void manta_step(float h) {
             manta_s.loop = 0, manta_s.pitch = 0, manta_s.v = cruise * 2;
     } else
         manta_s.pitch = 0;
-    // Now and then, when left alone, a slow roll that shows the belly.
     if (manta_s.roll <= 0 && manta_s.still > manta_s.next && !looping && manta_s.wait <= 0)
         manta_s.roll = 1e-4f, manta_s.next = manta_s.still + 19;
     if (manta_s.roll > 0) {
@@ -107,7 +99,6 @@ static void manta_step(float h) {
     manta_s.spun = manta_s.sense * tau * q * q * q * (q * (q * 6 - 15) + 10);
     float work = sat((manta_s.v - cruise * 1.3f) / (.75f * big));
     manta_s.eff += (work - manta_s.eff) * manta_ease(h, .30f);
-    // Two or three easy beats, then a long glide.
     float easy = .50f * step3(-.15f, .45f, sinf(lg_time * .55f + 1.2f)), amp = fmaxf(.10f + easy, .25f * (work > .05f) + .55f * manta_s.eff);
     if (manta_s.loop > 0 || manta_s.roll > 0)
         amp = .30f;
@@ -119,7 +110,6 @@ static void manta_step(float h) {
     float seen = manta_wrap(atan2f(my / MANTA_F - manta_s.y - sinf(manta_s.a) * .35f * b, mx - manta_s.x - cosf(manta_s.a) * .35f * b) - manta_s.a);
     seen = looping ? 0 : fmaxf(-1, fminf(1, seen)) * step3(3.1f, 2.5f, fabsf(seen));
     manta_s.head += (seen - manta_s.head) * manta_ease(h, .11f);
-    // The tail trails on the path; near its root it is held in line with the body.
     manta_axes();
     float gap = .60f * b / (MANTA_T - 1);
     manta_s.tail[0] = add3(manta_centre(), manta_world((V3){-.475f, 0, .012f}), 1);
@@ -132,7 +122,6 @@ static void manta_step(float h) {
     }
 }
 
-// ---- surface
 static void manta_tri(const MANTA_Vx *p, const MANTA_Vx *q, const MANTA_Vx *r, int id) {
     int w = GW * 2, h = GH * 2;
     int x0 = MAX(0, (int)ceilf(fminf(p->x, fminf(q->x, r->x)))), x1 = MIN(w - 1, (int)floorf(fmaxf(p->x, fmaxf(q->x, r->x))));
@@ -156,7 +145,6 @@ static void manta_tri(const MANTA_Vx *p, const MANTA_Vx *q, const MANTA_Vx *r, i
                                      u * p->a + v * q->a + t * r->a, u * p->b + v * q->b + t * r->b, id};
         }
 }
-// Rows of nu vertices: finds the normals, projects and draws.
 static void manta_mesh(MANTA_Vx *m, int nu, int nv, V3 at, int id) {
     for (int j = 0; j < nv; j++)
         for (int i = 0; i < nu; i++) {
@@ -166,7 +154,7 @@ static void manta_mesh(MANTA_Vx *m, int nu, int nv, V3 at, int id) {
             float l = 1 / fmaxf(sqrtf(n.x * n.x + n.y * n.y + n.z * n.z), 1e-9f);
             p->n = (V3){n.x * l, n.y * l, n.z * l};
             float sx = p->p.x, sy = p->p.y * MANTA_F - p->p.z * MANTA_K, z = p->p.y * MANTA_K + p->p.z * MANTA_F;
-            float big = 1 / (1 - z / (5.5f * manta_b)); // a touch of perspective
+            float big = 1 / (1 - z / (5.5f * manta_b));
             p->x = (at.x + sx * big) * 2 / CW - .5f, p->y = (at.y * MANTA_F - at.z * MANTA_K + sy * big) * 2 / CH - .5f, p->z = z;
         }
     for (int j = 0; j + 1 < nv; j++)
@@ -175,7 +163,7 @@ static void manta_mesh(MANTA_Vx *m, int nu, int nv, V3 at, int id) {
             manta_tri(p, p + 1, p + nu, id), manta_tri(p + 1, p + nu + 1, p + nu, id);
         }
 }
-static V3 manta_bend(V3 q) { // the back arches in a loop, the head turns to the pointer
+static V3 manta_bend(V3 q) {
     float k = manta_s.loop > 0 ? 1.45f * sinf(LG_PI * sat(manta_s.loop)) : .10f * manta_s.amp * sinf(manta_s.ph - 1.2f), a = k * q.x;
     if (fabsf(k) > 1e-3f)
         q = (V3){sinf(a) / k - q.z * sinf(a), q.y, (1 - cosf(a)) / k + q.z * cosf(a)};
@@ -183,7 +171,7 @@ static V3 manta_bend(V3 q) { // the back arches in a loop, the head turns to the
     q.x -= q.y * t * 1.2f, q.y += f * t * 2.2f;
     return q;
 }
-static float manta_beat(float u, float x) { // angle of the wing at |u|, wave running back and out
+static float manta_beat(float u, float x) {
     float q = manta_s.ph - .75f * u + 1.35f * (x - .35f), s = sinf(q + .28f * sinf(q)) + .14f * sinf(2 * q + .5f);
     return manta_s.amp * (.20f + 1.20f * powf(u, 1.25f)) * step3(.06f, .34f, u) * s;
 }
@@ -202,8 +190,7 @@ static void manta_draw(void) {
                 float ct = cosf(tilt), st = sinf(tilt);
                 if (i)
                     y += du * ct, z += du * st;
-                x -= .10f * u * u * fabsf(st) * (1 - .3f * c); // a raised wing also sweeps back
-                // Half thickness: a thin wing, plus the body, which is blunt at the mouth.
+                x -= .10f * u * u * fabsf(st) * (1 - .3f * c);
                 float head = step3(.21f, .15f, u), nose = step3(0, .16f, c), wing = .030f * powf(1 - u, .7f) * sqrtf(sat(c * 5)) * powf(1 - c, .8f);
                 float body = expf(-sq(u / .155f) * (1 + sq(u * 3))) * step3(1.02f, .45f, c) * mixf(mixf(nose, 1, .42f * head), 1, nose);
                 float hi = wing + .088f * body + .010f * expf(-sq(u * 26)) * step3(1, .6f, c) * nose, lo = wing * .8f + .070f * body;
@@ -218,7 +205,6 @@ static void manta_draw(void) {
     }
     manta_mesh(top, MANTA_U, MANTA_C, at, MANTA_BACK);
     manta_mesh(low, MANTA_U, MANTA_C, at, MANTA_BELLY);
-    // The open front between the lips.
     for (int i = 0; i < MANTA_U; i++)
         for (int j = 0; j < 4; j++) {
             MANTA_Vx p = top[i];
@@ -228,7 +214,6 @@ static void manta_draw(void) {
         }
     manta_mesh(part, MANTA_U, 4, at, MANTA_MOUTH);
     for (int side = -1; side <= 1; side += 2) {
-        // Cephalic lobe: one sheet, rolled up like a scroll for the way, a paddle for feeding.
         const int nl = 16, nw = 13;
         float open = manta_s.unroll, dir = manta_s.head * .55f * side - .10f + .10f * open;
         V3 o = {.335f, .150f, .016f};
@@ -245,7 +230,6 @@ static void manta_draw(void) {
             }
         }
         manta_mesh(part, nw, nl, at, MANTA_LOBE);
-        // Eye, on the side of the head at the base of the lobe.
         for (int j = 0; j < 7; j++)
             for (int i = 0; i < 11; i++) {
                 float a = j * LG_PI / 6, w = i * tau / 10, s = sinf(a) * .023f;
@@ -255,7 +239,7 @@ static void manta_draw(void) {
             }
         manta_mesh(part, 11, 7, at, MANTA_EYE);
     }
-    for (int j = 0; j < 6; j++) // the small dorsal fin
+    for (int j = 0; j < 6; j++)
         for (int i = 0; i < 8; i++) {
             float t = i / 7.f, s = j / 5.f;
             MANTA_Vx *p = part + j * 8 + i;
@@ -263,7 +247,7 @@ static void manta_draw(void) {
             p->a = t, p->b = s;
         }
     manta_mesh(part, 8, 6, at, MANTA_FIN);
-    for (int j = 0; j < MANTA_T; j++) { // whip
+    for (int j = 0; j < MANTA_T; j++) {
         V3 q = add3(manta_s.tail[j], at, -1);
         float t = j / (MANTA_T - 1.f), r = manta_b * mixf(.017f, .0045f, sqrtf(t));
         V3 v = add3(manta_s.tail[MIN(j + 1, MANTA_T - 1)], manta_s.tail[MAX(j - 1, 0)], -1), s = {-v.y, v.x, 0};
@@ -280,8 +264,7 @@ static void manta_draw(void) {
     manta_mesh(part, 9, MANTA_T, at, MANTA_TAIL);
 }
 
-// ---- skin and light
-static float manta_net(float x, float y) { // bright net of focused light, tiles
+static float manta_net(float x, float y) {
     x -= floorf(x), y -= floorf(y);
     x *= MANTA_CT, y *= MANTA_CT;
     int i = (int)x & (MANTA_CT - 1), j = (int)y & (MANTA_CT - 1), k = (i + 1) & (MANTA_CT - 1), l = (j + 1) & (MANTA_CT - 1);
@@ -301,30 +284,28 @@ static void manta_skin(int k, float sx, float sy, float *out) {
     switch (p->id) {
     case MANTA_BACK: {
         alb = .030f + .045f * blur * blur + .030f * grit;
-        // Shoulder patches: straight front edge along the head, inner edge along the spine,
-        // the rear edge runs out to the shoulder. What stays black between them is the T.
         float wob = (blur - .5f) * .05f + (grit - .5f) * .02f, front = .215f - .16f * u * u, back = -.045f + .26f * powf(sat((u - .05f) / .50f), .8f);
         float patch = step3(front + .012f, front - .016f, x + wob * .3f) * step3(back - .075f, back + .075f, x + wob) * step3(.040f, .066f, u + wob * .2f) * step3(.60f, .47f, u + wob);
         alb = mixf(alb, .80f + .10f * grit, patch);
         float rear = x - manta_tab(manta_te, u);
         alb += .16f * step3(.05f, .0f, rear) * step3(.20f, .45f, u) + .12f * step3(.86f, .98f, u);
-        alb += .10f * expf(-sq((x + .36f) * 16) - sq((u - .035f - (x + .30f) * -.35f) * 30)); // pale chevron before the fin
+        alb += .10f * expf(-sq((x + .36f) * 16) - sq((u - .035f - (x + .30f) * -.35f) * 30));
         break;
     }
     case MANTA_BELLY: {
         float lead = manta_tab(manta_le, u), rear = manta_tab(manta_te, u), c = (lead - x) / fmaxf(lead - rear, 1e-3f), wob = (blur - .5f) * .10f;
         alb = .84f + .08f * grit;
-        alb = mixf(alb, .24f, step3(.58f, .90f, c + wob) * step3(.14f, .34f, u)); // grey rear edge
+        alb = mixf(alb, .24f, step3(.58f, .90f, c + wob) * step3(.14f, .34f, u));
         alb = mixf(alb, .22f, step3(.80f, .97f, u + wob * .6f));
         alb = mixf(alb, .30f, step3(.05f, .015f, lead - x) * step3(.2f, .4f, u));
-        alb = mixf(alb, .20f, step3(.285f, .325f, x + wob * .3f) * step3(.24f, .19f, u)); // dark round the mouth
-        for (int g = 0; g < 5; g++) { // gill slits, bowed, closer together to the rear
+        alb = mixf(alb, .20f, step3(.285f, .325f, x + wob * .3f) * step3(.24f, .19f, u));
+        for (int g = 0; g < 5; g++) {
             float gx = .205f - .060f * g + .35f * sq(u - .06f) - .10f * (u - .11f), in = .052f + .004f * g, ou = .165f - .013f * g;
             float cut = expf(-sq((x - gx) / .0085f)) * step3(in - .012f, in + .010f, u) * step3(ou + .014f, ou - .008f, u);
             float flare = expf(-sq((x - gx + .012f) / .018f)) * expf(-sq((u - ou) / .022f)) * (g == 4 ? 1 : .35f);
             alb *= 1 - .88f * cut, alb *= 1 - .75f * flare;
         }
-        for (int s = 0; s < 15; s++) { // everyone's own spots, on the abdomen between and behind the gills
+        for (int s = 0; s < 15; s++) {
             float qx = -.02f - .30f * rand1(s * 77 + 5), qy = (rand1(s * 91 + 3) - .5f) * .36f, q = .010f + .015f * rand1(s * 13 + 8);
             alb *= 1 - .84f * step3(1.25f, .75f, hypotf((x - qx) * .8f, y - qy) / q);
         }
@@ -349,12 +330,12 @@ static void manta_skin(int k, float sx, float sy, float *out) {
     float sky = sat(.5f + .5f * n.z), up = sat(n.z), t = lg_time, s = 1.05f / manta_b;
     float net = fminf(manta_net(wx0 * s + t * .021f, (wy0 + wz0 * .5f) * s + t * .013f), manta_net(wx0 * s * 1.31f - t * .017f + .37f, (wy0 + wz0 * .5f) * s * 1.31f + t * .019f + .61f));
     float light = .30f + .95f * sky * sky + 2.4f * net * up;
-    if (p->id < MANTA_MOUTH) { // the fold beside the body, and muscle running out along the wing
+    if (p->id < MANTA_MOUTH) {
         light *= 1 - .26f * expf(-sq((u - .215f) / .055f)) * step3(.30f, .18f, x);
         light *= (.60f + .40f * face) * (.86f + .28f * noise(y * 7 + 20, (x + .5f * u * u) * 34 + 60) * step3(.16f, .30f, u) + .07f);
     }
     float rim = powf(1 - face, 2.6f) * (.25f + .75f * sky);
-    if (p->id < MANTA_MOUTH) // the thin front edge catches the light from above
+    if (p->id < MANTA_MOUTH)
         rim = fmaxf(rim, .75f * step3(.028f, .004f, manta_tab(manta_le, u) - x) * step3(.12f, .30f, u) * (.35f + .65f * sky));
     else if (p->id == MANTA_LOBE)
         rim += .22f * sky + .35f * step3(.80f, 1, p->a) + .35f * step3(.16f, 0, p->a);
@@ -366,7 +347,7 @@ static void manta_skin(int k, float sx, float sy, float *out) {
     R += g * alb * .35f, G += g * (alb * .95f + .035f), B += g * (alb * .85f + .035f);
     if (p->id == MANTA_EYE && n.z > .82f)
         R += .45f, G += .55f, B += .6f;
-    float far = sat(.10f - z / manta_b * .16f); // the lower wing sinks into the blue
+    float far = sat(.10f - z / manta_b * .16f);
     out[0] += mixf(R, .02f, far), out[1] += mixf(G, .15f, far), out[2] += mixf(B, .29f, far);
 }
 
@@ -389,7 +370,7 @@ static void manta(bool first) {
             manta_s.tail[k] = add3(manta_centre(), manta_world((V3){-.475f - .04f * k, .0016f * k * k, .012f}), 1);
         for (int k = 0; k < manta_pn; k++)
             manta_pl[k].x = rand1(k * 3 + 1), manta_pl[k].y = rand1(k * 7919 + 2), manta_pl[k].d = rand1(k * 31 + 3), manta_pl[k].s = rand1(k * 57 + 4);
-        for (int j = 0; j < MANTA_CT; j++) // caustic net: borders of drifting cells
+        for (int j = 0; j < MANTA_CT; j++)
             for (int i = 0; i < MANTA_CT; i++) {
                 float a = 9, b = 9;
                 const int N = 6;
@@ -441,7 +422,6 @@ static void manta(bool first) {
             }
             cell(i, j, shade(d, g), R, G, B);
         }
-    // Plankton: dim specks that flash where the pointer or a wing tip stirs the water.
     V3 at = manta_centre();
     Point tip[2];
     for (int s = 0; s < 2; s++) {
@@ -466,7 +446,7 @@ static void manta(bool first) {
         if (e < .06f && (manta_pl[k].s > .16f || over))
             continue;
         uint32_t c = cells[j * GW + i];
-        char ch = e > .55f ? '8' : e > .25f ? 'o' : e > .06f ? '*' : '+'; // never thinner than the water, or it reads as a hole
+        char ch = e > .55f ? '8' : e > .25f ? 'o' : e > .06f ? '*' : '+';
         cell(i, j, ch, (c >> 16 & 255) / 255.f * .85f + .05f + e * .50f, (c >> 8 & 255) / 255.f * .85f + .08f + e * .95f, (c & 255) / 255.f * .85f + .08f + e * .80f);
     }
 }

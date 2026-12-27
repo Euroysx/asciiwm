@@ -1,4 +1,3 @@
-/// Bounding rectangle of a window in canvas coordinates, used for edge snap detection.
 #[derive(Clone, Copy, Debug)]
 pub struct SnapRect {
     pub x_low: f64,
@@ -8,8 +7,6 @@ pub struct SnapRect {
 }
 
 impl SnapRect {
-    /// True when the two rects share positive-area overlap (touching edges
-    /// don't count).
     pub fn overlaps(&self, other: &SnapRect) -> bool {
         self.x_low < other.x_high
             && other.x_low < self.x_high
@@ -17,8 +14,6 @@ impl SnapRect {
             && other.y_low < self.y_high
     }
 
-    /// The rect pulled in by `by` on all four sides; a negative `by` pushes
-    /// it out.
     pub fn inset(&self, by: f64) -> SnapRect {
         SnapRect {
             x_low: self.x_low + by,
@@ -29,7 +24,6 @@ impl SnapRect {
     }
 }
 
-/// Parameters for snap candidate search along one axis.
 pub struct SnapParams<'a> {
     pub extent: f64,
     pub perp_low: f64,
@@ -43,14 +37,11 @@ pub struct SnapParams<'a> {
     pub edge_center: bool,
 }
 
-/// Per-axis snap state: tracks the snapped coordinate and the natural position
-/// at the moment of engagement (used for directional break detection).
 pub struct AxisSnap {
     pub snapped_pos: f64,
     pub natural_at_engage: f64,
 }
 
-/// Snap state for both axes plus cooldown after breaking a snap.
 #[derive(Default)]
 pub struct SnapState {
     pub x: Option<AxisSnap>,
@@ -59,15 +50,12 @@ pub struct SnapState {
     pub cooldown_y: Option<f64>,
 }
 
-/// Try to beat the current best with a new candidate.
 fn try_candidate(best: &mut Option<(f64, f64)>, snap_pos: f64, dist: f64, threshold: f64) {
     if dist < threshold && best.is_none_or(|(_, bd)| dist < bd) {
         *best = Some((snap_pos, dist));
     }
 }
 
-/// Which line of the primary a stop places: its low edge (left or top), its
-/// high edge (right or bottom), or its midpoint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Line {
     Low,
@@ -75,55 +63,32 @@ pub enum Line {
     Center,
 }
 
-/// How a stop relates the primary to the neighbour offering it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
-    /// Facing edges a gap apart: the windows sit side by side, or corner to
-    /// corner off a side dock.
     Dock,
-    /// Same-side edges exactly aligned.
     SameEdge,
-    /// Midpoints aligned along the axis.
     Center,
 }
 
-/// A coordinate along one axis that a neighbour offers one line of the primary.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stop {
     pub line: Line,
     pub family: Family,
-    /// Where the line lands.
     pub at: f64,
-    /// Where the line meets the neighbour's edge, which is what a drag measures
-    /// its distance from: a dock's contact sits the gap past `at`, an
-    /// alignment's coincides with it.
     pub contact: f64,
 }
 
-/// The primary's side of a stop enumeration: which axis, the span it covers on
-/// the other axis, and which families are on.
 pub struct StopQuery {
     pub horizontal: bool,
     pub perp_low: f64,
     pub perp_high: f64,
     pub gap: f64,
-    /// How far off the primary's perpendicular span a neighbour may sit and
-    /// still offer alignments.
     pub align_band: f64,
     pub same_edge: bool,
     pub edge_center: bool,
-    /// Whether a neighbour within `align_band` but clear of the perpendicular
-    /// span offers the docks too, corner to corner: a keyboard move's way out
-    /// of a column, which a drag leaves freely.
     pub side_docks: bool,
 }
 
-/// Every stop `others` offer along the query's axis, neighbour by neighbour.
-///
-/// A neighbour overlapping the primary's perpendicular span offers the docks;
-/// one clear of it but within `align_band` offers the alignments instead, and
-/// the docks too with `side_docks`. Never alignments to an overlapping one:
-/// they would only z-stack the two.
 pub fn stops<'a>(others: &'a [SnapRect], q: &'a StopQuery) -> impl Iterator<Item = Stop> + 'a {
     others.iter().flat_map(move |other| {
         let (other_low, other_high, other_perp_low, other_perp_high) = if q.horizontal {
@@ -182,7 +147,6 @@ pub fn stops<'a>(others: &'a [SnapRect], q: &'a StopQuery) -> impl Iterator<Item
     })
 }
 
-/// Offset from the primary's origin to `line`.
 fn origin_shift(line: Line, extent: f64) -> f64 {
     match line {
         Line::Low => 0.0,
@@ -198,7 +162,6 @@ impl SnapParams<'_> {
             perp_low: self.perp_low,
             perp_high: self.perp_high,
             gap: self.gap,
-            // The band where a dock on the other axis would engage.
             align_band: self.gap + self.threshold,
             same_edge: self.same_edge,
             edge_center: self.edge_center,
@@ -207,11 +170,6 @@ impl SnapParams<'_> {
     }
 }
 
-/// Find the best snap candidate along one axis: the closest of the [`stops`]
-/// the neighbours offer, as the origin that puts the primary's line on it.
-///
-/// Returns `Some((snapped_origin, abs_distance))` for the closest candidate
-/// within `threshold`, or `None`.
 pub fn find_snap_candidate(natural_edge_low: f64, p: &SnapParams<'_>) -> Option<(f64, f64)> {
     let mut best: Option<(f64, f64)> = None;
     for stop in stops(p.others, &p.stop_query()) {
@@ -226,12 +184,8 @@ pub fn find_snap_candidate(natural_edge_low: f64, p: &SnapParams<'_>) -> Option<
     best
 }
 
-/// Half a pixel: a stop this close to a whole-pixel position is the one the
-/// window already sits on, since every placement rounds to a pixel.
 const ON_STOP: f64 = 0.5;
 
-/// The nearest of `candidates` more than [`ON_STOP`] past `from`, toward
-/// higher coordinates when `forward`.
 fn nearest_beyond(
     from: f64,
     forward: bool,
@@ -249,10 +203,6 @@ fn nearest_beyond(
         .reduce(|a, b| if forward { a.min(b) } else { a.max(b) })
 }
 
-/// The whole-pixel origin a whole-window move from `from` lands on at the next
-/// stop in its direction, at any distance, from every [`stops`] family —
-/// passing over any stop that would land it on one of `others`. A window it
-/// already overlaps doesn't block it.
 pub fn next_origin(
     from: f64,
     forward: bool,
@@ -279,9 +229,6 @@ pub fn next_origin(
     };
     let start = frame_at(from);
     let blockers: Vec<&SnapRect> = others.iter().filter(|o| !start.overlaps(o)).collect();
-    // Rounded before the occupancy test, since that's where the window will
-    // sit: a slot a fractional gap leaves half a pixel short takes it or not
-    // depending on which way the half rounds.
     let clear = stops(others, q)
         .map(|s| (s.at - origin_shift(s.line, extent)).round())
         .filter(|&origin| {
@@ -291,10 +238,6 @@ pub fn next_origin(
     nearest_beyond(from, forward, clear)
 }
 
-/// The lines the primary's high edge can stop on: every one offered that
-/// edge up to `bound`, the neighbours' middles, and `bound` itself. A middle
-/// counts half the gap early, so two windows sharing a neighbour's width come
-/// out equal.
 fn edge_lines<'a>(
     bound: f64,
     others: &'a [SnapRect],
@@ -310,10 +253,6 @@ fn edge_lines<'a>(
         .chain(std::iter::once(bound))
 }
 
-/// Where the primary's high edge at `edge` grows to next: the nearest stop
-/// past `from` (`edge`, or further out when the walk is already heading there)
-/// within `bound`, else `bound` itself — but never past the dock against the
-/// nearest window ahead of `edge`, which growing on would cover.
 pub fn next_grow_line(
     edge: f64,
     from: f64,
@@ -321,8 +260,6 @@ pub fn next_grow_line(
     others: &[SnapRect],
     q: &StopQuery,
 ) -> Option<f64> {
-    // A window the frame already overlaps meets it behind `edge`, so it isn't
-    // in the way.
     let dock = stops(others, q)
         .filter(|s| s.family == Family::Dock && s.line == Line::High)
         .filter(|s| s.contact > edge - ON_STOP)
@@ -332,9 +269,6 @@ pub fn next_grow_line(
     nearest_beyond(from, true, edge_lines(reach, others, q))
 }
 
-/// Where the primary's high edge at `edge` pulls back to next: the nearest
-/// stop offered that edge within `bound` — or `bound` — still past `anchor`,
-/// the low edge.
 pub fn next_shrink_line(
     edge: f64,
     anchor: f64,
@@ -346,8 +280,6 @@ pub fn next_shrink_line(
     nearest_beyond(edge, false, lines)
 }
 
-/// Distance between two intervals `[lo1, hi1]` and `[lo2, hi2]`. Zero when
-/// they overlap; otherwise the gap between the nearer endpoints.
 fn perp_distance(lo1: f64, hi1: f64, lo2: f64, hi2: f64) -> f64 {
     if hi1 < lo2 {
         lo2 - hi1
@@ -358,7 +290,6 @@ fn perp_distance(lo1: f64, hi1: f64, lo2: f64, hi2: f64) -> f64 {
     }
 }
 
-/// Parameters for single-edge snap search (used during resize).
 pub struct EdgeSnapParams<'a> {
     pub perp_low: f64,
     pub perp_high: f64,
@@ -368,17 +299,9 @@ pub struct EdgeSnapParams<'a> {
     pub gap: f64,
     pub threshold: f64,
     pub break_force: f64,
-    /// true = right/bottom edge, false = left/top edge.
-    /// Controls gap direction: a high edge snaps to other_low with gap,
-    /// a low edge snaps to other_high with gap.
     pub high_edge: bool,
 }
 
-/// Find the best snap target for a single edge (used during resize).
-///
-/// Unlike `find_snap_candidate` which snaps a whole window origin, this snaps
-/// one active edge to the [`stops`] offered that edge alone.
-/// Returns `Some((snapped_edge_pos, distance))`.
 pub fn find_edge_snap(natural_edge: f64, p: &EdgeSnapParams<'_>) -> Option<(f64, f64)> {
     let q = StopQuery {
         horizontal: p.horizontal,
@@ -403,7 +326,6 @@ pub fn find_edge_snap(natural_edge: f64, p: &EdgeSnapParams<'_>) -> Option<(f64,
     best
 }
 
-/// Update snap state for a single axis. Returns the final position for that axis.
 pub fn update_axis(
     snap: &mut Option<AxisSnap>,
     cooldown: &mut Option<f64>,
@@ -411,7 +333,6 @@ pub fn update_axis(
     p: &SnapParams<'_>,
 ) -> f64 {
     if let Some(ref s) = *snap {
-        // Directional break: retreat past engagement point OR overshoot past snap
         let (retreat, overshoot) = if s.snapped_pos > s.natural_at_engage {
             (
                 s.natural_at_engage - natural_pos,
@@ -431,14 +352,12 @@ pub fn update_axis(
             s.snapped_pos
         }
     } else {
-        // Clear cooldown when natural position leaves threshold of cooldown coord
         if let Some(cd) = *cooldown
             && (natural_pos - cd).abs() > p.threshold
         {
             *cooldown = None;
         }
 
-        // Try to find a new snap candidate (skip if on cooldown)
         if cooldown.is_none()
             && let Some((snapped_pos, _)) = find_snap_candidate(natural_pos, p)
         {
@@ -453,15 +372,6 @@ pub fn update_axis(
     }
 }
 
-/// Apply edge snapping to an active resize operation.
-///
-/// Mutates `new_w`/`new_h` in place based on which edges are active.
-/// `edges_mask` uses the xdg_toplevel resize edge bit layout (top=1, bottom=2, left=4, right=8).
-///
-/// The dragged window's *visible* edges (raw frame ± `self_bar` / `self_bw`)
-/// are what get snapped against `others` — which are already inflated by their
-/// own border width in `window_snap_rect`. Edges are inflated on the way in,
-/// deflated on the way back to `new_w` / `new_h` (raw content size).
 #[allow(clippy::too_many_arguments)]
 pub fn snap_resize_edges(
     snap: &mut SnapState,
@@ -490,12 +400,6 @@ pub fn snap_resize_edges(
     let has_left = edges_mask & 4 != 0;
     let has_right = edges_mask & 8 != 0;
 
-    // When a Y edge is already held-snapped, use the snapped visible position
-    // instead of the natural (cursor-driven) one. Otherwise break_force drift
-    // in the natural height could let the X-edge snap engage against a target
-    // the window doesn't visually overlap — spurious corner snap.
-    // `snap.y.snapped_pos` stores the visible (inflated) edge after the call
-    // below, so we use it directly without further adjustment.
     let visual_top = if has_top {
         snap.y
             .as_ref()
@@ -546,10 +450,6 @@ pub fn snap_resize_edges(
         *new_w = (fixed_right - snapped - bw) as i32;
     }
 
-    // Visible X range for the Y-edge snap's perpendicular check. The X block
-    // above has already updated *new_w to reflect any X snap, so we can derive
-    // the visible range from that. A left-edge resize anchors to the right
-    // side (fixed_right), so its visible X range is NOT (loc_x, loc_x + new_w).
     let (x_perp_low, x_perp_high) = if has_left {
         (loc_x + init_w - *new_w as f64 - bw, loc_x + init_w + bw)
     } else if has_right {
@@ -595,7 +495,6 @@ pub fn snap_resize_edges(
     *new_h = (*new_h).max(1);
 }
 
-/// Update snap state for a single edge during resize. Returns the final edge position.
 pub fn update_edge(
     snap: &mut Option<AxisSnap>,
     cooldown: &mut Option<f64>,
@@ -656,7 +555,6 @@ mod tests {
         }
     }
 
-    /// Perpendicular span `[0, 100]`, every family on, the default gap and band.
     fn query(horizontal: bool) -> StopQuery {
         StopQuery {
             horizontal,
@@ -763,8 +661,6 @@ mod tests {
 
     #[test]
     fn a_move_walks_to_the_nearest_stop_past_its_origin() {
-        // Extent 200: the high dock at 488 puts the origin at 288, the low
-        // dock at 712 leaves it there.
         let others = [rect(500.0, 50.0, 200.0, 100.0)];
         let q = query(true);
         assert_eq!(next_origin(0.0, true, 200.0, &others, &q), Some(288.0));
@@ -774,8 +670,6 @@ mod tests {
         assert_eq!(next_origin(288.0, false, 200.0, &others, &q), None);
     }
 
-    /// At zero gap a dock sits flush, and touching a window isn't landing on
-    /// it: the far dock past the furthest window ahead stays clear.
     #[test]
     fn a_move_at_zero_gap_docks_flush_against_a_window_it_touches() {
         let others = [rect(200.0, 50.0, 200.0, 100.0)];
@@ -789,8 +683,6 @@ mod tests {
 
     #[test]
     fn a_stop_the_window_rounded_onto_does_not_count() {
-        // A 12.5 gap puts the dock at 287.5, which the move rounds to 288;
-        // from 288 that stop is neither ahead nor behind.
         let others = [rect(500.0, 50.0, 200.0, 100.0)];
         let q = StopQuery {
             gap: 12.5,
@@ -803,7 +695,6 @@ mod tests {
 
     #[test]
     fn a_move_takes_alignments_from_an_adjacent_neighbour() {
-        // Left edges at 100, centres at 150, right edges at 200.
         let others = [rect(100.0, 112.0, 300.0, 100.0)];
         let q = query(true);
         assert_eq!(next_origin(0.0, true, 200.0, &others, &q), Some(100.0));
@@ -829,7 +720,6 @@ mod tests {
     fn a_move_passes_over_a_side_dock_that_lands_on_a_window() {
         let others = [
             rect(100.0, 112.0, 300.0, 100.0),
-            // Docked left of the primary, in the slot the side dock offers.
             rect(-112.0, 0.0, 200.0, 100.0),
         ];
         let q = StopQuery {
@@ -854,7 +744,6 @@ mod tests {
             same_edge: true,
             edge_center: true,
         };
-        // Right on the spots a move's side docks put the primary.
         assert_eq!(find_snap_candidate(-112.0, &p), None);
         assert_eq!(find_snap_candidate(412.0, &p), None);
     }
@@ -870,8 +759,6 @@ mod tests {
 
     #[test]
     fn a_move_passes_over_stops_that_land_on_a_window() {
-        // A docked row of 200-wide windows: the docks either side of the
-        // middle one are the outer ones' slots.
         let others = [
             rect(212.0, 0.0, 200.0, 100.0),
             rect(424.0, 0.0, 200.0, 100.0),
@@ -897,7 +784,6 @@ mod tests {
     fn a_move_is_not_blocked_by_a_window_it_already_overlaps() {
         let others = [
             rect(100.0, 50.0, 500.0, 100.0),
-            // Below the primary: its edges and centre all align at 300.
             rect(300.0, 112.0, 200.0, 100.0),
         ];
         assert_eq!(
@@ -909,10 +795,6 @@ mod tests {
 
     #[test]
     fn a_slot_half_a_pixel_short_takes_the_window_only_where_it_rounds_clear() {
-        // A 12.5 gap leaves the slot between the two windows half a pixel
-        // short: docked before the second, the window starts at 199.5 and
-        // rounds clear of the first; docked after the first, at 212.5, it
-        // rounds a whole pixel onto the second.
         let others = [rect(0.0, 0.0, 200.0, 100.0), rect(412.0, 0.0, 200.0, 100.0)];
         let q = StopQuery {
             gap: 12.5,
@@ -926,7 +808,6 @@ mod tests {
     fn a_grow_walks_neighbour_lines_up_to_the_dock_and_stops_there() {
         let others = [
             rect(600.0, 50.0, 200.0, 100.0),
-            // Below the primary, offering its right edge as an alignment.
             rect(0.0, 112.0, 500.0, 100.0),
         ];
         let q = query(true);
@@ -956,8 +837,6 @@ mod tests {
 
     #[test]
     fn a_grow_walking_on_past_its_edge_still_stops_at_a_window_its_frame_meets() {
-        // The frame ends at 685 but the walk is already heading for 700; the
-        // window docked at 697 sits in between.
         let others = [
             rect(697.0, 50.0, 400.0, 100.0),
             rect(0.0, 112.0, 700.0, 100.0),
@@ -1019,7 +898,6 @@ mod tests {
 
     #[test]
     fn a_shrink_past_the_bound_skips_lines_past_it_too() {
-        // Below the primary, its right edge at 1100 is off the usable area.
         let others = [rect(0.0, 112.0, 1100.0, 100.0)];
         assert_eq!(
             next_shrink_line(1200.0, 0.0, 1000.0, &others, &query(true)),
@@ -1093,8 +971,6 @@ mod tests {
 
     #[test]
     fn dragging_an_edge_does_not_stop_at_the_middle_of_a_neighbour() {
-        // Below the dragged window, whose right edge is dragged to 698, two
-        // px from the neighbour's middle at 700.
         let others = [rect(100.0, 412.0, 1200.0, 300.0)];
         let (mut w, mut h) = (598, 300);
         snap_resize_edges(
@@ -1126,17 +1002,12 @@ mod tests {
             .prop_map(|(x, y, w, h)| rect(x, y, w, h))
     }
 
-    /// Every frame the compositor builds sits on whole pixels.
     fn any_whole_rect() -> impl Strategy<Value = SnapRect> {
         (-1000..1000i32, -1000..1000i32, 20..600i32, 20..600i32)
             .prop_map(|(x, y, w, h)| rect(x as f64, y as f64, w as f64, h as f64))
     }
 
     proptest! {
-        /// The walk's ordering: it lands on an enumerated stop strictly
-        /// beyond its origin, clear of every window it wasn't already over,
-        /// and skips no such stop on the way. The stops' own coordinates are
-        /// pinned by the table cases above.
         #[test]
         fn next_origin_takes_the_nearest_clear_stop_beyond_and_skips_none(
             from in -1000.0..1000.0f64,
@@ -1170,10 +1041,6 @@ mod tests {
             }
         }
 
-        /// On whole pixels, a move finds no clear stop only when it finds no
-        /// stop at all: the window reaching furthest that way across the
-        /// perpendicular span always offers a clear far dock. So a nudge any
-        /// whole distance that way lands on no window.
         #[test]
         fn next_origin_finds_no_stop_only_with_nothing_ahead_on_whole_pixels(
             from in -1000..1000i32,
@@ -1202,9 +1069,6 @@ mod tests {
             prop_assert!(!lands_on_a_window);
         }
 
-        /// A grow never covers a window the frame wasn't already over, even
-        /// when the walk is already heading past its edge, and never passes
-        /// the bound.
         #[test]
         fn a_grow_never_covers_a_window(
             anchor in -1000.0..1000.0f64,

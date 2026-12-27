@@ -113,7 +113,7 @@ def main():
             cr.arc(cx + r * math.cos(ang), cy + r * math.sin(ang), 5, 0, 2 * math.pi)
             cr.fill()
 
-    if ASCII and chars.painter():  # the skin draws it
+    if ASCII and chars.painter():
         def part():
             total = total_for(state['mode'])
             return 1 - max(0.0, state['remaining']) / total, TEAL if state['mode'] == 'work' else ORANGE
@@ -139,7 +139,7 @@ def main():
     def complete():
         beep()
         if state['mode'] == 'work':
-            state['day'] = load_day()  # a new one after midnight
+            state['day'] = load_day()
             state['day']['count'] += 1
             state['day']['minutes'] += PRESETS[state['preset']][0]
             save_day(state['day'])

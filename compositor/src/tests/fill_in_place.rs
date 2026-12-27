@@ -1,12 +1,3 @@
-//! `fill-window` on a window that already fills its space marks it filled and
-//! saves the view, without a configure, a move or an animation. An unfill puts
-//! the window's corner back exactly, whatever size the client commits: a
-//! terminal that rounds to whole cells must not drift on a fill/unfill pair.
-//!
-//! The numbers are worked out by hand on a 1920x1080 output with a 12 px outer
-//! gap and a 12 px snap gap, so a lone window fills the content rect
-//! (12, 12) 1896x1056 at zoom 1.
-
 use asciiwm::desktop_entry::DesktopEntryCache;
 use smithay::desktop::Window;
 use smithay::output::Output;
@@ -23,18 +14,13 @@ use super::{
 };
 
 type Surface = wayland_client::protocol::wl_surface::WlSurface;
-/// A window to map: app id, content top-left, size.
 type Placed<'a> = (&'a str, (i32, i32), (u16, u16));
 
-/// Content a terminal fails to fill: whole cells, with an odd remainder on each
-/// axis, so half of it is not a whole pixel.
 const LOST: (i32, i32) = (3, 7);
 
 fn fixture() -> (Fixture, ClientId) {
     let mut f = Fixture::with_config(config("[snap]\nouter_gap = 12.0\ngap = 12.0\n"));
     f.add_output(1, (1920, 1080));
-    // Settling a camera flight seeds per-output state that only an output
-    // disconnect clears.
     f.skip_baseline_check();
     let id = f.add_client();
     (f, id)
@@ -44,8 +30,6 @@ fn origin() -> Point<f64, Logical> {
     Point::from((0.0, 0.0))
 }
 
-/// Map `others` and `window` (name, content top-left, size) at `loc` and park
-/// the view; `window` ends focused and not filled.
 fn scene(
     f: &mut Fixture,
     id: ClientId,
@@ -81,7 +65,6 @@ fn press(f: &mut Fixture) {
     f.state().execute_action(&Action::FillWindow);
 }
 
-/// A press the client answers by adopting the size it was asked for.
 fn press_and_adopt(f: &mut Fixture, id: ClientId, surface: &Surface) {
     press(f);
     f.double_roundtrip(id);
@@ -89,7 +72,6 @@ fn press_and_adopt(f: &mut Fixture, id: ClientId, surface: &Surface) {
     tick_until_settled(f);
 }
 
-/// The client answers the last configure a whole-cell short of it.
 fn commit_cells(f: &mut Fixture, id: ClientId, surface: &Surface) {
     let (w, h) = last_configured(f, id, surface);
     ack_with_size(f, id, surface, ((w - LOST.0) as u16, (h - LOST.1) as u16));
@@ -110,8 +92,6 @@ fn is_fill(f: &mut Fixture, window: &Window) -> bool {
     f.state().stage.is_fill(window)
 }
 
-/// Clear a window's fill status the way a user does, by nudging it away and
-/// back, leaving it where it was.
 fn nudge_there_and_back(f: &mut Fixture, window: &Window) {
     let before = pos(f, window);
     f.state()
@@ -149,8 +129,6 @@ fn assert_view(f: &mut Fixture, camera: Point<f64, Logical>, zoom: f64) {
     );
 }
 
-/// Whether the window sits off the viewport's centre by more than `by` screen
-/// px, so plain centring would give another view.
 fn off_centre_by(f: &mut Fixture, window: &Window, by: f64) -> bool {
     let (camera, zoom) = (f.state().camera(), f.state().zoom());
     let p = window_position(f, window);
@@ -163,9 +141,6 @@ fn off_centre_by(f: &mut Fixture, window: &Window, by: f64) -> bool {
     (centre.x - vc.x).abs() > by || (centre.y - vc.y).abs() > by
 }
 
-/// Zoom 0.5 from camera (5000, 5000): the usable area is canvas
-/// [5000, 8840] x [5000, 7160], 12 px inside it [5012, 8828] x [5012, 7148].
-/// A 600 wide neighbour on the left edge leaves the slot (5624, 5012) 3204x2136.
 fn zoomed_slot(f: &mut Fixture, id: ClientId) -> (Window, Surface) {
     scene(
         f,
@@ -176,8 +151,6 @@ fn zoomed_slot(f: &mut Fixture, id: ClientId) -> (Window, Surface) {
     )
 }
 
-/// Four neighbours 12 px off every side of (500, 400) 400x300, so the window
-/// fills its slot in any view that shows it whole.
 fn caged(f: &mut Fixture, id: ClientId, size: Option<(i32, i32)>) -> (Window, Surface) {
     let others = [
         ("left", (100, 0), (388, 1000)),
@@ -253,7 +226,6 @@ fn focus_center_returns_to_the_view_of_an_in_place_fill() {
     press(&mut f);
     assert!(is_fill(&mut f, &a), "precondition: the fill marked it");
 
-    // Off the saved view but not off the window, so the pointer can rest on it.
     park_view(&mut f, Point::from((5300.0, 5200.0)), 0.5);
     f.state().warp_pointer(Point::from((7226.0, 6080.0)));
     f.state().execute_action(&Action::FocusCenter);
@@ -315,8 +287,6 @@ fn a_second_press_from_another_view_saves_that_view() {
 #[test]
 fn a_window_that_already_fills_zoomed_out_grows_then_returns_to_its_rect() {
     let (mut f, id) = fixture();
-    // Mapped small, then resized by the client itself to the rect it sits in,
-    // so its restore size is older than that rect.
     let (a, surface) = scene(
         &mut f,
         id,
@@ -391,9 +361,6 @@ fn a_fixed_size_window_that_exactly_fits_its_slot_gets_the_status() {
     assert!(is_fill(&mut f, &a));
 }
 
-/// A terminal marked in place beside a neighbour: it was filled into the slot
-/// (624, 12) 1284x1056, committed whole cells short of that, and then had its
-/// status cleared by a nudge there and back.
 fn terminal_in_place(f: &mut Fixture, id: ClientId) -> (Window, Surface) {
     let (a, surface) = scene(
         f,
@@ -444,7 +411,6 @@ fn a_terminal_marked_in_place_grows_zoomed_out_and_returns_to_its_corner_every_t
         press(&mut f);
         assert!(is_fill(&mut f, &a), "pair {pair}: marked in place");
 
-        // Room above the slot too, so growing moves the corner.
         park_view(&mut f, Point::from((0.0, -500.0)), 0.5);
         press(&mut f);
         assert_eq!(last_configured(&mut f, id, &surface), (3204, 2136));
@@ -543,7 +509,6 @@ fn a_fill_while_a_fullscreen_exit_owes_a_recenter_keeps_the_window_and_its_view(
     adopt_last_configure(&mut f, id, &surface);
     tick_until_settled(&mut f);
 
-    // The exit owes a recenter until the client commits a new size.
     f.state().execute_action(&Action::ToggleFullscreen);
     f.double_roundtrip(id);
     settle(&mut f);
@@ -637,7 +602,6 @@ fn a_window_unpinned_zoomed_out_grows_then_unfills_to_where_it_was_unpinned() {
     press(&mut f);
     assert!(is_fill(&mut f, &a), "precondition: marked in place");
 
-    // At zoom 0.5 the pin's screen rect lands on (4024, 3024) of the canvas.
     f.state().execute_action(&Action::TogglePinToScreen);
     park_view(&mut f, Point::from((4000.0, 3000.0)), 0.5);
     f.state().execute_action(&Action::TogglePinToScreen);
@@ -698,8 +662,6 @@ fn the_view_saved_by_an_in_place_fill_is_the_pointer_displays() {
     let second = f.add_output(2, (1280, 720));
     f.skip_baseline_check();
     let id = f.add_client();
-    // The second display at zoom 0.5 shows [0, 2560] x [0, 1440], so its fill
-    // rect is (10, 10) 2540x1420, which the first display does not share.
     set_output_view(&second, origin(), 0.5);
     set_output_view(&first, origin(), 1.0);
     map_window(&mut f, id, "a", (2540, 1420));
@@ -752,8 +714,6 @@ fn a_fill_during_an_owed_unfill_leaves_a_stand_in_the_size_of_the_window() {
     press_and_adopt(&mut f, id, &surface);
     assert_eq!(drawn(&a), (3816, 2136), "precondition: grown");
 
-    // The unfill's configure is out and unanswered when the fill finds the
-    // window at its old size again.
     press(&mut f);
     f.double_roundtrip(id);
     park_view(&mut f, origin(), 1.0);
@@ -771,7 +731,6 @@ fn a_fill_during_an_owed_unfill_leaves_a_stand_in_the_size_of_the_window() {
         .windows()
         .find_map(|w| w.suspended().map(|s| s.id))
         .expect("the close left a stand-in");
-    // The CSD body shrinks under the title bar: 1056 - 25.
     assert_eq!(
         f.state().find_suspended(stand_in).unwrap().size.get(),
         Size::from((1896, 1031))

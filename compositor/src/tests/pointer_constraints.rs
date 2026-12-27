@@ -1,20 +1,3 @@
-//! Pointer lock coordinate space, and staying quiet while the lock holds.
-//!
-//! A locked client keeps its own cursor and tells the compositor where it is
-//! with `set_cursor_position_hint`, in surface-local coordinates. Convert that
-//! from the wrong origin, or hand the client an absolute motion it never made,
-//! and a client reading absolute positions reads the difference as camera
-//! movement.
-//!
-//! The silence is conditional in both directions: a confined cursor really
-//! moves and is owed its motion, and a lock whose surface the cursor has left
-//! has to be let go, or it freezes there with nothing to release it.
-//!
-//! A constraint carrying a region arms only while the pointer is inside it,
-//! and the region is surface-local, so the tests below also pin the origin
-//! the compositor measures it from — the path that used to deadlock by
-//! re-locking the surface's user-data mutex.
-
 use asciiwm::canvas::{CanvasPos, canvas_to_screen};
 use smithay::backend::input::InputTime;
 use smithay::utils::{Logical, Point};
@@ -35,14 +18,8 @@ const SHADOW: Point<i32, Logical> = Point::new(26, 23);
 const GEOMETRY: (i32, i32) = (800, 600);
 const GEOMETRY_U16: (u16, u16) = (GEOMETRY.0 as u16, GEOMETRY.1 as u16);
 
-/// Surface-local position of the pointer after [`point_at_window_center`]: the
-/// geometry centre, measured from the surface origin the shadow pushes out.
 const CENTER_IN_SURFACE: (i32, i32) = (GEOMETRY.0 / 2 + SHADOW.x, GEOMETRY.1 / 2 + SHADOW.y);
 
-/// A mapped window whose surface reaches [`SHADOW`] beyond its geometry on
-/// every side, like a client drawing its own shadows. Returns the client
-/// surface and the canvas-space *surface* origin, which sits [`SHADOW`] above
-/// and left of the geometry origin the stage positions the window by.
 fn shadowed_window(f: &mut Fixture, id: ClientId) -> (WlSurface, Point<f64, Logical>) {
     let surface = map_window(
         f,
@@ -69,7 +46,6 @@ fn shadowed_window(f: &mut Fixture, id: ClientId) -> (WlSurface, Point<f64, Logi
     (surface, (position - SHADOW).to_f64())
 }
 
-/// Put the pointer over the window's center, where a constraint on it can arm.
 fn point_at_window_center(f: &mut Fixture, id: ClientId) {
     let window = window_by_app_id(f, "game").unwrap();
     let position = f.state().stage.position_of_i32(&window).unwrap().to_f64();
@@ -81,7 +57,6 @@ fn point_at_window_center(f: &mut Fixture, id: ClientId) {
     f.roundtrip(id);
 }
 
-/// Put the pointer over the window's center and lock it there.
 fn lock_pointer_over(f: &mut Fixture, id: ClientId, surface: &WlSurface) -> ZwpLockedPointerV1 {
     point_at_window_center(f, id);
 
@@ -95,7 +70,6 @@ fn lock_pointer_over(f: &mut Fixture, id: ClientId, surface: &WlSurface) -> ZwpL
     lock
 }
 
-/// Put the pointer over the window's center and confine it to the surface.
 fn confine_pointer_over(
     f: &mut Fixture,
     id: ClientId,
@@ -113,8 +87,6 @@ fn confine_pointer_over(
     confine
 }
 
-/// The hint is surface-local, so it must be measured from the surface origin,
-/// not the geometry origin the stage positions the window by.
 #[test]
 fn cursor_position_hint_lands_at_the_surface_origin() {
     let mut f = Fixture::new();
@@ -135,8 +107,6 @@ fn cursor_position_hint_lands_at_the_surface_origin() {
     );
 }
 
-/// The pointer never moved — the client moved its own cursor — so re-creating
-/// the lock must not replay the hinted position back as a `wl_pointer.motion`.
 #[test]
 fn relocking_does_not_replay_the_hint_as_motion() {
     let mut f = Fixture::new();
@@ -163,9 +133,6 @@ fn relocking_does_not_replay_the_hint_as_motion() {
     );
 }
 
-/// A scene change away from the cursor must not re-seat pointer focus through
-/// the locked surface: the re-seat carries an absolute motion the locked client
-/// cannot tell from a real one.
 #[test]
 fn a_layer_dying_elsewhere_sends_the_locked_client_nothing() {
     let mut f = Fixture::new();
@@ -195,8 +162,6 @@ fn a_layer_dying_elsewhere_sends_the_locked_client_nothing() {
     );
 }
 
-/// Fullscreening a window that already holds the cursor lock must leave the
-/// lock alone: dropping and re-arming it sends an absolute motion.
 #[test]
 fn fullscreening_a_locked_game_leaves_its_lock_untouched() {
     let mut f = Fixture::new();
@@ -223,10 +188,6 @@ fn fullscreening_a_locked_game_leaves_its_lock_untouched() {
     );
 }
 
-/// Silent is not the same as skipped. The entry parks the viewport at zoom 1,
-/// which moves every canvas point on screen, and the frozen cursor has to be
-/// carried along or it ends up somewhere it never was — off the fullscreen rect
-/// entirely once the pre-fullscreen zoom was small enough.
 #[test]
 fn fullscreening_a_locked_game_still_relocates_its_cursor() {
     let mut f = Fixture::new();
@@ -234,12 +195,6 @@ fn fullscreening_a_locked_game_still_relocates_its_cursor() {
     let id = f.add_client();
 
     let (surface, _) = shadowed_window(&mut f, id);
-    // Zoomed out and panned away from where the entry parks the camera: at the
-    // parked zoom 1 with the camera already there the relocation is the
-    // identity, and the assertions below would hold whether or not it ran. The
-    // pan is relative because the fixture's camera does not start at the canvas
-    // origin — an absolute one moves the window off screen, and then the cursor
-    // this scenario has to place cannot be reached by any device.
     f.state().set_zoom(0.5);
     let panned = f.state().camera() + Point::from((100.0, 50.0));
     f.state().set_camera(panned);
@@ -270,9 +225,6 @@ fn fullscreening_a_locked_game_still_relocates_its_cursor() {
     );
 }
 
-/// A confine is not a freeze — that cursor really does move inside its surface
-/// — so the relocation the fullscreen entry applies has to reach the client as
-/// motion. Only a lock gets it silently.
 #[test]
 fn fullscreening_a_confined_client_sends_it_the_motion() {
     let mut f = Fixture::new();
@@ -299,11 +251,6 @@ fn fullscreening_a_confined_client_sends_it_the_motion() {
     );
 }
 
-/// A CSD client that drops its shadow inset on fullscreen gets a corrected
-/// surface-local coordinate on its own commit, without waiting for an
-/// unrelated refresh. `fullscreening_a_confined_client_sends_it_the_motion`
-/// above doesn't exercise this because its client never changes geometry —
-/// this one does, the way GTK drops its CSD margin on fullscreen.
 #[test]
 fn a_csd_client_dropping_its_shadow_on_fullscreen_is_corrected_on_its_own_commit() {
     let mut f = Fixture::new();
@@ -325,12 +272,8 @@ fn a_csd_client_dropping_its_shadow_on_fullscreen_is_corrected_on_its_own_commit
     f.double_roundtrip(id);
     super::adopt_last_configure(&mut f, id, &surface);
 
-    // The entry's own dispatch used the geometry the client hadn't dropped
-    // yet — captured here for contrast with the corrected delivery below.
     let stale_delivery = f.state().last_pointer_delivery.clone();
 
-    // The client's second commit: same content size, but the geometry origin
-    // moves to (0, 0) as the shadow inset is dropped.
     f.client(id)
         .window(&surface)
         .set_geometry(0, 0, GEOMETRY.0, GEOMETRY.1);
@@ -363,10 +306,6 @@ fn a_csd_client_dropping_its_shadow_on_fullscreen_is_corrected_on_its_own_commit
     );
 }
 
-/// The other half of the re-seat guard: a scene change that slides a *different*
-/// surface under the frozen cursor strands the lock on a surface the cursor has
-/// left. That one has to fall through, clearing the lock and handing the motion
-/// to whatever the cursor is over now.
 #[test]
 fn a_panel_over_a_locked_cursor_takes_the_pointer() {
     let mut f = Fixture::new();
@@ -378,8 +317,6 @@ fn a_panel_over_a_locked_cursor_takes_the_pointer() {
     let _lock = lock_pointer_over(&mut f, game_id, &surface);
 
     f.client(panel_id).state.pointer_positions.clear();
-    // Output-sized, so it covers the cursor wherever the game was placed; the
-    // map's own roundtrip pulls.
     let _panel = map_top_layer(&mut f, panel_id, "panel", (1920, 1080), None);
     f.double_roundtrip(game_id);
     f.double_roundtrip(panel_id);
@@ -395,11 +332,6 @@ fn a_panel_over_a_locked_cursor_takes_the_pointer() {
     );
 }
 
-/// A camera pan drops a constraint without re-seating focus — that waits for the
-/// next frame — so between the two, focus names a surface the cursor has left. A
-/// lock re-created in that gap must not arm there: relative motion would take the
-/// locked path and the deferred resync bails on an active constraint, leaving the
-/// cursor stuck until the next pan.
 #[test]
 fn a_lock_recreated_after_the_cursor_left_does_not_arm() {
     let mut f = Fixture::new();
@@ -409,12 +341,6 @@ fn a_lock_recreated_after_the_cursor_left_does_not_arm() {
     let (surface, _) = shadowed_window(&mut f, id);
     let lock = lock_pointer_over(&mut f, id, &surface);
 
-    // What a camera pan does: the cursor holds its screen position while the
-    // canvas slides beneath it, ending up clear of the window it was locked to.
-    // Measured off the window rather than written as a fixed canvas point — the
-    // fixture centers the window on a camera that is not at the canvas origin,
-    // so a hand-picked constant lands *inside* the window and the warp keeps the
-    // lock it is supposed to drop.
     let window = window_by_app_id(&mut f, "game").unwrap();
     let above_left = f.state().stage.position_of_i32(&window).unwrap().to_f64();
     f.state()
@@ -425,8 +351,6 @@ fn a_lock_recreated_after_the_cursor_left_does_not_arm() {
          nothing"
     );
 
-    // The relock a warp emulator issues on its next frame, while pointer focus
-    // still names the game.
     lock.destroy();
     let _relock = f.client(id).lock_pointer(&surface);
     f.double_roundtrip(id);
@@ -445,8 +369,6 @@ fn a_lock_recreated_after_the_cursor_left_does_not_arm() {
     );
 }
 
-/// A one-shot lock is defunct once deactivated, and a client replaces it by
-/// creating another before destroying the old object.
 #[test]
 fn destroying_a_defunct_oneshot_lock_leaves_its_replacement_to_arm() {
     let mut f = Fixture::new();
@@ -521,8 +443,6 @@ fn a_region_around_the_pointer_arms_the_lock() {
     let (surface, _) = shadowed_window(&mut f, id);
     point_at_window_center(&mut f, id);
 
-    // Reaches less than `SHADOW` from the pointer, so measuring from the
-    // geometry origin instead of the surface origin would put it outside.
     let _lock = f.client(id).lock_pointer_with_region(
         &surface,
         &[(
@@ -549,9 +469,6 @@ fn a_lock_stays_disarmed_until_the_pointer_enters_its_region() {
     let (surface, surface_origin) = shadowed_window(&mut f, id);
     point_at_window_center(&mut f, id);
 
-    // Its centre sits less than `SHADOW` from the near edges, so the same wrong
-    // origin would miss it on the way back in — which needs the offset to clear
-    // both `SHADOW` components.
     let region = (30, 30, SHADOW.x * 2 - 2, SHADOW.y * 2 - 2);
     let _lock = f.client(id).lock_pointer_with_region(&surface, &[region]);
     f.double_roundtrip(id);
@@ -578,11 +495,6 @@ fn a_lock_stays_disarmed_until_the_pointer_enters_its_region() {
     );
 }
 
-/// A confine's region is surface-local like a lock's, but unlike a lock the
-/// cursor inside it really moves — so the compositor has to hold it in the
-/// region itself. Refused, not clamped: clamping to the region's bounding box
-/// can slide the cursor onto another output, where the confine could never
-/// re-establish.
 #[test]
 fn a_confine_with_a_region_holds_the_cursor_inside_it() {
     let mut f = Fixture::new();
@@ -592,9 +504,6 @@ fn a_confine_with_a_region_holds_the_cursor_inside_it() {
     let (surface, _) = shadowed_window(&mut f, id);
     point_at_window_center(&mut f, id);
 
-    // Reaches less than `SHADOW` from the pointer on every side, so measuring
-    // from the geometry origin instead of the surface origin would read it
-    // as outside.
     let region = (
         CENTER_IN_SURFACE.0 - SHADOW.x + 1,
         CENTER_IN_SURFACE.1 - SHADOW.y + 1,
@@ -612,9 +521,6 @@ fn a_confine_with_a_region_holds_the_cursor_inside_it() {
          as a lock, or this scenario tests nothing"
     );
 
-    // Past the region's right edge, well short of the window's. A confined move
-    // is refused for leaving the surface *or* the region, so a destination off
-    // the window would be refused even by a compositor that lost the region.
     let out_of_region = Point::from((40.0, 0.0));
     assert!(
         f64::from(CENTER_IN_SURFACE.0) + out_of_region.x > f64::from(region.0 + region.2)
@@ -634,8 +540,6 @@ fn a_confine_with_a_region_holds_the_cursor_inside_it() {
          clamped to the region's edge"
     );
 
-    // The refusal left the cursor at `start`, so this move sets off from the
-    // region's centre exactly like the last one did.
     let in_region = Point::from((10.0, 10.0));
     pointer_relative_motion(&mut f, &FakeDevice::mouse(), in_region);
     f.double_roundtrip(id);
@@ -660,7 +564,6 @@ fn a_locked_window_with_subsurface_delivers_relative_motion_only() {
         .create_subsurface(&surface, (100, 100), (400, 300));
     f.double_roundtrip(id);
 
-    // Position cursor over the subsurface (offset 150, 150 from surface origin)
     pointer_to(
         &mut f,
         &FakeDevice::mouse(),
@@ -712,7 +615,6 @@ fn a_locked_window_with_subsurface_delivers_relative_motion_only() {
         "the lock must remain active after relative motion"
     );
 
-    // Position hint from client moves internal position without sending motion
     _lock.set_cursor_position_hint(50.0, 50.0);
     f.client(id).window(&surface).commit();
     f.double_roundtrip(id);
@@ -732,7 +634,6 @@ fn a_locked_window_with_subsurface_delivers_relative_motion_only() {
         "the lock must survive cursor position hints"
     );
 
-    // Subsequent relative motion still delivers relative only
     pointer_relative_motion(&mut f, &FakeDevice::mouse(), Point::from((10.0, 5.0)));
     f.double_roundtrip(id);
 
@@ -743,10 +644,6 @@ fn a_locked_window_with_subsurface_delivers_relative_motion_only() {
     );
 }
 
-/// Cover the game's whole surface with a subsurface, the way a game drawing
-/// into one does, and lock the pointer to the toplevel with the cursor over it.
-/// The surface under the cursor is then never the one holding the lock, and the
-/// cursor leaves the window straight from the subsurface.
 fn lock_over_a_subsurface(
     f: &mut Fixture,
     id: ClientId,
@@ -779,8 +676,6 @@ fn lock_over_a_subsurface(
     lock
 }
 
-/// Fullscreening another window under a cursor locked over a subsurface still
-/// has to release the lock, or the game is never told it ended.
 #[test]
 fn fullscreening_another_window_releases_a_lock_held_over_a_subsurface() {
     let mut f = Fixture::new();
@@ -788,7 +683,6 @@ fn fullscreening_another_window_releases_a_lock_held_over_a_subsurface() {
     let other_id = f.add_client();
     let game_id = f.add_client();
 
-    // Mapped first, so the game's map leaves the camera on the game.
     map_window(&mut f, other_id, "other", (400, 300));
     let (surface, _) = shadowed_window(&mut f, game_id);
     let _lock = lock_over_a_subsurface(&mut f, game_id, &surface);
@@ -805,9 +699,6 @@ fn fullscreening_another_window_releases_a_lock_held_over_a_subsurface() {
     );
 }
 
-/// The session lock takes the cursor from every window, and a lock held over a
-/// subsurface has to go with it: smithay's leave releases only a constraint on
-/// the surface it leaves.
 #[test]
 fn locking_the_session_releases_a_lock_held_over_a_subsurface() {
     let mut f = Fixture::new();
@@ -833,9 +724,6 @@ fn locking_the_session_releases_a_lock_held_over_a_subsurface() {
     );
 }
 
-/// A pan dispatches straight to whatever slides under the cursor. Carrying the
-/// cursor off a game locked over a subsurface has to end the lock, or the
-/// game's next cursor hint pulls the freed cursor back onto it.
 #[test]
 fn panning_off_a_game_releases_a_lock_held_over_a_subsurface() {
     let mut f = Fixture::with_config(super::config(
@@ -878,13 +766,9 @@ fn panning_off_a_game_releases_a_lock_held_over_a_subsurface() {
     );
 }
 
-/// Super is the default `mod_key`, and `mod+trackpad-scroll` pans by default.
 const KEY_LEFTMETA: u32 = 125;
-/// `alt+left` moves a window by default.
 const KEY_LEFTALT: u32 = 56;
 
-/// A pan that leaves the cursor over the locked game slides the canvas under a
-/// frozen cursor: the client is told nothing, and its lock holds.
 #[test]
 fn a_scroll_pan_under_a_lock_sends_the_locked_client_no_motion() {
     let mut f = Fixture::new();
@@ -925,8 +809,6 @@ fn a_scroll_pan_under_a_lock_sends_the_locked_client_no_motion() {
     key_release(&mut f, KEY_LEFTMETA);
 }
 
-/// The "game" window pinned under the identity view, the pointer locked over
-/// its centre. A pin stays put on screen as the camera moves under it.
 fn locked_pinned_game(f: &mut Fixture, id: ClientId) -> ZwpLockedPointerV1 {
     let (surface, _) = shadowed_window(f, id);
     let window = window_by_app_id(f, "game").unwrap();
@@ -1017,9 +899,6 @@ fn a_camera_flight_under_a_locked_pinned_window_keeps_the_lock() {
     );
 }
 
-/// A cursor crossing from a subsurface onto its own toplevel has not left the
-/// window, so a confine held over the subsurface stays in force without so much
-/// as a flap.
 #[test]
 fn a_confine_held_over_a_subsurface_survives_crossing_onto_the_toplevel() {
     let mut f = Fixture::new();
@@ -1061,11 +940,6 @@ fn a_confine_held_over_a_subsurface_survives_crossing_onto_the_toplevel() {
     );
 }
 
-/// A motion the confine rejects still reaches the client as relative motion,
-/// and smithay records its focus as the one a grab's release re-enters. Held
-/// over a subsurface, that focus keeps the subsurface's own origin: the enter
-/// after an Alt-drag's release lands where the cursor sits in the subsurface,
-/// not where it sits in the toplevel.
 #[test]
 fn a_grab_released_over_a_confined_subsurface_reenters_it_at_its_own_coordinates() {
     use super::input_backend::{press, release};
@@ -1112,10 +986,6 @@ fn a_grab_released_over_a_confined_subsurface_reenters_it_at_its_own_coordinates
     );
 }
 
-/// A destroyed subsurface is cut from its parent first, so nothing can walk up
-/// from it to the toplevel's lock. The lock still has to end once the cursor
-/// is left over bare canvas, or the game's next cursor hint pulls the free
-/// cursor back.
 #[test]
 fn destroying_the_subsurface_under_a_locked_cursor_releases_the_lock() {
     use smithay::reexports::wayland_server::Resource as _;
@@ -1126,8 +996,6 @@ fn destroying_the_subsurface_under_a_locked_cursor_releases_the_lock() {
     let id = f.add_client();
     let surface = map_window(&mut f, id, "game", (800, 600));
     let window = window_by_app_id(&mut f, "game").unwrap();
-    // Overhangs the toplevel's right edge, so its destruction leaves the
-    // cursor over nothing.
     let sub_surf = f
         .client(id)
         .create_subsurface(&surface, (700, 100), (300, 100));
@@ -1183,9 +1051,6 @@ fn destroying_the_subsurface_under_a_locked_cursor_releases_the_lock() {
     );
 }
 
-/// A subsurface destroyed inside the window leaves the cursor over the
-/// toplevel, so the lock must hold without so much as a flap — a oneshot lock
-/// would not come back.
 #[test]
 fn destroying_a_subsurface_inside_a_locked_window_keeps_the_lock() {
     use smithay::reexports::wayland_server::Resource as _;
@@ -1229,9 +1094,6 @@ fn destroying_a_subsurface_inside_a_locked_window_keeps_the_lock() {
     );
 }
 
-/// A window may lock its toplevel and then one of its subsurfaces too. Only the
-/// nearer lock applies, and once the cursor leaves the window every lock the
-/// game was given must have ended, or a forgotten one keeps taking its hints.
 #[test]
 fn every_nested_lock_ends_once_the_cursor_leaves_the_window() {
     let mut f = Fixture::new();
@@ -1279,9 +1141,6 @@ fn every_nested_lock_ends_once_the_cursor_leaves_the_window() {
     );
 }
 
-/// A held button pins focus to the surface it pressed, even one the client has
-/// detached from the window by destroying only its subsurface role. The cursor
-/// never left the window, so the lock must not end under the click.
 #[test]
 fn a_held_click_over_a_detached_subsurface_keeps_the_lock() {
     use super::input_backend::{press, release};
@@ -1327,9 +1186,6 @@ fn a_held_click_over_a_detached_subsurface_keeps_the_lock() {
     );
 }
 
-/// A pan or a session lock moves focus outside the pull, and the lock it
-/// strands stays active until the pull that follows. A hint arriving in that
-/// gap must not drag the cursor back onto the game.
 #[test]
 fn a_hint_arriving_before_the_pull_does_not_move_a_released_cursor() {
     let mut f = Fixture::new();
@@ -1355,9 +1211,6 @@ fn a_hint_arriving_before_the_pull_does_not_move_a_released_cursor() {
     );
 }
 
-/// A hint sent in the same batch as the destruction of the subsurface under the
-/// cursor reaches the compositor before the pull has re-seated focus on the
-/// toplevel. The lock holds through that, so its hint has to apply too.
 #[test]
 fn a_hint_batched_with_destroying_an_inner_subsurface_applies() {
     let mut f = Fixture::new();
@@ -1393,10 +1246,6 @@ fn a_hint_batched_with_destroying_an_inner_subsurface_applies() {
     );
 }
 
-/// A press handled after a session lock request but before the pull that
-/// follows starts a click grab on nothing. The lock screen still takes the
-/// game's lock, and the game's hints must not move a cursor the lock screen
-/// keeps in screen space.
 #[test]
 fn a_click_racing_the_session_lock_does_not_keep_the_game_lock() {
     use super::input_backend::{press, release};
@@ -1437,15 +1286,10 @@ fn a_click_racing_the_session_lock_does_not_keep_the_game_lock() {
     release(&mut f, &mouse, asciiwm::config::BTN_LEFT);
 }
 
-/// Relative motion under a lock skips the blanket redraw mark, since the
-/// cursor is frozen and the game redraws through its own commits. A lock the
-/// toplevel holds is the same lock when the cursor is over its subsurface.
 #[test]
 fn relative_motion_under_a_lock_held_over_a_subsurface_marks_no_output_dirty() {
     let mut f = Fixture::new();
     let output = f.add_output(1, (1920, 1080));
-    // `mark_all_dirty` copies `active_outputs`, which only the udev backend
-    // populates, so without this no motion could mark anything.
     f.state().active_outputs.insert(output);
     let id = f.add_client();
 
@@ -1461,9 +1305,6 @@ fn relative_motion_under_a_lock_held_over_a_subsurface_marks_no_output_dirty() {
     );
 }
 
-/// Map an 800x600 "game" window with its top-left at screen `(x, y)` under the
-/// identity view, confine the pointer to it, and rest the pointer at its
-/// centre. Returns that centre.
 fn confine_game_at(f: &mut Fixture, id: ClientId, x: i32, y: i32) -> Point<f64, Logical> {
     let surface = map_window(f, id, "game", GEOMETRY_U16);
     let window = window_by_app_id(f, "game").unwrap();
@@ -1490,11 +1331,6 @@ fn confine_game_at(f: &mut Fixture, id: ClientId, x: i32, y: i32) -> Point<f64, 
     center
 }
 
-/// A confined move is refused for leaving the surface, but the pick that
-/// judged it has already written `pointer_over`, and the refusal has to restore
-/// it: the cursor is still on the confined canvas window. Checked straight
-/// after the event, before any dispatch — the per-iteration pull would repair
-/// it on its own.
 #[test]
 fn a_rejected_confined_move_onto_a_pinned_window_leaves_what_the_pointer_is_over_as_it_was() {
     let mut f = Fixture::with_config(config(
@@ -1511,8 +1347,6 @@ size = [400, 300]
     let pin = window_by_app_id(&mut f, "pin").unwrap();
     let site = f.state().stage.pin_of(&pin).unwrap().screen_pos;
 
-    // Flush against the pin's left edge, vertically centred on it, so the
-    // pointer lands on the pin with no gap in between.
     let center = confine_game_at(
         &mut f,
         id,
@@ -1556,7 +1390,6 @@ fn a_rejected_confined_move_onto_a_layer_bar_leaves_what_the_pointer_is_over_as_
         ),
     );
 
-    // Bottom edge at y = 1000, clear of the bar's 1040..1080 band.
     let center = confine_game_at(&mut f, id, 500, 400);
     let delta = Point::from((0.0, 300.0 + 60.0));
     assert!(

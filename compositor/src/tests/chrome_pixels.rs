@@ -1,19 +1,3 @@
-//! Pixel-level tests of window chrome: SSD title bar, border ring, drop shadow,
-//! corner clip, opacity and stand-in bodies.
-//!
-//! Parity: `compose_frame` and `capture_region_to_png` each build chrome through
-//! their own compose pass. For a scene on the canvas, a frame at zoom 1 and a
-//! capture of the same viewport rectangle at the same scale must come out
-//! byte-identical, so those scenarios render both and compare RGBA. Each also
-//! checks the frame actually shows the chrome it is about, so a scene that
-//! silently draws nothing cannot pass by both paths agreeing on emptiness.
-//!
-//! The stand-in body scenarios render only a live frame and check the body
-//! itself.
-//!
-//! `#[ignore]`d out of the default lane (needs Mesa's surfaceless EGL,
-//! self-skipping when that is missing); each scenario takes [`gl::lock`] first.
-
 use std::os::fd::AsFd as _;
 
 use image::{Rgba, RgbaImage};
@@ -49,9 +33,6 @@ const BASE: &str = "[background]\n\
     corner_radius = 9\n\
     shadow = true\n";
 
-/// Non-uniform and opaque, so a misplaced or mis-clipped texel changes bytes.
-/// Red is a constant 200 (premultiplied little-endian BGRA: byte 2) to make
-/// content recognisable in the frame.
 fn pattern(w: i32, h: i32) -> Vec<u8> {
     let mut buf = vec![0u8; (w * h * 4) as usize];
     for y in 0..h {
@@ -63,8 +44,6 @@ fn pattern(w: i32, h: i32) -> Vec<u8> {
     buf
 }
 
-/// As [`pattern`], with a translucent fake client shadow in the outer `inset`
-/// texels — outside the window geometry the client declares.
 fn pattern_with_margin(w: i32, h: i32, inset: i32) -> Vec<u8> {
     let mut buf = pattern(w, h);
     for y in 0..h {
@@ -100,8 +79,6 @@ fn map(f: &mut Fixture, id: ClientId, app_id: &str, logical: (u16, u16), scale: 
     f.double_roundtrip(id);
 }
 
-/// Map a window whose geometry sits `MARGIN` inside its buffer, as a client
-/// drawing its own shadow does.
 fn map_with_margin(
     f: &mut Fixture,
     id: ClientId,
@@ -127,7 +104,6 @@ fn map_with_margin(
     surface
 }
 
-/// `output`'s live frame, as the elements `compose_frame` builds for it.
 fn compose(f: &mut Fixture, output: &Output) -> Vec<crate::render::OutputRenderElements> {
     let mut backend = f.state().backend.take().expect("renderer installed");
     let elements = crate::render::compose_frame(f.state(), backend.renderer(), output, Vec::new());
@@ -177,8 +153,6 @@ fn viewport_region(output: &Output) -> Rectangle<i32, Logical> {
     Rectangle::new(camera.to_i32_round(), size)
 }
 
-/// Panics naming the differing pixel count and the first difference, rather
-/// than dumping two whole frames.
 fn assert_same_pixels(frame: &RgbaImage, capture: &RgbaImage) {
     assert_eq!(frame.dimensions(), capture.dimensions(), "image size");
     let mut differing = 0;
@@ -196,9 +170,6 @@ fn assert_same_pixels(frame: &RgbaImage, capture: &RgbaImage) {
     );
 }
 
-/// A fixture with a renderer installed. Dropping it tears the scene down —
-/// renderer out, stand-ins dismissed, fades drained — so the fixture's leak
-/// check holds.
 struct Scene {
     f: Fixture,
     output: Output,
@@ -207,8 +178,6 @@ struct Scene {
 }
 
 impl Scene {
-    /// Sets up an output of `logical` size at `scale`, runs `setup` to add
-    /// windows, and settles. `None` when this machine has no EGL.
     fn new(
         toml: &str,
         logical: (u16, u16),
@@ -226,8 +195,6 @@ impl Scene {
 
         setup(&mut f);
         tick_until_settled(&mut f);
-        // Text rasterizes empty until the background font scan lands, which could
-        // otherwise happen between two renders.
         let (fonts_loaded, loaded) = std::sync::mpsc::channel();
         asciiwm::text::warm_fonts(move || {
             let _ = fonts_loaded.send(());
@@ -259,7 +226,6 @@ impl Scene {
 
     fn reload(&mut self, toml: &str) {
         self.f.state().reload_config_from_contents(toml);
-        // The headless fixture has no backend to drain a queued mode intent.
         self.f.state().pending_mode_changes.clear();
     }
 
@@ -274,8 +240,6 @@ impl Scene {
 
 impl Drop for Scene {
     fn drop(&mut self) {
-        // As `Fixture`'s own drop: a failing test is already reporting, and
-        // tearing down mid-unwind could only add a double-panic abort.
         if std::thread::panicking() {
             return;
         }
@@ -284,8 +248,6 @@ impl Drop for Scene {
             self.f.state().render.remove_output(&output.name());
         }
         gl::uninstall(&mut self.f);
-        // With the renderer gone no fade is armed, so dismissal drops the stage,
-        // decoration, border and shadow-cache entries outright.
         let ids: Vec<_> = self
             .f
             .state()
@@ -296,8 +258,6 @@ impl Drop for Scene {
         for id in ids {
             self.f.state().dismiss_suspended(id);
         }
-        // A fade armed while the renderer was installed holds its stand-in's
-        // caches, or a closed window's picture, until it runs out.
         for _ in 0..super::MAX_TICKS {
             let state = self.f.state();
             if state.standin_fades.is_empty() && state.closing_snapshots.is_empty() {
@@ -308,9 +268,6 @@ impl Drop for Scene {
     }
 }
 
-/// Map a scene at `scale`, render the live frame and a capture of the viewport,
-/// assert they match, and hand the frame back for the scene's own checks.
-/// `None` when this machine has no EGL.
 fn frame_and_capture_agree(
     scale: f64,
     toml: &str,
@@ -318,10 +275,6 @@ fn frame_and_capture_agree(
 ) -> Option<RgbaImage> {
     let mut scene = Scene::new(toml, OUTPUT_LOGICAL, scale, |f| setup(f, scale))?;
     let frame = scene.frame();
-    // Both passes would otherwise draw from the border and shadow caches, which
-    // key on geometry and focus but not colour, and from each stand-in's cached
-    // body. Emptying them makes the capture build its own chrome rather than
-    // reuse the frame's.
     scene.f.state().render.border_cache.clear();
     scene.f.state().render.shadow_cache.clear();
     scene.drop_cached_bodies();
@@ -339,12 +292,10 @@ fn is_solid(p: &Rgba<u8>, rgb: [u8; 3]) -> bool {
     p[3] == 255 && p.0[..3] == rgb
 }
 
-/// Black at partial alpha: the drop shadow, which nothing else paints.
 fn is_shadow(p: &Rgba<u8>) -> bool {
     p[3] > 0 && p[3] < 255 && p.0[..3] == [0, 0, 0]
 }
 
-/// Opaque client content, whose red channel the pattern fixes at 200.
 fn is_content(p: &Rgba<u8>) -> bool {
     p[3] == 255 && p[0] == 200
 }
@@ -467,8 +418,6 @@ fn decoration_modes_are_drawn_alike_in_frame_and_capture() {
             map_with_margin(f, bare, "bare", (200, 120), scale);
             let min = f.add_client();
             map(f, min, "min", (180, 120), scale);
-            // Its bar and ring sit at the surface origin, its clip at the
-            // geometry inside the margin.
             let ssd = f.add_client();
             map_with_margin(f, ssd, "ssd", (200, 130), scale);
         };
@@ -494,8 +443,6 @@ fn stand_ins_are_drawn_alike_in_frame_and_capture() {
     let _gl = gl::lock();
     let toml = styled_toml();
     for scale in SCALES {
-        // No client window: every ring in the frame is a stand-in's, so both
-        // colours showing means one stand-in is drawn focused and one not.
         let setup = |f: &mut Fixture, _scale: f64| {
             let output = f.state().active_output().unwrap();
             let camera = crate::state::output_state(&output)
@@ -542,7 +489,6 @@ const STYLED_RADIUS: i32 = 14;
 const SEAM_OUTPUT: (u16, u16) = (1600, 900);
 const SHADER_BACKGROUND: [u8; 3] = [51, 102, 153];
 
-/// `ring` off drops the border and shadow, leaving only the bar and body.
 fn stand_in_toml(background: &str, bg_color: &str, corner_radius: i32, ring: bool) -> String {
     let (border_width, shadow) = if ring { (3, true) } else { (0, false) };
     format!(
@@ -563,7 +509,6 @@ fn stand_in_toml(background: &str, bg_color: &str, corner_radius: i32, ring: boo
 
 const NO_BACKGROUND: &str = "type = \"none\"";
 
-/// Adds one stand-in for [`Scene::new`].
 fn stand_in_at(loc: (i32, i32), size: (i32, i32)) -> impl FnOnce(&mut Fixture) {
     move |f| {
         f.state()
@@ -571,14 +516,12 @@ fn stand_in_at(loc: (i32, i32), size: (i32, i32)) -> impl FnOnce(&mut Fixture) {
     }
 }
 
-/// One stand-in at [`BODY_LOC`], camera at the origin, zoom 1.
 fn look_scene(toml: &str) -> Option<Scene> {
     let mut scene = Scene::new(toml, OUTPUT_LOGICAL, 1.0, stand_in_at(BODY_LOC, BODY_SIZE))?;
     scene.view((0.0, 0.0), 1.0);
     Some(scene)
 }
 
-/// The body's pixels `(x0, y0, x1, y1)`, inclusive, in a [`look_scene`] frame.
 fn body_bounds() -> (u32, u32, u32, u32) {
     (
         BODY_LOC.0 as u32,
@@ -592,7 +535,6 @@ fn styled_toml() -> String {
     stand_in_toml(NO_BACKGROUND, "#2a3f5f", STYLED_RADIUS, true)
 }
 
-/// A body pixel clear of the bar (the same colour), the label and the corners.
 fn body_interior() -> (u32, u32) {
     let (x0, _, _, y1) = body_bounds();
     (x0 + 20, y1 - 20)
@@ -606,7 +548,6 @@ fn opaque(rgb: [u8; 3]) -> [u8; 4] {
     [rgb[0], rgb[1], rgb[2], 255]
 }
 
-/// Bounding box `(x0, y0, x1, y1)`, inclusive, of the pixels of exactly `rgb`.
 fn solid_bounds(img: &RgbaImage, rgb: [u8; 3]) -> (u32, u32, u32, u32) {
     let mut hits = img
         .enumerate_pixels()
@@ -641,7 +582,6 @@ fn a_stand_in_bodys_bottom_corners_are_cut() {
     let (x0, _, x1, y1) = body_bounds();
     assert_ne!(px(&frame, x0, y1), opaque(BAR_RGB), "bottom-left");
     assert_ne!(px(&frame, x1, y1), opaque(BAR_RGB), "bottom-right");
-    // The arcs' centres, a radius in from each corner, are body.
     assert_eq!(
         px(&frame, x0 + STYLED_RADIUS as u32, y1 - STYLED_RADIUS as u32),
         opaque(BAR_RGB),
@@ -654,8 +594,6 @@ fn a_stand_in_bodys_bottom_corners_are_cut() {
     );
 }
 
-/// `default_mode = "none"` draws a square bar and no ring, so the body's
-/// bottom corners must be square too or the canvas shows through them.
 fn square_mode_toml(default_mode: &str) -> String {
     stand_in_toml(NO_BACKGROUND, "#2a3f5f", STYLED_RADIUS, false).replace(
         "default_mode = \"client\"",
@@ -716,8 +654,6 @@ fn a_stand_in_bodys_top_corners_are_square_under_the_bar() {
     assert_eq!(gaps, 0, "uncovered pixels on the body's top row");
 }
 
-/// Every pixel from the first to the last of body or ring colour is one of the
-/// two: nothing of the background shows between body, bar and ring.
 fn assert_seamless(line: &[[u8; 4]], what: &str) {
     let known = |p: &[u8; 4]| {
         [BAR_RGB, FOCUSED_RGB, UNFOCUSED_RGB]
@@ -746,8 +682,6 @@ fn assert_no_seams_at(
     assert_seamless_through_the_body(&scene.frame());
 }
 
-/// [`assert_seamless`] along a row and a column through the bar-coloured bar
-/// and body, a quarter in, clear of the centred label.
 fn assert_seamless_through_the_body(frame: &RgbaImage) {
     let (x0, y0, x1, y1) = solid_bounds(frame, BAR_RGB);
     let row_y = y1 - (y1 - y0) / 4;
@@ -773,8 +707,6 @@ fn a_stand_in_body_meets_its_ring_and_bar_without_seams_at_zoom_0_61() {
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_stand_in_body_meets_its_ring_and_bar_without_seams_at_a_fractional_origin() {
-    // A pre-zoom output-relative origin fractional in both axes, so the body's
-    // edges fall between pixels.
     let loc = (1300, 100);
     let camera = (
         f64::from(loc.0) - 1200.5878816949112,
@@ -783,8 +715,6 @@ fn a_stand_in_body_meets_its_ring_and_bar_without_seams_at_a_fractional_origin()
     assert_no_seams_at(1.5, 0.75, camera, loc, (489, 504));
 }
 
-/// A magnified view on the body's top-left, where its ring, bar and body
-/// meet.
 const MAGNIFIED_CAMERA: (f64, f64) = (90.0, 95.0);
 
 #[test]
@@ -805,8 +735,6 @@ fn a_stand_in_body_meets_its_ring_and_bar_without_seams_at_scale_1_5_zoom_8() {
     assert_no_seams_at(1.5, 8.0, MAGNIFIED_CAMERA, BODY_LOC, BODY_SIZE);
 }
 
-/// A camera a fraction of a canvas px off the grid: each part of the stand-in
-/// takes the same device-px offset, so one that missed it shows as a seam.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_stand_in_body_meets_its_ring_and_bar_without_seams_at_zoom_4_off_the_grid() {
@@ -825,8 +753,6 @@ fn a_stand_in_body_meets_its_ring_and_bar_without_seams_at_scale_2_zoom_8_off_th
     assert_no_seams_at(2.0, 8.0, (90.1, 95.45), BODY_LOC, BODY_SIZE);
 }
 
-/// Mid-slide the stand-in's ring and shadow ride the transform its bar and
-/// body ride, and take the same device-px offset under it.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_sliding_stand_in_body_meets_its_ring_and_bar_without_seams_off_the_grid() {
@@ -875,13 +801,10 @@ fn a_sliding_stand_in_body_meets_its_ring_and_bar_without_seams_off_the_grid() {
     assert_seamless_through_the_body(&scene.frame());
 }
 
-/// A client window under a title bar, its content painted the bar's colour, at
-/// [`BODY_LOC`].
 fn titled_window(f: &mut Fixture) {
     titled_window_at(f, BODY_LOC);
 }
 
-/// [`titled_window`] with its content's top-left at canvas `at`.
 fn titled_window_at(f: &mut Fixture, at: (i32, i32)) {
     let id = f.add_client();
     let size = (BODY_SIZE.0 as u16, BODY_SIZE.1 as u16);
@@ -892,7 +815,6 @@ fn titled_window_at(f: &mut Fixture, at: (i32, i32)) {
     f.state().map_window(window, at, false);
 }
 
-/// [`styled_toml`] with [`titled_window`] under a title bar.
 fn titled_toml() -> String {
     format!(
         "{}\n\
@@ -903,8 +825,6 @@ fn titled_toml() -> String {
     )
 }
 
-/// A client's own surface, corner-clipped under a title bar, takes the
-/// device-px offset its bar and ring take, magnified off the grid.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_magnified_titled_window_meets_its_bar_and_ring_without_seams_off_the_grid() {
@@ -926,8 +846,6 @@ fn a_magnified_titled_window_meets_its_bar_and_ring_without_seams_off_the_grid()
     }
 }
 
-/// How many px of ring colour sit right outside the bar-coloured span of
-/// `line`, before it and after it.
 fn ring_either_side(line: &[[u8; 4]]) -> (usize, usize) {
     let ring = |p: &&[u8; 4]| **p == opaque(FOCUSED_RGB) || **p == opaque(UNFOCUSED_RGB);
     let body = |p: &[u8; 4]| *p == opaque(BAR_RGB);
@@ -938,9 +856,6 @@ fn ring_either_side(line: &[[u8; 4]]) -> (usize, usize) {
     (before, after)
 }
 
-/// Mid-move a client window's content, bar and ring ride one transform and
-/// take one device-px offset under it: nothing of the background shows between
-/// them, and the ring is as thick on either side of the content.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_moving_titled_window_meets_its_bar_and_ring_without_seams_off_the_grid() {
@@ -956,8 +871,6 @@ fn a_moving_titled_window_meets_its_bar_and_ring_without_seams_off_the_grid() {
         let from = state.stage.position_of(&window).unwrap();
         state.map_window(window.clone(), (BODY_LOC.0 + 37, BODY_LOC.1 + 23), false);
         state.animate_element_move_from(&window, from, None);
-        // Two ticks of a fixed length: the slide's progress depends on them
-        // alone.
         let tick = std::time::Duration::from_millis(16);
         let start = std::time::Instant::now();
         for n in 1..=2 {
@@ -989,19 +902,9 @@ fn a_moving_titled_window_meets_its_bar_and_ring_without_seams_off_the_grid() {
     }
 }
 
-/// Content tops, pre-zoom logical px below the output's top edge, where the
-/// bar's top rounded on its own parts by a px from the content's top rounded
-/// less the bar: on a 1.5x output f64 lands `(-7 - 38 / 1.5) * 1.5` a hair
-/// short of its tie, and between 0 and the bar's height the two ties round
-/// away from zero to opposite sides.
 const TOP_BELOW_ZERO: i32 = -7;
 const TOP_ABOVE_ZERO: i32 = 7;
 
-/// A barred frame whose content top sits at pre-zoom `top`, set up by `setup`
-/// at canvas `(100, top)` and seen from the canvas origin at `zoom` on a
-/// `scale` output: nothing shows between the body and the ring, and the ring
-/// below the body is as thick as at its sides. The top runs off the output, so
-/// only the bottom edge is judged.
 fn assert_barred_frame_meets_its_ring_below(
     toml: &str,
     setup: impl FnOnce(&mut Fixture),
@@ -1087,14 +990,12 @@ fn a_titled_window_topped_above_zero_meets_its_ring_at_200_percent_on_a_1_5x_out
     assert_titled_window_meets_its_ring_below(TOP_ABOVE_ZERO, 1.5, 2.0);
 }
 
-/// At 1.75x the bar is 44 px and the f64 miss falls at -10.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_titled_window_topped_below_zero_meets_its_ring_at_100_percent_on_a_1_75x_output() {
     assert_titled_window_meets_its_ring_below(-10, 1.75, 1.0);
 }
 
-/// A stand-in wears the same barred frame.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_stand_in_topped_below_zero_meets_its_ring_at_100_percent_on_a_1_5x_output() {
@@ -1106,7 +1007,6 @@ fn a_stand_in_topped_below_zero_meets_its_ring_at_100_percent_on_a_1_5x_output()
     );
 }
 
-/// Away from those tops the two roundings agree, so this holds before and after.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_titled_window_topped_on_a_whole_px_meets_its_ring_at_100_percent_on_a_1_5x_output() {
@@ -1189,7 +1089,6 @@ fn reloading_only_corner_radius_recuts_the_stand_in_body_corners() {
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_stand_in_body_cached_at_one_zoom_matches_a_fresh_one_at_the_next() {
     let _gl = gl::lock();
-    // A wide corner, so a stale anti-aliasing band shows in many pixels.
     let toml = stand_in_toml(NO_BACKGROUND, "#2a3f5f", 40, true);
     let Some(mut scene) = look_scene(&toml) else {
         return;
@@ -1203,14 +1102,10 @@ fn a_stand_in_body_cached_at_one_zoom_matches_a_fresh_one_at_the_next() {
     assert_same_pixels(&reused, &fresh);
 }
 
-/// A camera landing a fraction of a pixel away squares the corners of a window
-/// it leaves exactly flush with the output, without moving the ring by a whole
-/// pixel: the cached ring must pick up the new radius all the same.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_border_cached_round_squares_when_the_camera_lands_its_window_flush() {
     let _gl = gl::lock();
-    // BASE's 2 px ring around this content fills the output exactly.
     let content = (OUTPUT_LOGICAL.0 - 4, OUTPUT_LOGICAL.1 - 4);
     let Some(mut scene) = Scene::new(BASE, OUTPUT_LOGICAL, 1.0, |f| {
         let id = f.add_client();
@@ -1241,7 +1136,6 @@ fn a_huge_stand_in_still_cuts_its_bottom_right_corner() {
     let _gl = gl::lock();
     let (scale, radius) = (2.0, STYLED_RADIUS);
     let toml = stand_in_toml(NO_BACKGROUND, "#2a3f5f", radius, false);
-    // Its bottom-right corner lands at the output's logical centre.
     let size = (30_000, 20_000);
     let centre = (
         i32::from(OUTPUT_LOGICAL.0) / 2,
@@ -1272,7 +1166,6 @@ fn a_huge_stand_in_still_cuts_its_bottom_right_corner() {
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_fading_stand_ins_body_fades_with_it() {
     let _gl = gl::lock();
-    // No shrink, so the body stays where the opaque frame drew it.
     let toml = format!("{}\n[effects]\nanimation_scale = 1.0\n", styled_toml());
     let Some(mut scene) = look_scene(&toml) else {
         return;
@@ -1313,7 +1206,6 @@ fn a_fading_stand_ins_body_fades_with_it() {
     );
 }
 
-/// The body element's id and commit, as `output`'s live frame draws it.
 fn body_element(scene: &mut Scene, output: &Output) -> (Id, CommitCounter) {
     compose(&mut scene.f, output)
         .iter()
@@ -1326,9 +1218,6 @@ fn body_element(scene: &mut Scene, output: &Output) -> (Id, CommitCounter) {
         .expect("the body is drawn")
 }
 
-/// Another output at the same scale and zoom drawing the stand-in from its own
-/// camera in between must not touch the element: a changed id or commit has
-/// both outputs repaint the whole body every frame.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_stand_in_body_stays_the_same_element_across_outputs() {
@@ -1355,8 +1244,6 @@ fn a_stand_in_body_stays_the_same_element_across_outputs() {
 
 const LAYER_BORDER_RGB: [u8; 3] = [0x33, 0xCC, 0x66];
 
-/// A layer surface's border and shadow frame what it draws, so a layer with no
-/// buffer yet draws none of them.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_layer_gets_its_border_and_shadow_only_once_it_has_a_buffer() {
@@ -1373,7 +1260,6 @@ fn a_layer_gets_its_border_and_shadow_only_once_it_has_a_buffer() {
         return;
     };
     let id = scene.f.add_client();
-    // Unanchored, so it centers with every side of its frame on screen.
     let created = scene
         .f
         .client(id)
@@ -1419,8 +1305,6 @@ fn a_layer_gets_its_border_and_shadow_only_once_it_has_a_buffer() {
     );
 }
 
-/// A canvas layer is placed like a window: its border takes the device-px
-/// offset its content takes, or one side shows the background between them.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_magnified_canvas_layer_meets_its_border_without_seams_off_the_grid() {
@@ -1460,7 +1344,6 @@ fn a_magnified_canvas_layer_meets_its_border_without_seams_off_the_grid() {
     layer.ack_last_and_commit();
     scene.f.double_roundtrip(id);
 
-    // The layer's content spans (-150, -20) to (150, 20) on the canvas.
     scene.view((-160.25, -30.75), 4.0);
     let frame = scene.frame();
     let known = |p: &[u8; 4]| is_content(&Rgba(*p)) || *p == opaque(LAYER_BORDER_RGB);
@@ -1500,15 +1383,10 @@ fn a_magnified_canvas_layer_meets_its_border_without_seams_off_the_grid() {
 const RED: [u8; 3] = [255, 0, 0];
 const BLUE: [u8; 3] = [0, 0, 255];
 
-/// [`styled_toml`] under a title bar with zooming in allowed, for a window
-/// whose app id is `titled`.
 fn sharp_titled_toml() -> String {
     format!("[zoom]\nmax = 4\n\n{}", titled_toml())
 }
 
-/// A window `size` big at canvas `at`, its client told its scale, and the
-/// scene's one output rested at `zoom`. The window's buffer is up to the
-/// caller to [`draw_buffer`].
 fn sharp_scene(
     toml: &str,
     scale: f64,
@@ -1528,15 +1406,11 @@ fn sharp_scene(
     Some((scene, id, surface))
 }
 
-/// The scale the window's client was last told, in whole device px per
-/// logical px.
 fn told_scale(scene: &mut Scene, id: ClientId, surface: &WlSurface) -> f64 {
     let told = super::sharp_zoom::scales(&mut scene.f, id, surface);
     f64::from(*told.last().expect("the client was told a scale")) / 120.0
 }
 
-/// The client commits a buffer of `density` texels per logical px of `size`,
-/// filled by `paint(width, height)`.
 fn draw_buffer(
     scene: &mut Scene,
     id: ClientId,
@@ -1557,7 +1431,6 @@ fn bar_coloured(w: i32, h: i32) -> Vec<u8> {
     super::render_pixels::solid_bgra(w, h, bgra, false)
 }
 
-/// Columns alternating red and blue, starting with red.
 fn alternating_columns(w: i32, h: i32) -> Vec<u8> {
     let mut buf = Vec::new();
     for _ in 0..h {
@@ -1569,9 +1442,6 @@ fn alternating_columns(w: i32, h: i32) -> Vec<u8> {
     buf
 }
 
-/// An odd-sized, server-decorated window whose client draws `density` texels
-/// per logical px, at a `zoom` rest on a `scale` output, meets its ring and
-/// bar with no gap on any side.
 fn assert_sharp_window_has_no_gap(scale: f64, zoom: f64, density: i32, at: (i32, i32)) {
     let _gl = gl::lock();
     let size = (215, 161);
@@ -1589,8 +1459,6 @@ fn assert_sharp_window_has_no_gap(scale: f64, zoom: f64, density: i32, at: (i32,
     assert_ring_and_bar_meet_the_body(&scene.frame());
 }
 
-/// Nothing of the background shows between the bar-coloured bar and body and
-/// the ring, and the ring shows on both sides of them across and down.
 fn assert_ring_and_bar_meet_the_body(frame: &RgbaImage) {
     assert_seamless_through_the_body(frame);
     let (x0, y0, x1, y1) = solid_bounds(frame, BAR_RGB);
@@ -1633,10 +1501,6 @@ fn a_3x_buffer_meets_its_ring_and_bar_at_a_150_percent_rest_on_a_1_5x_output_at_
     assert_sharp_window_has_no_gap(1.5, 1.5, 3, (-101, -81));
 }
 
-/// The buffer a client drawing at `scale` gets for `size`, rounded half up as
-/// the fractional-scale protocol rounds it, whatever scale it was told, and its
-/// size in texels. Bar-coloured, but for the far column and row past a half-px
-/// size, which it leaves blank as a real client does.
 fn plain_buffer(size: (u16, u16), scale: f64) -> ((i32, i32), Vec<u8>) {
     let extent = |n: u16| f64::from(n) * scale;
     let texels = (extent(size.0).round() as i32, extent(size.1).round() as i32);
@@ -1654,7 +1518,6 @@ fn plain_buffer(size: (u16, u16), scale: f64) -> ((i32, i32), Vec<u8>) {
     (texels, pixels)
 }
 
-/// The client commits the window's [`plain_buffer`].
 fn draw_plain_buffer(
     scene: &mut Scene,
     id: ClientId,
@@ -1669,19 +1532,14 @@ fn draw_plain_buffer(
     scene.f.double_roundtrip(id);
 }
 
-/// As [`assert_sharp_window_has_no_gap`], for a client that draws at the
-/// output's own scale.
 fn assert_plain_window_has_no_gap(scale: f64, zoom: f64, at: (i32, i32)) {
     assert_plain_window_of_size_has_no_gap(scale, zoom, at, (215, 161));
 }
 
-/// [`assert_plain_window_has_no_gap`] for a window `size` big.
 fn assert_plain_window_of_size_has_no_gap(scale: f64, zoom: f64, at: (i32, i32), size: (u16, u16)) {
     assert_window_drawn_at_has_no_gap(scale, scale, zoom, at, size);
 }
 
-/// [`assert_plain_window_of_size_has_no_gap`] for a client that draws at
-/// `density` on a `scale` output: the scale another output told it.
 fn assert_window_drawn_at_has_no_gap(
     density: f64,
     scale: f64,
@@ -1699,8 +1557,6 @@ fn assert_window_drawn_at_has_no_gap(
     assert_ring_and_bar_meet_the_body(&scene.frame());
 }
 
-/// At 100% the clip cuts the blank texels away, so whatever the zoomed scenes
-/// below show of them is the zoom's doing.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_plain_buffer_meets_its_ring_and_bar_at_100_percent_on_a_1_5x_output() {
@@ -1726,16 +1582,12 @@ fn a_plain_buffer_meets_its_ring_and_bar_at_an_80_percent_rest_on_a_1_5x_output(
     assert_plain_window_has_no_gap(1.5, 0.8, (-100, -80));
 }
 
-/// 214 x 162 lands on half a px at 1.25x, as 215 x 161 does at 1.5x.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_plain_buffer_meets_its_ring_and_bar_at_an_80_percent_rest_on_a_1_25x_output() {
     assert_plain_window_of_size_has_no_gap(1.25, 0.8, (-100, -80), (214, 162));
 }
 
-/// A window drawn for a 1.25x output, as one that decides its scale has it,
-/// shown on a 1x output: its buffer is wider than the window by more than its
-/// blank far column.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_window_drawn_at_1_25x_meets_its_ring_and_bar_at_100_percent_on_a_1x_output() {
@@ -1754,16 +1606,12 @@ fn a_window_drawn_at_1_25x_meets_its_ring_and_bar_at_a_150_percent_rest_on_a_1x_
     assert_window_drawn_at_has_no_gap(1.25, 1.0, 1.5, (-100, -80), (214, 162));
 }
 
-/// Drawn coarser than the output, the window's far px reach past its last
-/// texel's centre.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_window_drawn_at_1_25x_meets_its_ring_and_bar_at_100_percent_on_a_1_5x_output() {
     assert_window_drawn_at_has_no_gap(1.25, 1.5, 1.0, (-100, -80), (214, 162));
 }
 
-/// A server-decorated window `size` big whose client commits `pixels`, a buffer
-/// `texels` big, at a 100% rest on a `scale` output.
 fn window_with_buffer(
     scale: f64,
     size: (u16, u16),
@@ -1779,8 +1627,6 @@ fn window_with_buffer(
     Some((scene, id, surface))
 }
 
-/// The client gives `parent` a subsurface at `at`, `size` big, and commits to
-/// it the [`plain_buffer`] a client drawing at `scale` gets, recoloured `rgb`.
 fn add_plain_subsurface(
     scene: &mut Scene,
     id: ClientId,
@@ -1813,10 +1659,6 @@ fn add_plain_subsurface(
     scene.f.double_roundtrip(id);
 }
 
-/// A client that draws its window into a subsurface one logical px in, over a
-/// toplevel clear under it, on a 1.5x output. The subsurface's 215 x 161 lands
-/// on half a px, so its buffer's far column and row are blank, and from the
-/// half-px offset it is drawn a px narrower and shorter than its buffer.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_subsurface_at_an_odd_offset_meets_its_ring_and_bar_at_100_percent_on_a_1_5x_output() {
@@ -1838,8 +1680,6 @@ fn a_subsurface_at_an_odd_offset_meets_its_ring_and_bar_at_100_percent_on_a_1_5x
     assert_ring_and_bar_meet_the_body(&scene.frame());
 }
 
-/// A red subsurface inside its window, on half a px at 1.5x: its blank far
-/// column shows the toplevel under it, as the client means it to.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_subsurface_inside_its_window_shows_the_toplevel_through_its_blank_far_column() {
@@ -1862,11 +1702,6 @@ fn a_subsurface_inside_its_window_shows_the_toplevel_through_its_blank_far_colum
     );
 }
 
-/// The focused window `app_id` at [`BODY_LOC`] on a `scale` output under
-/// [`titled_toml`], closed: the close fade's first frame, before the fade has
-/// moved, is the window's last live frame, content, ring, shadow and bar. Under
-/// a camera at the origin and one a px off it, so at 1.5x each edge's half px
-/// rounds both ways.
 fn assert_close_fade_starts_from_the_live_frame(app_id: &str, scale: f64) {
     let _gl = gl::lock();
     for camera in [(0.0, 0.0), (1.0, 1.0)] {
@@ -1898,9 +1733,6 @@ fn assert_close_fade_starts_from_the_live_frame(app_id: &str, scale: f64) {
             "test setup bug: the window closes with a fade"
         );
 
-        // The bake runs the ring's and shadow's shaders on its own target, where
-        // a fragment's coords can differ in the last float bit and tip an edge
-        // px's rounding by one.
         let fade = scene.frame();
         let off: Vec<_> = live
             .enumerate_pixels()
@@ -1943,8 +1775,6 @@ fn a_titled_window_starts_its_close_fade_from_its_live_frame_on_a_1_5x_output() 
     assert_close_fade_starts_from_the_live_frame("titled", 1.5);
 }
 
-/// Closes the window on `surface` and asserts the fade's first frame is
-/// `live`, to within the bake's last-bit rounding.
 fn assert_close_fade_is(scene: &mut Scene, id: ClientId, surface: &WlSurface, live: &RgbaImage) {
     scene.f.client(id).window(surface).destroy();
     scene.f.roundtrip(id);
@@ -1970,9 +1800,6 @@ fn assert_close_fade_is(scene: &mut Scene, id: ClientId, surface: &WlSurface, li
     );
 }
 
-/// A fit window's ring hangs past the output, so live it draws square with no
-/// ring or shadow on screen, and its close fade starts from that frame, also
-/// when the client unmaps its toplevel before destroying it.
 fn assert_fit_window_starts_its_close_fade_from_its_live_frame(scale: f64, unmap_first: bool) {
     let _gl = gl::lock();
     let mut mapped = None;
@@ -2028,13 +1855,10 @@ fn a_fit_window_unmapped_before_its_destroy_starts_its_close_fade_from_its_live_
     assert_fit_window_starts_its_close_fade_from_its_live_frame(1.0, true);
 }
 
-/// A window whose ring lands flush with the output keeps the ring but squares
-/// its corners and drops its shadow, and its close fade starts from that frame.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_window_ringed_flush_with_the_output_starts_its_close_fade_from_its_live_frame() {
     let _gl = gl::lock();
-    // BASE's 2 px ring around this content fills the output exactly.
     let content = (OUTPUT_LOGICAL.0 - 4, OUTPUT_LOGICAL.1 - 4);
     let mut mapped = None;
     let Some(mut scene) = Scene::new(BASE, OUTPUT_LOGICAL, 1.0, |f| {
@@ -2060,8 +1884,6 @@ fn a_window_ringed_flush_with_the_output_starts_its_close_fade_from_its_live_fra
     assert_close_fade_is(&mut scene, id, &surface, &live);
 }
 
-/// Walking out from `centre` along its row and its column, past the frame's
-/// content and its ring: the first px past the ring is shadow, not blank.
 fn assert_ring_meets_its_shadow(frame: &RgbaImage, centre: (u32, u32), what: &str) {
     let is_ring = |p: &Rgba<u8>| is_solid(p, FOCUSED_RGB) || is_solid(p, UNFOCUSED_RGB);
     let (cx, cy) = (i64::from(centre.0), i64::from(centre.1));
@@ -2083,10 +1905,6 @@ fn assert_ring_meets_its_shadow(frame: &RgbaImage, centre: (u32, u32), what: &st
     }
 }
 
-/// Four windows with a 1 px ring at whole positions, their tops one px apart,
-/// on a `scale` output, under cameras a tenth of a px apart, at 100% and
-/// zoomed: on every side the ring meets its shadow. Then all four close, and
-/// the fades' first frame holds the same.
 fn assert_rings_meet_their_shadows(scale: f64) {
     let _gl = gl::lock();
     let toml = BASE.replace("border_width = 2", "border_width = 1");
@@ -2164,19 +1982,10 @@ fn a_thin_ring_meets_its_shadow_on_every_side_on_a_1_5x_output() {
     assert_rings_meet_their_shadows(1.5);
 }
 
-/// What 8-bit rounding can stray a channel from its colour times the px's
-/// coverage.
 const ROUNDING_SLACK: f64 = 2.0;
 
-/// How far a bare fringe px's alpha may stray above its coverage (rounding
-/// gives under 2) before it counts as having a shadow under it (which adds 20
-/// or more).
 const SHADOW_MARGIN: f64 = 8.0;
 
-/// The px of `rgb` at a coverage under one half, the anti-aliased px of an
-/// edge whose centre lies outside it, each with whether anything is drawn
-/// under it: over the clear background, that makes it more opaque than its
-/// coverage.
 fn outer_fringe(frame: &RgbaImage, rgb: [u8; 3]) -> Vec<((u32, u32), bool)> {
     let lit = (0..3).max_by_key(|&c| rgb[c]).unwrap();
     frame
@@ -2196,11 +2005,6 @@ fn outer_fringe(frame: &RgbaImage, rgb: [u8; 3]) -> Vec<((u32, u32), bool)> {
         .collect()
 }
 
-/// Four client-decorated windows with rounded corners and a `border` px ring
-/// (none at 0), at whole positions on a `scale` output, seen at each of
-/// `zooms`: every px of the ring's edge, or of the content's without a ring,
-/// at under half coverage has the shadow under it, so no px between the frame
-/// and its shadow shows the background.
 fn assert_shadow_under_every_corner_fringe(scale: f64, border: i32, zooms: &[f64]) {
     let _gl = gl::lock();
     let toml = BASE.replace("border_width = 2", &format!("border_width = {border}"));
@@ -2256,7 +2060,6 @@ fn a_rounded_window_without_a_ring_meets_its_shadow_round_its_corners_when_zoome
     assert_shadow_under_every_corner_fringe(1.0, 0, &[0.75, 0.9, 1.1, 1.3, 1.5, 2.0]);
 }
 
-/// At 100%, so only the output's scale is fractional.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_rounded_window_without_a_ring_meets_its_shadow_round_its_corners_on_fractional_outputs() {
@@ -2265,8 +2068,6 @@ fn a_rounded_window_without_a_ring_meets_its_shadow_round_its_corners_on_fractio
     }
 }
 
-/// Not at zoom 1.1: there a px of a 2 px ring lies about 0.002 px from changing
-/// sides, close enough for another GL build's rounding to judge it the other way.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_rounded_ring_meets_its_shadow_round_its_corners_when_zoomed_on_a_1x_output() {
@@ -2275,7 +2076,6 @@ fn a_rounded_ring_meets_its_shadow_round_its_corners_when_zoomed_on_a_1x_output(
     }
 }
 
-/// At 100%, so only the output's scale is fractional.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_rounded_ring_meets_its_shadow_round_its_corners_on_fractional_outputs() {
@@ -2286,9 +2086,6 @@ fn a_rounded_ring_meets_its_shadow_round_its_corners_on_fractional_outputs() {
     }
 }
 
-/// Walking out from `centre` of bar-coloured content along its row and its
-/// column: on every side the content ends on the ring, and the ring is
-/// `stroke` px.
 fn assert_content_meets_a_whole_ring(
     frame: &RgbaImage,
     centre: (u32, u32),
@@ -2316,12 +2113,6 @@ fn assert_content_meets_a_whole_ring(
     }
 }
 
-/// Four client-decorated windows `size` big with a 1 px ring, their clients
-/// drawing at the output's scale, at whole positions whose corners land on
-/// different fractions of a px under a camera off the grid, on a `scale`
-/// output. In the live frame, and in the fades' first frame once all four
-/// close, each content meets its ring and the ring's stroke is whole on every
-/// side.
 fn assert_close_fades_meet_their_rings(size: (u16, u16), scale: f64) {
     let _gl = gl::lock();
     let toml = BASE.replace("border_width = 2", "border_width = 1");
@@ -2404,10 +2195,6 @@ fn a_215_wide_window_starts_its_close_fade_meeting_a_whole_ring_on_a_1_5x_output
     assert_close_fades_meet_their_rings((215, 161), 1.5);
 }
 
-/// As [`assert_close_fades_meet_their_rings`], for a window pinned to the
-/// screen, whose fade is drawn in screen space: pinned at (100, 101) on a
-/// 1.25x output, its top lands a quarter px past a whole one, and its baked
-/// picture's width 0.6 of a logical px past a whole one.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_pinned_window_starts_its_close_fade_meeting_a_whole_ring_on_a_1_25x_output() {
@@ -2450,10 +2237,6 @@ fn a_pinned_window_starts_its_close_fade_meeting_a_whole_ring_on_a_1_25x_output(
     assert_content_meets_a_whole_ring(&scene.frame(), centre, 1, "fade");
 }
 
-/// A client-decorated window with a 1 px ring and its shadow, at canvas x 129
-/// under a camera at x 0.7 on a 1.5x output: the left edge of what the fade
-/// draws is 169.5 px, a tie, wherever it is worked out from logical values.
-/// The fade's first frame draws the ring on the live frame's px.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_close_fade_draws_its_ring_on_the_live_px_where_its_edge_rounds_off_a_tie() {
@@ -2491,8 +2274,6 @@ fn a_close_fade_draws_its_ring_on_the_live_px_where_its_edge_rounds_off_a_tie() 
     );
 }
 
-/// A popup holding the keyboard keeps its window's ring focused in the live
-/// frame, and so in the close fade's first frame.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_close_fade_keeps_the_focused_ring_while_a_popup_holds_the_keyboard() {
@@ -2538,10 +2319,6 @@ fn a_close_fade_keeps_the_focused_ring_while_a_popup_holds_the_keyboard() {
     assert!(focused_ring(&scene.frame()), "the fade's ring is focused");
 }
 
-/// A client-decorated window whose 215 x 161 geometry sits 20 px inside its
-/// surface, as a client drawing its own shadow places it, at a 150% rest on a
-/// 1.5x output. Its client draws at the output's scale: the geometry
-/// bar-coloured where it paints whole texels, its shadow everywhere else.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_window_inside_its_own_shadow_meets_its_ring_at_a_150_percent_rest_on_a_1_5x_output() {
@@ -2590,8 +2367,6 @@ fn a_window_inside_its_own_shadow_meets_its_ring_at_a_150_percent_rest_on_a_1_5x
     assert_ring_and_bar_meet_the_body(&scene.frame());
 }
 
-/// The pixels of the content span on the frame's middle row: every pixel from
-/// the first to the last that is not clear.
 fn middle_row_span(frame: &RgbaImage) -> Vec<[u8; 4]> {
     let y = frame.height() / 2;
     let row: Vec<_> = (0..frame.width()).map(|x| px(frame, x, y)).collect();
@@ -2600,9 +2375,6 @@ fn middle_row_span(frame: &RgbaImage) -> Vec<[u8; 4]> {
     row[first..=last].to_vec()
 }
 
-/// A 200 x 100 window at a 200% rest on a scale-1 output, whose client draws
-/// alternating red and blue columns at the density it was told, is drawn
-/// texel for pixel: its middle row is red and blue columns, unblurred.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_2x_buffer_at_a_200_percent_rest_is_drawn_texel_for_pixel() {
@@ -2661,13 +2433,10 @@ fn with_the_default_max_a_zoom_out_and_back_redraws_the_same_frame() {
     assert_same_pixels(&before, &scene.frame());
 }
 
-// ---- characters on the empty parts of an app
-
 const ASCII: &str = "[background]\ntype = \"none\"\n[decorations]\nshadow = false\n\
     bg_color = \"#000000\"\nfg_color = \"#ffffff\"\n";
 const APP: (u16, u16) = (400, 300);
 
-/// A flat app of `paper` with a paragraph, a one pixel line, and a small button.
 fn app(paper: [u8; 3]) -> Vec<u8> {
     let (w, h) = (i32::from(APP.0), i32::from(APP.1));
     let ink = paper.map(|v| if v < 128 { 230 } else { 20 });
@@ -2691,7 +2460,6 @@ fn app(paper: [u8; 3]) -> Vec<u8> {
     buf
 }
 
-/// The app drawn with `toml`, cut out of the frame.
 fn drawn_app(toml: &str, app_id: &str, pixels: &[u8]) -> Option<RgbaImage> {
     let mut scene = Scene::new(toml, OUTPUT_LOGICAL, 1.0, |f| {
         let id = f.add_client();
@@ -2750,7 +2518,6 @@ fn characters_fill_only_the_empty_parts_of_an_app() {
             assert_eq!(was.0[..3], paper, "({x}, {y}) is empty in the app");
             assert_eq!(now[3], 255);
             assert_eq!(now[1] > was[1], lighter, "({x}, {y}) {was:?} to {now:?}");
-            // A cell with a margin of 2 px around the text, the lines and the button.
             assert!(
                 !((18..202).contains(&x) && (18..85).contains(&y)),
                 "text at ({x}, {y})"
@@ -2786,7 +2553,6 @@ fn pictures_and_apps_that_opt_out_have_no_characters() {
             return;
         };
         let got = drawn_app(&toml, "app", pixels).unwrap();
-        // A widget may be placed elsewhere, never drawn differently.
         assert_eq!(changed(&plain, &got).len(), 0, "{toml}");
     }
     let only_one =

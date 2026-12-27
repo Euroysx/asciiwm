@@ -1,6 +1,3 @@
-//! `[navigation] home`: the canvas point home-toggle goes to and a new
-//! output's view starts centred on.
-
 use std::collections::HashMap;
 
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
@@ -13,14 +10,12 @@ use super::{
 };
 use crate::state::{CameraSeed, output_state};
 
-/// Written Y-up; (3000, 2000) on the internal canvas.
 const HOME: &str = "[navigation]\nhome = [3000, -2000]\n";
 
 fn home() -> Point<f64, Logical> {
     Point::from((3000.0, 2000.0))
 }
 
-/// A view that shows neither home nor the origin.
 fn away() -> Point<f64, Logical> {
     Point::from((-5000.0, 7000.0))
 }
@@ -35,7 +30,6 @@ fn toggle(f: &mut Fixture) {
     f.state().execute_action(&Action::HomeToggle);
 }
 
-/// The usable centre's canvas point and the zoom once the view lands.
 fn landed(f: &mut Fixture) -> (Point<f64, Logical>, f64) {
     settle(f);
     (f.state().viewport_center_canvas(), f.state().zoom())
@@ -68,8 +62,6 @@ fn a_new_output_starts_centred_on_home() {
     assert_eq!(output_state(&second).camera, Point::from((2360.0, 1640.0)));
 }
 
-/// The canvas reaches x ±2000 and y ±1500, so home lies past its
-/// bottom-right corner. The config says so once and loads.
 fn home_outside_the_canvas() -> Config {
     let toml = format!("{HOME}[canvas]\nsize = [4000, 3000]\n");
     let (config, warnings) = Config::from_toml_collect(&toml).unwrap();
@@ -236,12 +228,9 @@ fn a_reload_changing_home_moves_no_camera_and_the_next_toggle_goes_to_the_new_on
         "new home",
     );
 
-    // Reload queues a headless-output mode intent the fixture never drains.
     f.state().pending_mode_changes.clear();
 }
 
-/// With no output there is no view to place against: the window waits for
-/// its first buffer on home and is placed there.
 #[test]
 fn a_window_opened_with_no_output_lands_on_home() {
     let mut f = Fixture::with_config(config(HOME));

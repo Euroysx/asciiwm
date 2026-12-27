@@ -1,9 +1,7 @@
-// Eighth set: five scenes that live on their own clock, like the castle.
-// Coordinates are "units": x to the right, y down, screen height = -1..1.
 #define LG_PI 3.14159265f
-static Ink *lg_buf;            // composed frame, laid out once at the end
-static float lg_step;          // tests set a fixed time step; 0 = wall clock
-static float lg_time, lg_rest, lg_kick, lg_px, lg_py; // eased pointer in units
+static Ink *lg_buf;
+static float lg_step;
+static float lg_time, lg_rest, lg_kick, lg_px, lg_py;
 static float lg_x(float i) { return ((i + .5f) * CW - PW * .5f) * 2 / PH; }
 static float lg_y(float j) { return ((j + .5f) * CH - PH * .5f) * 2 / PH; }
 static int lg_i(float x) { return (int)floorf((x * PH * .5f + PW * .5f) / CW); }
@@ -13,8 +11,8 @@ static float lg_clock(bool first) {
     int64_t t = now();
     float dt = lg_step > 0 ? lg_step : first ? 0 : fminf((t - before) * 1e-6f, .1f);
     before = t;
-    alive = endless = true;           // never settles
-    pace = coast > 0 ? 22000 : 36000; // about 27 frames a second when left alone
+    alive = endless = true;
+    pace = coast > 0 ? 22000 : 36000;
     float gx0 = (tail[0].x * PW - PW * .5f) * 2 / PH, gy0 = tail[0].y * 2 - 1, k = 1 - expf(-dt * 6);
     if (first) {
         free(lg_buf);
@@ -26,7 +24,6 @@ static float lg_clock(bool first) {
     lg_px += (gx0 - lg_px) * k, lg_py += (gy0 - lg_py) * k;
     return dt;
 }
-// True once per flick of the pointer, or by itself after `every` seconds.
 static bool lg_flick(float every, float cool) {
     if (!((energy > .5f && lg_rest > cool) || lg_rest > every))
         return false;
@@ -58,7 +55,6 @@ static void lg_line(float x0, float y0, float x1, float y1, Ink c, float cover) 
         }
     }
 }
-// Over-bright cells roll off towards (1, g, b) so light keeps its hue.
 static void lg_show(float g, float b) {
     for (int j = 0; j < GH; j++)
         for (int i = 0; i < GW; i++) {
@@ -72,8 +68,6 @@ static void lg_show(float g, float b) {
         }
 }
 
-// ---- shrine: a cursed shrine on a sea of bones. Cuts are done to the picture
-// itself: every cell undoes the open cuts before it looks up what it shows.
 #define SH_CUTS 8
 #define SH_LAKE .70f
 static struct {
@@ -91,7 +85,7 @@ static Ink sh_roof(float x, float y, float ridge, float top, float eave, float w
         return (Ink){.74f, .30f, .13f, .7f, t > .02f ? (x < 0 ? '/' : '\\') : '='};
     if (y >= lo - .012f && y < lo + .028f)
         return (Ink){.95f, .47f, .14f, .8f, u > wide * .86f ? (x < 0 ? '\\' : '/') : '='};
-    if (y >= lo + .028f && y < lo + .12f && u < wide * .94f) { // garland of small skulls
+    if (y >= lo + .028f && y < lo + .12f && u < wide * .94f) {
         float a = x / .105f, k = (a - floorf(a) - .5f) * .105f, drop = lo + .066f + .012f * cosf(a * tau);
         if (hypotf(k, y - drop) < .030f)
             return (Ink){.84f, .72f, .52f, .8f, fabsf(k) < .008f ? '"' : k < 0 ? '(' : ')'};
@@ -112,7 +106,7 @@ static Ink sh_roof(float x, float y, float ridge, float top, float eave, float w
 }
 static Ink sh_shrine(float x, float y) {
     float u = fabsf(x);
-    for (int n = 0; n < 2; n++) { // horns on both ridges
+    for (int n = 0; n < 2; n++) {
         float top = n ? -.26f : -.70f, base = n ? .40f : .13f, tall = n ? .20f : .25f, h = (top - y) / tall;
         if (h > 0 && h < 1) {
             float c = u - base - tall * .72f * sinf(h * 2.1f) * .8f, w = tall * (.17f * (1 - h) + .02f);
@@ -126,7 +120,7 @@ static Ink sh_shrine(float x, float y) {
     p = sh_roof(x, y, .42f, -.24f, .04f, 1.06f, .20f, 21);
     if (p.d >= 0)
         return p;
-    if (u < .38f && y > -.42f && y < -.23f) { // lit upper room
+    if (u < .38f && y > -.42f && y < -.23f) {
         float a = u / .076f, k = a - floorf(a);
         if (k < .26f)
             return (Ink){.62f, .17f, .10f, .55f, '|'};
@@ -134,13 +128,13 @@ static Ink sh_shrine(float x, float y) {
     }
     if (u < .74f && y >= .04f && y < SH_LAKE) {
         if (sq(x / .41f) + sq((y - .37f) / .28f) < 1)
-            return (Ink){0, 0, 0, 1, 1}; // the maw is alive: drawn every frame
+            return (Ink){0, 0, 0, 1, 1};
         float post = fminf(fabsf(u - .68f), fabsf(u - .47f));
         if (post < .034f)
             return (Ink){.70f - 9 * post, .17f - 2 * post, .10f, .62f, post < .012f ? '#' : '|'};
         if (fabsf(y - .13f) < .02f || fabsf(y - .60f) < .02f)
             return (Ink){.68f, .20f, .11f, .6f, '='};
-        if (u > .5f) { // paper charms on a red wall
+        if (u > .5f) {
             float q = sq((u - .575f) / .036f);
             if (q < 1 && y > .22f && y < .50f)
                 return (Ink){.80f, .68f, .42f, .6f, fmodf(y / .05f, 1) < .5f ? '%' : ':'};
@@ -163,7 +157,7 @@ static Ink sh_maw(float x, float y, float open) {
     float r = hypotf(x / .41f, v), glow = expf(-r * r * 3.2f) * (.8f + .2f * sinf(lg_time * 3.1f) + lg_kick);
     return (Ink){.12f + 1.05f * glow, .01f + .34f * glow * glow, .02f + .05f * glow, .12f + .8f * glow, 0};
 }
-static void sh_skull(float cx, float cy, float r, float tone0, int seed) { // baked, in units
+static void sh_skull(float cx, float cy, float r, float tone0, int seed) {
     int j0 = lg_j(cy - r), j1 = lg_j(cy + r * 1.25f), i0 = lg_i(cx - r), i1 = lg_i(cx + r);
     float turn = (rand1(seed) - .5f) * .5f;
     for (int j = MAX(j0, 0); j <= MIN(j1, GH - 1); j++)
@@ -196,12 +190,12 @@ static void sh_bake(void) {
             sh_bone[j * sh_w + i] = SH_NONE;
         }
     float side = PW / (float)PH;
-    for (int n = 0; n < 120; n++) { // back to front, heaped up towards the edges
+    for (int n = 0; n < 120; n++) {
         float f = n / 119.f, x = (rand1(n + 11) * 2 - 1) * (side + .3f), bank = sat((fabsf(x) - .55f) / 1.2f);
         float y = mixf(.78f - .52f * bank, .90f, f) + .05f * rand1(n + 77);
         if (y < SH_LAKE + .02f && fabsf(x) < .95f)
             continue;
-        if (fabsf(x) < .30f + .5f * (1 - f) && f < .9f) // keep the blood lake open
+        if (fabsf(x) < .30f + .5f * (1 - f) && f < .9f)
             continue;
         sh_skull(x, y, .070f + .110f * f * (.6f + .6f * rand1(n + 501)), .42f + .62f * f, n);
     }
@@ -224,7 +218,7 @@ static Ink sh_scene(float x, float y, float open) {
     p = sh_look(sh_art, x + lx0, wy + ly0);
     if (p.ch == 1)
         p = sh_maw(x + lx0, wy + ly0, open);
-    if (p.d < 0) { // a black domain with a red halo and faint slashes in the air
+    if (p.d < 0) {
         float r = hypotf(x + lx0 * .5f, wy + .18f), a = atan2f(wy + .18f, x), ray = noise(a * 9 + 40, r * 1.5f - lg_time * .22f);
         float halo = expf(-sq((r - .86f) * 3.4f)) * .8f + expf(-r * 1.6f) * .55f, s = noise((x + wy * .8f) * 16, (x - wy) * .9f + lg_time * .10f);
         float v = halo * (.45f + .9f * ray) * (1 + .6f * lg_kick);
@@ -257,7 +251,7 @@ static void shrine(bool first) {
     bool mine = energy > .5f;
     if (lg_flick(5.5f, .35f)) {
         float side = PW / (float)PH;
-        if (mine) // along the stroke of the pointer
+        if (mine)
             sh_slash(lg_px, lg_py, (tail[0].x - tail[5].x) * side, tail[0].y - tail[5].y, 0, .085f);
         else
             for (int n = 0; n < 4; n++) {
@@ -279,7 +273,7 @@ static void shrine(bool first) {
             float x = lg_x(i), y = lg_y(j), hot = 0;
             bool rift = false;
             char edge = 0;
-            for (int m = 0; m < SH_CUTS && !rift; m++) { // newest cut first
+            for (int m = 0; m < SH_CUTS && !rift; m++) {
                 int n = ((sh_next - 1 - m) % SH_CUTS + SH_CUTS) % SH_CUTS;
                 if (st[n].hot <= 0)
                     continue;
@@ -304,7 +298,7 @@ static void shrine(bool first) {
             }
             lg_buf[j * GW + i] = p;
         }
-    for (int n = 0; n < 90; n++) { // ash and embers rise out of the lake
+    for (int n = 0; n < 90; n++) {
         float a = rand1(n + 31), b = rand1(n + 417), f = b - lg_time * (.035f + .06f * a);
         f -= floorf(f);
         float x = (rand1(n + 903) * 2 - 1) * PW / PH + .07f * sinf(lg_time * (.5f + a) + n), l = (.35f + .65f * a) * sat(f * 5);
@@ -313,8 +307,6 @@ static void shrine(bool first) {
     lg_show(.72f, .42f);
 }
 
-// ---- titan: a skinless giant looks over the wall. The face is a baked height
-// map; turning it is parallax along that height. Eyes, jaw and steam are live.
 #define TI_W 300
 #define TI_H 360
 typedef struct {
@@ -339,7 +331,6 @@ static float ti_height(float u, float v) {
     z += .07f * ti_bump(u, v - .98f, .20f, .10f);
     return z;
 }
-// Which muscle a point belongs to, as a coordinate that runs across its fibres.
 static float ti_fibre(float u, float v) {
     float a = fabsf(u), eye0 = hypotf((a - .29f) * .82f, v + .06f), mouth = hypotf(a * .62f, (v - .60f) * 1.25f);
     if (eye0 < .235f)
@@ -400,7 +391,7 @@ static void titan(bool first) {
                 for (int n = 0; n < 5; n++) {
                     float c = b;
                     if (c > .61f + ti_jaw * 2)
-                        c -= ti_jaw * 2; // the lower jaw hangs
+                        c -= ti_jaw * 2;
                     s = ti_at(a, c);
                     z = s ? fmaxf(s->z, 0) : 0;
                     a = (u - (z - .25f) * sy) / cy, b = v - (z - .25f) * pitch;
@@ -418,7 +409,6 @@ static void titan(bool first) {
                     float key = sat((-.38f * nx - .55f * ny + .62f) * l), rim = powf(1 - l, 2.2f);
                     float light = .10f + 1.45f * key * (.35f + .65f * sat((s->z + .02f) * 2.6f)) + near * (.35f + .5f * sat((nx * dx + ny * dy) * l * 1.6f + .4f)) + 1.0f * flash;
                     p = (Ink){s->r * light, s->g * light, s->b * light, .22f + .55f * light * s->r, s->ch};
-                    // teeth: two bare rows in a wide grin
                     float grin = c + .10f * sq(aa / .47f) - .0f, row = grin < .615f ? 0 : 1;
                     if (throat && aa < .45f)
                         p = (Ink){.30f + .75f * lg_kick, .05f + .3f * lg_kick, .03f, .2f + .5f * lg_kick, 0}, heat = .2f;
@@ -429,7 +419,6 @@ static void titan(bool first) {
                     }
                     if (hypotf((aa - .055f) / .034f, (c - .25f) / .042f) < 1)
                         p = (Ink){.10f, .02f, .02f, .05f, ' '}, heat = .10f;
-                    // eyes: lidless, small irises that never leave the pointer
                     float s0 = a < 0 ? -1 : 1, ex = (a - s0 * .29f) / .098f, ey = (c + .055f) / .078f, er = hypotf(ex, ey);
                     if (er < 1) {
                         gaze = .15f;
@@ -446,13 +435,13 @@ static void titan(bool first) {
                     heat += .035f + .16f * rim;
                 }
             }
-            if (!on) { // smouldering evening
+            if (!on) {
                 float n = noise(x * 1.6f - lg_time * .03f, y * 3.4f + 9) * .6f + noise(x * 4.2f - lg_time * .06f, y * 8 + 3) * .4f, h = sat(.55f + y * .75f);
                 float c = step3(.38f, .74f, n);
                 p = (Ink){.20f + .50f * h + .16f * c, .095f + .20f * h + .09f * c, .085f + .07f * h + .07f * c, .14f + .26f * h + .20f * c, 0};
                 p.r += flash * .42f, p.g += flash * .27f, p.b += flash * .06f, p.d += flash * .2f;
             }
-            if (y >= WALL) { // fifty metres of dressed stone
+            if (y >= WALL) {
                 float d = y - WALL, row = floorf(d / .082f), q = x + (fmodf(row, 2) ? .11f : 0), k = q / .22f - floorf(q / .22f), m = d / .082f - row;
                 float t = rand1((uint32_t)(int)(floorf(q / .22f) + 400) * 71u + (int)row * 13u), l = (.42f + .30f * t) * (1.1f - .55f * d) + .5f * flash;
                 float near = expf(-(sq(x - lg_px) + sq(y - lg_py)) * 5);
@@ -468,7 +457,6 @@ static void titan(bool first) {
                 if (d < .05f)
                     p = (Ink){.95f * l + .2f, .70f * l + .1f, .48f * l + .05f, .7f, d < .024f ? '=' : '#'};
             }
-            // Fingers hooked over the edge, four to a hand.
             float hx = fabsf(x - fx * .25f), top = WALL - .20f + .02f * lg_kick;
             for (int f = 0; f < 4; f++) {
                 float c = .74f + f * .150f, len = .33f - .035f * abs(f - 1), w = .068f, dx = (hx - c - .05f * sq((y - WALL) * 3)) / w;
@@ -487,7 +475,6 @@ static void titan(bool first) {
             lg_buf[j * GW + i] = p;
             field[1][j * GW + i] = gaze, field[0][j * GW + i] = heat * (.42f + 1.9f * lg_kick);
         }
-    // Steam: one semi-Lagrangian step up the screen, stirred by noise.
     float up = dt * PH / CH * (.26f + .55f * lg_kick), keep = expf(-dt * 1.0f);
     for (int j = 0; j < GH; j++)
         for (int i = 0; i < GW; i++) {
@@ -499,7 +486,7 @@ static void titan(bool first) {
     float *swap = ti_den;
     ti_den = ti_tmp, ti_tmp = swap;
     for (int k = 0; k < GW * GH; k++) {
-        float a = sat(ti_den[k] * .80f) * .62f * field[1][k]; // the eyes burn through
+        float a = sat(ti_den[k] * .80f) * .62f * field[1][k];
         if (a > .02f) {
             float body = .62f + .55f * noise(k % GW * .10f, k / GW * .17f + lg_time * 1.3f);
             Ink s = {(.86f + .3f * flash) * body, (.68f + .22f * flash) * body, .56f * body, .20f + .6f * a * body, 0};
@@ -508,7 +495,6 @@ static void titan(bool first) {
             lg_buf[k].ch = a < .36f ? ch : 0;
         }
     }
-    // Yellow lightning, the moment it changes shape.
     if (lg_kick > .5f)
         for (int n = 0; n < 5; n++) {
             float x = (rand1(n * 7 + (int)(lg_time * 14)) * 2 - 1) * side, y = -1.05f;
@@ -519,7 +505,6 @@ static void titan(bool first) {
                 x = a, y = b;
             }
         }
-    // Soldiers swing round it on steel cables.
     for (int n = 0; n < 6; n++) {
         float span = 1.25f + .5f * rand1(n + 5), t = lg_time / span + rand1(n + 50) * 9, f = t - floorf(t);
         int seg = (int)floorf(t);
@@ -532,7 +517,7 @@ static void titan(bool first) {
         float e = f * f * (3 - 2 * f), sag = .30f * sinf(f * LG_PI), x = mixf(a[0].x, a[1].x, e), y = mixf(a[0].y, a[1].y, e) + sag;
         Point hook = P(a[1].x, a[1].y - .10f);
         lg_line(x, y, hook.x, hook.y, (Ink){.62f, .60f, .58f, .2f, 0}, .50f);
-        for (int g = 1; g < 7; g++) { // spent gas
+        for (int g = 1; g < 7; g++) {
             float q = fmaxf(f - g * .035f, 0), w = q * q * (3 - 2 * q);
             lg_put(lg_i(mixf(a[0].x, a[1].x, w)), lg_j(mixf(a[0].y, a[1].y, w) + .30f * sinf(q * LG_PI)), (Ink){.80f - .08f * g, .78f - .08f * g, .74f - .08f * g, .3f, g < 3 ? 'o' : '.'});
         }

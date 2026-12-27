@@ -1,41 +1,37 @@
-// ---- tiger: a Bengal tiger seen by a tilted drone at night. It stalks the light on your pointer.
-// World: px on the ground, x right, y towards the viewer, z up. All body measures are in units of
-// L, nose to rump (1.85 m in a grown male), x counted forward from the rump. The skin is a set of
-// lofted tubes, drawn as triangles into 2x3 samples per cell, lit by the moon with a shadow map.
 #define TIGER_SX 2
 #define TIGER_SY 3
-#define TIGER_SM 340  // shadow map
-#define TIGER_VM 8200 // vertices
-#define TIGER_TN 30   // joints of the tail
-#define TIGER_SE .545f // camera 33 degrees above the horizon
+#define TIGER_SM 340
+#define TIGER_VM 8200
+#define TIGER_TN 30
+#define TIGER_SE .545f
 #define TIGER_CE .839f
-#define TIGER_EYE .22f // height of the light over the ground, in L
+#define TIGER_EYE .22f
 enum { TIGER_TRUNK, TIGER_HEAD, TIGER_FORE, TIGER_HIND, TIGER_PAW, TIGER_TAIL, TIGER_EAR, TIGER_TEX };
 typedef struct {
-    V3 p, n, s; // world, normal, screen samples + depth
+    V3 p, n, s;
     float u, v, hx, hy;
 } TigerVert;
 typedef struct {
-    V3 c, a, b;          // centre, unit axes for angle 0 and 90 degrees
-    float up, dn, side;  // half sizes along +a, -a, b
+    V3 c, a, b;
+    float up, dn, side;
 } TigerRing;
 typedef struct {
     float c[3], glow, n[3], hx, hy;
     int id;
 } TigerPix;
 static struct {
-    Point w, seen, old, from, to;  // withers on the ground, pointer on the ground, pounce
-    float a, h, v, vs, om;         // heading of chest and hips, speed ahead and sideways, turn rate
+    Point w, seen, old, from, to;
+    float a, h, v, vs, om;
     float nk, np, hz, low, lie, phase, still, act, zf, zh, wig, ear[2], blade[2], shove[2];
-    float pb, ps;                  // plan: body heading at the goal, side of the bent neck
+    float pb, ps;
     bool parked;
-    struct { Point p, from, to; float u, z, yaw; bool up; } f[4]; // LH LF RH RF
+    struct { Point p, from, to; float u, z, yaw; bool up; } f[4];
     Point print[2];
     float ta[TIGER_TN];
 } tg;
 static TigerVert tg_v[TIGER_VM];
 static struct { int at, n, m, tex, id; float k; } tg_part[24];
-static float tg_dim[16]; // legs on the far side are darker
+static float tg_dim[16];
 static int tg_vn, tg_pn, tg_w, tg_h;
 static float tg_L, *tg_z, tg_sm[TIGER_SM][TIGER_SM];
 static TigerPix *tg_px;
@@ -45,7 +41,7 @@ static const V3 tg_moon = {-.50f, .33f, .80f};
 
 static float tiger_bell(float x) { return expf(-x * x); }
 static float tiger_arc(float a) { return atan2f(sinf(a), cosf(a)); }
-static float tiger_tab(const float *t, int n, float x) { // smooth curve through evenly spaced values
+static float tiger_tab(const float *t, int n, float x) {
     x = sat(x) * (n - 1.001f);
     int i = x;
     x -= i;
@@ -57,7 +53,6 @@ static V3 tiger_cross(V3 a, V3 b) { return tiger_v(a.y * b.z - a.z * b.y, a.z * 
 static float tiger_dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 static V3 tiger_unit(V3 a) { return add3(tiger_v(0, 0, 0), a, 1 / sqrtf(tiger_dot(a, a) + 1e-12f)); }
 
-// ---- coat. Baked once; every texture runs along the part (u) and around it (v, 0 = back or outside).
 static float tiger_line(float d, float w) { return step3(w + .0024f, w - .0024f, fabsf(d)) * (w > .0006f); }
 static float tiger_stripes(float x, float ap, int side) {
     float dark = 0;
@@ -66,7 +61,6 @@ static float tiger_stripes(float x, float ap, int side) {
         for (int kind = 0; kind < 2; kind++) {
             uint32_t s = 900 + n * 7 + side * 1310 + kind * 9770;
             float r1 = rand1(s), r2 = rand1(s + 1), r3 = rand1(s + 2), r4 = rand1(s + 3), r5 = rand1(s + 4), r6 = rand1(s + 5);
-            // close together on the hips, wider apart towards the neck
             float x0 = .036f + n * (.0335f + .00062f * n) + .030f * (r1 - .5f), a0 = .16f * r2, a1 = 1.60f + .9f * r3, w = .0072f + .0085f * r4 * r4 + .0026f * tiger_bell((x0 - .12f) / .12f);
             if (kind) {
                 x0 += .019f, w *= .60f;
@@ -77,7 +71,7 @@ static float tiger_stripes(float x, float ap, int side) {
             }
             if (fabsf(x - x0) > .11f)
                 continue;
-            float sh = tiger_bell((x0 - .60f) / .060f); // nearly plain shoulders
+            float sh = tiger_bell((x0 - .60f) / .060f);
             w *= 1 - .42f * sh, a1 -= (a1 - a0) * .25f * sh;
             if (sh > .75f && kind)
                 continue;
@@ -87,11 +81,11 @@ static float tiger_stripes(float x, float ap, int side) {
             float cx = x0 + (r1 - .62f) * .045f * t + .022f * (noise(t * 2.8f + n * 3.1f, s * .37f) - .5f) + .055f * t * t * step3(.30f, .08f, x0);
             w *= kind ? powf(4 * t * (1 - t), .55f) : powf(fminf(1, 6 * t), .6f) * sqrtf(1 - t) * 1.12f;
             float sep = 0;
-            w *= 1 - 1.1f * (r6 > .45f && !kind) * tiger_bell((t - .25f - .5f * r3) / .07f); // broken
+            w *= 1 - 1.1f * (r6 > .45f && !kind) * tiger_bell((t - .25f - .5f * r3) / .07f);
             if (r4 > .70f)
-                sep = (.009f + .006f * r6) * sinf(t * 3.14f); // a doubled stripe closes at both ends
+                sep = (.009f + .006f * r6) * sinf(t * 3.14f);
             else if (r5 > .52f && t > .45f)
-                sep = .034f * (t - .45f); // a fork
+                sep = .034f * (t - .45f);
             dark = fmaxf(dark, sep > .001f ? fmaxf(tiger_line(x - cx - sep, w * .66f), tiger_line(x - cx + sep, w * .60f)) : tiger_line(x - cx, w));
         }
     return dark;
@@ -110,11 +104,11 @@ static void tiger_dye(int tex, float u, float v, float *c) {
         tiger_mix(c, .90f, .60f, .28f, step3(.8f, 1.6f, ap) * .85f);
         tiger_mix(c, .93f, .87f, .74f, step3(1.60f, 2.05f, ap + .25f * noise(x * 14, side * 5) - .12f));
         dark = tiger_stripes(x, ap, side);
-        dark *= .74f + .26f * step3(.10f, .55f, ap); // brown-black along the spine, so the outline stays whole
+        dark *= .74f + .26f * step3(.10f, .55f, ap);
         float q = ap - x * 2.2f;
         hair = .76f + .30f * noise(x * 26 + side * 50, q * 21) + .20f * noise(x * 60 + 9, q * 44);
     } else if (tex == TIGER_FORE || tex == TIGER_HIND) {
-        bool hind = tex == TIGER_HIND; // angle 0 outside, 90 degrees in front
+        bool hind = tex == TIGER_HIND;
         tiger_mix(c, .92f, .60f, .27f, step3(.45f, .85f, u) * .75f);
         tiger_mix(c, .90f, .74f, .52f, step3(1.7f, 2.4f, ap));
         for (int n = 0; n < (hind ? 11 : 9); n++) {
@@ -128,7 +122,7 @@ static void tiger_dye(int tex, float u, float v, float *c) {
         hair = .78f + .30f * noise(u * 16, p * 5) + .20f * noise(u * 34, p * 11);
     } else if (tex == TIGER_PAW) {
         tiger_mix(c, .92f, .66f, .36f, .8f), tiger_mix(c, .93f, .82f, .64f, step3(.45f, .9f, u) * .7f + .5f * step3(.8f, 1.6f, ap));
-        for (int n = -1; n <= 1; n++) // toes
+        for (int n = -1; n <= 1; n++)
             dark = fmaxf(dark, .85f * step3(.09f, .03f, fabsf(sinf(p) - n * .46f)) * step3(.55f, .72f, u) * (ap < 1.7f));
         hair = .85f + .25f * noise(u * 9, p * 5);
     } else if (tex == TIGER_TAIL) {
@@ -137,7 +131,7 @@ static void tiger_dye(int tex, float u, float v, float *c) {
         dark = step3(wide + .06f, wide - .03f, fabsf(f - .5f + .05f * sinf(p * 2 + k))) * step3(3.0f, 2.3f, ap - u * 1.5f);
         dark = fmaxf(dark, step3(.925f, .94f, u));
         hair = .8f + .35f * noise(u * 60, p * 4);
-    } else if (tex == TIGER_EAR) { // angle 0 is the back of the ear
+    } else if (tex == TIGER_EAR) {
         float y = sinf(p);
         if (ap < 1.57f) {
             tiger_mix(c, .13f, .10f, .095f, step3(.30f, .45f, u) * step3(.90f, .70f, fabsf(y)) * step3(.95f, .86f, u));
@@ -146,31 +140,31 @@ static void tiger_dye(int tex, float u, float v, float *c) {
             tiger_mix(c, .95f, .90f, .80f, 1);
             tiger_mix(c, .34f, .19f, .13f, step3(1, .5f, hypotf((u - .42f) / .30f, y / .50f)) * .85f), tiger_mix(c, .40f, .20f, .08f, step3(.80f, .90f, u) + step3(.88f, .95f, fabsf(y)));
         }
-    } else { // head, u from the back of the skull to the nose
+    } else {
         float f = u;
-        tiger_mix(c, .95f, .90f, .80f, step3(1.25f, 1.62f, ap + .22f * step3(.66f, .74f, f)));              // cheeks, jaw
-        tiger_mix(c, .96f, .92f, .84f, step3(.62f, .85f, ap) * step3(.69f, .77f, f));                      // muzzle
-        tiger_mix(c, .97f, .93f, .84f, 2.0f * tiger_bell(hypotf((f - .500f) / .070f, (ap - .62f) / .28f))); // brow
-        tiger_mix(c, .97f, .93f, .84f, 1.4f * tiger_bell(hypotf((f - .62f) / .08f, (ap - 1.40f) / .24f)));        // under the eye
-        for (int n = 0; n < 4; n++) { // forehead: arched bars, closer to the brow
+        tiger_mix(c, .95f, .90f, .80f, step3(1.25f, 1.62f, ap + .22f * step3(.66f, .74f, f)));
+        tiger_mix(c, .96f, .92f, .84f, step3(.62f, .85f, ap) * step3(.69f, .77f, f));
+        tiger_mix(c, .97f, .93f, .84f, 2.0f * tiger_bell(hypotf((f - .500f) / .070f, (ap - .62f) / .28f)));
+        tiger_mix(c, .97f, .93f, .84f, 1.4f * tiger_bell(hypotf((f - .62f) / .08f, (ap - 1.40f) / .24f)));
+        for (int n = 0; n < 4; n++) {
             float f0 = .08f + n * .108f + .08f * sq(ap / .8f) * (n < 2 ? -1 : .3f), w = .031f * sqrtf(sat(1 - sq((ap - .30f) / (.62f - .05f * n))));
             dark = fmaxf(dark, step3(1.3f, .7f, fabsf(f - f0) / fmaxf(w, 1e-4f)) * (w > .003f));
         }
         dark = fmaxf(dark, step3(.19f, .11f, ap) * step3(.04f, .08f, f) * step3(.47f, .38f, f));
-        for (int n = 0; n < 3; n++) { // cheek bars sweep back into the ruff
+        for (int n = 0; n < 3; n++) {
             float t = (ap - .98f - .10f * n) / 1.35f, f0 = .10f + n * .145f + .08f * t * (n - 1.2f), w = .032f * sqrtf(sat(4 * t * (1 - t)));
             dark = fmaxf(dark, step3(1.3f, .7f, fabsf(f - f0) / fmaxf(w, 1e-4f)) * (w > .003f));
         }
         float e = hypotf((f - .620f) / .056f, (ap - .96f) / .22f);
         dark = fmaxf(dark, step3(2.25f, 1.8f, e));
-        dark = fmaxf(dark, step3(.13f, .07f, fabsf(ap - 1.02f + (f - .66f) * 2.4f)) * step3(.64f, .67f, f) * step3(.80f, .72f, f) * .9f); // tear line
-        dark = fmaxf(dark, step3(.17f, .09f, fabsf(ap - 1.95f + (f - .7f) * .8f)) * step3(.70f, .76f, f));                       // lips
-        for (int n = 0; n < 9; n++) // whisker spots
+        dark = fmaxf(dark, step3(.13f, .07f, fabsf(ap - 1.02f + (f - .66f) * 2.4f)) * step3(.64f, .67f, f) * step3(.80f, .72f, f) * .9f);
+        dark = fmaxf(dark, step3(.17f, .09f, fabsf(ap - 1.95f + (f - .7f) * .8f)) * step3(.70f, .76f, f));
+        for (int n = 0; n < 9; n++)
             dark = fmaxf(dark, .55f * step3(1, .5f, hypotf((f - .80f - .04f * (n % 3)) / .010f, (ap - 1.05f - .18f * (n / 3)) / .05f)));
         hair = .82f + .26f * noise(f * 16, p * 7) + .14f * noise(f * 40, p * 14);
-        if (f > .925f && ap < 1.12f) // nose
+        if (f > .925f && ap < 1.12f)
             c[0] = .66f, c[1] = .36f, c[2] = .30f, dark = step3(.85f, 1.05f, ap), hair = 1;
-        if (e < 1.12f) // eye
+        if (e < 1.12f)
             c[0] = 1.0f, c[1] = .66f, c[2] = .12f, dark = 0, hair = 1, c[3] = 1;
     }
     tiger_mix(c, .035f, .028f, .030f, dark * .96f);
@@ -191,11 +185,10 @@ static void tiger_bake(void) {
     }
 }
 
-// ---- skeleton
-static float tiger_yaw(float x) { // direction of the spine at x: the back bends between hips and shoulders, the neck ahead of them
+static float tiger_yaw(float x) {
     return x < .60f ? tg.a + tiger_arc(tg.h - tg.a) * step3(.56f, .16f, x) : tg.a + tg.nk * .80f * step3(.62f, .84f, x);
 }
-static Point tiger_spine(float x, float *ang) { // ground point under the spine
+static Point tiger_spine(float x, float *ang) {
     Point p = tg.w;
     float dx = (x - .60f) / 12, th = tiger_yaw(x), sway = tg.wig * step3(.45f, .10f, x) * tg_L;
     for (int k = 0; k < 12; k++) {
@@ -206,17 +199,16 @@ static Point tiger_spine(float x, float *ang) { // ground point under the spine
         *ang = th;
     return P(p.x - sinf(th) * sway, p.y + cosf(th) * sway);
 }
-static Point tiger_home(int n, float *ang) { // where paw n wants to stand
+static Point tiger_home(int n, float *ang) {
     bool fore = n & 1;
     float th, s = (n < 2 ? -1 : 1) * (fore ? .064f : .068f) * tg_L * (1 + .12f * tg.lie);
-    // at rest no leg hides another: the far fore paw stands ahead, the far hind paw behind
     float split = cosf(tg.a) * (n < 2 ? .080f : -.080f) * (fore ? 1 : -1) * (1 - tg.lie) * (1 - sat(3 * fabsf(tg.v) / tg_L));
     Point p = tiger_spine((fore ? .635f + .20f * tg.lie : .075f + .06f * tg.lie) + split, &th);
     if (ang)
         *ang = th;
     return P(p.x - sinf(th) * s, p.y + cosf(th) * s);
 }
-static float tiger_cost(float b, float s) { // how badly a body with heading b would sit at the pointer
+static float tiger_cost(float b, float s) {
     float L = tg_L, r = (.67f - .05f * fabsf(s)) * L, out = 0;
     Point w = P(tg.seen.x - cosf(b + s) * r, tg.seen.y - sinf(b + s) * r);
     for (int k = 0; k < 4; k++) {
@@ -225,10 +217,10 @@ static float tiger_cost(float b, float s) { // how badly a body with heading b w
     }
     return 7 * out / L + .55f * separation(w, tg.w) / L + .30f * fabsf(tiger_arc(b - tg.a)) + .42f * fabsf(s);
 }
-static Point tiger_inside(Point p) { // the nearest place where the whole animal is in the picture
+static Point tiger_inside(Point p) {
     return P(fmaxf(.14f * tg_L, fminf(PW - .14f * tg_L, p.x)), fmaxf(.44f * tg_L / TIGER_SE, fminf((PH - .12f * tg_L) / TIGER_SE, p.y)));
 }
-static Point tiger_goal(void) { // where the withers should stand: near the light, but with the rump in the picture too
+static Point tiger_goal(void) {
     float r = (.67f - .05f * fabsf(tg.ps)) * tg_L;
     Point g = tiger_inside(P(tg.seen.x - cosf(tg.pb + tg.ps) * r, tg.seen.y - sinf(tg.pb + tg.ps) * r));
     Point hip = P(g.x - cosf(tg.pb) * .66f * tg_L, g.y - sinf(tg.pb) * .66f * tg_L), in = tiger_inside(hip);
@@ -236,7 +228,7 @@ static Point tiger_goal(void) { // where the withers should stand: near the ligh
 }
 static void tiger_step(float dt) {
     float L = tg_L, top = fmaxf(1.35f * L, .43f * (PW + PH / TIGER_SE)), best = tiger_cost(tg.pb, tg.ps) - .15f;
-    bool plan = separation(tg.seen, tg.old) > .03f * L; // a new plan only for a new place, or it would dither
+    bool plan = separation(tg.seen, tg.old) > .03f * L;
     if (plan)
         tg.old = tg.seen;
     for (int k = 0; plan && k < 24; k++)
@@ -251,15 +243,14 @@ static void tiger_step(float dt) {
     tg.parked = tg.parked ? far < .17f * L && fabsf(off) < .75f : far < .05f * L && fabsf(off) < .30f;
     if (tg.act < 0) {
         if (!tg.parked) {
-            // never lose sight of the light: the body stays within reach of the neck, and backs off when too close
             float sight = atan2f(tg.seen.y - tg.w.y, tg.seen.x - tg.w.x), miss = tiger_arc(sight - tg.a), rest = tiger_arc(tg.pb - sight);
             Point via = tiger_inside(P(g.x - cosf(tg.pb) * carrot, g.y - sinf(tg.pb) * carrot));
             float path = tiger_arc(atan2f(via.y - tg.w.y, via.x - tg.w.x) - sight), err;
-            if (far < .45f * L || (fabsf(path) > 1.9f && far < .9f * L)) { // close: small steps to any side while the body comes round
+            if (far < .45f * L || (fabsf(path) > 1.9f && far < .9f * L)) {
                 float go = fminf(2.4f * far, .46f * L) / fmaxf(far, 1), gx0 = (g.x - tg.w.x) * go, gy0 = (g.y - tg.w.y) * go;
                 err = tiger_arc(sight + fmaxf(-1.25f, fminf(1.25f, rest)) - tg.a);
                 want = gx0 * cosf(tg.a) + gy0 * sinf(tg.a), side = fmaxf(-.30f * L, fminf(.30f * L, gy0 * cosf(tg.a) - gx0 * sinf(tg.a)));
-            } else if (fabsf(miss) > 1.45f) { // it is behind: round in a tight bow, on the side where there is room
+            } else if (fabsf(miss) > 1.45f) {
                 float room = cosf(tg.a) * (PH * .5f / TIGER_SE - tg.w.y) - sinf(tg.a) * (PW * .5f - tg.w.x);
                 err = fabsf(miss) > 2.4f && fabsf(tg.om) < 1 ? copysignf(3, room) : miss, want = .42f * L;
             } else {
@@ -273,7 +264,7 @@ static void tiger_step(float dt) {
             lowto = tg.still < .3f ? 1 : .8f, lieto = step3(7, 10, tg.still);
         }
         want *= 1 - .85f * sat(tg.lie * 1.5f);
-    } else { // pounce: crouch and wiggle, leap, hold it down, stand up
+    } else {
         float before = tg.act;
         tg.act += dt, tg.still = 0, lowto = tg.act < .55f ? 1.25f : tg.act < 1.35f ? .75f : .2f;
         if (tg.act < .55f)
@@ -312,18 +303,16 @@ static void tiger_step(float dt) {
     tg.om += (turn - tg.om) * (1 - expf(-dt * 9));
     tg.a = tiger_arc(tg.a + tg.om * dt);
     tg.w.x += (cosf(tg.a) * tg.v - sinf(tg.a) * tg.vs) * dt, tg.w.y += (sinf(tg.a) * tg.v + cosf(tg.a) * tg.vs) * dt;
-    if (tg.act < .55f) { // the edge of the picture turns it back gently, withers first, then the rump
+    if (tg.act < .55f) {
         tg.w = lerp(tg.w, tiger_inside(tg.w), 1 - expf(-dt * 5));
         Point hip = tiger_spine(-.06f, NULL), in = tiger_inside(hip);
         float q = 1 - expf(-dt * (tg.act < 0 ? 2.6f : 7));
         tg.w = shift2(tg.w, (in.x - hip.x) * q, (in.y - hip.y) * q);
     }
-    // the hips are towed, and step round when the back is bent too far
     float bend = tiger_arc(tg.a - tg.h), over = fabsf(bend) - .62f;
     tg.h = tiger_arc(tg.h + (sinf(bend) * fabsf(tg.v) / (.42f * L) + (over > 0 ? copysignf(over * 6, bend) : 0) + bend * 1.3f * (1 - tg.lie) + (tg.act >= .55f ? bend * 6 : 0)) * dt);
     tg.low += (lowto - tg.low) * (1 - expf(-dt * (tg.act >= 0 ? 9 : 2.6f)));
     tg.lie += (lieto - tg.lie) * (1 - expf(-dt * (lieto > tg.lie ? 2.2f : 7)));
-    // walk: left hind, left fore, right hind, right fore, a quarter of a stride apart
     float quick = sat(fabsf(tg.v) / L), stride = (.50f + .16f * fabsf(tg.v) / L) * L, duty = mixf(.76f, .62f, quick) - .14f * sat(fabsf(tg.v) / L - 1.4f), go = fabsf(tg.v) + fabsf(tg.vs) * 1.4f + fabsf(tg.om) * .20f * L;
     float beat = go > .02f * L ? fminf(go / stride, 2.9f) : 0;
     tg.phase += beat * dt, tg.phase -= floorf(tg.phase);
@@ -343,7 +332,7 @@ static void tiger_step(float dt) {
             float slip = tg.vs * fminf(ahead, .5f);
             Point to = P(home.x + cosf(th2) * go2 - sinf(th2) * slip, home.y + sinf(th2) * go2 + cosf(th2) * slip);
             if (!(n & 1) && separation(to, tg.print[n > 1]) < .11f * L)
-                to = lerp(to, tg.print[n > 1], .85f); // the hind paw takes the print of the fore paw
+                to = lerp(to, tg.print[n > 1], .85f);
             float u = tg.f[n].u = fminf(1, tg.f[n].u + rate * dt), e = u * u * (3 - 2 * u);
             tg.f[n].to = u < .15f ? to : lerp(tg.f[n].to, to, 1 - expf(-dt * 14 * (1 - u)));
             tg.f[n].p = lerp(tg.f[n].from, tg.f[n].to, e);
@@ -356,7 +345,6 @@ static void tiger_step(float dt) {
             }
         }
     }
-    // shoulder blades: the loaded leg pushes its blade above the line of the back
     for (int s = 0; s < 2; s++) {
         int n = s * 2 + 1;
         float th, load = tg.f[n].up ? 0 : 1;
@@ -369,20 +357,18 @@ static void tiger_step(float dt) {
     float bob = .006f * cosf(tg.phase * tau * 2) * quick, dz = -.050f * tg.low * (1 - tg.lie) - .215f * tg.lie;
     float zf = dz + bob + air * .24f + rear * .11f, zh = dz - bob + air * .20f - rear * .10f + (tg.act >= 0 && tg.act < .55f ? .035f : 0);
     tg.zf += (zf - tg.zf) * (1 - expf(-dt * 22)), tg.zh += (zh - tg.zh) * (1 - expf(-dt * 22));
-    // the head turns first, stays level, and looks at the light
     Point hd = tiger_spine(.84f, NULL);
     float dx = tg.seen.x - hd.x, dy = tg.seen.y - hd.y, d = hypotf(dx, dy), yaw = fmaxf(-1.35f, fminf(1.35f, tiger_arc(atan2f(dy, dx) - tg.a)));
     if (d < .12f * L)
         yaw = tg.nk;
-    if (tg.parked) // never quite still
+    if (tg.parked)
         yaw += .035f * sinf(lg_time * .53f) + .025f * sinf(lg_time * 1.21f);
     float most = 5.5f * dt;
     tg.nk += fmaxf(-most, fminf(most, (yaw - tg.nk) * (1 - expf(-dt * 9))));
     float calm = tg.parked ? 1 : 0, hz = .425f + calm * (.0035f * sinf(lg_time * 2.2f) + .004f * sinf(lg_time * .7f)) + dz * mixf(1.0f, .72f, tg.lie) - .015f * tg.low + air * .24f + rear * .10f + (tg.act > .97f && tg.act < 1.4f ? -.05f : 0);
     tg.hz += (hz - tg.hz) * (1 - expf(-dt * 10));
-    float pitch = fmaxf(-.55f, atan2f(TIGER_EYE - .01f - tg.hz, d / L)) + .38f * sat(sinf(tg.a + tg.nk)); // towards the viewer it lifts its face
+    float pitch = fmaxf(-.55f, atan2f(TIGER_EYE - .01f - tg.hz, d / L)) + .38f * sat(sinf(tg.a + tg.nk));
     tg.np += (pitch - tg.np) * (1 - expf(-dt * 8));
-    // the tail trails: every joint lags behind the one before, so a turn throws it to the outside
     tg.ta[0] += tiger_arc(tg.h + 3.14159f - tg.wig * 9 - tg.ta[0]) * (1 - expf(-dt * 12));
     float lash = .045f + .025f * sat(tg.v / L);
     for (int k = 1; k < TIGER_TN; k++) {
@@ -396,7 +382,6 @@ static void tiger_step(float dt) {
     }
 }
 
-// ---- skin
 static float tiger_trunk_puff(float u, float p) {
     float x = u * .86f, ap = p > 3.14159f ? tau - p : p, d = .0050f * tiger_bell(ap / .13f) * step3(.80f, .6f, x);
     int s = p < 3.14159f;
@@ -433,14 +418,14 @@ static void tiger_tube(const TigerRing *r, int n, int m, int tex, int id, float 
             if (tiger_dot(nn, add3(q->p, r[i].c, -1)) < 0)
                 nn = add3(tiger_v(0, 0, 0), nn, -1);
             q->n = nn;
-            h = tiger_v(h.x * comb, h.y * comb, h.z * comb - .85f * (1 - fabsf(nn.z))); // hair lies along the part and hangs a little
+            h = tiger_v(h.x * comb, h.y * comb, h.z * comb - .85f * (1 - fabsf(nn.z)));
             q->hx = h.x, q->hy = h.y * TIGER_SE - h.z * TIGER_CE;
             q->s = tiger_v(q->p.x * TIGER_SX / CW, (q->p.y * TIGER_SE - q->p.z * TIGER_CE) * TIGER_SY / CH, q->p.y * TIGER_CE + q->p.z * TIGER_SE);
         }
     tg_part[tg_pn].at = at, tg_part[tg_pn].n = n, tg_part[tg_pn].m = m, tg_part[tg_pn].tex = tex, tg_part[tg_pn].id = id, tg_part[tg_pn++].k = k * tg_L;
     tg_vn += n * st;
 }
-static V3 tiger_joint(V3 a, V3 b, float l1, float l2, V3 bend) { // elbow or knee between a and b
+static V3 tiger_joint(V3 a, V3 b, float l1, float l2, V3 bend) {
     V3 d = add3(b, a, -1);
     float len = sqrtf(tiger_dot(d, d)) + 1e-3f, c = fminf(len, (l1 + l2) * .995f);
     d = tiger_unit(d);
@@ -456,7 +441,6 @@ static void tiger_leg(int n) {
     float yaw = tg.f[n].yaw, hang = tg.f[n].up ? sinf(3.14159f * u) * (fore ? 1.0f : .8f) : 0;
     V3 G = {cosf(yaw), sinf(yaw), 0}, paw = {tg.f[n].p.x, tg.f[n].p.y, fz + .024f * L}, J[5];
     float rel = ((paw.x - c.x) * F.x + (paw.y - c.y) * F.y) / L, heel = sat(-rel * 3.2f) * (1 - lie);
-    // half sizes at blade, shoulder, elbow, wrist, ball (fore) and hip bone, hip, knee, hock, ball (hind): along and across
     static const float ra[2][5] = {{.066f, .092f, .062f, .034f, .033f}, {.048f, .070f, .053f, .038f, .036f}}, rb[2][5] = {{.026f, .056f, .049f, .030f, .034f}, {.022f, .050f, .045f, .035f, .037f}};
     if (fore) {
         J[0] = add3(add3(add3(base, Z, .44f * L), O, .048f * L), F, -.02f * L);
@@ -496,17 +480,15 @@ static void tiger_leg(int n) {
     }
     tiger_tube(r, 11, 20, TIGER_PAW, 8 + n, .012f, -1, tiger_paw_puff);
 }
-static V3 tg_H, tg_HF, tg_HS, tg_HU; // head: origin at the back of the skull, forward, right, up
-// half width, height above and below the axis, from the back of the skull to the nose
+static V3 tg_H, tg_HF, tg_HS, tg_HU;
 static const float tg_hw[] = {.050f, .096f, .120f, .125f, .117f, .101f, .084f, .073f, .068f, .065f, .055f, .008f};
 static const float tg_ht[] = {.046f, .078f, .090f, .092f, .087f, .077f, .062f, .049f, .042f, .038f, .029f, .004f};
 static const float tg_hb[] = {.040f, .076f, .094f, .098f, .094f, .086f, .080f, .076f, .072f, .064f, .048f, .005f};
-static V3 tiger_face(float f, float p, float lift) { // a point on the head
+static V3 tiger_face(float f, float p, float lift) {
     float c = cosf(p), L = tg_L;
     return add3(add3(add3(tg_H, tg_HF, .240f * L * f), tg_HU, c * (tiger_tab(c > 0 ? tg_ht : tg_hb, 12, f) + lift) * L), tg_HS, sinf(p) * (tiger_tab(tg_hw, 12, f) + lift) * L);
 }
 static void tiger_skin(void) {
-    // top line, belly line and half width at 14 places from the tail root to the skull (x = 0 to .86)
     static const float top[] = {.415f, .452f, .468f, .470f, .464f, .457f, .454f, .458f, .468f, .478f, .480f, .480f, .480f, .474f};
     static const float bot[] = {.345f, .285f, .262f, .262f, .264f, .254f, .236f, .218f, .208f, .208f, .222f, .252f, .278f, .296f};
     static const float wide[] = {.020f, .066f, .090f, .088f, .076f, .072f, .078f, .087f, .096f, .101f, .100f, .097f, .097f, .090f};
@@ -526,7 +508,6 @@ static void tiger_skin(void) {
     tiger_tube(r, 54, 36, TIGER_TRUNK, 0, .03f, -1, tiger_trunk_puff);
     for (int n = 0; n < 4; n++)
         tiger_leg(n);
-    // tail: hangs from the rump, sweeps low and lifts its tip
     static const float tz[] = {.425f, .370f, .290f, .215f, .165f, .140f, .140f, .165f, .205f};
     Point p = tiger_spine(.02f, NULL);
     float len = .60f * L / TIGER_TN, lie = tg.lie;
@@ -544,7 +525,6 @@ static void tiger_skin(void) {
             r[k].a = add3(tiger_v(0, 0, 0), r[k].a, -1);
     }
     tiger_tube(r, TIGER_TN, 12, TIGER_TAIL, 12, .022f, 1, NULL);
-    // head
     float th = tg.a + tg.nk, cp = cosf(tg.np), sp = sinf(tg.np);
     p = tiger_spine(.80f, NULL);
     tg_HF = tiger_v(cosf(th) * cp, sinf(th) * cp, sp), tg_HS = tiger_v(-sinf(th), cosf(th), 0), tg_HU = tiger_v(-cosf(th) * sp, -sinf(th) * sp, cp);
@@ -570,14 +550,13 @@ static void tiger_skin(void) {
     }
 }
 
-// ---- drawing
 static V3 tg_l1, tg_l2;
 static void tiger_moon_at(V3 p, float *x, float *y, float *z) {
     float k = TIGER_SM / (2.7f * tg_L);
     p.x -= tg.w.x - cosf(tg.a) * .35f * tg_L, p.y -= tg.w.y - sinf(tg.a) * .35f * tg_L;
     *x = tiger_dot(p, tg_l1) * k + TIGER_SM * .5f, *y = tiger_dot(p, tg_l2) * k + TIGER_SM * .5f, *z = tiger_dot(p, tg_moon);
 }
-static float tiger_shade(V3 p, float bias, int wide) { // 0 in the shadow, 1 in the light
+static float tiger_shade(V3 p, float bias, int wide) {
     float x, y, z, l = 0;
     tiger_moon_at(p, &x, &y, &z);
     z += bias * tg_L;
@@ -587,7 +566,7 @@ static float tiger_shade(V3 p, float bias, int wide) { // 0 in the shadow, 1 in 
     }
     return l / 5;
 }
-static void tiger_tri(V3 a, V3 b, V3 c, const TigerVert *A, const TigerVert *B, const TigerVert *C, int part) { // no A: into the shadow map
+static void tiger_tri(V3 a, V3 b, V3 c, const TigerVert *A, const TigerVert *B, const TigerVert *C, int part) {
     int w = A ? tg_w : TIGER_SM, h = A ? tg_h : TIGER_SM;
     float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     if (fabsf(area) < 1e-5f)
@@ -615,7 +594,7 @@ static void tiger_tri(V3 a, V3 b, V3 c, const TigerVert *A, const TigerVert *B, 
             int k = y * w + x, tex = tg_part[part].tex, id = tg_part[part].id;
             float old = tg_z[k], soft = tg_part[part].k, m = 1;
             TigerPix *o = tg_px + k;
-            if (old > -1e8f && o->id != id) { // different parts melt into each other
+            if (old > -1e8f && o->id != id) {
                 float d = (z - old) / soft;
                 if (d <= -1)
                     continue;
@@ -661,7 +640,7 @@ static void tiger_draw(void) {
             }
     }
 }
-static float tiger_ink(char ch) { // how bright a cell gets with this glyph
+static float tiger_ink(char ch) {
     static float ink[NG];
     if (ink[ch - 32] == 0) {
         float s = 0;
@@ -674,7 +653,7 @@ static float tiger_ink(char ch) { // how bright a cell gets with this glyph
 }
 static void tiger(bool first) {
     float dt = lg_clock(first), L = tg_L = fminf(PW * .42f, PH * .80f);
-    Point seen = P(mx, (my + TIGER_EYE * L * TIGER_CE) / TIGER_SE); // the light floats at nose height
+    Point seen = P(mx, (my + TIGER_EYE * L * TIGER_CE) / TIGER_SE);
     if (first) {
         if (!tg_tex[0])
             tiger_bake();
@@ -696,7 +675,7 @@ static void tiger(bool first) {
             tg.ta[k] = tg.a + 3.14159f;
         for (int n = 0; n < 4; n++)
             tg.f[n].p = tiger_home(n, &tg.f[n].yaw), tg.print[n > 1] = tg.f[n].p;
-        for (int k = 0; k < 52; k++) // the first picture already shows it in its stride
+        for (int k = 0; k < 52; k++)
             tiger_step(.016f);
         to = P(to.x - tg.w.x, to.y - tg.w.y), tg.w = shift2(tg.w, to.x, to.y), tg.v = .3f * L;
         for (int n = 0; n < 4; n++)
@@ -726,7 +705,6 @@ static void tiger(bool first) {
         for (int i = 0; i < GW; i++, k++) {
             float x = (i + .5f) * CW, y = (j + .5f) * CH, g = grain[k], patch = field[5][k], tuft = field[6][k];
             float r2 = (sq(x - mx) + sq(y - my)) / sq(PH), orb = r2 < .2f ? expf(-r2 * 30) : 0, core = r2 < .002f ? expf(-r2 * 4200) : 0;
-            // ground: dry grass under the moon, brighter in an open pool, dark at the borders
             V3 q = {x, y / TIGER_SE, 0};
             float near = 1e9f, sh = 1, *press = &field[7][k];
             for (int n = 0; n < 7; n++)
@@ -750,7 +728,6 @@ static void tiger(bool first) {
             char ch = tall ? *press > .35f ? "_-~="[(int)(g * 3.99f)] : lean < -.35f ? '\\' : lean > .45f ? '/' : '|' : tuft + g * .4f > .52f ? "',.`"[(int)(g * 3.99f)] : g > .5f ? '.' : ' ';
             float gain = ch == ' ' ? 1.5f : fminf(3.2f, .40f / tiger_ink(ch)) * 1.25f;
             R *= gain, G *= gain, B *= gain;
-            // tiger
             int hits = 0, top = -1;
             float C[3] = {0}, zb = -1e9f, glow = 0;
             for (int b = 0; b < TIGER_SY; b++)
@@ -783,23 +760,22 @@ static void tiger(bool first) {
             if (hits) {
                 const TigerPix *o = tg_px + top;
                 float cover = hits / (float)(TIGER_SX * TIGER_SY), zw = (zb * TIGER_SE - y * TIGER_CE) / L;
-                bool blade = zw < .020f && o->id >= 8 && o->id < 12 && lattice(i, j + 700) > .82f; // grass in front of the paws
+                bool blade = zw < .020f && o->id >= 8 && o->id < 12 && lattice(i, j + 700) > .82f;
                 if (!blade && cover > .15f) {
                     for (int n = 0; n < 3; n++)
                         C[n] = C[n] / hits * .94f * (.55f + .45f * cover);
-                    float need = fmaxf(C[0], fmaxf(C[1], C[2])), deep = (.50f + .55f * step3(.04f, .30f, need)) / (1 + .85f * need * need); // stripes stay black, lights keep their form
+                    float need = fmaxf(C[0], fmaxf(C[1], C[2])), deep = (.50f + .55f * step3(.04f, .30f, need)) / (1 + .85f * need * need);
                     for (int n = 0; n < 3; n++)
                         C[n] *= deep;
                     need *= deep * 1.15f;
-                    // hair: a stroke along the coat, denser where it is brighter
                     static const char *stroke[4] = {"-~=#8", "\\\\x%&", "|!t$8", "//7%&"};
                     int d = (int)floorf(atan2f(o->hy, o->hx) / .785398f + .5f + (g - .5f) * .7f) & 3, m = 0;
-                    while (m < (cover < .34f ? 0 : g > .70f && o->id != 1 ? 2 : 4) && tiger_ink(stroke[d][m]) < need) // some lie on top as single hairs
+                    while (m < (cover < .34f ? 0 : g > .70f && o->id != 1 ? 2 : 4) && tiger_ink(stroke[d][m]) < need)
                         m++;
                     ch = glow > 1 ? '@' : m == 4 ? "8&#@"[(int)(lattice(i, j) * 3.99f)] : stroke[d][m];
                     float in = 1 / tiger_ink(ch);
                     R = C[0] * in, G = C[1] * in, B = C[2] * in;
-                    float over = fmaxf(1, fmaxf(R, fmaxf(G, B))), gold = sat(over - 1) * .45f; // highlights turn to gold, not to white
+                    float over = fmaxf(1, fmaxf(R, fmaxf(G, B))), gold = sat(over - 1) * .45f;
                     R /= over, G = mixf(G / over, fmaxf(G / over, .74f), gold), B = mixf(B / over, fmaxf(B / over, .42f), gold);
                 }
             }
@@ -807,7 +783,7 @@ static void tiger(bool first) {
                 ch = core > .7f ? '@' : '*', R += core * 1.1f, G += core * .85f, B += core * .45f;
             cell(i, j, ch, R, G, B);
         }
-    for (int s = -1; s <= 1; s += 2) // whiskers
+    for (int s = -1; s <= 1; s += 2)
         for (int n = 0; n < 3; n++) {
             V3 a = tiger_face(.84f - .02f * n, s * (1.05f + .17f * n), .006f), b = add3(add3(add3(a, tg_HS, s * .036f * L), tg_HF, (.004f - .014f * n) * L), tg_HU, (.012f - .012f * n) * L);
             V3 pt[3] = {a, b, add3(add3(add3(b, tg_HS, s * .026f * L), tg_HF, -.024f * L), tg_HU, -.016f * L)};

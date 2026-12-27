@@ -104,7 +104,7 @@ class Notes:
         self.notes += fresh
         self.seen |= {n.get('id') for n in self.notes}
         dl.save_notes(self.notes)
-        self.mtime = 0 if fresh else self._mtime()  # 0: external_check shows them
+        self.mtime = 0 if fresh else self._mtime()
 
     def _new_dict(self):
         now = time.time()

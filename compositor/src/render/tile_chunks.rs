@@ -1,8 +1,3 @@
-//! Chunked tile-background rendering. `BgChunkCache` owns a [`TiffSource`] and
-//! decodes+uploads tiles on demand at a zoom-selected LOD. When the requested
-//! fine LOD isn't cached, [`chunk_render_elements`] falls back to the coarsest
-//! cached LOD that covers the region (blurry-then-sharp loading).
-
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
@@ -22,36 +17,10 @@ use super::tile_chunks_tiff::{TiffSource, whole_lod};
 use super::tile_worker::{TileRequest, WorkerPool};
 use super::{PixelSnapRescaleElement, TileShaderElement};
 
-/// Cap on the fallback texture's longest side. Picks the finest LOD whose
-/// `max(image_w, image_h) <= FALLBACK_MAX_DIM` as the constant-cost shader
-/// fallback plane; everything finer is per-tile. A higher cap also sets the
-/// floor on per-tile work: the coarsest per-tile LOD is the one just finer
-/// than the fallback, and *that* band carries the most visible elements per
-/// viewport, so it's the frame-time hot spot (Tracy: ~15 ms / 42% over budget
-/// at the LOD just below fallback). Raising the cap to 4096 demotes that band
-/// into the O(1) shader plane — same on-screen detail, no per-element cliff —
-/// at the cost of a larger fallback texture (worst case ~67 MB at 4096², a
-/// fraction of the cache budget — negligible; ~28 MB for a 43K source whose
-/// fallback lands on a 2.7K LOD). A 16K source's coarsest page is still far
-/// below 4096 so deep pyramids don't regress to a blurry fallback.
 const FALLBACK_MAX_DIM: u32 = 4096;
 
-/// Target render-chunk size in canvas units (= LOD-0 image pixels). Per-LOD
-/// aggregation pads each chunk to roughly this size so visible-chunk count
-/// stays ≈ 6 at every LOD's native zoom. Frame time at fractional zoom is
-/// dominated by `PixelSnapRescaleElement` per-element rescale (~0.7 ms each
-/// on M1); 4-6 elements ≈ shader-fallback frame time, so the LOD boundary
-/// stops feeling like a perf cliff. Larger targets multiply per-chunk decode
-/// work and VRAM 4×; smaller ones bring back wobble at fractional zoom.
 const TARGET_CHUNK_CANVAS: i32 = 2048;
 
-/// Smaller target for LOD 0. At zoom 1.0 the rescale is identity (low
-/// per-element GPU cost), so the 2048 target that fights fractional-zoom
-/// rescale cost elsewhere doesn't apply — but the un-aggregated 256-px tile
-/// grid still emits ~60 elements per viewport and floods the decode queue
-/// (Tracy: in-flight peaks ~140 vs ~10 elsewhere). 1024 cuts that to ~12
-/// elements / 16 tiles per chunk while keeping sharpening granular enough that
-/// freshly-revealed edges don't dwell on the magnified fallback.
 const LOD0_TARGET_CHUNK_CANVAS: i32 = 1024;
 
 #[derive(Debug, Clone, Copy)]
@@ -61,73 +30,28 @@ pub(crate) struct ChunkMeta {
 }
 
 pub struct BgChunkCache {
-    /// LOD 0 image dimensions in canvas units (defines the wrap period and
-    /// the clip rect against which every LOD's chunks are intersected).
     pub image_dims: (u32, u32),
-    /// Canvas-coord position of the image's top-left corner. Set so the image
-    /// is *centered* on canvas (0, 0) — i.e. `(-image_w/2, -image_h/2)`. Wrap
-    /// seams then sit at ±image_w/2, ±image_h/2 rather than at the origin.
     pub image_position: Point<i32, Logical>,
     pub chunk_bg_shader: GlesTexProgram,
-    /// Per-tile cache for LODs 0..coarsest-1. The coarsest LOD itself is
-    /// served by [`fallback_texture`], so per-tile caching at that level would
-    /// just duplicate VRAM.
     pub chunks: HashMap<(u32, i32, i32), GlesTexture>,
     pub chunk_elements: HashMap<(u32, i32, i32, i64, i64), TileShaderElement>,
-    /// Per-LOD chunk canvas span (canvas units per render chunk at that LOD).
-    /// Adjacent ratios are integer powers of 2 — the coarser-LOD fallback's
-    /// `canvas_x.div_euclid(try_size)` lookup needs an integer multiple, which
-    /// the aggregation pass guarantees.
     chunk_canvas_sizes: Vec<i32>,
-    /// Per-LOD TIFF-tile aggregation factor (tiles per chunk edge). See
-    /// `TARGET_CHUNK_CANVAS`.
     aggregations: Vec<u32>,
     chunk_meta: HashMap<(u32, i32, i32), ChunkMeta>,
     vram_bytes: u64,
-    /// LRU ceiling in bytes (`[background] cache_budget_mb`).
     vram_budget_bytes: u64,
     frame_counter: u64,
-    /// Off-thread decoder pool. Render thread only ever calls
-    /// `import_memory` on already-decoded blobs from the response channel —
-    /// no libtiff work happens here. Pool shuts down cleanly on drop.
     pool: WorkerPool,
-    /// Outstanding decode requests, keyed by `(lod, cx, cy)`. Used to dedupe
-    /// (don't enqueue the same tile twice while one's already in flight) and
-    /// to drive [`Self::has_pending_loads`].
     in_flight: HashSet<(u32, i32, i32)>,
-    /// Tiles whose decode failed at least once. Skipped from future enqueues
-    /// so a permanent file-format error doesn't spin the loop forever — the
-    /// fallback plane covers that region instead.
     failed: HashSet<(u32, i32, i32)>,
-    /// Whole coarsest-LOD image as one texture, eagerly decoded at init.
-    /// Renders as the base plane under every per-tile fine chunk — gives
-    /// every zoom level a guaranteed non-blank starting point.
     fallback_texture: GlesTexture,
-    /// Reuses `tile_bg.glsl`: a single quad covers the visible viewport and
-    /// the shader handles infinite wrap via modulo sampling — extreme
-    /// zoom-out (100+ wrap instances visible) stays at constant cost.
     fallback_shader: GlesTexProgram,
     fallback_element: Option<TileShaderElement>,
-    /// Last `(camera, canvas_w, canvas_h)` pushed to `fallback_element`. Skips
-    /// the per-frame `update_uniforms` — and its full-viewport commit bump —
-    /// when the viewport is unchanged; otherwise a static camera repaints the
-    /// whole background (blur included) every frame.
     fallback_uniform_state: Option<(Point<f64, Logical>, i32, i32)>,
-    /// [`Self::shrink`] already ran for the current fullscreen session. The
-    /// caller fires it per frame, not once on entry.
     shrunk: bool,
 }
 
 impl BgChunkCache {
-    /// Caller must run [`ensure_visible_loaded`](Self::ensure_visible_loaded)
-    /// before [`chunk_render_elements`] each frame so per-tile fine LODs get a
-    /// chance to upload — the fallback plane always renders, but without
-    /// `ensure_visible_loaded` it's the only thing on screen.
-    ///
-    /// Spawns a decoder thread pool ([`WorkerPool`]) which reopens the TIFF
-    /// once per worker (libtiff isn't safe to share). The init-scan
-    /// `TiffSource` is used only for the fallback-plane decode and is
-    /// dropped immediately after.
     pub fn new_from_tiff(
         mut source: TiffSource,
         path: PathBuf,
@@ -151,19 +75,11 @@ impl BgChunkCache {
         let (mut chunk_canvas_sizes, mut aggregations) = derive_chunk_layout(&source)?;
         let n_after_vips_trunc = chunk_canvas_sizes.len();
 
-        // Pick fallback LOD: the FINEST (lowest-index) LOD whose dimensions
-        // fit within `FALLBACK_MAX_DIM`. Deep pyramids would otherwise pin
-        // the fallback to a too-blurry coarsest page.
         let fallback_lod =
             whole_lod(&source.lods()[..n_after_vips_trunc], FALLBACK_MAX_DIM)? as u32;
-        // LODs past the fallback are unused (per-tile loading stops at
-        // `fallback_lod - 1`; pick_lod clamps to `fallback_lod`). Truncate so
-        // `n_lods()` reports the actually-used count.
         chunk_canvas_sizes.truncate((fallback_lod + 1) as usize);
         aggregations.truncate((fallback_lod + 1) as usize);
         debug_assert_eq!(chunk_canvas_sizes.len(), aggregations.len());
-        // `n_lods() >= 1` invariant relied on by `coarsest = n_lods - 1` in
-        // the per-frame paths, which subtract without a zero-guard.
         debug_assert!(!chunk_canvas_sizes.is_empty(), "at least one usable LOD");
         tracing::info!(
             "chunked tile-bg: TIFF has {n_on_disk} pages on disk; {} pass vips ±1 truncation; \
@@ -211,16 +127,7 @@ impl BgChunkCache {
         })
     }
 
-    /// Free the per-tile half of the cache — everything the `cache_budget_mb`
-    /// LRU governs — while a fullscreen window occludes the canvas, keeping the
-    /// fallback plane, the pyramid metadata and the decoder pool. The cache
-    /// stays in `cached_tile_chunks`, so the exit frame resolves against a
-    /// resident cover instead of re-opening the TIFF, re-decoding the whole
-    /// fallback LOD and re-spawning the pool inline.
     pub fn shrink(&mut self) {
-        // Workers mid-decode when the shrink lands still deliver, and nothing
-        // drains the channel while fullscreen: discard late blobs every frame
-        // rather than hold ~4 MB each for the whole session.
         while self.pool.try_recv().is_some() {}
         if self.shrunk {
             return;
@@ -229,17 +136,9 @@ impl BgChunkCache {
         self.chunks.clear();
         self.chunk_elements.clear();
         self.chunk_meta.clear();
-        // Only chunk imports ever add to this — the fallback texture was never
-        // counted, so clearing `chunks` accounts for all of it.
         self.vram_bytes = 0;
         self.pool.drain_pending();
-        // Entries left here would keep `has_pending_loads()` true with nothing
-        // left to answer them, and the udev scheduler marks an output with
-        // pending loads dirty every vblank — for the whole fullscreen session.
         self.in_flight.clear();
-        // `failed` deliberately survives: it holds no memory, doesn't feed
-        // `has_pending_loads()`, and clearing it would re-decode and re-fail
-        // every permanently-broken tile on every fullscreen exit.
     }
 
     pub fn n_lods(&self) -> u32 {
@@ -254,21 +153,11 @@ impl BgChunkCache {
         self.aggregations[lod as usize]
     }
 
-    /// Whether the per-tile chunks over `viewport` can be placed exactly: every
-    /// instance and chunk origin there lies within one image of the viewport.
     fn exact_span(&self, viewport: Rectangle<f64, Logical>) -> bool {
         let image = self.image_dims.0.max(self.image_dims.1);
         exact_chunk_span(viewport, f64::from(image))
     }
 
-    /// Per-frame entry point: drain ready decodes onto the GPU, stamp LRU, then
-    /// enqueue newly-needed visible tiles. At most `upload_budget` blobs upload
-    /// per frame, capping render-thread GPU import time when workers burst
-    /// faster than the compositor can absorb. The worker queue is unbounded by
-    /// design — a fast pan can enqueue 50+ requests in one frame and workers
-    /// self-throttle via decode time.
-    ///
-    /// Returns the number of tiles uploaded this frame.
     pub fn ensure_visible_loaded(
         &mut self,
         viewport: Rectangle<f64, Logical>,
@@ -279,14 +168,11 @@ impl BgChunkCache {
         #[cfg(feature = "profile-with-tracy")]
         let _span = tracy_client::span!("BgChunkCache::ensure_visible_loaded");
 
-        // Only reached on a frame that draws the canvas, so the next shrink has
-        // fresh work to do.
         self.shrunk = false;
         self.frame_counter = self.frame_counter.wrapping_add(1);
         let frame = self.frame_counter;
 
         let uploaded = self.drain_responses(renderer, upload_budget, frame);
-        // Out there only the fallback plane draws; see `chunk_render_elements`.
         if !self.exact_span(viewport) {
             self.evict_over_budget();
             return uploaded;
@@ -305,11 +191,6 @@ impl BgChunkCache {
             wanted.insert((*cx, *cy));
         }
 
-        // Stamp coarser-LOD fallback ancestors so eviction can't drop the
-        // coarse cover while the fine LOD is still loading — would flash blank.
-        // Bound is `..coarsest` (exclusive): the coarsest LOD is the always-
-        // resident fallback plane, never inserted into chunk_meta, so a
-        // `get_mut` lookup there is wasted work.
         let n_lods = self.n_lods();
         let coarsest = n_lods - 1;
         for (cx_t, cy_t) in &wanted {
@@ -325,10 +206,6 @@ impl BgChunkCache {
             }
         }
 
-        // Enqueue tiles from every LOD strictly finer than the fallback,
-        // coarse-first — coarse LODs cover a wide area in 1-4 tiles each, so
-        // landing a coarse LOD first gives every fine chunk a sharper-than-
-        // fallback overlay while it waits its turn.
         let mut enqueued = 0usize;
         if target_lod < coarsest {
             for lod in (target_lod..coarsest).rev() {
@@ -375,19 +252,10 @@ impl BgChunkCache {
         uploaded
     }
 
-    /// True while any decode is still in flight. The udev render scheduler reads
-    /// this to keep firing frames until the visible set resolves — otherwise
-    /// missing fine chunks stay covered by the fallback plane until external
-    /// damage (cursor, animation, client commit) re-wakes the loop. Failed
-    /// decodes land in `self.failed` and are never re-enqueued, so they don't
-    /// keep this true.
     pub fn has_pending_loads(&self) -> bool {
         !self.in_flight.is_empty()
     }
 
-    /// Outstanding decode requests. Exposed for `debug_counters` so a live
-    /// session can show that a fullscreen output is holding none — a non-zero
-    /// count there is the per-vblank repaint regression.
     pub fn in_flight_len(&self) -> usize {
         self.in_flight.len()
     }
@@ -408,9 +276,6 @@ impl BgChunkCache {
             };
             let key = (resp.req.lod, resp.req.cx as i32, resp.req.cy as i32);
             if !self.in_flight.remove(&key) {
-                // A shrink dropped the request this answers; importing it would
-                // repopulate a cache that is meant to stay empty until the
-                // fullscreen window goes away.
                 continue;
             }
             match resp.result {
@@ -471,7 +336,6 @@ impl BgChunkCache {
         if evicted.is_empty() {
             return;
         }
-        // One O(N+M) retain pass beats N-per-key removal.
         let evicted_set: HashSet<(u32, i32, i32)> = evicted.iter().copied().collect();
         for key in &evicted_set {
             self.chunks.remove(key);
@@ -487,13 +351,8 @@ impl BgChunkCache {
     }
 }
 
-/// Every whole number up to this magnitude is exact in f64.
 const F64_WHOLE_LIMIT: f64 = 9_007_199_254_740_992.0;
 
-/// Whether every chunk index and origin over `viewport`, widened by `margin`
-/// canvas px on each side, is exact: the widened rect lies strictly inside
-/// [`F64_WHOLE_LIMIT`]. A chunk cache whose span this is not draws without its
-/// chunks instead. False for a non-finite rect.
 pub(crate) fn exact_chunk_span(viewport: Rectangle<f64, Logical>, margin: f64) -> bool {
     [
         viewport.loc.x - margin,
@@ -505,8 +364,6 @@ pub(crate) fn exact_chunk_span(viewport: Rectangle<f64, Logical>, margin: f64) -
     .all(|edge| edge.abs() < F64_WHOLE_LIMIT)
 }
 
-/// Returns evicted keys; caller drops them from the parallel texture map.
-/// Split out as a pure function so the LRU math is unit-testable without GLES.
 pub(crate) fn evict_lru_to_budget<K: Copy + Eq + std::hash::Hash>(
     meta: &mut HashMap<K, ChunkMeta>,
     vram_bytes: &mut u64,
@@ -533,20 +390,6 @@ pub(crate) fn evict_lru_to_budget<K: Copy + Eq + std::hash::Hash>(
     evicted
 }
 
-/// Pick the LOD whose sample density meets the screen's needs at this zoom.
-/// Clamped to `[0, n_lods - 1]`. At `zoom >= 1.0` always returns LOD 0.
-/// NaN/non-finite zoom returns LOD 0 (defensive — animation math shouldn't
-/// produce NaN, but a clamp prevents a panic from `as u32` on a NaN cast).
-///
-/// Hybrid policy: `ceil(-log2(zoom))` for inter-LOD transitions (snappy detail
-/// downgrades, no per-tile inefficiency at zoom boundaries), but the boundary
-/// INTO the LAST LOD lags by a full octave (`raw < last - 1.0`) rather than the
-/// half-octave geometric mean. The last LOD is the shader fallback plane;
-/// entering it loses per-tile sharpness, but staying *out* through the coarsest
-/// per-tile band costs perf — that band holds the most visible tiles per
-/// viewport (30–70 elements at LOD N-1 on a 16K image). A full octave puts the
-/// transition at a power-of-two zoom, where the visual mismatch is least
-/// jarring.
 pub(crate) fn pick_lod(zoom: f64, n_lods: u32) -> u32 {
     if n_lods == 0 {
         return 0;
@@ -563,8 +406,6 @@ pub(crate) fn pick_lod(zoom: f64, n_lods: u32) -> u32 {
         return 0;
     }
     let target_ceil = raw.ceil() as u32;
-    // If ceil would pick the fallback LOD but we're not yet past the
-    // power-of-two boundary (`raw >= last - 1.0`), stay one step finer.
     if target_ceil >= last && raw < last as f64 - 1.0 {
         last.saturating_sub(1)
     } else {
@@ -572,11 +413,6 @@ pub(crate) fn pick_lod(zoom: f64, n_lods: u32) -> u32 {
     }
 }
 
-/// Compute per-LOD canvas chunk sizes and TIFF-tile aggregation factors.
-/// Truncates the pyramid at the first non-2× *raw* transition: vips's
-/// `--pyramid` produces power-of-2 chains but the last page can drift ±1 px
-/// when source dims don't divide evenly, and the fallback's `div_euclid`
-/// lookup can't tolerate that straddle.
 fn derive_chunk_layout(source: &TiffSource) -> Result<(Vec<i32>, Vec<u32>), String> {
     let lods = source.lods();
     let lod_0_w = lods[0].image_dims.0 as f64;
@@ -612,10 +448,6 @@ fn derive_chunk_layout(source: &TiffSource) -> Result<(Vec<i32>, Vec<u32>), Stri
     Ok((sizes, aggregations))
 }
 
-/// Per-LOD TIFF-tile aggregation factor. Each LOD floor-divides its target by
-/// `raw_size` so the final chunk size never exceeds the target, then clamps to
-/// ≥ 1 (guarding raw_size == 0). LOD 0 uses `lod0_target` (smaller — see
-/// [`LOD0_TARGET_CHUNK_CANVAS`]); every coarser LOD uses `target`.
 pub(crate) fn compute_aggregations(raw_sizes: &[i32], target: i32, lod0_target: i32) -> Vec<u32> {
     let mut agg = vec![1u32; raw_sizes.len()];
     for i in 0..raw_sizes.len() {
@@ -627,10 +459,6 @@ pub(crate) fn compute_aggregations(raw_sizes: &[i32], target: i32, lod0_target: 
     agg
 }
 
-/// Integer `k` offsets along one axis such that image instance `k` overlaps
-/// the viewport span `[viewport_min, viewport_max)`. Returns an exclusive
-/// range; iterate it to enumerate visible instances. Empty viewport → empty.
-/// Whole inputs inside the exact range (see [`exact_chunk_span`]).
 pub(crate) fn compute_k_range(
     viewport_min: f64,
     viewport_max: f64,
@@ -641,19 +469,11 @@ pub(crate) fn compute_k_range(
         return 0..0;
     }
     let size = f64::from(image_size);
-    // Half-open viewport [viewport_min, viewport_max). Instance `k` occupies
-    // `[image_origin + k*size, image_origin + (k+1)*size)`. `div_euclid` rounds
-    // toward -inf, so at the exact boundary `viewport_min = image_origin + k*size`
-    // it returns `k` (the instance starting at the boundary), not `k-1`.
     let k_min = (viewport_min - image_origin).div_euclid(size) as i64;
     let k_max = (viewport_max - 1.0 - image_origin).div_euclid(size) as i64;
     k_min..(k_max + 1)
 }
 
-/// Chunk indices `(cx, cy)` of the image instance at `instance_origin` whose
-/// canvas rect intersects `viewport`. Clips against image bounds — chunks
-/// past the image edge are not emitted (the calling visibility query covers
-/// past-edge regions with neighbor instances at different `k` offsets).
 pub(crate) fn chunks_intersecting(
     viewport: Rectangle<f64, Logical>,
     instance_origin: Point<f64, Logical>,
@@ -666,7 +486,6 @@ pub(crate) fn chunks_intersecting(
     let img_w = f64::from(image_dims.0);
     let img_h = f64::from(image_dims.1);
 
-    // Relative to the instance, so small whatever the viewport's distance.
     let rel_min_x = viewport.loc.x - instance_origin.x;
     let rel_min_y = viewport.loc.y - instance_origin.y;
     let rel_max_x = rel_min_x + viewport.size.w;
@@ -708,7 +527,6 @@ fn instance_origin(
     ))
 }
 
-/// Top-left canvas position of chunk `(cx, cy)` of image instance `(kx, ky)`.
 pub(crate) fn chunk_canvas_origin(
     cx: i32,
     cy: i32,
@@ -723,20 +541,6 @@ pub(crate) fn chunk_canvas_origin(
         + Point::from((f64::from(cx) * chunk, f64::from(cy) * chunk))
 }
 
-/// Per-frame visibility + element create/reuse. Emits cached per-tile fine
-/// chunks first (drawn on top in smithay's z-order: first in vec = topmost),
-/// then a fallback-plane element per wrap offset that always renders the
-/// whole image at coarsest-LOD detail underneath. No chunk is ever blank.
-///
-/// * Inner `TileShaderElement` is persistent per element key with a stable
-///   `Id`; `resize()` is idempotent so a static camera leaves the commit
-///   counter alone and the damage tracker preserves the frame.
-/// * All chunks share a `(0, 0)` rounding anchor in `PixelSnapRescaleElement`
-///   so adjacent chunks meet at pixel-consistent edges at fractional zoom —
-///   actual position lives in the inner element's `area`.
-///
-/// Where per-tile placement would not be exact (`BgChunkCache::exact_span`),
-/// only the fallback plane draws.
 pub fn chunk_render_elements(
     cache: &mut BgChunkCache,
     viewport: Rectangle<f64, Logical>,
@@ -753,8 +557,6 @@ pub fn chunk_render_elements(
 
     #[cfg(feature = "profile-with-tracy")]
     {
-        // Static plot names (`new_leak`) so each survives across frames as the
-        // same line on the Tracy timeline.
         static VRAM_PLOT: std::sync::OnceLock<tracy_client::PlotName> = std::sync::OnceLock::new();
         static IN_FLIGHT_PLOT: std::sync::OnceLock<tracy_client::PlotName> =
             std::sync::OnceLock::new();
@@ -773,8 +575,6 @@ pub fn chunk_render_elements(
         }
     }
 
-    // Per-tile resolve only across LODs strictly finer than coarsest — the
-    // coarsest LOD is the fallback plane, no per-tile cache there.
     let mut to_render: HashSet<(u32, i32, i32, i64, i64)> = HashSet::new();
     if target_lod < coarsest && cache.exact_span(viewport) {
         let target_chunk_size = cache.chunk_canvas_size_at(target_lod);
@@ -786,8 +586,6 @@ pub fn chunk_render_elements(
         );
         to_render.reserve(visible_target.len());
         for (cx_t, cy_t, kx, ky) in &visible_target {
-            // (kx, ky) factors into element placement, not LOD lookup — coarser
-            // LODs are picked on the k=0-instance canvas origin.
             let target_cx_canvas = cx_t * target_chunk_size;
             let target_cy_canvas = cy_t * target_chunk_size;
             for try_lod in target_lod..coarsest {
@@ -807,8 +605,6 @@ pub fn chunk_render_elements(
         .retain(|key, _| to_render.contains(key));
 
     let camera_whole = Point::<f64, Logical>::from((camera.x.round(), camera.y.round()));
-    // Camera-relative before it narrows, so exact at any distance the cache
-    // draws chunks at.
     let relative = |canvas: Point<f64, Logical>| {
         Point::<i32, Logical>::from((
             rel_i32(canvas.x - camera_whole.x),
@@ -818,8 +614,6 @@ pub fn chunk_render_elements(
     let image_dims = cache.image_dims;
     let image_position = cache.image_position;
 
-    // Sort for deterministic emission order: HashSet iteration is non-
-    // deterministic, and overlapping coarse tiles would otherwise z-fight.
     let mut ordered: Vec<_> = to_render.into_iter().collect();
     ordered.sort_unstable();
 
@@ -827,18 +621,12 @@ pub fn chunk_render_elements(
     for key in ordered {
         let (lod, cx, cy, kx, ky) = key;
         let chunk_size = cache.chunk_canvas_size_at(lod);
-        // Actual (possibly partial) size keeps right/bottom edge chunks from
-        // stretching past the next wrap-offset instance. Texture pixel dims come
-        // from the GPU texture (`tex.width()/height()`), not the canvas span —
-        // at coarse LODs the texture is far smaller, so passing canvas units as
-        // tex_w/tex_h would sample a tiny corner into a huge area.
         let (chunk_w, chunk_h) = chunk_actual_size(cx, cy, image_dims, chunk_size);
         let canvas_origin =
             chunk_canvas_origin(cx, cy, kx, ky, image_position, image_dims, chunk_size);
         let area = Rectangle::new(relative(canvas_origin), Size::from((chunk_w, chunk_h)));
         let opaque = vec![area];
 
-        // Resolve loop above only inserts keys whose `chunks` entry exists.
         let tex = cache.chunks.get(&(lod, cx, cy)).unwrap().clone();
         let tex_w = tex.width() as i32;
         let tex_h = tex.height() as i32;
@@ -855,9 +643,6 @@ pub fn chunk_render_elements(
                 Kind::Unspecified,
             )
         });
-        // Idempotent when `area` is unchanged — no commit bump, no damage.
-        // `camera_whole` is integer-rounded so sub-pixel camera drift (<= 0.5
-        // logical px) produces the same `area` and the same no-damage path.
         elem.resize(area, Some(opaque));
         let mut elem = PixelSnapRescaleElement::from_element(
             elem.clone(),
@@ -869,13 +654,8 @@ pub fn chunk_render_elements(
         out.push(elem);
     }
 
-    // Single fallback element via `tile_bg.glsl` — the shader handles wrap
-    // via modulo sampling, so the cost is constant regardless of how many
-    // image instances the viewport spans.
     let canvas_w = (viewport.size.w as i32).max(1);
     let canvas_h = (viewport.size.h as i32).max(1);
-    // At the rounded camera, where `tile_bg.glsl`'s exact `u_camera` mapping
-    // assumes it sits, whichever whole px the viewport starts at.
     let fallback_area = Rectangle::from_size(Size::from((canvas_w, canvas_h)));
     let fallback_opaque = vec![fallback_area];
     let period = tile_camera_period(f64::from(image_dims.0), f64::from(image_dims.1));
@@ -886,10 +666,6 @@ pub fn chunk_render_elements(
     ];
     let fallback_tex_w = cache.fallback_texture.width() as i32;
     let fallback_tex_h = cache.fallback_texture.height() as i32;
-    // Only camera and output size feed the fallback uniforms (u_tile_size is
-    // constant). Re-push — and take its full-viewport commit bump — only when
-    // one changed; else a static-camera frame (cursor move, client commit, tile
-    // upload) would needlessly repaint the whole bg.
     let needs_uniform_update = cache.fallback_uniform_state != Some((camera, canvas_w, canvas_h));
     let fb = cache.fallback_element.get_or_insert_with(|| {
         TileShaderElement::new(
@@ -917,7 +693,6 @@ pub fn chunk_render_elements(
     out
 }
 
-/// Pixel dimensions of chunk `(cx, cy)`; smaller at right/bottom edges.
 pub(crate) fn chunk_actual_size(
     cx: i32,
     cy: i32,
@@ -931,8 +706,6 @@ pub(crate) fn chunk_actual_size(
     (w, h)
 }
 
-/// All visible `(cx, cy, kx, ky)` keys for the given viewport, which lies
-/// inside the exact range (see [`exact_chunk_span`]).
 pub(crate) fn visibility_query(
     viewport: Rectangle<f64, Logical>,
     image_position: Point<i32, Logical>,
@@ -994,10 +767,7 @@ mod tests {
 
     #[test]
     fn k_range_with_negative_image_origin() {
-        // image_origin = -100 → instance k=0 spans [-100, 100). Viewport [-50, 50)
-        // sits entirely in k=0. div_euclid handles the negative origin correctly.
         assert_eq!(compute_k_range(-50.0, 50.0, -100.0, 200), 0..1);
-        // Viewport [-150, -50) overlaps k=-1 [-300, -100) and k=0 [-100, 100).
         assert_eq!(compute_k_range(-150.0, -50.0, -100.0, 200), -1..1);
     }
 
@@ -1150,9 +920,6 @@ mod tests {
 
     #[test]
     fn chunk_actual_size_indices_past_image_zero() {
-        // Lock the contract: indices past the image clamp to zero (not negative).
-        // chunks_intersecting clips before emitting, but a stray (cx, cy)
-        // outside bounds must produce a degenerate, not panic.
         assert_eq!(chunk_actual_size(100, 100, (2048, 2048), 1024), (0, 0));
     }
 
@@ -1219,33 +986,23 @@ mod tests {
 
     #[test]
     fn pick_lod_just_below_power_of_two() {
-        // Inter-LOD transitions use ceil semantics — at zoom 0.49 we're one
-        // power-of-2 step below LOD 1's native zoom of 0.5, so LOD 2.
         assert_eq!(pick_lod(0.49, 5), 2);
-        // zoom 0.51 just above 0.5 → ceil(0.971) = 1.
         assert_eq!(pick_lod(0.51, 5), 1);
     }
 
     #[test]
     fn pick_lod_last_boundary_is_power_of_two() {
-        // n_lods=5, last=4 → fallback boundary at zoom = 2^-3 = 0.125,
-        // a full octave finer than the previous half-octave geometric
-        // mean. Trade: skip the painful coarsest-per-tile band where
-        // per-viewport tile counts spike.
         assert_eq!(pick_lod(0.13, 5), 3);
         assert_eq!(pick_lod(0.12, 5), 4);
     }
 
     #[test]
     fn pick_lod_clamps_to_last() {
-        // zoom = 0.01 → -log2(0.01) ≈ 6.64 → floor 6 → clamp to last = 4.
         assert_eq!(pick_lod(0.01, 5), 4);
     }
 
     #[test]
     fn pick_lod_non_finite_returns_zero() {
-        // NaN/Infinity from buggy animation math collapse to 0 rather than
-        // panic on the `as u32` cast.
         assert_eq!(pick_lod(f64::NAN, 5), 0);
         assert_eq!(pick_lod(f64::INFINITY, 5), 0);
         assert_eq!(pick_lod(f64::NEG_INFINITY, 5), 0);
@@ -1304,7 +1061,6 @@ mod tests {
 
     #[test]
     fn evict_lru_handles_byte_saturation() {
-        // Stored bytes wildly exceed actual sum — saturating_sub keeps it at 0.
         let mut m: HashMap<(u32, i32, i32), ChunkMeta> =
             [((0, 0, 0), meta(5, u64::MAX))].into_iter().collect();
         let mut bytes: u64 = 50;
@@ -1324,8 +1080,6 @@ mod tests {
 
     #[test]
     fn evict_lru_ties_preserve_at_least_one() {
-        // `sort_unstable_by_key` is non-deterministic on ties, but the per-
-        // iteration budget check guarantees we don't over-evict.
         let mut m: HashMap<(u32, i32, i32), ChunkMeta> =
             [((0, 0, 0), meta(5, 100)), ((0, 1, 0), meta(5, 100))]
                 .into_iter()
@@ -1344,15 +1098,11 @@ mod tests {
 
     #[test]
     fn pick_lod_zero_lods_returns_zero() {
-        // Defensive: caller invariant is n_lods >= 1, but the function
-        // shouldn't panic if the invariant breaks.
         assert_eq!(pick_lod(0.5, 0), 0);
     }
 
     #[test]
     fn aggregations_lod_zero_uses_lod0_target() {
-        // LOD 0 aggregates against the smaller lod0_target (256 → 1024/256 = 4),
-        // not the coarser-LOD target.
         let agg = compute_aggregations(&[256, 512, 1024, 2048], 2048, 1024);
         assert_eq!(agg[0], 4);
     }
@@ -1366,8 +1116,6 @@ mod tests {
 
     #[test]
     fn aggregations_final_sizes_monotonic_integer_ratios() {
-        // Adjacent final-size ratios must be integer powers of 2 — the
-        // coarser-LOD fallback's `canvas_x.div_euclid(size)` lookup needs it.
         let raw = vec![256, 512, 1024, 2048, 4096, 8192];
         let agg = compute_aggregations(&raw, 2048, 1024);
         let sizes: Vec<i32> = raw.iter().zip(&agg).map(|(r, a)| r * *a as i32).collect();
@@ -1401,9 +1149,6 @@ mod tests {
 
     #[test]
     fn aggregations_zero_raw_clamps_to_one() {
-        // Guard against div-by-zero on a pathological raw=0 entry. Other LODs
-        // still aggregate: LOD 0 by lod0_target (1024/256=4), LOD 2 by the
-        // coarser-LOD target (2048/1024=2).
         let agg = compute_aggregations(&[256, 0, 1024], 2048, 1024);
         assert_eq!(agg[1], 1);
         assert_eq!(agg[0], 4);
@@ -1412,13 +1157,9 @@ mod tests {
 
     #[test]
     fn aggregations_single_lod() {
-        // Only LOD 0 present (tiny single-page TIFF): no panic, aggregates by
-        // lod0_target.
         assert_eq!(compute_aggregations(&[256], 2048, 1024), vec![4]);
     }
 
-    /// Past the exact range, or with a non-finite edge, a chunk cache draws
-    /// without its chunks; the margin counts toward the range.
     #[test]
     fn a_chunk_span_past_the_exact_range_is_not_exact() {
         let at = |x: f64, y: f64| Rectangle::new(Point::from((x, y)), Size::from((802.0, 602.0)));
@@ -1426,7 +1167,6 @@ mod tests {
         assert!(exact_chunk_span(at(0.0, 0.0), 0.0));
         assert!(exact_chunk_span(at(-3e12, 3e12), 262_144.0));
         assert!(exact_chunk_span(at(limit - 803.0, 1.0 - limit), 0.0));
-        // The far edge reaches the limit.
         assert!(!exact_chunk_span(at(limit - 802.0, 0.0), 0.0));
         assert!(!exact_chunk_span(at(0.0, -limit), 0.0));
         assert!(!exact_chunk_span(at(limit - 2000.0, 0.0), 2000.0));
@@ -1439,10 +1179,6 @@ mod tests {
         }
     }
 
-    /// Far out, past where an i32 instance index overflows and up to the edge
-    /// of the exact range, the visible tiles are the base tiles on instances
-    /// moved by whole images, each placed where its base tile is against the
-    /// viewport.
     #[test]
     fn far_tiles_are_the_base_tiles_on_translated_instances() {
         let image_position = Point::from((-1024, -768));
@@ -1450,8 +1186,6 @@ mod tests {
         let base = rect(-300, 500, 802, 602);
         let want = visibility_query(base, image_position, dims, 1024);
         assert!(!want.is_empty());
-        // 2^53 less a few images: whole images on both axes, the viewport plus
-        // one image of margin still inside the exact range.
         let near_limit = 2f64.powi(53) - 3.0 * 2048.0 * 1536.0;
         for (shift_x, shift_y) in [(3e12, -3e12), (-near_limit, near_limit)] {
             let kx = (shift_x / 2048.0).round() as i64;
@@ -1479,16 +1213,12 @@ mod tests {
 
     #[test]
     fn visibility_query_centered_image() {
-        // image_position = -dims/2 → image centered on canvas (0,0). Viewport
-        // around the origin should hit the inner chunks of instance k=0.
         let v = visibility_query(
             rect(-50, -50, 100, 100),
             Point::from((-1024, -1024)),
             (2048, 2048),
             1024,
         );
-        // Instance k=0 origin is (-1024, -1024). Viewport relative to it:
-        // [974, 1074) × [974, 1074) → straddles chunk (0,0) and (1,1).
         assert!(v.contains(&(0, 0, 0, 0)));
         assert!(v.contains(&(1, 0, 0, 0)));
         assert!(v.contains(&(0, 1, 0, 0)));

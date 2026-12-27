@@ -39,7 +39,7 @@ lock.flush()
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
 
-CHILD_ENV = dict(os.environ)  # apps started from here do not inherit the lines below
+CHILD_ENV = dict(os.environ)
 os.environ.setdefault('GTK_A11Y', 'none')
 os.environ.setdefault('GSK_RENDERER', 'cairo')
 
@@ -59,7 +59,7 @@ import lang  # noqa: E402
 import pointers  # noqa: E402
 import widget_tools as wt  # noqa: E402
 
-SLEEPS = (0, 2, 5, 10, 30)  # minutes
+SLEEPS = (0, 2, 5, 10, 30)
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
 CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
@@ -68,7 +68,6 @@ WIDTH, THUMB = 396, (36, 22)
 TITLES = 'The characters in title bars glow where the mouse is, like the status bar'
 PAGES = {'look': 'Look', 'mouse': 'Mouse', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
 
-# control -> (group, table, key, shipped value, lowest, highest, step, caption, hint)
 TUNES = {
     'flight': ('motion', 'navigation', 'camera_speed', 0.42, 0.10, 0.90, 0.01, 'Flight', 'How fast the view flies to a window'),
     'effects': ('motion', 'effects', 'animation_speed', 0.60, 0.10, 1.00, 0.01, 'Effects', 'How fast windows open, close and fade'),
@@ -76,7 +75,6 @@ TUNES = {
     'title-bar': ('frame', 'decorations', 'title_bar_height', 30, 20, 44, 1, 'Title bar', 'Height of window title bars'),
     'corners': ('frame', 'decorations', 'corner_radius', 16, 0, 28, 1, 'Corners', 'How round window corners are'),
 }
-# Shapes to try on the Mouse page, by the names the toolkits use.
 SHAPES = {'default': 'Arrow', 'pointer': 'Links', 'text': 'Text', 'wait': 'Busy', 'grab': 'Grab', 'move': 'Move',
           'crosshair': 'Exact spot', 'not-allowed': 'Not allowed'}
 SIZES = {24: 'Small', 32: 'Medium', 48: 'Large', 64: 'Huge'}
@@ -193,11 +191,11 @@ class Settings:
         Gtk.init()
         if not LS.is_supported():
             sys.exit('AsciiWm settings needs gtk4-layer-shell')
-        lang.follow(watch=False)  # show() looks at the choice, in turn with the changes made here
+        lang.follow(watch=False)
         self.loop = GLib.MainLoop()
-        self.jobs = ThreadPoolExecutor(1)  # config writers take turns, never overlap
-        self.busy = 0                      # while a change is on its way, do not redraw the old value
-        self.waiting = {}                  # slider name -> (timer, change) not applied yet
+        self.jobs = ThreadPoolExecutor(1)
+        self.busy = 0
+        self.waiting = {}
         self.controls = {}
         self.syncing = False
         self.wake = threading.Event()
@@ -227,7 +225,7 @@ class Settings:
         scroll.set_overflow(Gtk.Overflow.HIDDEN)
         self.scroll = scroll
         self.view, self.side, self.top = dl.viewport(dl.state() or {}), None, 0
-        self.left = dl.bar_side() == 'left'  # beside the bar, where its gear is
+        self.left = dl.bar_side() == 'left'
         self.place()
         self.fancy = dl.cards_ascii()
         lib = skin.load(ROOT / 'bar-strip.so')
@@ -246,7 +244,7 @@ class Settings:
         else:
             win.set_child(chars.framed(scroll) if self.fancy else scroll)
         self.build()
-        self.syncing = True  # showing the values must not write them
+        self.syncing = True
         self.read_config()
         self.syncing = False
         self.dress()
@@ -264,7 +262,6 @@ class Settings:
         LS.set_margin(self.win, side, self.aside)
         self.scroll.set_max_content_height(max(240, int(self.view[1] - self.top - max(14, bottom))))
 
-    # ------------------------------------------------------------ characters
     def dress(self):
         """Characters that follow the pointer or the plain look, as chosen on the Look page."""
         if self.skin:
@@ -288,7 +285,6 @@ class Settings:
                               skin.rgb(self.colors['text']), b'SETTINGS'))
         return found
 
-    # ------------------------------------------------------------ layout
     def section(self, text, *extra):
         row = Gtk.Box(spacing=6, margin_top=5)
         row.append(label(text, 'section'))
@@ -321,11 +317,11 @@ class Settings:
         row.append(label(caption, width_chars=10))
         scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
         scale.set_draw_value(False)
-        scale.set_direction(Gtk.TextDirection.LTR)  # the painter fills it from the left
+        scale.set_direction(Gtk.TextDirection.LTR)
         scale.set_hexpand(True)
         for c in list(scale.observe_controllers()):
             if isinstance(c, Gtk.EventControllerScroll):
-                scale.remove_controller(c)  # scrolling the panel must not change a value
+                scale.remove_controller(c)
         row.append(scale)
         value = side or label('', 'value', xalign=1, width_chars=5)
         row.append(value)
@@ -384,7 +380,6 @@ class Settings:
             self.name = chars.heading('SETTINGS', self.skin.lib, self.colors['text'])
             self.name.set_hexpand(True)
             head.append(self.name)
-        # Always in reach, and readable for whoever cannot read the rest.
         head.append(self.button('language', lang.own(lang.SHORT[lang.now]), lambda: self.turn('system'), 'language', cls='quiet',
                                 tip='Language'))
         head.append(self.button('close', '✕', self.quit, cls='quiet', tip='Close · Esc'))
@@ -439,7 +434,7 @@ class Settings:
             self.controls['bg-' + name] = b
             self.pictures[path] = pic
             thumbs.append(b)
-        self.even(thumbs, 8, 2)  # the whole page has to fit a screen 900 high
+        self.even(thumbs, 8, 2)
         self.section('App windows')
         self.switches([
             self.switch('glass', 'See-through', self.set_glass, 'Show the background through every app'),
@@ -462,7 +457,7 @@ class Settings:
                         dl.keys('Alt+D and every other list, drawn from characters that follow the pointer'))])
 
     def page_mouse(self):
-        self.pointer = None  # (theme, size) on show
+        self.pointer = None
         self.arrows = {}
         found = pointers.themes(ROOT)
         mine = [n for n in found if n.startswith(pointers.PREFIX)]
@@ -482,7 +477,7 @@ class Settings:
                 self.controls['ptr-' + name] = b
                 self.arrows[name] = pic, high
                 buttons.append(b)
-            self.even(buttons, columns, 2)  # narrow gaps leave room for the names
+            self.even(buttons, columns, 2)
         self.section('Drawn with characters', label('open apps change when reopened', 'dim'))
         choices(mine, 7, 34)
         self.section('Size')
@@ -495,7 +490,7 @@ class Settings:
         for shape, text in SHAPES.items():
             pic = Preview(40)
             pic.set_cursor_from_name(shape)
-            over = Gtk.EventControllerMotion()  # a tooltip would cover the pointer
+            over = Gtk.EventControllerMotion()
             over.connect('enter', lambda *_, t=text: named.set_text(t))
             over.connect('leave', lambda *_: named.set_text('move over these'))
             pic.add_controller(over)
@@ -603,7 +598,7 @@ class Settings:
     def clock(self, twelve):
         def change():
             dl.set_pref('clock_12', twelve)
-            run(AWM, 'login', 'look')  # the login screen cannot read this choice by itself
+            run(AWM, 'login', 'look')
         self.do(change)
 
     @staticmethod
@@ -645,7 +640,6 @@ class Settings:
                    self.button('captures', 'Screenshots', lambda: self.start(AWM, 'captures'), 'image',
                                tip='Your recent captures')], 2)
 
-    # ------------------------------------------------------------ changes
     def do(self, action):
         """Run one change off the main loop, in order, then show the result."""
         self.busy += 1
@@ -759,7 +753,6 @@ class Settings:
         bad = [' '.join(m[1].split()) for m in re.finditer(r'(?m)^\[ *(?:fail|FAIL|bad|BAD|x|✗)[^\]]*\] *(.+)$', out)]
         total = re.search(r'(\d+)/(\d+) checks passed', out)
         if not total:
-            # The standalone edition has no numbered report, only a result.
             text = ('AsciiWm is running and its settings are valid' if ok else
                     'Needs a look: ' + (out.strip()[-160:] or 'the check did not run'))
         elif total[1] == total[2]:
@@ -796,7 +789,6 @@ class Settings:
         self.loop.quit()
         return True
 
-    # ------------------------------------------------------------ showing state
     def caption(self, name):
         value = self.controls[name].get_value()
         self.controls[name].value_label.set_text(f'{value:.0f}%' if name not in TUNES else f'{value:.0f} px' if isinstance(TUNES[name][3], int) else f'{value:.2f}')
@@ -853,7 +845,7 @@ class Settings:
         if 'see-through' not in self.waiting:
             self.controls['see-through'].set_value(through)
             self.caption('see-through')
-        waits = '\n#next app_background' in text  # the running canvas is older than this panel
+        waits = '\n#next app_background' in text
         drawn = frame.get('app_background') == 'ascii'
         dl.show_switch(self.controls['apps-ascii'], drawn)
         self.controls['apps-ascii'].set_sensitive(not waits)
@@ -967,7 +959,7 @@ class Settings:
     def poll(self):
         while True:
             self.wake.clear()
-            if self.polls % 6 == 0:  # another tool may change it, but asking is not free
+            if self.polls % 6 == 0:
                 self.power = dd.power_profiles()
             self.polls += 1
             GLib.idle_add(self.show, dl.state() or {}, dd.audio(dd.SINK), dd.backlight())
@@ -978,7 +970,6 @@ class Settings:
             texture = picture(pointers.find('default' if name == 'none' else name, 'default', ROOT), high * self.pixels)
             GLib.idle_add(pic.show_picture, texture)
         for path, pic in self.pictures.items():
-            # Exactly as many pixels as it shows: scaling 46 pictures for every frame is slow.
             w, h = (n * self.pixels for n in THUMB)
             try:
                 buf = GdkPixbuf.Pixbuf.new_from_file(str(path))
@@ -1006,7 +997,7 @@ class Settings:
         self.loop.run()
         self.win.set_visible(False)
         self.win.get_display().flush()
-        for _, job in self.waiting.values():  # a slider moved just before closing still counts
+        for _, job in self.waiting.values():
             self.jobs.submit(job)
         self.jobs.shutdown(wait=True)
 

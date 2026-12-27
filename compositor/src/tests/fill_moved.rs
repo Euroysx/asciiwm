@@ -1,15 +1,3 @@
-//! A window moved out of a fill keeps the size the fill gave it: a later fill,
-//! fit or fullscreen hands that size back. A fill that is only unfilled, or that
-//! goes straight to a fit, still hands back the size from before it. A press that
-//! moves nothing does not end a fill. A size chosen by hand is kept from the
-//! release, so a fit, fill or fullscreen the client answers first hands it back,
-//! and a resize the client answers only after one of them landed does not become
-//! the size they hand back.
-//!
-//! The view sits at canvas (1000, 1000), so a title bar over the window's top
-//! edge is on screen. A lone 800x600 window at (1300, 1300) fills the content
-//! rect (1012, 1012) 1896x1056 at zoom 1 (12 px outer gap).
-
 use asciiwm::config::{Action, BTN_LEFT, Direction};
 use smithay::backend::input::{ButtonState, InputTime};
 use smithay::desktop::Window;
@@ -34,17 +22,14 @@ use super::{
 type Surface = wayland_client::protocol::wl_surface::WlSurface;
 type ServerSurface = smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 
-/// A neighbour to map: app id, content top-left, size.
 type Placed<'a> = (&'a str, (i32, i32), (u16, u16));
 
 const VIEW: (f64, f64) = (1000.0, 1000.0);
 const START: (i32, i32) = (1300, 1300);
 const ORIGINAL: (i32, i32) = (800, 600);
-/// What a drag of the right edge 100 px out asks for.
 const CHOSEN: (i32, i32) = (900, 600);
 const FILLED_AT: (i32, i32) = (1012, 1012);
 const FILLED: (i32, i32) = (1896, 1056);
-/// Content a terminal fails to fill: whole cells.
 const LOST: (i32, i32) = (3, 7);
 
 const KEY_LEFTALT: u32 = 56;
@@ -63,13 +48,11 @@ fn pt(x: f64, y: f64) -> Point<f64, Logical> {
     Point::from((x, y))
 }
 
-/// Answer the last configure with the size it asked for.
 fn adopt(f: &mut Fixture, id: ClientId, surface: &Surface) {
     adopt_last_configure(f, id, surface);
     tick_until_settled(f);
 }
 
-/// Answer the last configure a whole cell short of it.
 fn cells(f: &mut Fixture, id: ClientId, surface: &Surface) {
     let (w, h) = last_configured(f, id, surface);
     super::ack_with_size(f, id, surface, ((w - LOST.0) as u16, (h - LOST.1) as u16));
@@ -84,8 +67,6 @@ fn fixture(extra: &str) -> (Fixture, ClientId) {
     (f, id)
 }
 
-/// Map `others` (name, top-left, size) and a window "a" at [`START`], in the
-/// view at [`VIEW`], focused and not filled.
 fn scene(f: &mut Fixture, id: ClientId, others: &[Placed]) -> (Window, Surface) {
     for &(name, loc, size) in others {
         map_window(f, id, name, size);
@@ -106,14 +87,12 @@ fn fill_press(f: &mut Fixture) {
     f.state().execute_action(&Action::FillWindow);
 }
 
-/// A fill the client answers by adopting the size it was asked for.
 fn fill_and_adopt(f: &mut Fixture, id: ClientId, surface: &Surface) {
     fill_press(f);
     f.double_roundtrip(id);
     adopt(f, id, surface);
 }
 
-/// Window "a" filled from 800x600 and adopted.
 fn filled(f: &mut Fixture, id: ClientId) -> (Window, Surface) {
     let (a, surface) = scene(f, id, &[]);
     fill_and_adopt(f, id, &surface);
@@ -143,7 +122,6 @@ fn nudge(f: &mut Fixture) {
     tick_until_settled(f);
 }
 
-/// A nudge that ends the fill and moves the window.
 fn nudge_out_of_fill(f: &mut Fixture, window: &Window) {
     let before = pos(f, window);
     nudge(f);
@@ -151,7 +129,6 @@ fn nudge_out_of_fill(f: &mut Fixture, window: &Window) {
     assert!(!is_fill(f, window), "precondition: the move ended the fill");
 }
 
-/// One press of fit-window; the size the client was asked for.
 fn fit_toggle(
     f: &mut Fixture,
     id: ClientId,
@@ -165,7 +142,6 @@ fn fit_toggle(
     asked
 }
 
-/// Fit, then unfit: the size the unfit asked for.
 fn fit_unfit(
     f: &mut Fixture,
     id: ClientId,
@@ -178,7 +154,6 @@ fn fit_unfit(
     unfit
 }
 
-/// Fullscreen on and off: the size the exit asked for.
 fn fullscreen_round(f: &mut Fixture, id: ClientId, surface: &Surface) -> (i32, i32) {
     f.state().execute_action(&Action::ToggleFullscreen);
     f.double_roundtrip(id);
@@ -191,21 +166,17 @@ fn fullscreen_round(f: &mut Fixture, id: ClientId, surface: &Surface) -> (i32, i
     asked
 }
 
-/// What a window that was moved out of its fill hands back: the filled size
-/// from a fit and unfit, and it is not filled.
 fn assert_moved_out_of_fill(f: &mut Fixture, id: ClientId, surface: &Surface, a: &Window) {
     assert!(!is_fill(f, a), "the move ended the fill");
     assert_eq!(fit_unfit(f, id, surface, adopt), FILLED);
     assert_eq!(drawn(a), FILLED);
 }
 
-/// The window's body, a point well inside it.
 fn body(f: &mut Fixture, a: &Window) -> Point<f64, Logical> {
     let p = window_position(f, a);
     pt(p.x as f64 + 300.0, p.y as f64 + 300.0)
 }
 
-/// A point on the window's SSD title bar; registers the bar first.
 fn title_bar(f: &mut Fixture, a: &Window) -> Point<f64, Logical> {
     give_ssd(f, a);
     let p = window_position(f, a);
@@ -628,7 +599,6 @@ fn a_late_answer_to_a_resize_does_not_replace_the_size_of_the_fill_after_it() {
     f.double_roundtrip(id);
     let filled = last_configured(&mut f, id, &surface);
     assert!(is_fill(&mut f, &a), "precondition: filled");
-    // The client draws the resize before it gets to the fill's configure.
     let window = f.client(id).window(&surface);
     window.set_size(resized.0 as u16, resized.1 as u16);
     window.attach_new_buffer();
@@ -642,7 +612,6 @@ fn a_late_answer_to_a_resize_does_not_replace_the_size_of_the_fill_after_it() {
     assert_eq!(fit_unfit(&mut f, id, &surface, adopt), filled);
 }
 
-/// Drag `a`'s right edge 100 px out and let go, before the client draws it.
 fn release_a_resize(f: &mut Fixture, id: ClientId, a: &Window, surface: &Surface) {
     drag_the_right_edge(f, a, &[100.0]);
     assert_eq!(
@@ -652,7 +621,6 @@ fn release_a_resize(f: &mut Fixture, id: ClientId, a: &Window, surface: &Surface
     );
 }
 
-/// Press `a`'s right edge, drag it through `offsets` and let go.
 fn drag_the_right_edge(f: &mut Fixture, a: &Window, offsets: &[f64]) {
     give_ssd(f, a);
     let edge = pt(f64::from(START.0 + ORIGINAL.0) + 3.0, 1500.0);
@@ -677,7 +645,6 @@ fn a_size_chosen_by_hand_comes_back_after_a_fit_the_client_answered_first() {
     let (a, surface) = scene(&mut f, id, &[]);
     release_a_resize(&mut f, id, &a, &surface);
 
-    // The client skips the resize and answers the fit's configure.
     let fit = fit_toggle(&mut f, id, &surface, adopt);
     assert_eq!(drawn(&a), fit, "precondition: the late answer");
     let unfit = fit_toggle(&mut f, id, &surface, adopt);
@@ -692,7 +659,6 @@ fn a_size_chosen_by_hand_comes_back_after_a_fullscreen_the_client_answered_first
     let (a, surface) = scene(&mut f, id, &[]);
     release_a_resize(&mut f, id, &a, &surface);
 
-    // The client skips the resize and answers the fullscreen's configure.
     assert_eq!(fullscreen_round(&mut f, id, &surface), CHOSEN);
     assert_eq!(drawn(&a), CHOSEN);
     assert_eq!(fit_unfit(&mut f, id, &surface, adopt), CHOSEN);
@@ -704,7 +670,6 @@ fn a_size_chosen_by_hand_comes_back_after_a_fill_the_client_answered_first() {
     let (a, surface) = scene(&mut f, id, &[]);
     release_a_resize(&mut f, id, &a, &surface);
 
-    // The client skips the resize and answers the fill's configure.
     fill_and_adopt(&mut f, id, &surface);
     assert!(is_fill(&mut f, &a), "precondition: filled");
     fill_press(&mut f);
@@ -740,7 +705,6 @@ fn a_fit_answered_after_its_unfit_does_not_become_the_size_after_a_resize_that_c
         "precondition: unfit before the client drew anything"
     );
 
-    // The client answers the fit's configure first, then the unfit's.
     let window = f.client(id).window(&surface);
     window.set_size(fit.0 as u16, fit.1 as u16);
     window.attach_new_buffer();

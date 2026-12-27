@@ -11,7 +11,7 @@ panel = items.get_ancestor(Gtk.ScrolledWindow)
 status = clipped('Reading cliphist…', 'small')
 card.body.append(status)
 entries, favorites = {}, {}
-thumbs, shown = {}, []  # pictures by (index, preview); the ones in the list now
+thumbs, shown = {}, []
 waiting, loading = 0, False
 refresh = Gtk.Button(label='Refresh')
 card.action(refresh)

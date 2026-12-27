@@ -1,5 +1,4 @@
 #!/bin/bash
-# AsciiWm. No desktop changes by default. Never run with sudo.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 base=${XDG_DATA_HOME:-$HOME/.local/share}
@@ -11,8 +10,8 @@ do_hypr=0
 prefix=0
 preflight_only=0
 yes=0
-use=''  # window or session; asked when nothing says which
-login=''  # yes, no or update: the login screen of the whole PC
+use=''
+login=''
 while (($#)); do
   case $1 in
     --prefix) root=${2:?missing prefix}; prefix=1; shift 2 ;;
@@ -38,14 +37,13 @@ while (($#)); do
 done
 . "$here/lib/look.sh"
 have(){ command -v "$1" >/dev/null 2>&1; }
-fetch(){ # URL FILE; a log gets no progress bar
+fetch(){
   local show=-sS
   if ((fancy)); then show=--progress-bar; fi
   curl -fL --retry 3 "$show" "$1" -o "$2"
 }
 
-# One install does both; the choice is only whether the login screen offers it.
-ask_use(){ # ask_use <window|session: what Enter keeps>
+ask_use(){
   local answer number=1
   if [[ $1 == session ]]; then number=2; fi
   card 'How do you want to use AsciiWm?' '' \
@@ -65,8 +63,7 @@ ask_use(){ # ask_use <window|session: what Enter keeps>
   done
 }
 
-# Before this one comes the login screen of the whole PC, so nothing but a clear yes changes it.
-ask_login(){ # ask_login 'ly and lightdm'   (empty: there is none)
+ask_login(){
   local answer now=" It replaces $1 from the next start of the PC." back=" To go back to $1 at any time:"
   if [[ -z $1 ]]; then now=' There is no login screen here now; this adds one.' back=' To take it away again:'; fi
   card "Use AsciiWm's login screen too?" '' \
@@ -77,8 +74,7 @@ ask_login(){ # ask_login 'ly and lightdm'   (empty: there is none)
   case $answer in [Yy]*) login=yes ;; *) login=no ;; esac
 }
 greeter=$here/lib/greeter/greeter.sh
-PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin  # Debian keeps greetd there, and not in the PATH of a user
-# Is the copy that root keeps older than what was just installed? Then it wants the password once.
+PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin
 login_is_old(){
   local f lib=/usr/local/lib/awm-login
   for f in asciiwm awm-login; do cmp -s "$root/$f" "$lib/$f" || return 0; done
@@ -86,13 +82,9 @@ login_is_old(){
   return 1
 }
 
-# The compositor's own source is in compositor/. Only the Rust libraries it uses are
-# downloaded, as one archive that is checked against this sum and built offline.
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/compositor/Cargo.toml" | head -n1)
 VENDOR_SHA=0250f82eebb0ab16c76046a3186519fd5dd909a68740d1926067383c01e1eff1
 VENDOR_URL=https://github.com/Euroysx/asciiwm/releases/download/libraries-1/asciiwm-vendor.tar.xz
-# A system update can leave a compositor that no longer starts (a library got a
-# new number), and a new release of this repo wants a new one: both rebuild.
 current(){ [[ $("$root/asciiwm" --version 2>/dev/null) == "asciiwm $VERSION" ]]; }
 if ((do_hypr)); then
   (( !prefix )) || die '--prefix and --hypr are mutually exclusive'
@@ -142,13 +134,11 @@ building=0
 if [[ $mode != skip ]] && { [[ $mode == rebuild ]] || ! current; }; then building=1; fi
 step_all=$((2 + building + do_deploy))
 
-# Is there a Rust that can build this? Debian's, for one, is too old; then setup brings its own.
 system_rust(){
   have cargo && have rustc && rustc --version 2>/dev/null |
     python3 -c 'import sys; sys.exit(tuple(map(int, sys.stdin.read().split()[1].split(".")[:2])) < (1, 88))' 2>/dev/null
 }
 
-# need: it does not work without. extra: something small is missing without.
 look_around(){
   local tool lib said
   need=() extra=()
@@ -181,7 +171,6 @@ def gtk():
     gi.require_version('Gtk4LayerShell', '1.0')
     gi.require_version('Gtk', '4.0')
     from gi.repository import Gtk, Gtk4LayerShell
-    # Importing does not load the library itself, asking it something does.
     return Gtk.get_minor_version() >= 12 and Gtk4LayerShell.get_major_version() >= 1
 
 
@@ -220,7 +209,7 @@ if ((${#need[@]} + ${#extra[@]})); then
   ((${#need[@]} == 0)) || die "Still missing: $(printf '%s; ' "${need[@]}" | sed 's/; $//'). See 'Other distributions' in README.md."
 else say 'everything is here'; fi
 if [[ $mode == skip ]] && ! "$root/asciiwm" --version >/dev/null 2>&1; then die 'No working compositor for --skip-build'; fi
-if ((building)); then # before the first download, not after ten minutes
+if ((building)); then
   where=$cache; while [[ ! -d $where ]]; do where=$(dirname "$where"); done
   room=$(($(df -Pk "$where" | awk 'NR == 2 {print $4}') / 1024))
   if [[ ! -d $cache/src/target ]] && ((room < 3500)); then die "Building needs about 4 GiB of disk, and $where has $((room / 1024)) GiB left. --cache DIR builds elsewhere."; fi
@@ -232,7 +221,7 @@ if ((do_deploy && !do_hypr)); then
   if [[ -z $use && -t 0 && -t 1 ]]; then ask_use "$now"; fi
   use=${use:-$now}
   before=$("$greeter" before 2>/dev/null) || before=''
-  asked=0; if [[ $login == yes ]]; then asked=1; fi  # by --login
+  asked=0; if [[ $login == yes ]]; then asked=1; fi
   if "$greeter" status >/dev/null 2>&1; then login=update
   elif [[ $use == session && -d /run/systemd/system ]]; then
     if [[ -z $login && -t 0 && -t 1 ]]; then ask_login "$("$greeter" names 2>/dev/null || :)"; fi
@@ -255,7 +244,6 @@ mkdir -p -m 700 "$cache" "$root"
 exec 9>>"$root/.running"
 live=0
 if ! flock -n 9; then
-  # The window manager cannot be closed to update it: its files change now, the compositor at the next login.
   [[ -e $root/.session ]] && ! flock -n "$root/.session" true || die 'Close the standalone canvas or wait for setup to finish'
   live=1
 fi
@@ -265,11 +253,9 @@ flock -n 8 || die 'Another build is using this cache'
 printf '%s\n' "$root" > "$root/.awm-setup-owner"
 log=$cache/setup.log
 : > "$log"
-# ---------------------------------------------------------------- toolchain
 setup_toolchain(){
   local tc=$cache/rust target sum name part libc=gnu
   if system_rust; then say "Rust: $(rustc --version)"; return; fi
-  # The official one, unpacked into the build cache. Nothing is installed.
   compgen -G '/lib/ld-musl-*' >/dev/null && ! compgen -G '/lib*/ld-linux*' >/dev/null && libc=musl
   target=$(uname -m)-unknown-linux-$libc
   if [[ ! -f $tc/$target.ready ]]; then
@@ -298,7 +284,6 @@ toolchain_env(){
   if have ld.lld; then export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-fuse-ld=lld"; fi
 }
 
-# As many at once as there are processors, unless memory runs out first.
 build_jobs(){
   local cores memory
   if [[ -n ${AWM_BUILD_JOBS:-} ]]; then echo "$AWM_BUILD_JOBS"; return; fi
@@ -309,7 +294,6 @@ build_jobs(){
   echo "$cores"
 }
 
-# ---------------------------------------------------------------- source
 prepare_source(){
   local src=$1 v=$cache/vendor-${VENDOR_SHA:0:12}.tar.xz
   if [[ ! -s $v ]]; then
@@ -319,7 +303,6 @@ prepare_source(){
   fi
   printf '%s  %s\n' "$VENDOR_SHA" "$v" | sha256sum -c - >/dev/null || die "checksum mismatch: $v"
   mkdir -p "$src"
-  # Fresh source every time, but keep the libraries and what is already compiled.
   find "$src" -mindepth 1 -maxdepth 1 ! -name vendor ! -name .cargo ! -name target ! -name .vendored -exec rm -rf -- {} +
   cp -a "$here/compositor/." "$src/"
   if [[ ! -s $src/.vendored || $(<"$src/.vendored") != "$VENDOR_SHA" ]]; then
@@ -346,8 +329,6 @@ build_asciiwm(){
   local src=$cache/src out=$cache/out/asciiwm
   prepare_source "$src"
   toolchain_env
-  # Use Cargo's path override on a private copy. Leave the checksum-verified
-  # vendor source, vendor metadata and upstream lockfile intact.
   local shim link
   shim=$(mktemp -d "$src/.awm-smithay.XXXXXX")
   link=$(mktemp -d "$src/.awm-winit.XXXXXX")
@@ -358,9 +339,7 @@ build_asciiwm(){
   local jobs total
   jobs=$(build_jobs)
   say "building from source, offline, $jobs at a time"
-  # The number of parts is a good guess, not a promise: only the bar depends on it.
   total=$( (cd "$src" && cargo tree --offline --locked -e normal,build --prefix none 2>/dev/null) | sed 's/ (.*//' | sort -u | grep -c . ) || total=350
-  # Below the desktop in priority, so the PC stays usable meanwhile.
   if ! ( cd "$src" && nice -n 10 cargo --config "paths=['${shim##*/}','${link##*/}']" build --release --offline --locked \
        -j "$jobs" 2>&1 | tee "$cache/build.log" | build_progress "$total" ); then
     bar_end; tail -n 25 "$cache/build.log" >&2
@@ -375,9 +354,7 @@ build_asciiwm(){
   say "built: $(sha256sum "$out" | cut -c1-16)…"
 }
 
-# ---------------------------------------------------------------- satellite
-# X11 apps are a bonus: nothing in here may stop the installation.
-fetch_satellite(){ # from the distribution's own package, without installing it
+fetch_satellite(){
   local url sha pkg
   url=$(pacman -Spdd --print-format '%l' xwayland-satellite 2>/dev/null) || return 1
   sha=$(pacman -Spdd --print-format '%h' xwayland-satellite 2>/dev/null) || return 1
@@ -394,7 +371,7 @@ fetch_satellite(){ # from the distribution's own package, without installing it
 }
 install_satellite(){
   local dst=$root/xwayland-satellite status=0
-  if [[ -x $dst ]]; then # it knows no --version, but 126 and up means it no longer starts here
+  if [[ -x $dst ]]; then
     "$dst" --version >/dev/null 2>&1 || status=$?
     if ((status < 126)); then say 'X11 apps: ready'; return 0; fi
   fi
@@ -406,7 +383,6 @@ install_satellite(){
   warn 'No xwayland-satellite; native Wayland apps only'
 }
 
-# ---------------------------------------------------------------- go
 if ((building)); then step 'the compositor, from source'; fi
 case $mode in
   skip)
@@ -422,7 +398,6 @@ case $mode in
         status=$(systemctl --user is-active asciiwm.service 2>/dev/null || :)
       fi
       if ((live)) || [[ $status != inactive && $status != failed ]]; then
-        # An unavailable user bus is not proof that the compositor has stopped.
         python3 "$here/lib/upgrade.py" "$root" "$cache/out/asciiwm"
       else
         install -m755 "$cache/out/asciiwm" "$root/asciiwm.new"
@@ -444,7 +419,6 @@ if ((do_deploy)); then
   [[ -x $root/awm-lock ]] || warn 'No lock screen of its own: the PAM or xkbcommon headers are missing'
 fi
 
-# After everything else, so a problem here leaves a whole AsciiWm and the login screen you had.
 greeted=''
 case $login in
   yes)

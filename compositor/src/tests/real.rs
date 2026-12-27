@@ -1,8 +1,3 @@
-//! Real-client harness: give the in-process fixture a live wayland listening
-//! socket and IPC socket so an actual client binary (foot, weston-terminal) can
-//! connect and be driven over the wire. Kept apart from the plain fixture so the
-//! fast in-process scenarios are unaffected.
-
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -16,12 +11,6 @@ use crate::ipc::protocol::{Reply, Request};
 use crate::state::AsciiWm;
 
 impl Fixture {
-    /// Add a real wayland listening socket to the server loop. Binds inside
-    /// `dir` (a private temp dir) with an absolute path so the live session's
-    /// `$XDG_RUNTIME_DIR` sockets and lockfiles are never touched; `bind_auto`
-    /// probes those, so it's deliberately avoided. Returns the absolute socket
-    /// path — libwayland reads it verbatim from a child's `WAYLAND_DISPLAY`,
-    /// which is never set on our own process env.
     pub fn listen(&mut self, dir: &Path) -> String {
         let path = dir.join("wayland-0");
         let socket = ListeningSocket::bind_absolute(path.clone()).expect("bind wayland socket");
@@ -30,10 +19,6 @@ impl Fixture {
         path.to_string_lossy().into_owned()
     }
 
-    /// Start the IPC server on a socket inside `dir` (a private temp dir, so the
-    /// live `$XDG_RUNTIME_DIR/asciiwm/` is never written). Stored on the
-    /// `AsciiWm` so its `Drop` unlinks the socket. Returns the socket path for
-    /// the test to connect to.
     pub fn start_ipc(&mut self, dir: &Path) -> PathBuf {
         let path = dir.join("ipc.sock");
         let handle = self.state().loop_handle.clone();
@@ -43,8 +28,6 @@ impl Fixture {
         path
     }
 
-    /// [`Self::start_ipc`] serving at most `max_connections` at once, so a test
-    /// can fill the cap without holding the real one's worth of fds.
     pub fn start_ipc_with_cap(&mut self, dir: &Path, max_connections: usize) -> PathBuf {
         let path = dir.join("ipc.sock");
         let handle = self.state().loop_handle.clone();
@@ -54,14 +37,6 @@ impl Fixture {
         path
     }
 
-    /// Drive the fixture until `predicate` holds, failing the test on timeout.
-    /// A real client blocks on `wl_surface.frame` before drawing its next frame,
-    /// and nothing off-screen sends those under the fixture — so each round pumps
-    /// the loop, issues the frame-callback heartbeat, then forces a server pump
-    /// to flush the callbacks and configures out to the client (queuing them
-    /// alone doesn't make the server fd readable, so without this flush the
-    /// client deadlocks after its first commit). Wall-clock timing is fine here:
-    /// this harness is slow-gated.
     pub fn wait_until(
         &mut self,
         timeout: Duration,
@@ -84,11 +59,6 @@ impl Fixture {
     }
 }
 
-/// Send one request on its own connection and read the reply, pumping the
-/// compositor between attempts. A blocking read would deadlock — the test thread
-/// *is* the server loop, so the reply is only produced when we pump. A short
-/// read timeout bounds each attempt; the retry loop pumps and re-reads until the
-/// reply lands or the deadline fails the test.
 pub fn ipc_request(f: &mut Fixture, ipc_path: &Path, request: &Request) -> Reply {
     let mut stream = UnixStream::connect(ipc_path).expect("connect ipc socket");
     let mut payload = serde_json::to_vec(request).unwrap();
@@ -123,8 +93,6 @@ pub fn ipc_request(f: &mut Fixture, ipc_path: &Path, request: &Request) -> Reply
     serde_json::from_str(line.trim_end()).expect("parse ipc reply")
 }
 
-/// A private temp dir removed on drop, holding the test's IPC socket. Named with
-/// the pid plus a process-unique counter so concurrent tests never collide.
 pub struct TempDir {
     path: PathBuf,
 }

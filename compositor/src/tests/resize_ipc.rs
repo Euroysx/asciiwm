@@ -1,8 +1,3 @@
-//! Non-interactive resize over the IPC `resize` verb: a read reports the
-//! committed size, a set configures a clamped size and re-places the window
-//! around its own visual center, and a stand-in resizes in place with no client
-//! to configure at all.
-
 use smithay::desktop::Window;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::reexports::wayland_server::Resource;
@@ -26,17 +21,12 @@ fn resize(f: &mut Fixture, window: Option<WindowSelector>, to: Option<(i32, i32)
     dispatch(Request::Resize { window, to }, f.state())
 }
 
-/// Visual center from *committed* geometry. `window_visual_center` sizes itself
-/// from the last configure, which is the very thing a drift check must not
-/// assume the client honoured.
 fn committed_center(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     let loc = canvas_loc(window_position(f, window));
     let bar = f.state().window_ssd_bar(window) as f64;
     crate::state::visual_frame_center(loc, window.geometry().size, bar)
 }
 
-/// The cached snap rect's dimensions minus the chrome the cache inflates by —
-/// the content size `stable_snap_rects` believes the window has.
 fn cached_content_size(f: &mut Fixture, window: &Window) -> (f64, f64) {
     let surface = server_surface(window);
     let bar = f.state().window_ssd_bar(window) as f64;
@@ -48,8 +38,6 @@ fn cached_content_size(f: &mut Fixture, window: &Window) -> (f64, f64) {
     )
 }
 
-/// Commit a size the compositor never asked for, as a client does on a font
-/// change or its own `resize()` call. Nothing to ack — no configure is owed.
 fn client_resizes_itself(f: &mut Fixture, id: ClientId, surface: &ClientSurface, size: (u16, u16)) {
     let window = f.client(id).window(surface);
     window.set_size(size.0, size.1);
@@ -102,8 +90,6 @@ fn a_set_configures_the_request_and_holds_the_center() {
         before + Point::from((-100, -100)),
         "the window shifted by half the size delta on each axis"
     );
-    // See `resize_element_to`'s snap-rect note: cached from the request, not
-    // pre-ack geometry, or a later commit would read as "grew past settled".
     assert_eq!(cached_content_size(&mut f, &window), (600.0, 500.0));
 
     adopt_last_configure(&mut f, id, &surface);
@@ -162,9 +148,6 @@ fn a_repeat_request_before_the_ack_does_not_walk_the_window() {
     assert_eq!(after_first, before + Point::from((-100, -100)));
     let configures = configure_count(&mut f, id, &surface);
 
-    // The client has not acked, so committed geometry is still 400x300. Measured
-    // against that, the second request would shift the window by another half
-    // delta; measured against the size already configured it is a no-op.
     resize(&mut f, None, Some((600, 500))).unwrap();
     assert_eq!(window_position(&mut f, &window), after_first);
     assert_eq!(
@@ -174,12 +157,6 @@ fn a_repeat_request_before_the_ack_does_not_walk_the_window() {
     );
 }
 
-/// The ack is not the commit: smithay drops the pending configure the moment the
-/// client acks, and real clients ack as soon as they process the event and go on
-/// committing their old size. Measured against committed geometry from there, a
-/// re-run of the same layout script re-derives from the pre-resize size and
-/// shifts the window another half-delta every call — against a fixed-size dialog,
-/// forever, with no size change to show for it.
 #[test]
 fn a_repeat_request_after_the_ack_does_not_walk_the_window() {
     let mut f = Fixture::new();
@@ -210,10 +187,6 @@ fn a_repeat_request_after_the_ack_does_not_walk_the_window() {
     );
 }
 
-/// An outstanding request only speaks for the window until something else
-/// configures a size of its own. A fit in between makes the fit's size the live
-/// one, so a request for the size that was outstanding before it has to reach
-/// the client instead of being swallowed as a repeat.
 #[test]
 fn a_fit_between_two_identical_requests_does_not_swallow_the_second() {
     let mut f = Fixture::new();
@@ -235,9 +208,6 @@ fn a_fit_between_two_identical_requests_does_not_swallow_the_second() {
     assert_eq!(configure_count(&mut f, id, &surface), configures + 1);
 }
 
-/// A step that finds nothing to do must not disarm the request an absolute
-/// resize left outstanding: dropping the record early puts the window straight
-/// back on the walk it exists to prevent.
 #[test]
 fn a_no_op_step_between_two_requests_does_not_rearm_the_walk() {
     let mut f = Fixture::with_config(config(
@@ -264,13 +234,6 @@ resize_step = 0
     assert_eq!(configure_count(&mut f, id, &surface), configures);
 }
 
-/// The compositor cannot tell a client that answered by rounding the size it was
-/// handed from one that resized itself later to a size in the same range: both
-/// are a commit between what the window had and what it was asked for. Reading
-/// that as an answer is what keeps a repeated request from walking a
-/// cell-snapping terminal, so the rarer case pays for it — an in-band self-resize
-/// is misread, and the identical request that follows is a no-op. A request for
-/// any other size still reaches the client.
 #[test]
 fn an_in_band_self_resize_is_misread_as_an_answer() {
     let mut f = Fixture::new();
@@ -312,9 +275,6 @@ fn an_in_band_self_resize_is_misread_as_an_answer() {
     );
 }
 
-/// Mirrors `requested_element_size`'s own note: once a client resizes itself,
-/// the last configure is stale, and a request must measure from committed
-/// geometry instead.
 #[test]
 fn a_client_that_resized_itself_is_measured_from_committed_geometry() {
     let mut f = Fixture::new();
@@ -358,8 +318,6 @@ fn a_client_that_snaps_its_size_drifts_at_most_half_the_snap() {
 
     resize(&mut f, None, Some((603, 503))).unwrap();
 
-    // A cell-snapping terminal commits its own nearest size rather than the one
-    // it was handed; the placement was already written from the request.
     let client_window = f.client(id).window(&surface);
     client_window.set_size(600, 500);
     client_window.attach_new_buffer();
@@ -472,9 +430,6 @@ fn a_set_clears_fit_and_fill_membership() {
     }
 }
 
-/// A resize is the window's new placement, so it drops the recenter a fullscreen
-/// exit still owes — which would otherwise fire on the very commit this
-/// configure provokes, and undo it.
 #[test]
 fn a_set_drops_the_windows_owed_recenter() {
     let mut f = Fixture::new();
@@ -485,8 +440,6 @@ fn a_set_drops_the_windows_owed_recenter() {
     let window = window_by_app_id(&mut f, "term").unwrap();
     let key = server_surface(&window).id();
 
-    // The exit only owes a recenter while the client is still committing the
-    // fullscreen size, so adopt that size before exiting.
     f.state().enter_fullscreen(&window, Some(output.clone()));
     f.double_roundtrip(id);
     adopt_last_configure(&mut f, id, &surface);
@@ -509,8 +462,6 @@ fn the_new_size_survives_a_fullscreen_round_trip() {
     let surface = map_window(&mut f, id, "term", (400, 300));
     let window = window_by_app_id(&mut f, "term").unwrap();
 
-    // Deliberately no ack: the restore point has to be recorded from the size
-    // that was requested, since no later commit is obliged to confirm it.
     resize(&mut f, None, Some((600, 500))).unwrap();
 
     f.state().enter_fullscreen(&window, Some(output.clone()));
@@ -546,9 +497,6 @@ fn a_set_is_refused_under_a_move_grab() {
     assert!(resize(&mut f, None, Some((600, 500))).is_ok());
 }
 
-/// The client-resize half is a separate witness: a `ResizeGrab` over a client
-/// arms no `interactive_move` entry, only the surface's `ResizeState`. Guarding
-/// on grab membership alone would let this one through.
 #[test]
 fn a_set_is_refused_under_a_client_resize_grab() {
     let mut f = Fixture::new();
@@ -628,16 +576,10 @@ fn a_stand_in_resize_clamps_marks_the_store_and_bumps_blur() {
          to the window adopted into this slot and drop the real adopt size"
     );
 
-    // The dismiss clears the stand-in; the flush cancels the debounce timer the
-    // mark armed, and `debug_counters` has no entry for event-loop timers, so
-    // the teardown baseline would not catch one.
     f.state().dismiss_suspended(sid);
     f.state().session_store_write_now();
 }
 
-/// Resizing a stand-in leaves the z-order alone, exactly as `msg move` does — an
-/// IPC call aimed at an unfocused stand-in must not pull it over the window on
-/// top of it.
 #[test]
 fn a_stand_in_resize_does_not_raise_it() {
     let mut f = Fixture::new();
@@ -673,10 +615,6 @@ fn a_stand_in_resize_does_not_raise_it() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A `set` on an SSD+bordered window configures the client with the frame
-/// deflated by the bar and border, echoes the frame back, and preserves the
-/// window's visual center — the chrome-aware sibling of
-/// `a_set_configures_the_request_and_holds_the_center`.
 #[test]
 fn a_set_speaks_frame_on_an_ssd_bordered_window() {
     let mut f = Fixture::with_config(config(
@@ -705,11 +643,6 @@ decoration = "server"
         }),
         "the echo reports the frame the caller asked for"
     );
-    // Content is the frame minus the 24px bar and 4px border on every side:
-    // 800 - 2×4 = 792 wide, 600 - 24 - 2×4 = 568 tall. An even bar (rather
-    // than the 25px default) keeps the frame height even too, so the visual
-    // center below lands exactly rather than on the documented half-pixel
-    // residual an odd bar leaves.
     assert_eq!(last_configured(&mut f, id, &surface), (792, 568));
 
     adopt_last_configure(&mut f, id, &surface);
@@ -720,9 +653,6 @@ decoration = "server"
     );
 }
 
-/// The client's declared min/max are content-space; a frame request must
-/// deflate before clamping against them and re-inflate the echo — the
-/// chrome-aware sibling of `a_request_outside_the_clients_limits_is_clamped`.
 #[test]
 fn a_request_outside_the_clients_limits_is_clamped_under_ssd() {
     let mut f = Fixture::with_config(config(
@@ -739,8 +669,6 @@ decoration = "server"
     let id = f.add_client();
     let surface = map_window_with_limits(&mut f, id, "term", (800, 600), (500, 400), (1000, 900));
 
-    // 200×100 deflates to 192×67, below the 500×400 min: clamps there, and
-    // the echo re-inflates it to 508×433 (500+2×4, 400+25+2×4).
     assert_eq!(
         resize(&mut f, None, Some((200, 100))),
         Ok(Response::Size {
@@ -750,8 +678,6 @@ decoration = "server"
     );
     assert_eq!(last_configured(&mut f, id, &surface), (500, 400));
 
-    // 4000×3000 deflates well past the 1000×900 max: clamps there, echo
-    // re-inflates to 1008×933.
     assert_eq!(
         resize(&mut f, None, Some((4000, 3000))),
         Ok(Response::Size {
@@ -762,10 +688,6 @@ decoration = "server"
     assert_eq!(last_configured(&mut f, id, &surface), (1000, 900));
 }
 
-/// The `MIN_SUSPENDED_SIZE` floor is a floor on the stand-in's *visible*
-/// frame: with a border configured, the stored body floors further below 120
-/// than the borderless case (`a_stand_in_resize_clamps_marks_the_store_and_bumps_blur`)
-/// does, since the border eats into the body on top of the bar.
 #[test]
 fn a_stand_in_resize_floor_is_a_frame_with_a_border() {
     let mut f = Fixture::with_config(config("[decorations]\nborder_width = 4\n"));
@@ -786,8 +708,6 @@ fn a_stand_in_resize_floor_is_a_frame_with_a_border() {
     );
     assert_eq!(
         f.state().find_suspended(sid).unwrap().size.get(),
-        // 120 minus the 4px border on both axes, and the 25px bar on height:
-        // 120 - 2×4 = 112, 120 - 25 - 2×4 = 87.
         Size::from((112, 87)),
         "the border deflates the stored body further than the borderless floor"
     );
@@ -819,8 +739,6 @@ fn a_stand_in_read_reports_its_own_size() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A stand-in's size is capped where the chrome buffers are: the visible frame
-/// stops at that cap.
 #[test]
 fn a_stand_in_resize_is_capped() {
     let mut f = Fixture::new();

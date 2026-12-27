@@ -1,5 +1,3 @@
-//! The keyboard layout systemd-localed holds, asked once at start-up.
-
 use std::io::Read;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -8,13 +6,8 @@ use std::time::{Duration, Instant};
 
 use asciiwm::config::{KeyboardLayout, SystemKeyboard, parse_locale1_json};
 
-/// The most of an answer that is read; four properties take a few hundred bytes.
 const ANSWER_LIMIT: u64 = 64 * 1024;
 
-/// Runs `program` with `args` and reads its output as busctl's answer: the
-/// output up to its end, if that comes within `limit`. Blocks for up to
-/// `limit` and kills and reaps a child still running. A late or unparsable
-/// answer is logged as a warning with `warn`, else at debug.
 pub(super) fn query(
     program: &str,
     args: &[&str],
@@ -28,7 +21,6 @@ pub(super) fn query(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    // SAFETY: `prepare_child` makes only async-signal-safe calls.
     unsafe {
         command.pre_exec(crate::state::prepare_child);
     }
@@ -39,8 +31,6 @@ pub(super) fn query(
             return None;
         }
     };
-    // Read on a thread of its own: a child blocks once the pipe is full, and a
-    // process that inherited the pipe can hold it open after the child exits.
     let stdout = child.stdout.take().expect("stdout is piped");
     let (sender, received) = mpsc::channel();
     std::thread::spawn(move || {
@@ -50,11 +40,7 @@ pub(super) fn query(
     });
     let answer = received.recv_timeout(deadline.saturating_duration_since(Instant::now()));
     let fits = matches!(&answer, Ok(Ok(answer)) if answer.len() as u64 <= ANSWER_LIMIT);
-    // A busctl that fails writes nothing: its status tells that from an answer
-    // that does not parse.
     let status = fits.then(|| exit_status_by(&mut child, deadline)).flatten();
-    // `try_wait` fails once the kernel has reaped the child itself, as with
-    // SIGCHLD ignored, and its pid may then name another process.
     if child.try_wait().is_ok() {
         let _ = child.kill();
         let _ = child.wait();
@@ -105,8 +91,6 @@ fn unanswered(warn: bool, what: std::fmt::Arguments) {
     }
 }
 
-/// `child`'s exit status once it exits, by `deadline`. `None` for a child still
-/// running then, and for a status that cannot be read, as with SIGCHLD ignored.
 fn exit_status_by(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
     loop {
         match child.try_wait() {
@@ -117,8 +101,6 @@ fn exit_status_by(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
     }
 }
 
-/// The start-up line that names the layout taken from the system and what
-/// became of its layout switch options.
 pub(super) fn log_adopted(system: &KeyboardLayout, adopted: &SystemKeyboard) {
     let mut line = format!(
         "keyboard: using the system's layout {:?}, variant {:?}, options {:?}, model {:?}",
@@ -145,8 +127,6 @@ pub(super) fn log_adopted(system: &KeyboardLayout, adopted: &SystemKeyboard) {
 mod tests {
     use super::*;
 
-    /// Children of this process running `sleep 7.31`, and any `sleep` left a
-    /// zombie, whose command line is gone.
     fn leftover_sleeps() -> Vec<String> {
         let me = std::process::id().to_string();
         std::fs::read_dir("/proc")
@@ -154,7 +134,6 @@ mod tests {
             .filter_map(|entry| {
                 let dir = entry.ok()?.path();
                 let stat = std::fs::read_to_string(dir.join("stat")).ok()?;
-                // The name sits in parentheses and may hold spaces.
                 let (head, tail) = stat.rsplit_once(')')?;
                 let name = head.split_once('(')?.1;
                 let mut fields = tail.split_whitespace();

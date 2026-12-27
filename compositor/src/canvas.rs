@@ -8,30 +8,19 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 use crate::config::Direction;
 use crate::layout::snap::SnapRect;
 
-/// Hard floor for zoom — prevents division by zero / absurd values.
 pub const MIN_ZOOM_FLOOR: f64 = 0.001;
 
-/// Factor on the fit zoom that sets the zoom-out floor, for breathing room.
 pub const ZOOM_OUT_BEYOND_FIT: f64 = 0.5;
-/// One canvas px is one logical screen px (100%).
 pub const NATIVE_ZOOM: f64 = 1.0;
-/// The largest `[zoom] max` accepted: a magnifier's range. Rendering stays
-/// exact far beyond it (element positions reach GL as f32, whole pixels up
-/// to 2^24).
 pub const ZOOM_MAX_LIMIT: f64 = 8.0;
-/// Distance from `NATIVE_ZOOM` within which a zoom settles on it.
 pub const ZOOM_SNAP_BAND: f64 = 0.05;
 
-/// A position in screen-local coordinates (0,0 = top-left of the output).
 #[derive(Debug, Clone, Copy)]
 pub struct ScreenPos(pub Point<f64, Logical>);
 
-/// A position in infinite canvas coordinates (absolute world position).
 #[derive(Debug, Clone, Copy)]
 pub struct CanvasPos(pub Point<f64, Logical>);
 
-/// A whole-pixel location on the canvas: where a window, stand-in or widget
-/// sits. Whole and finite by construction.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CanvasLoc {
     x: f64,
@@ -39,9 +28,6 @@ pub struct CanvasLoc {
 }
 
 impl CanvasLoc {
-    /// The only way a value becomes a `CanvasLoc`. Mirrors what `as i32` does
-    /// (NaN -> 0, saturate) and folds -0.0 into 0.0 so `==` is total. Callers
-    /// pass whole values; rounding is theirs to name.
     fn new(x: f64, y: f64) -> Self {
         fn sanitise(v: f64) -> f64 {
             if v.is_nan() {
@@ -68,12 +54,10 @@ impl CanvasLoc {
         self.y
     }
 
-    /// Nearest whole location, ties away from zero.
     pub fn rounded(p: Point<f64, Logical>) -> Self {
         Self::new(p.x.round(), p.y.round())
     }
 
-    /// Whole location toward zero.
     pub fn truncated(p: Point<f64, Logical>) -> Self {
         Self::new(p.x.trunc(), p.y.trunc())
     }
@@ -82,8 +66,6 @@ impl CanvasLoc {
         Point::from((self.x, self.y))
     }
 
-    /// Apply a float delta; the result is rounded (half away from zero), so a
-    /// whole delta lands exactly. A non-finite delta leaves the location alone.
     pub fn moved_by(self, delta: Point<f64, Logical>) -> Self {
         if !delta.x.is_finite() || !delta.y.is_finite() {
             return self;
@@ -131,7 +113,6 @@ impl Sub<CanvasLoc> for CanvasLoc {
     }
 }
 
-/// A rect whose origin is a canvas location and whose size is a real integer size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CanvasRect {
     pub loc: CanvasLoc,
@@ -148,26 +129,16 @@ impl CanvasRect {
     }
 }
 
-/// Largest magnitude `rel_i32` returns. The margin keeps later sums with a
-/// size (at most a visible rect at the zoom floor, well under 2^24) from
-/// overflowing i32.
 pub const REL_I32_BOUND: f64 = (i32::MAX - (1 << 24)) as f64;
 
-/// A camera-, window- or output-relative whole value as the i32 smithay wants,
-/// clamped so that adding sizes to it afterwards cannot overflow. NaN gives 0.
 pub fn rel_i32(v: f64) -> i32 {
     v.clamp(-REL_I32_BOUND, REL_I32_BOUND) as i32
 }
 
-/// Whether both coordinates are finite. A camera, a camera flight's target
-/// and a zoom anchor only ever hold such a point: a step that overflows f64
-/// is refused rather than stored.
 pub fn is_finite_point(p: Point<f64, Logical>) -> bool {
     p.x.is_finite() && p.y.is_finite()
 }
 
-/// The gap between `|v|` and the next larger f64: the resolution of the
-/// canvas at `v`. Non-finite input gives infinity.
 pub fn grid_step(v: f64) -> f64 {
     if !v.is_finite() {
         return f64::INFINITY;
@@ -176,7 +147,6 @@ pub fn grid_step(v: f64) -> f64 {
     a.next_up() - a
 }
 
-/// screen_pos = (canvas_pos - camera) * zoom  ⟹  canvas = screen / zoom + camera
 #[inline]
 pub fn screen_to_canvas(screen: ScreenPos, camera: Point<f64, Logical>, zoom: f64) -> CanvasPos {
     CanvasPos(Point::from((
@@ -185,7 +155,6 @@ pub fn screen_to_canvas(screen: ScreenPos, camera: Point<f64, Logical>, zoom: f6
     )))
 }
 
-/// canvas_pos → screen_pos = (canvas - camera) * zoom
 #[inline]
 pub fn canvas_to_screen(canvas: CanvasPos, camera: Point<f64, Logical>, zoom: f64) -> ScreenPos {
     ScreenPos(Point::from((
@@ -194,9 +163,6 @@ pub fn canvas_to_screen(canvas: CanvasPos, camera: Point<f64, Logical>, zoom: f6
     )))
 }
 
-/// Clamp a screen-local position into an output of `size`. The far bound is one
-/// short of the edge so the result stays an addressable pixel of that output
-/// rather than the first one of whatever sits beyond it.
 #[inline]
 pub fn clamp_to_output(pos: ScreenPos, size: Size<i32, Logical>) -> ScreenPos {
     ScreenPos(Point::from((
@@ -205,10 +171,6 @@ pub fn clamp_to_output(pos: ScreenPos, size: Size<i32, Logical>) -> ScreenPos {
     )))
 }
 
-/// Focus location for a screen-space surface (wlr layer, screen-pinned window):
-/// smithay derives surface-local coords as `location - focus_loc` with the
-/// pointer/touch location in canvas coords, so the surface's screen origin is
-/// shifted by (canvas - screen) to make the subtraction come out in screen space.
 #[inline]
 pub fn screen_space_focus_loc(
     origin: ScreenPos,
@@ -218,8 +180,6 @@ pub fn screen_space_focus_loc(
     origin.0 + (canvas.0 - screen.0)
 }
 
-/// Inverse of [`screen_space_focus_loc`]: recover the surface's screen origin
-/// from an adjusted focus location.
 #[inline]
 pub fn screen_space_origin(
     focus_loc: Point<f64, Logical>,
@@ -229,21 +189,10 @@ pub fn screen_space_origin(
     ScreenPos(focus_loc - (canvas.0 - screen.0))
 }
 
-/// The canvas range `msg camera`, bookmarks and the config's navigation anchors
-/// may point the view at. Hand motion is not capped, and navigating to a window
-/// can go up to [`POSITION_LIMIT`], which a restored camera is checked against.
 pub const CAMERA_LIMIT: f64 = 9e15;
 
-/// The canvas range a typed or restored window position may lie in. The
-/// camera's range plus headroom, so a window beside one at the camera's edge
-/// survives a restore, and just under 2^53, so every whole pixel in it is an
-/// exact f64. A window moved by hand past it is saved where it is and dropped at
-/// the next restore.
 pub const POSITION_LIMIT: i64 = 9_007_000_000_000_000;
 
-/// The rule-space core: the centre, Y-up, of a rect whose top-left is
-/// `(x, y)`. The size is halved as an i32, so an odd size truncates the same
-/// way in both directions. Saturates at the i64 ends.
 fn top_left_to_rule(x: i64, y: i64, size: Size<i32, Logical>) -> (i64, i64) {
     (
         x.saturating_add(i64::from(size.w / 2)),
@@ -251,7 +200,6 @@ fn top_left_to_rule(x: i64, y: i64, size: Size<i32, Logical>) -> (i64, i64) {
     )
 }
 
-/// Inverse of [`top_left_to_rule`].
 fn rule_to_top_left(x: i64, y: i64, size: Size<i32, Logical>) -> (i64, i64) {
     (
         x.saturating_sub(i64::from(size.w / 2)),
@@ -259,54 +207,26 @@ fn rule_to_top_left(x: i64, y: i64, size: Size<i32, Logical>) -> (i64, i64) {
     )
 }
 
-/// Convert internal canvas coords (top-left origin, Y-down) to the user-facing
-/// window-rule convention (center, Y-up) used by config rules, the state file, and IPC.
-/// A location moved by hand past the i64 range saturates.
-///
-/// Chrome-blind: it converts whatever rect it is handed. Window callers want
-/// [`content_to_rule`], which inflates to the visual frame first.
 #[inline]
 pub fn internal_to_rule(loc: CanvasLoc, size: Size<i32, Logical>) -> (i64, i64) {
-    // A whole float converts exactly, and `as` saturates past the i64 ends.
     top_left_to_rule(loc.x() as i64, loc.y() as i64, size)
 }
 
-/// Inverse of [`internal_to_rule`], and chrome-blind in the same way.
-/// [`rule_to_content`] is the window-shaped form.
 #[inline]
 pub fn rule_to_internal(x: i64, y: i64, size: Size<i32, Logical>) -> CanvasLoc {
     let (left, top) = rule_to_top_left(x, y, size);
-    // Exact up to 2^53, which holds every accepted number; past it the
-    // nearest float.
     CanvasLoc::new(left as f64, top as f64)
 }
 
-/// The compositor-drawn chrome around a window's content: the SSD title-bar
-/// strip above it, and a border outside all four sides (outside the bar, too).
-///
-/// Every user-facing size and position — window-rule `size`/`position`, the
-/// state file, `asciiwm msg move`/`resize`, the durable session file — describes
-/// the **visual frame**, content plus this chrome, so a script can lay windows
-/// out without knowing which of them are server-decorated. Compositor state
-/// stays content-space (`stage.position_of` is the content top-left,
-/// `geometry().size` the content size); each user-facing boundary converts here.
-///
-/// A window's *center* is chrome-sensitive only through `bar`: a border is
-/// symmetric, so it cancels. Sizes need both.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Chrome {
-    /// SSD title-bar height. Zero for a client-decorated or undecorated window;
-    /// a suspended stand-in always wears one.
     pub bar: i32,
-    /// Border width on each side.
     pub border: i32,
 }
 
 impl Chrome {
-    /// No chrome at all — a fullscreen window, or a bare CSD one.
     pub const NONE: Chrome = Chrome { bar: 0, border: 0 };
 
-    /// The visual frame size a content size occupies.
     #[inline]
     pub fn frame_size(self, size: Size<i32, Logical>) -> Size<i32, Logical> {
         Size::from((
@@ -315,9 +235,6 @@ impl Chrome {
         ))
     }
 
-    /// The content size inside a visual frame, floored at 1x1: a frame no bigger
-    /// than its own chrome would otherwise deflate to nothing, and a client can
-    /// never be configured with a zero dimension.
     #[inline]
     pub fn content_size(self, frame: Size<i32, Logical>) -> Size<i32, Logical> {
         Size::from((
@@ -326,14 +243,11 @@ impl Chrome {
         ))
     }
 
-    /// The visual frame's top-left for a content top-left: a canvas location,
-    /// or a pinned window's screen position.
     #[inline]
     pub fn frame_loc<P: Sub<Point<i32, Logical>, Output = P>>(self, loc: P) -> P {
         loc - self.frame_offset()
     }
 
-    /// Inverse of [`Chrome::frame_loc`].
     #[inline]
     pub fn content_loc<P: Add<Point<i32, Logical>, Output = P>>(self, frame_loc: P) -> P {
         frame_loc + self.frame_offset()
@@ -344,29 +258,13 @@ impl Chrome {
     }
 }
 
-/// How a window's screen-space visual frame sits against an output's usable
-/// area.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Coverage {
-    /// An edge falls short, leaving the canvas showing along it.
     None,
-    /// Flush with the usable area on every edge.
     Exact,
-    /// Covers it, and spills past at least one edge.
     Overhang,
 }
 
-/// How `frame` (output-local logical px) relates to `usable`, tolerating float
-/// noise — but nothing wider — per edge. `noise` is what the transform that
-/// placed `frame` can add on top of the floor, in the same px.
-///
-/// A frame short by even a fraction of a pixel leaves a hairline of wallpaper
-/// along that edge, and square corners over a visible sliver read as a bug
-/// where rounded ones read as a floating window, so anything short is
-/// [`Coverage::None`] and panning a covering window by a pixel brings its
-/// chrome straight back. [`Coverage::Overhang`] is kept apart from
-/// [`Coverage::Exact`] because chrome drawn past the usable edge lands under a
-/// panel or off the output rather than around the window.
 pub fn coverage(
     frame: Rectangle<f64, Logical>,
     usable: Rectangle<i32, Logical>,
@@ -375,8 +273,6 @@ pub fn coverage(
     const FLOOR: f64 = 1e-6;
     let noise = FLOOR.max(noise);
     let usable = usable.to_f64();
-    // Per edge, how far the frame falls short of the usable area; negative
-    // means it reaches past. NaN fails the `all` and reads as no coverage.
     let shortfall = [
         frame.loc.x - usable.loc.x,
         frame.loc.y - usable.loc.y,
@@ -392,33 +288,21 @@ pub fn coverage(
     Coverage::Exact
 }
 
-/// User-facing coordinates for a window whose content sits at `loc` with content
-/// `size`: its visual frame's center, Y-up. The chrome-aware form of
-/// [`internal_to_rule`].
 #[inline]
 pub fn content_to_rule(loc: CanvasLoc, size: Size<i32, Logical>, chrome: Chrome) -> (i64, i64) {
     internal_to_rule(chrome.frame_loc(loc), chrome.frame_size(size))
 }
 
-/// Inverse of [`content_to_rule`]: the content top-left that puts a window of
-/// content `size` wearing `chrome` at the user-facing point `(x, y)`.
 #[inline]
 pub fn rule_to_content(x: i64, y: i64, size: Size<i32, Logical>, chrome: Chrome) -> CanvasLoc {
     chrome.content_loc(rule_to_internal(x, y, chrome.frame_size(size)))
 }
 
-/// The inward rule on one axis: `want` held to `[lo, hi]`, except that a value
-/// already outside may stay or move toward the interval, never farther out and
-/// never past `want`, so nothing jumps. An empty interval is the point `lo`: a
-/// frame wider than the canvas keeps its top-left, and so its title bar,
-/// reachable.
 pub fn inward(lo: f64, hi: f64, cur: f64, want: f64) -> f64 {
     let hi = hi.max(lo);
     want.clamp(lo.min(cur), hi.max(cur))
 }
 
-/// The canvas's edges when `[canvas] size` gives it some, in internal
-/// coordinates (Y-down). All f64, so a canvas of 9e15 behaves like one of 4000.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CanvasBounds {
     pub left: f64,
@@ -428,8 +312,6 @@ pub struct CanvasBounds {
 }
 
 impl CanvasBounds {
-    /// A canvas of `w` x `h` around the origin. Whole sizes give whole edges, so
-    /// a window can sit flush; an odd pixel goes to the right and the bottom.
     pub fn fixed(w: f64, h: f64) -> Self {
         let left = -(w / 2.0).floor();
         let top = -(h / 2.0).floor();
@@ -441,8 +323,6 @@ impl CanvasBounds {
         }
     }
 
-    /// The smallest whole-pixel rect holding `point`, so a box that counts it
-    /// keeps whole edges and never has the point outside by a fraction.
     pub fn whole_pixel_rect(point: Point<f64, Logical>) -> Rectangle<f64, Logical> {
         let (left, top) = (point.x.floor(), point.y.floor());
         Rectangle::new(
@@ -451,9 +331,6 @@ impl CanvasBounds {
         )
     }
 
-    /// The box round `frames`, grown on each axis shorter than `min` equally to
-    /// both sides, an odd pixel to the right and the bottom as in
-    /// [`Self::fixed`]; with no frame, `min` around `home`.
     pub fn around(
         frames: impl IntoIterator<Item = Rectangle<f64, Logical>>,
         min: Size<f64, Logical>,
@@ -493,7 +370,6 @@ impl CanvasBounds {
         }
     }
 
-    /// The smallest box holding both.
     pub fn union(self, other: Self) -> Self {
         Self {
             left: self.left.min(other.left),
@@ -503,7 +379,6 @@ impl CanvasBounds {
         }
     }
 
-    /// Edges included.
     pub fn contains(self, p: Point<f64, Logical>) -> bool {
         (self.left..=self.right).contains(&p.x) && (self.top..=self.bottom).contains(&p.y)
     }
@@ -515,7 +390,6 @@ impl CanvasBounds {
         ))
     }
 
-    /// [`inward`] for a frame of `size`, given and returning its top-left.
     pub fn inward_frame(
         self,
         cur: Point<f64, Logical>,
@@ -528,10 +402,7 @@ impl CanvasBounds {
         ))
     }
 
-    /// The rect as IPC reports a window's frame: its centre, Y-up, then its
-    /// size. Sizes are i64, since a canvas may be wider than any window.
     pub fn to_rule(self) -> ([i64; 2], [i64; 2]) {
-        // Whole floats convert exactly, and `as` saturates past the i64 ends.
         let (left, top) = (self.left as i64, self.top as i64);
         let (w, h) = (
             (self.right - self.left) as i64,
@@ -551,12 +422,6 @@ fn saturate_i32(v: i64) -> i32 {
     v.clamp(i32::MIN.into(), i32::MAX.into()) as i32
 }
 
-/// A screen-pinned window's top-left screen position (output-relative, top-left
-/// origin, Y-down) for a window-rule `position` `(x, y)` — window center,
-/// output-center origin, Y-up — on an output of `output_size`. Callers clamp the
-/// result into the output; a far rule position narrows through [`rel_i32`]
-/// first, so their chrome offsets cannot overflow. Inverse of
-/// [`screen_top_left_to_rule`].
 #[inline]
 pub fn rule_to_screen_top_left(
     x: i64,
@@ -570,10 +435,6 @@ pub fn rule_to_screen_top_left(
     Point::from((rel_i32(left as f64), rel_i32(top as f64)))
 }
 
-/// Inverse of [`rule_to_screen_top_left`]: a screen-pinned window's top-left
-/// screen position back to window-rule coords (window center, output-center
-/// origin, Y-up) — the numbers a `pinned_to_screen` rule's `position` takes, so
-/// `asciiwm msg state` values paste straight into a rule.
 #[inline]
 pub fn screen_top_left_to_rule(
     screen_pos: Point<i32, Logical>,
@@ -588,9 +449,6 @@ pub fn screen_top_left_to_rule(
     (saturate_i32(x), saturate_i32(y))
 }
 
-/// The viewport center in canvas coords, in the user-facing convention (Y-up).
-/// Shared by the state file and IPC so they can't drift. Inverse of
-/// [`camera_for_center`].
 #[inline]
 pub fn viewport_center(
     camera: Point<f64, Logical>,
@@ -603,8 +461,6 @@ pub fn viewport_center(
     )
 }
 
-/// The camera (internal top-left, Y-down) that centers the viewport on the Y-up
-/// point `(x, y)`. Inverse of [`viewport_center`].
 #[inline]
 pub fn camera_for_center(
     x: f64,
@@ -618,8 +474,6 @@ pub fn camera_for_center(
     ))
 }
 
-/// Fraction of a rectangle's area visible in the current viewport (0.0–1.0).
-/// Returns 0.0 for zero-area rectangles.
 pub fn visible_fraction(
     rect_loc: CanvasLoc,
     rect_size: Size<i32, Logical>,
@@ -646,9 +500,6 @@ pub fn visible_fraction(
     (iw * ih) / area
 }
 
-/// Check whether an arbitrary canvas point is visible in the current viewport.
-/// At zoom < 1.0, the visible area is larger: viewport_size / zoom. Bounds are
-/// inclusive on both edges (a point exactly on an edge counts as visible).
 pub fn is_point_visible(
     point: Point<f64, Logical>,
     camera: Point<f64, Logical>,
@@ -663,21 +514,8 @@ pub fn is_point_visible(
         && point.y <= camera.y + visible_h
 }
 
-/// A rival bookmark must be at least this fraction of the incumbent's distance
-/// to steal the active title — 10% closer. Damps flip-flop when two bookmarks
-/// sit near-equidistant from the viewport center.
 const ACTIVE_BOOKMARK_HYSTERESIS: f64 = 0.9;
 
-/// The active bookmark for one output's viewport: the visible bookmark nearest
-/// the usable-area center, with hysteresis favoring the incumbent (see
-/// `ACTIVE_BOOKMARK_HYSTERESIS`). Ties break by name (BTreeMap order); `None`
-/// when no bookmark is visible.
-///
-/// `bookmarks` are stored Y-up (user/rule/IPC convention) while the camera is
-/// internal Y-down, so each bookmark's y is negated before comparison — the
-/// same flip `go_to_canvas_point` applies. `usable_center` is the screen-space
-/// center of the usable area (panels excluded, as `SetBookmark` uses); the
-/// canvas-space target is `camera + usable_center / zoom`.
 pub fn active_bookmark(
     bookmarks: &BTreeMap<String, [f64; 2]>,
     camera: Point<f64, Logical>,
@@ -711,7 +549,6 @@ pub fn active_bookmark(
 
     let (best_name, best_dist) = best?;
     if let (Some(inc), Some(inc_dist)) = (incumbent, incumbent_dist) {
-        // Incumbent still visible: keep it unless a rival is decisively closer.
         if best_name != inc && best_dist < ACTIVE_BOOKMARK_HYSTERESIS * inc_dist {
             return Some(best_name.to_owned());
         }
@@ -720,12 +557,6 @@ pub fn active_bookmark(
     Some(best_name.to_owned())
 }
 
-/// The canvas rectangle an output shows at `camera` + `zoom`, for culling and
-/// redraw scoping. At or below zoom 1 its origin is the camera rounded to the
-/// nearest whole pixel (ties away from zero), the same rounding
-/// `update_output_from_camera` syncs each output at. Above 1 it is the camera
-/// floored: rounded, the last half canvas px at the left or top edge, up to
-/// `zoom / 2` device px of picture, would fall outside it.
 pub fn visible_canvas_rect(
     camera: Point<f64, Logical>,
     viewport_size: Size<i32, Logical>,
@@ -741,8 +572,6 @@ pub fn visible_canvas_rect(
     Rectangle::new(origin, Size::from((w, h)))
 }
 
-/// `r` with its location and its size each rounded half away from zero, apart
-/// from each other: smithay's `Rectangle::to_i32_round`, without leaving f64.
 pub fn round_loc_and_size(mut r: Rectangle<f64, Logical>) -> Rectangle<f64, Logical> {
     r.loc.x = r.loc.x.round();
     r.loc.y = r.loc.y.round();
@@ -751,7 +580,6 @@ pub fn round_loc_and_size(mut r: Rectangle<f64, Logical>) -> Rectangle<f64, Logi
     r
 }
 
-/// Bounding box of all windows. Returns None if the iterator is empty.
 pub fn all_windows_bbox(
     windows: impl Iterator<Item = (CanvasLoc, Size<i32, Logical>)>,
 ) -> Option<Rectangle<f64, Logical>> {
@@ -773,10 +601,6 @@ pub fn all_windows_bbox(
     })
 }
 
-/// Zoom level that fits `bbox` inside `viewport` with `padding` viewport pixels
-/// on each side. Padding is screen-space so the gutter stays constant regardless
-/// of the resulting zoom.
-/// Clamped to [MIN_ZOOM_FLOOR, NATIVE_ZOOM] — zooms out as far as needed to fit.
 pub fn zoom_to_fit(
     bbox: Rectangle<f64, Logical>,
     viewport_size: Size<i32, Logical>,
@@ -789,9 +613,6 @@ pub fn zoom_to_fit(
     zoom_x.min(zoom_y).clamp(MIN_ZOOM_FLOOR, NATIVE_ZOOM)
 }
 
-/// Dynamic minimum zoom based on the current window layout.
-/// Uses a virtual 5x5 window at the origin as baseline when no windows exist,
-/// so the limit stays consistent as the first window appears.
 pub fn dynamic_min_zoom(
     windows: impl Iterator<Item = (CanvasLoc, Size<i32, Logical>)>,
     viewport_size: Size<i32, Logical>,
@@ -803,8 +624,6 @@ pub fn dynamic_min_zoom(
     (fit * ZOOM_OUT_BEYOND_FIT).max(MIN_ZOOM_FLOOR)
 }
 
-/// Camera position that keeps `anchor_canvas` at `anchor_screen` after a zoom change.
-/// Derived from: screen = (canvas - camera) * zoom  ⟹  camera = canvas - screen / zoom.
 pub fn zoom_anchor_camera(
     anchor_canvas: Point<f64, Logical>,
     anchor_screen: Point<f64, Logical>,
@@ -816,9 +635,6 @@ pub fn zoom_anchor_camera(
     ))
 }
 
-/// The camera nearest `camera` that shows `frame` (canvas px) whole inside
-/// `usable` (screen px) at `zoom`, `inset` canvas px clear of its edges. On an
-/// axis where the frame and both insets don't fit, the frame centers instead.
 pub fn minimal_reveal_camera(
     frame: &SnapRect,
     camera: Point<f64, Logical>,
@@ -859,11 +675,6 @@ pub fn minimal_reveal_camera(
     ))
 }
 
-/// The camera nearest `camera` that keeps `frame`'s edge leading a move, along
-/// x if `horizontal` and toward higher coordinates if `forward`, from passing
-/// the line `inset` canvas px in from the `usable` (screen px) edge ahead, at
-/// `zoom`. Only that axis moves; a frame too big for the view rides the line
-/// like any other.
 pub fn leading_edge_camera(
     frame: &SnapRect,
     camera: Point<f64, Logical>,
@@ -896,8 +707,6 @@ pub fn leading_edge_camera(
     }
 }
 
-/// Snap zoom to 1.0 if within the `ZOOM_SNAP_BAND` dead zone (avoids
-/// stuck-near-1.0 feel).
 pub fn snap_zoom(z: f64) -> f64 {
     if (z - 1.0).abs() < ZOOM_SNAP_BAND {
         1.0
@@ -906,9 +715,6 @@ pub fn snap_zoom(z: f64) -> f64 {
     }
 }
 
-/// `z` snapped to `NATIVE_ZOOM` when it lies within `ZOOM_SNAP_BAND` of it and
-/// a step from `base` to it moved toward it. A step away from native zoom is
-/// left alone, so a step smaller than the band can still leave it.
 pub fn snap_zoom_toward_native(base: f64, z: f64) -> f64 {
     let near = (z - NATIVE_ZOOM).abs();
     if near < ZOOM_SNAP_BAND && near < (base - NATIVE_ZOOM).abs() {
@@ -918,8 +724,6 @@ pub fn snap_zoom_toward_native(base: f64, z: f64) -> f64 {
     }
 }
 
-/// How far from `NATIVE_ZOOM` a zoom still counts as on it: float noise from a
-/// zoom that went away and came back, or from a view worked back out of a rect.
 pub const NATIVE_ZOOM_NOISE: f64 = 1e-9;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -929,7 +733,6 @@ enum DetentSide {
 }
 
 impl DetentSide {
-    /// The side of `NATIVE_ZOOM` `zoom` is on; `None` on it.
     fn of(zoom: f64) -> Option<Self> {
         if zoom < NATIVE_ZOOM - NATIVE_ZOOM_NOISE {
             Some(Self::Below)
@@ -941,10 +744,6 @@ impl DetentSide {
     }
 }
 
-/// Holds one zoom gesture on the side of `NATIVE_ZOOM` it started on: it
-/// stops there on its way through, and the next gesture goes on. A gesture
-/// that starts at native zoom picks its side once it has moved
-/// `ZOOM_SNAP_BAND` away, so a noisy first event cannot pick it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ZoomDetent {
     side: Option<DetentSide>,
@@ -957,12 +756,7 @@ impl ZoomDetent {
         }
     }
 
-    /// `base`: the zoom this step builds on. `proposed`: where it wants to go,
-    /// already clamped to the configured range. Clamping afterwards would let
-    /// a spread from native zoom under `max = 1` pick the side above and then
-    /// refuse to zoom back out.
     pub fn apply(&mut self, base: f64, proposed: f64) -> f64 {
-        // Something other than this gesture moved the view meanwhile.
         let stale = match self.side {
             Some(side) => DetentSide::of(base).is_some_and(|other| other != side),
             None => (base - NATIVE_ZOOM).abs() >= ZOOM_SNAP_BAND,
@@ -984,10 +778,6 @@ impl ZoomDetent {
                 proposed
             }
         };
-        // A gesture back on native zoom from above through float noise leaves
-        // the view on exactly it, off the magnified render paths. A float step
-        // under it stays as it is: it has no side either, and with `max = 1`
-        // every result is left to the arithmetic.
         if zoom > NATIVE_ZOOM && zoom <= NATIVE_ZOOM + NATIVE_ZOOM_NOISE {
             NATIVE_ZOOM
         } else {
@@ -996,30 +786,17 @@ impl ZoomDetent {
     }
 }
 
-/// Closest point on an axis-aligned rect to `origin`.
-/// If origin is inside the rect, returns origin itself (distance 0).
 pub fn closest_point_on_rect(
     origin: Point<f64, Logical>,
     loc: CanvasLoc,
     size: Size<i32, Logical>,
 ) -> Point<f64, Logical> {
-    // Summed in f64: an i32 sum can wrap below `loc`, and `f64::clamp` panics
-    // on min > max.
     Point::from((
         origin.x.clamp(loc.x(), loc.x() + size.w as f64),
         origin.y.clamp(loc.y(), loc.y() + size.h as f64),
     ))
 }
 
-/// Find the nearest item in a 90° cone from `origin` in the given direction.
-///
-/// Uses dot/cross product against the direction unit vector: a candidate is
-/// in the cone when `dot > 0 && |cross| <= dot` (i.e. within ±45° of the
-/// direction). Scores by `distance / cos(angle)` — targets aligned with the
-/// exact direction are preferred even if further away.
-///
-/// Generic over the item type so it works with `Window` in production and
-/// simple types (e.g. `&str`) in tests.
 pub fn find_nearest<W: PartialEq>(
     origin: Point<f64, Logical>,
     dir: &Direction,
@@ -1038,7 +815,6 @@ pub fn find_nearest<W: PartialEq>(
         let dot = dx * ux + dy * uy;
         let cross = (dx * uy - dy * ux).abs();
         if dot > 0.0 && cross <= dot {
-            // score = dist² / dot ∝ dist / cos(angle), avoids sqrt
             let dist_sq = dx * dx + dy * dy;
             let score = dist_sq / dot;
             if best.as_ref().is_none_or(|(_, d)| score < *d) {
@@ -1050,14 +826,6 @@ pub fn find_nearest<W: PartialEq>(
     best.map(|(w, _)| w)
 }
 
-/// Sliding-window velocity tracker for scroll/gesture input.
-/// Computes launch velocity from recent displacement over a fixed time window,
-/// avoiding the EMA bias where the last 1-2 events dominate.
-///
-/// Timestamps are libinput event times (ms), not processing time: under CPU
-/// load the event loop can drain a burst of events with near-identical
-/// processing times, which collapses `elapsed` and explodes the launch velocity.
-/// Event times are stamped when the input occurred, so they retain real spacing.
 #[derive(Clone, Default)]
 pub struct VelocityTracker {
     samples: VecDeque<(u32, Point<f64, Logical>)>,
@@ -1072,7 +840,6 @@ impl VelocityTracker {
 
     pub fn push(&mut self, time_ms: u32, delta: Point<f64, Logical>) {
         self.samples.push_back((time_ms, delta));
-        // wrapping_sub keeps eviction correct across the u32 ms wrap (~49.7 days).
         while self
             .samples
             .front()
@@ -1082,7 +849,6 @@ impl VelocityTracker {
         }
     }
 
-    /// Total displacement / elapsed time = px/sec. Zero if < 2 samples.
     pub fn launch_velocity(&self) -> Point<f64, Logical> {
         if self.samples.len() < 2 {
             return Point::from((0.0, 0.0));
@@ -1090,10 +856,6 @@ impl VelocityTracker {
         let first_time = self.samples.front().unwrap().0;
         let last_time = self.samples.back().unwrap().0;
         let elapsed_ms = last_time.wrapping_sub(first_time);
-        // Event times are ms-quantized, so a sub-ms window (only reachable by a
-        // sub-millisecond flick on a >1000Hz device) would divide by zero. Guard
-        // the clock resolution, not a device rate: any real fling spans many ms,
-        // so no device is throttled.
         if elapsed_ms == 0 {
             return Point::from((0.0, 0.0));
         }
@@ -1112,12 +874,8 @@ impl VelocityTracker {
     }
 }
 
-/// Stop threshold in px/sec (15 px/sec ≈ 0.25 px/frame at 60Hz)
 const MOMENTUM_STOP_THRESHOLD: f64 = 15.0;
 
-/// Scroll momentum physics with time-based drift.
-/// Velocity is in px/sec; drift is applied via `powf(dt * 60)` for
-/// frame-rate independence.
 #[derive(Clone)]
 pub struct MomentumState {
     pub velocity: Point<f64, Logical>,
@@ -1136,15 +894,11 @@ impl MomentumState {
         }
     }
 
-    /// Record an input delta. Resets coasting — we're receiving live input.
-    /// `time_ms` is the libinput event timestamp, not processing time.
     pub fn accumulate(&mut self, delta: Point<f64, Logical>, time_ms: u32) {
         self.tracker.push(time_ms, delta);
         self.coasting = false;
     }
 
-    /// Snapshot launch velocity from the tracker and begin coasting. A fling
-    /// too fast for f64 does not coast: its steps would never decay.
     pub fn launch(&mut self) {
         let velocity = self.tracker.launch_velocity();
         self.velocity = if is_finite_point(velocity) {
@@ -1156,7 +910,6 @@ impl MomentumState {
         self.tracker.clear();
     }
 
-    /// Advance momentum by `dt`. Returns Some(canvas delta) to apply, or None.
     pub fn tick(&mut self, dt: Duration) -> Option<Point<f64, Logical>> {
         if !self.coasting {
             return None;
@@ -1170,7 +923,6 @@ impl MomentumState {
 
         let dt_secs = dt.as_secs_f64();
 
-        // Speed-dependent drift: gentle scrolls stop quickly, fast flings coast longer
         let effective_drift = speed_dependent_drift(self.drift, speed);
         let decay = effective_drift.powf(dt_secs * 60.0);
         let delta = Point::from((self.velocity.x * dt_secs, self.velocity.y * dt_secs));
@@ -1185,51 +937,24 @@ impl MomentumState {
     }
 }
 
-/// Per-frame velocity retention for momentum coasting, from the user's `drift`
-/// knob (0 = off … 1 = floatiest) and the current `speed`.
-///
-/// The knob is log-spaced in coast time: each step multiplies how long a fling
-/// coasts by a roughly constant factor, so the slider feels perceptually even
-/// instead of cramming every usable value into 0.9–1.0. Gentle scrolls (low
-/// speed) stop sooner than hard flings (high speed). The result is normalized to
-/// 60fps; `tick` applies `powf(dt * 60)` for frame-rate independence.
 fn speed_dependent_drift(drift: f64, speed: f64) -> f64 {
     if drift <= 0.0 {
-        return 0.0; // momentum disabled
+        return 0.0;
     }
-    // Fling coast time as a velocity half-life (seconds), spaced geometrically
-    // across the knob. Endpoints and the default (0.5) are tuned so 0.5
-    // reproduces the original feel (≈0.88 slow / ≈0.965 fast retention).
     const FLING_HALFLIFE_MIN: f64 = 0.05;
     const FLING_HALFLIFE_MAX: f64 = 2.3;
-    const SLOW_COAST_RATIO: f64 = 0.28; // gentle scrolls coast ~1/3.6 as long
+    const SLOW_COAST_RATIO: f64 = 0.28;
     let fling = FLING_HALFLIFE_MIN * (FLING_HALFLIFE_MAX / FLING_HALFLIFE_MIN).powf(drift.min(1.0));
-    let reference_speed = 2500.0; // px/sec; at or above this, full fling coast
+    let reference_speed = 2500.0;
     let t = (speed / reference_speed).min(1.0);
     let half_life = fling * SLOW_COAST_RATIO.powf(1.0 - t);
-    // Retention that halves the velocity every `half_life` seconds.
     0.5_f64.powf(1.0 / (60.0 * half_life)).min(0.995)
 }
 
-/// How far back the view velocities average: longer than a slow touchpad's gap
-/// between two events, so a pan doesn't read as stopping between them. Fixed
-/// rather than a number of refreshes because the reading lags a changing speed
-/// by about half the window, and one flight should read the same on every panel.
 pub const VIEW_VELOCITY_WINDOW: Duration = Duration::from_millis(50);
 
-/// How fast an output's view moves, from that output's composed frames: camera
-/// in canvas px/s, zoom in zoom units/s. Averaged over [`VIEW_VELOCITY_WINDOW`]
-/// rather than taken per frame, since input moves the view per event and one
-/// frame catches one event or two.
-///
-/// A move from rest is averaged from the last frame drawn at rest (or one
-/// refresh before the move if that is older), so it reads at full speed from its
-/// first frame. Once the view stops, the reading falls as the move leaves the
-/// window and is exactly zero when it has.
 #[derive(Clone, Debug, Default)]
 pub struct ViewVelocity {
-    /// Oldest first: the newest sample at or before the window's start, then
-    /// every sample after it.
     history: VecDeque<ViewSample>,
     camera: Point<f64, Logical>,
     zoom: f64,
@@ -1244,10 +969,6 @@ struct ViewSample {
 }
 
 impl ViewVelocity {
-    /// Record the view a frame draws at `now`. `parked` is whether fullscreen
-    /// holds the output at its parked view: entering or leaving the park swaps
-    /// the whole view in one frame, which is no motion, so a flip restarts the
-    /// measurement. `refresh` is one refresh interval of the output.
     pub fn sample(
         &mut self,
         camera: Point<f64, Logical>,
@@ -1276,14 +997,9 @@ impl ViewVelocity {
                 self.rest_at(sample);
                 return;
             }
-            // A move from rest asks for the next frame, so it began at most a
-            // refresh ago; a longer gap since the last rest frame is idle time
-            // and would hold the reading low for a whole window. Mid-motion a
-            // gap is real move time.
             let gap = now.saturating_duration_since(last.at);
             if gap.is_zero() || gap > refresh {
                 let Some(moved_from) = now.checked_sub(refresh) else {
-                    // Only within a refresh of the clock's start.
                     self.rest_at(sample);
                     return;
                 };
@@ -1301,7 +1017,6 @@ impl ViewVelocity {
         }
     }
 
-    /// The view at rest at `sample`: the point the next move is measured from.
     fn rest_at(&mut self, sample: ViewSample) {
         self.history.clear();
         self.history.push_back(sample);
@@ -1309,8 +1024,6 @@ impl ViewVelocity {
         self.zoom = 0.0;
     }
 
-    /// Average the view's change from the window's start to `newest`, then drop
-    /// the samples no later window can reach.
     fn measure(&mut self, newest: ViewSample) {
         let span = newest
             .at
@@ -1330,7 +1043,6 @@ impl ViewVelocity {
         }
     }
 
-    /// The view at `at`, interpolated between the samples around it.
     fn view_at(&self, at: Instant) -> (Point<f64, Logical>, f64) {
         let before = self
             .history
@@ -1343,8 +1055,6 @@ impl ViewVelocity {
         };
         let f = at.saturating_duration_since(from.at).as_secs_f64()
             / to.at.saturating_duration_since(from.at).as_secs_f64();
-        // In this form two equal views interpolate to exactly that view, so a
-        // window past the last move reads exactly zero.
         let lerp = |a: f64, b: f64| a + (b - a) * f;
         (
             Point::from((
@@ -1468,7 +1178,6 @@ mod tests {
         let a = CanvasLoc::from((10, -10));
         assert_eq!(a.moved_by(pt(3.0, -4.0)), CanvasLoc::from((13, -14)));
         assert_eq!(a.moved_by(pt(0.4, 0.6)), CanvasLoc::from((10, -9)));
-        // 9.5 and -10.5 both round away from zero
         assert_eq!(a.moved_by(pt(-0.5, -0.5)), CanvasLoc::from((10, -11)));
         for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             assert_eq!(a.moved_by(pt(bad, 1.0)), a);
@@ -1496,7 +1205,6 @@ mod tests {
 
     #[test]
     fn canvas_rect_to_f64_carries_a_negative_size() {
-        // smithay's constructors refuse a negative size, its fields do not.
         let mut size = vp(0, 0);
         (size.w, size.h) = (-30, -40);
         let r = CanvasRect::new(CanvasLoc::from((-5, 7)), size).to_f64();
@@ -1556,8 +1264,6 @@ mod tests {
 
     #[test]
     fn rule_coords_round_trip() {
-        // internal -> rule -> internal is identity, even for odd sizes where
-        // integer halving truncates (same truncated half is used both ways).
         for (loc, size) in [
             ((0, 0), (100, 100)),
             ((200, -300), (640, 480)),
@@ -1577,7 +1283,6 @@ mod tests {
 
     #[test]
     fn internal_to_rule_halves_odd_sizes_as_whole_numbers() {
-        // 101x51 halves to (50, 25) on both sides of zero, never a half pixel.
         let size = vp(101, 51);
         assert_eq!(
             [
@@ -1602,8 +1307,6 @@ mod tests {
 
     #[test]
     fn content_rule_coords_round_trip() {
-        // content -> rule -> content is identity for every chrome, including
-        // odd sizes and odd chrome where the integer halving truncates.
         for (loc, size) in [
             ((0, 0), (100, 100)),
             ((200, -300), (640, 480)),
@@ -1673,9 +1376,6 @@ mod tests {
 
     #[test]
     fn pinned_rule_screen_round_trip() {
-        // rule coords -> screen top-left -> rule coords is identity, including
-        // odd window/output sizes where integer halving truncates (the same
-        // truncated halves cancel in both directions).
         for (rule, size, out) in [
             ((0, 0), (320, 240), (1920, 1080)),
             ((200, -150), (640, 480), (1920, 1080)),
@@ -1713,7 +1413,6 @@ mod tests {
 
     #[test]
     fn fully_visible() {
-        // 100x100 window at (200, 200), camera at (0,0), viewport 1000x1000, zoom 1.0
         let f = visible_fraction(
             (200, 200).into(),
             (100, 100).into(),
@@ -1726,7 +1425,6 @@ mod tests {
 
     #[test]
     fn fully_off_screen() {
-        // Window completely to the right of viewport
         let f = visible_fraction(
             (2000, 0).into(),
             (100, 100).into(),
@@ -1739,7 +1437,6 @@ mod tests {
 
     #[test]
     fn half_off_right_edge() {
-        // 100x100 window, right half off-screen
         let f = visible_fraction(
             (950, 0).into(),
             (100, 100).into(),
@@ -1764,8 +1461,6 @@ mod tests {
 
     #[test]
     fn zoom_affects_viewport() {
-        // At zoom 0.5, viewport covers 2000x2000 canvas units.
-        // 100x100 window at (1500, 0) is fully visible.
         let f = visible_fraction(
             (1500, 0).into(),
             (100, 100).into(),
@@ -1775,7 +1470,6 @@ mod tests {
         );
         assert!((f - 1.0).abs() < 1e-9);
 
-        // Same window at zoom 1.0 is fully off-screen.
         let f = visible_fraction(
             (1500, 0).into(),
             (100, 100).into(),
@@ -1785,8 +1479,6 @@ mod tests {
         );
         assert!((f - 0.0).abs() < 1e-9);
     }
-
-    // -- Coordinate transform round-trip tests --
 
     #[test]
     fn screen_canvas_round_trip_zoom_1() {
@@ -1811,23 +1503,17 @@ mod tests {
 
     #[test]
     fn screen_to_canvas_math() {
-        // screen = (canvas - camera) * zoom  ⟹  canvas = screen / zoom + camera
         let canvas = screen_to_canvas(ScreenPos(Point::from((100.0, 50.0))), cam(10.0, 20.0), 0.5);
-        // 100/0.5 + 10 = 210, 50/0.5 + 20 = 120
         assert!((canvas.0.x - 210.0).abs() < 1e-9);
         assert!((canvas.0.y - 120.0).abs() < 1e-9);
     }
 
     #[test]
     fn canvas_to_screen_math() {
-        // screen = (canvas - camera) * zoom
         let screen = canvas_to_screen(CanvasPos(Point::from((210.0, 120.0))), cam(10.0, 20.0), 0.5);
-        // (210 - 10) * 0.5 = 100, (120 - 20) * 0.5 = 50
         assert!((screen.0.x - 100.0).abs() < 1e-9);
         assert!((screen.0.y - 50.0).abs() < 1e-9);
     }
-
-    // -- find_nearest tests --
 
     fn pt(x: f64, y: f64) -> Point<f64, Logical> {
         Point::from((x, y))
@@ -1837,9 +1523,9 @@ mod tests {
     fn find_nearest_right() {
         let origin = pt(0.0, 0.0);
         let items = vec![
-            ("a", pt(100.0, 0.0)),  // directly right
-            ("b", pt(-100.0, 0.0)), // directly left
-            ("c", pt(200.0, 0.0)),  // further right
+            ("a", pt(100.0, 0.0)),
+            ("b", pt(-100.0, 0.0)),
+            ("c", pt(200.0, 0.0)),
         ];
         let result = find_nearest(origin, &Direction::Right, items.into_iter(), None::<&&str>);
         assert_eq!(result, Some("a"));
@@ -1871,7 +1557,6 @@ mod tests {
 
     #[test]
     fn find_nearest_outside_cone() {
-        // Item at 60° from the right axis — outside the 45° cone
         let origin = pt(0.0, 0.0);
         let items = vec![("diagonal", pt(50.0, 100.0))];
         let result = find_nearest(origin, &Direction::Right, items.into_iter(), None::<&&str>);
@@ -1915,16 +1600,13 @@ mod tests {
     #[test]
     fn point_visibility_inclusive_and_zoom_aware() {
         let viewport = vp(1000, 1000);
-        // Origin at the top-left corner of the viewport (inclusive edge).
         assert!(is_point_visible(pt(0.0, 0.0), cam(0.0, 0.0), viewport, 1.0));
-        // Just outside the right edge at zoom 1.0.
         assert!(!is_point_visible(
             pt(1001.0, 0.0),
             cam(0.0, 0.0),
             viewport,
             1.0
         ));
-        // At zoom 0.5 the viewport covers 2000 canvas units, so it's visible.
         assert!(is_point_visible(
             pt(1001.0, 0.0),
             cam(0.0, 0.0),
@@ -1951,8 +1633,6 @@ mod tests {
 
     #[test]
     fn active_bookmark_none_when_all_off_screen() {
-        // Bookmark Y-up (500, -600) → internal (500, 600) sits inside a
-        // 1000x1000 viewport at camera (0,0), so shift the camera away.
         let bms = bookmarks(&[("far", 5000.0, -5000.0)]);
         assert_eq!(
             active_bookmark(
@@ -1969,9 +1649,6 @@ mod tests {
 
     #[test]
     fn active_bookmark_nearest_wins() {
-        // Camera (0,0), zoom 1.0, usable center (500,500) → target internal
-        // (500, 500). "near" Y-up (450, -450) → internal (450, 450); "far"
-        // Y-up (100, -100) → internal (100, 100). "near" is closer.
         let bms = bookmarks(&[("near", 450.0, -450.0), ("far", 100.0, -100.0)]);
         assert_eq!(
             active_bookmark(
@@ -1988,10 +1665,6 @@ mod tests {
 
     #[test]
     fn active_bookmark_y_flip() {
-        // A bookmark at positive Y-up y matches a camera looking at negative
-        // internal y. Bookmark Y-up (0, 400) → internal (0, -400). Put it dead
-        // center by aiming the target there: camera (-500, -900), usable center
-        // (500, 500), zoom 1.0 → target internal (0, -400).
         let bms = bookmarks(&[("up", 0.0, 400.0)]);
         assert_eq!(
             active_bookmark(
@@ -2004,8 +1677,6 @@ mod tests {
             ),
             Some("up".to_owned())
         );
-        // A camera looking at positive internal y (i.e. negative Y-up) must NOT
-        // see this bookmark as visible.
         assert_eq!(
             active_bookmark(
                 &bms,
@@ -2021,10 +1692,6 @@ mod tests {
 
     #[test]
     fn active_bookmark_hysteresis_holds_incumbent() {
-        // Two bookmarks, incumbent "a" slightly farther than rival "b" but not
-        // by >10%: incumbent keeps the title. Target internal (500, 500).
-        // "a" internal (450, 500) → dist 50; "b" internal (550, 500) → dist 50.
-        // Nudge so "b" is only ~9% closer: a at dist 55, b at dist 50.
         let bms = bookmarks(&[("a", 445.0, -500.0), ("b", 550.0, -500.0)]);
         let held = active_bookmark(
             &bms,
@@ -2039,8 +1706,6 @@ mod tests {
 
     #[test]
     fn active_bookmark_hysteresis_yields_to_decisive_rival() {
-        // Rival "b" is >10% closer than incumbent "a": rival wins.
-        // "a" internal (300, 500) → dist 200; "b" internal (550, 500) → dist 50.
         let bms = bookmarks(&[("a", 300.0, -500.0), ("b", 550.0, -500.0)]);
         let flipped = active_bookmark(
             &bms,
@@ -2055,8 +1720,6 @@ mod tests {
 
     #[test]
     fn active_bookmark_incumbent_left_rect_falls_back_to_nearest() {
-        // Incumbent "gone" is no longer visible → normal nearest-wins among the
-        // remaining candidates, no hysteresis credit for the absent incumbent.
         let bms = bookmarks(&[("here", 450.0, -450.0)]);
         let result = active_bookmark(
             &bms,
@@ -2071,8 +1734,6 @@ mod tests {
 
     #[test]
     fn active_bookmark_tie_break_by_name() {
-        // Two equidistant candidates → BTreeMap order wins ("a" before "b").
-        // Both at internal (500, 450) and (500, 550), dist 50 each.
         let bms = bookmarks(&[("b", 500.0, -550.0), ("a", 500.0, -450.0)]);
         assert_eq!(
             active_bookmark(
@@ -2089,12 +1750,7 @@ mod tests {
 
     #[test]
     fn active_bookmark_midpoint_pan_does_not_flip() {
-        // Incumbent "a" and rival "b" straddle the viewport. Panning the camera
-        // toward the midpoint keeps both near-equidistant, so the incumbent
-        // holds until the rival crosses the 10% margin.
         let bms = bookmarks(&[("a", 200.0, -500.0), ("b", 800.0, -500.0)]);
-        // Target moved slightly toward "b" (usable center → internal 520,500):
-        // a dist 320, b dist 280 → b is 12.5% closer, so it flips.
         let cam_near_b = cam(20.0, 0.0);
         assert_eq!(
             active_bookmark(
@@ -2107,8 +1763,6 @@ mod tests {
             ),
             Some("b".to_owned())
         );
-        // A gentler pan (internal target 505,500): a dist 305, b dist 295 →
-        // only ~3% closer, incumbent holds.
         let cam_slight = cam(5.0, 0.0);
         assert_eq!(
             active_bookmark(
@@ -2184,8 +1838,6 @@ mod tests {
 
     #[test]
     fn coverage_is_none_half_a_pixel_short_on_one_edge() {
-        // Half a pixel is a real, visible sliver (a fractional pan can leave a
-        // fill exactly this short), not float noise — must not cover.
         assert_eq!(
             coverage(
                 frame_rect(0.5, 0.0, 1919.5, 1080.0),
@@ -2223,7 +1875,6 @@ mod tests {
 
     #[test]
     fn coverage_is_none_when_short_on_one_edge_and_past_another() {
-        // Overhang must not outrank a shortfall: a sliver of canvas still shows.
         assert_eq!(
             coverage(
                 frame_rect(-10.0, 0.0, 1925.0, 1080.0),
@@ -2314,7 +1965,6 @@ mod tests {
     #[test]
     fn minimal_reveal_pans_each_clipped_edge_to_the_inset() {
         let usable = usable_rect(0, 40, 1920, 1040);
-        // Past the right edge and short of the top one (under a 40 px bar).
         let frame = snap_rect(1750.0, 30.0, 300.0, 200.0);
         let camera = minimal_reveal_camera(&frame, cam(0.0, 0.0), 1.0, usable, 20.0);
         assert_eq!(camera, cam(2050.0 - 1900.0, 30.0 - 60.0));
@@ -2323,7 +1973,6 @@ mod tests {
     #[test]
     fn minimal_reveal_centers_an_axis_the_frame_and_insets_overflow() {
         let usable = usable_rect(0, 0, 1920, 1080);
-        // 1050 tall plus two 20 px insets overflows 1080; the width fits.
         let frame = snap_rect(1750.0, 0.0, 300.0, 1050.0);
         let camera = minimal_reveal_camera(&frame, cam(0.0, 0.0), 1.0, usable, 20.0);
         assert_eq!(camera, cam(2050.0 - 1900.0, 525.0 - 540.0));
@@ -2333,8 +1982,6 @@ mod tests {
     fn minimal_reveal_measures_the_inset_in_canvas_px() {
         let usable = usable_rect(0, 0, 1920, 1080);
         let frame = snap_rect(3700.0, 100.0, 300.0, 200.0);
-        // At zoom 0.5 the 20 px inset shows as 10: the right edge lands at
-        // screen 1910, i.e. canvas 4000 = camera + 1910 / 0.5.
         let camera = minimal_reveal_camera(&frame, cam(0.0, 0.0), 0.5, usable, 20.0);
         assert_eq!(camera, cam(4000.0 - 3820.0, 0.0));
     }
@@ -2342,8 +1989,6 @@ mod tests {
     #[test]
     fn leading_edge_holds_an_edge_short_of_its_line_in_canvas_px() {
         let usable = usable_rect(0, 0, 1920, 1080);
-        // Too wide for the view at zoom 0.5, its left part off screen. The
-        // 20 px inset shows as 10, so the line lies at canvas 3820.
         let frame = snap_rect(-1185.0, 100.0, 5000.0, 200.0);
         let camera = leading_edge_camera(&frame, cam(0.0, 0.0), 0.5, usable, 20.0, true, true);
         assert_eq!(camera, cam(0.0, 0.0));
@@ -2352,7 +1997,6 @@ mod tests {
     #[test]
     fn leading_edge_puts_each_leading_edge_on_its_line() {
         let usable = usable_rect(0, 40, 1920, 1040);
-        // Past all four lines at once, too big for the view both ways.
         let frame = snap_rect(-100.0, 0.0, 2200.0, 1200.0);
         for (horizontal, forward, expected) in [
             (true, true, cam(2100.0 - 1900.0, 0.0)),
@@ -2410,8 +2054,6 @@ mod tests {
 
     #[test]
     fn view_velocity_reads_the_same_speed_at_60_and_144_hz() {
-        // From the move's first frame on: the window starts at the frame drawn
-        // at rest before it, not a window back.
         for rate in [60.0, 144.0] {
             let refresh = every(rate);
             let start = Instant::now();
@@ -2448,9 +2090,6 @@ mod tests {
 
     #[test]
     fn view_velocity_reads_a_move_after_a_rest_from_its_first_frame() {
-        // The pause before the move is idle time, whether it is shorter than
-        // the window or longer: a window reaching back into it would read a
-        // fraction of the speed until it filled.
         for rate in [60.0, 144.0] {
             let refresh = every(rate);
             for rest in [
@@ -2484,8 +2123,6 @@ mod tests {
 
     #[test]
     fn view_velocity_reads_input_steps_at_their_speed_on_any_panel() {
-        // Input moves the view per event: a 90 Hz or 125 Hz device under a 60
-        // Hz or 144 Hz panel leaves a different number of events in each frame.
         const STEP: f64 = 8.0;
         for panel in [60.0, 144.0] {
             let refresh = every(panel);
@@ -2536,7 +2173,6 @@ mod tests {
 
     #[test]
     fn view_velocity_dips_by_its_share_of_the_window_on_a_frame_with_no_new_motion() {
-        // A touchpad slower than the panel leaves some frames with no motion.
         let refresh = every(144.0);
         let start = Instant::now();
         let mut v = ViewVelocity::default();
@@ -2555,7 +2191,6 @@ mod tests {
             v.camera_velocity().x
         );
 
-        // The next event catches the view up: the window is back to the speed.
         v.sample(cam(220.0, 0.0), 1.0, false, start + refresh * 22, refresh);
         assert!((v.camera_velocity().x - speed).abs() < 1e-6);
     }
@@ -2625,7 +2260,6 @@ mod tests {
 
     #[test]
     fn view_velocity_pause_window_is_never_shorter_than_a_slow_touchpad_gap() {
-        // A 40 ms gap between a slow touchpad's events, on a 144 Hz panel.
         let refresh = every(144.0);
         let start = Instant::now();
         let mut v = ViewVelocity::default();
@@ -2655,8 +2289,6 @@ mod tests {
 
     #[test]
     fn view_velocity_out_of_a_recent_rest_frame_measures_over_its_gap() {
-        // A frame drawn at rest just before the move (a cursor motion, a client
-        // commit) bounds the move's duration: it took that gap, not a refresh.
         let refresh = every(60.0);
         let start = Instant::now();
         let mut v = ViewVelocity::default();
@@ -2673,8 +2305,6 @@ mod tests {
 
     #[test]
     fn view_velocity_measures_a_stall_mid_motion_over_its_whole_gap() {
-        // A hitch while the view moves: the view kept moving through the gap,
-        // so the gap is the time the move took, not idle time.
         let refresh = every(60.0);
         let start = Instant::now();
         let mut v = ViewVelocity::default();
@@ -2688,7 +2318,6 @@ mod tests {
                 refresh,
             );
         }
-        // 120 ms: past the pause window.
         let at = refresh * 3 + Duration::from_millis(120);
         v.sample(
             cam(600.0 * at.as_secs_f64(), 0.0),
@@ -2730,18 +2359,13 @@ mod tests {
         assert!((v.camera_velocity().x - one_frame).abs() < 1e-6);
     }
 
-    /// (base, proposed, result) of one `ZoomDetent::apply`.
     type DetentStep = (f64, f64, f64);
 
     #[test]
     fn zoom_detent_holds_a_gesture_on_its_side_of_native() {
-        // (gesture starts at, its steps in order)
         let cases: &[(f64, &[DetentStep])] = &[
-            // Below: stops at 1, still free below it.
             (0.6, &[(0.6, 1.8, 1.0), (0.6, 0.6, 0.6), (0.6, 0.3, 0.3)]),
-            // Above, the mirror.
             (2.0, &[(2.0, 0.5, 1.0), (2.0, 3.0, 3.0)]),
-            // From native: no side inside the band, then the side it leaves on.
             (
                 1.0,
                 &[
@@ -2752,23 +2376,15 @@ mod tests {
                 ],
             ),
             (1.0, &[(1.0, 0.9, 0.9), (1.0, 1.2, 1.0)]),
-            // A stop lands on exactly 1, and the same gesture stays there.
             (0.6, &[(0.6, 1.8, 1.0), (1.0, 1.1, 1.0)]),
-            // A base that contradicts the side restarts from that base.
             (0.6, &[(2.0, 0.5, 1.0)]),
             (2.0, &[(0.6, 1.8, 1.0)]),
-            // A side-less detent whose base is outside the band restarts too...
             (1.0, &[(0.6, 2.0, 1.0)]),
             (1.0, &[(1.5, 0.5, 1.0)]),
-            // ...one whose base is inside it does not.
             (1.0, &[(0.97, 1.455, 1.455), (1.455, 0.5, 1.0)]),
-            // A start a float step off 1 is on it: free both ways.
             (1.0 + 2e-16, &[(1.0 + 2e-16, 0.9, 0.9)]),
             (1.0 - 2e-16, &[(1.0 - 2e-16, 1.2, 1.2)]),
-            // Nor does a base a float step off 1 restart a side.
             (0.6, &[(0.6, 1.8, 1.0), (1.0 + 2e-16, 1.1, 1.0)]),
-            // A result a float step above 1 lands on exactly 1; one a float
-            // step under it stays as it is.
             (
                 1.0,
                 &[(1.0, 1.0 + 2e-16, 1.0), (1.0, 1.0 - 2e-16, 1.0 - 2e-16)],
@@ -2789,7 +2405,6 @@ mod tests {
 
     #[test]
     fn zoom_detent_takes_a_proposal_already_clamped_to_the_range() {
-        // `max = 1`: a spread from native zoom proposes 1.3, clamped to 1.
         let max = 1.0;
         let mut clamped_first = ZoomDetent::starting_at(1.0);
         assert_eq!(clamped_first.apply(1.0, 1.3_f64.min(max)), 1.0);
@@ -2806,18 +2421,15 @@ mod tests {
 
     #[test]
     fn a_step_snaps_to_native_only_on_its_way_toward_it() {
-        // (base, stepped, result)
         let cases = [
             (0.9, 0.99, 1.0),
             (1.1, 1.01, 1.0),
             (0.96, 1.03, 1.0),
             (1.04, 1.04 / 1.02, 1.0),
-            // Away from native: a step smaller than the band leaves it.
             (1.0, 1.0 / 1.05, 1.0 / 1.05),
             (1.0, 1.02, 1.02),
             (1.02, 1.04, 1.04),
             (0.97, 0.97, 0.97),
-            // Outside the band, or on its edge: no snap.
             (0.5, 0.94, 0.94),
             (0.9, 0.95, 0.95),
             (1.2, 1.05, 1.05),
@@ -2839,8 +2451,6 @@ mod tests {
             (lo - v).max(v - hi).max(0.0)
         }
 
-        // Small whole values make ties with the interval's ends common; the wide
-        // range reaches past the position limit.
         fn coord() -> impl Strategy<Value = f64> {
             prop_oneof![(-40i32..40).prop_map(f64::from), -9.1e15..9.1e15f64]
         }
@@ -3054,8 +2664,6 @@ mod tests {
                 b.inward_frame(pt(500.0, 0.0), pt(-3000.0, 0.0), wide).x,
                 -2000.0
             );
-            // Left of the canvas but right of where its right edge would allow:
-            // it can still be brought in.
             assert_eq!(
                 b.inward_frame(pt(-2500.0, 0.0), pt(0.0, 0.0), wide).x,
                 -2000.0

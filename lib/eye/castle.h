@@ -1,48 +1,42 @@
-// Infinity Castle. You fall for ever down a shaft whose four walls are stacked
-// rooms, each with its own idea of "down". Every strum of an unseen biwa sends
-// a wave along the shaft and the rooms slam into new places.
-// One ray per character cell: walk a lattice of rooms, then test the bridges
-// and lanterns hanging in the void. The shaft is hashed, so it never repeats.
-#define IC_FAR 34   // rooms visible ahead
+#define IC_FAR 34
 #define IC_LAT 16
-#define IC_BACK 3   // and behind, for the corners of a hard turn
-#define IC_ZL 1.6f  // room length along the shaft
+#define IC_BACK 3
+#define IC_ZL 1.6f
 #define IC_PROPS 96
 static struct {
-    float h;           // distance of the room front from the axis
+    float h;
     unsigned char style, up;
     float lit;
 } ic_room[4][IC_LAT][IC_BACK + IC_FAR];
 typedef struct {
-    float lo[3], hi[3], shear; // y is measured from shear * x
+    float lo[3], hi[3], shear;
     unsigned char kind, turned;
     float lit;
 } IcProp;
 static IcProp ic_prop[IC_PROPS];
 static int ic_props;
-static long ic_base;      // whole rooms already passed
-static float ic_z;        // fraction of the current one
+static long ic_base;
+static float ic_z;
 static float ic_time, ic_wave = 1e3f, ic_rest, ic_roll, ic_kick, ic_yaw, ic_pitch;
 static int ic_epoch;
-static float ic_step;     // tests set a fixed time step; 0 = wall clock
+static float ic_step;
 static float ic_rand(long a, int b, int c) {
     return rand1((uint32_t)a * 73856093u ^ (uint32_t)b * 19349663u ^ (uint32_t)c * 83492791u);
 }
-static char ic_stroke(float dx, float dy) { // glyph that runs along a screen direction
+static char ic_stroke(float dx, float dy) {
     float x = fabsf(dx), y = fabsf(dy);
     return y < x * .45f ? '-' : y > x * 2.1f ? '|' : dx * dy > 0 ? '\\' : '/';
 }
-// How much of a repeated line covers this cell; melts to an average far away.
 static float ic_line(float x, float gap, float width, float px) {
     float d = fabsf(x - gap * floorf(x / gap + .5f)), c = sat((width * .5f + px * .5f - d) / px);
     return mixf(c, width / gap, sat(px * 2.2f / gap - .55f));
 }
 static float ic_front(int wall, int lat, long k, int epoch) {
-    int turn = (epoch + (int)(ic_rand(k, lat, wall + 40) * 3)) / 3; // a third of the rooms move per strum
+    int turn = (epoch + (int)(ic_rand(k, lat, wall + 40) * 3)) / 3;
     float r = ic_rand(k, lat * 7 + wall, 900 + turn);
     return 2.6f + (r < .2f ? 0 : r < .5f ? .5f : r < .8f ? 1.1f : 1.9f) + .25f * ic_rand(k, lat, wall + 71);
 }
-static float ic_slam(float a) { // fast, a small overshoot, locked
+static float ic_slam(float a) {
     a = sat(a);
     return 1 - powf(1 - a, 3) * cosf(a * 7.5f);
 }
@@ -52,7 +46,7 @@ static void ic_add(int turned, int kind, float x0, float x1, float y0, float y1,
 }
 static void ic_layout(void) {
     for (int k = 0; k < IC_BACK + IC_FAR; k++) {
-        long id = ic_base + k; // slot k holds room k - IC_BACK
+        long id = ic_base + k;
         float moved = ic_slam((ic_wave - k + IC_BACK) * .11f);
         for (int w = 0; w < 4; w++)
             for (int l = 0; l < IC_LAT; l++) {
@@ -61,17 +55,15 @@ static void ic_layout(void) {
                 ic_room[w][l][k].style = r < .36f ? 0 : r < .70f ? 1 : r < .86f ? 2 : 3;
                 ic_room[w][l][k].up = ic_rand(id / 3, l / 3, w + 11) * 3.99f;
                 r = ic_rand(id, l, w + 21);
-                ic_room[w][l][k].lit = r < .22f ? .34f : .80f + .55f * r; // a few rooms have gone dark
+                ic_room[w][l][k].lit = r < .22f ? .34f : .80f + .55f * r;
             }
     }
-    // Things that hang in the void, one set per three rooms, near to far.
     ic_props = 0;
     for (long m = (ic_base) / 3; m <= (ic_base + IC_FAR) / 3; m++) {
         float z = ((m * 3 - ic_base) - ic_z) * IC_ZL + 1.2f, a = ic_rand(m, 1, 301), b = ic_rand(m, 2, 302), c = ic_rand(m, 3, 303);
         int turned = a > .5f;
         float side = b > .5f ? 1 : -1, slope = c < .3f ? 0 : (c - .65f) * 1.5f;
         float y = side * (1.75f + .5f * ic_rand(m, 4, 304)), wide = .30f + .22f * a;
-        // The camera keeps within .7 of the axis: stairs must clear it.
         if (fabsf(y) - fabsf(slope) * .8f < 1.6f)
             y = side * (1.6f + fabsf(slope) * .8f);
         ic_add(turned, 0, -5, 5, y - .07f, y + .07f, z, z + wide * 2, slope, 1);
@@ -80,12 +72,10 @@ static void ic_layout(void) {
             float q = z + e * wide * 2;
             ic_add(turned, 1, -5, 5, up > 0 ? y + .07f : y - .37f, up > 0 ? y + .37f : y - .07f, q - .02f, q + .02f, slope, 1);
         }
-        // A lantern on its cord, swaying.
         float lx0 = (ic_rand(m, 5, 305) - .5f) * 3.4f, ly0 = -side * (1.2f + .9f * ic_rand(m, 6, 306)), lz = z + 2.6f;
         lx0 += .10f * sinf(ic_time * .9f + m * 2.1f);
         ic_add(!turned, 2, lx0 - .13f, lx0 + .13f, ly0 - .19f, ly0 + .19f, lz - .13f, lz + .13f, 0, 1.2f);
         ic_add(!turned, 3, lx0 - .012f, lx0 + .012f, ly0 < 0 ? -5 : ly0 + .19f, ly0 < 0 ? ly0 - .19f : 5, lz - .012f, lz + .012f, 0, 1);
-        // Now and then a whole room has come loose and turns up mid-air.
         if (ic_rand(m, 7, 307) > .45f) {
             float x = (ic_rand(m, 8, 308) > .5f ? 1 : -1) * (1.95f + .2f * sinf(ic_time * .35f + m)), v = (ic_rand(m, 9, 309) - .5f) * 2.2f;
             ic_add(turned, 4, x - .55f, x + .55f, v - .42f, v + .42f, z + 1.7f, z + 2.8f, 0, 1.1f);
@@ -105,7 +95,6 @@ static void ic_over(IcInk *p, float cover, IcInk q, char ch) {
     if (cover > .5f)
         p->ch = ch;
 }
-// Paper screen: thin lattice inside a heavy frame. u, v in 0..1; aspect scales v.
 static IcInk ic_shoji(float u, float v, float aspect, float px, float lit, char gu, char gv) {
     IcInk p = ic_paper(lit * (.86f + .22f * sat(1 - 2.2f * hypotf(u - .5f, v - .5f)))), w = ic_wood(.55f);
     ic_over(&p, .85f * ic_line(u, .25f, .022f, px), w, gv);
@@ -125,12 +114,11 @@ static void castle(bool first) {
     int64_t t0 = now();
     float dt = ic_step > 0 ? ic_step : first ? 0 : fminf((t0 - before) * 1e-6f, .1f);
     before = t0;
-    alive = endless = true;                // this one never stands still
-    pace = coast > 0 ? 22000 : 33000;      // 30 frames a second when left alone
+    alive = endless = true;
+    pace = coast > 0 ? 22000 : 33000;
     ic_time += dt, ic_rest += dt, ic_wave += dt * 26;
     if (first)
         ic_time = 3, ic_yaw = tail[0].x - .5f, ic_pitch = tail[0].y - .5f;
-    // A flick strums the biwa. Left alone, it is strummed every few seconds.
     if ((energy > .55f && ic_rest > .9f) || ic_rest > 6.5f) {
         ic_epoch++, ic_wave = 0, ic_rest = 0, ic_kick = 1;
     }
@@ -143,14 +131,13 @@ static void castle(bool first) {
     ic_roll = .42f * sinf(ic_time * .11f) + .22f * sinf(ic_time * .047f + 1) + .035f * ic_kick * sinf(ic_time * 38);
     ic_layout();
 
-    // Camera: look where the pointer is, lean that way, roll slowly.
     float yaw = ic_yaw * 1.05f + .07f * sinf(ic_time * .21f), pitch = ic_pitch * .85f + .06f * sinf(ic_time * .17f + 2);
     float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch), cr = cosf(ic_roll), sr = sinf(ic_roll);
     float F[3] = {sy * cp, sp, cy * cp}, A[3] = {cy, 0, -sy}, B[3] = {-sy * sp, cp, -cy * sp}, R[3], D[3];
     for (int e = 0; e < 3; e++)
         R[e] = A[e] * cr + B[e] * sr, D[e] = B[e] * cr - A[e] * sr;
     float ox = ic_yaw * .95f + .16f * sinf(ic_time * .31f), oy = ic_pitch * .95f + .16f * cosf(ic_time * .27f);
-    const float lens = .86f, pix = CH * .75f * 2 * lens / PH; // size of a cell at distance 1
+    const float lens = .86f, pix = CH * .75f * 2 * lens / PH;
 
     for (int j = 0; j < GH; j++)
         for (int i = 0; i < GW; i++) {
@@ -192,14 +179,13 @@ static void castle(bool first) {
                 t = tm[nx], tm[nx] += td[nx], c[nx] += st[nx], ax = nx;
             }
             float best = hit < 0 ? 1e6f : hit;
-            // Bridges, lanterns, loose rooms. World z is measured from the camera.
             const IcProp *on = NULL;
             int side = 0;
             for (int n = 0; n < ic_props; n++) {
                 const IcProp *b = &ic_prop[n];
                 float reach = fmaxf(best * d[2], 0);
                 if (b->lo[2] > reach + 3.4f)
-                    break; // sets are sorted, near to far
+                    break;
                 if (b->lo[2] > reach)
                     continue;
                 int X = b->turned, Y = !b->turned;
@@ -218,7 +204,7 @@ static void castle(bool first) {
                 }
                 if (in >= out || face < 0)
                     continue;
-                if (b->kind == 1) { // railing: posts and two bars, air between
+                if (b->kind == 1) {
                     float x = O[0] + V[0] * in, y = (O[1] + V[1] * in - b->lo[1]) / (b->hi[1] - b->lo[1]), w = pix * in;
                     float post = ic_line(x, .4f, .05f, w), bar = fmaxf(sat((.10f + w - fabsf(y - .93f)) / w * .5f), sat((.06f + w - fabsf(y - .5f)) / w * .4f));
                     if (fmaxf(post, bar) < .42f)
@@ -228,7 +214,7 @@ static void castle(bool first) {
             }
             IcInk ink = {0, 0, 0, .1f, 0};
 #define GLYPH(e) ic_stroke(R[e] - px * F[e], D[e] - py * F[e])
-            float w = pix * best; // cell size on the surface
+            float w = pix * best;
             if (on) {
                 int X = on->turned, Y = !on->turned;
                 float p[3] = {o[X] + d[X] * best, o[Y] + d[Y] * best, d[2] * best};
@@ -277,7 +263,7 @@ static void castle(bool first) {
                     bool along_z = fminf(u, 1 - u) < fminf(v, 1 - v) * IC_ZL;
                     if (edge < rim)
                         ink = ic_wood(1.15f), ink.ch = along_z ? gz : gl;
-                    else if (style == 1) { // open: look into the room itself
+                    else if (style == 1) {
                         float dir[3] = {q[L], q[2] * IC_ZL, s * q[e]}, pos[3] = {u, v * IC_ZL, 0}, size[3] = {1, IC_ZL, 1.1f}, go = 1e6f;
                         int f = 2;
                         for (int a = 0; a < 3; a++) {
@@ -302,7 +288,7 @@ static void castle(bool first) {
                         }
                     } else if (style == 0)
                         ink = ic_shoji(u, v, IC_ZL, w, lit, gl, gz);
-                    else if (style == 2) { // slatted shutter with light behind it
+                    else if (style == 2) {
                         ink = ic_paper(.42f * lit);
                         if (up & 1)
                             ic_over(&ink, ic_line(u, .125f, .07f, w), ic_wood(.62f), gz);
@@ -310,7 +296,7 @@ static void castle(bool first) {
                             ic_over(&ink, ic_line(v * IC_ZL, .125f, .07f, w), ic_wood(.62f), gl);
                     } else
                         ink = ic_tatami(u, v * IC_ZL, w, .95f, gl, gz);
-                } else { // flank of a room that sticks out
+                } else {
                     float depth = s * P[e] - h, a = ax == 2 ? u : v;
                     ink = ic_wood(.50f);
                     ic_over(&ink, ic_line(depth, .22f, .035f, w), ic_wood(.95f), ax == 2 ? gl : gz);
@@ -322,17 +308,16 @@ static void castle(bool first) {
                         ic_over(&ink, 1, ic_wood(.85f), ge);
                 }
             }
-            // The wave of a strum is a ring of light running away down the shaft.
             float deep = best > 1e5f ? 99 : best * d[2] / IC_ZL, ring = expf(-sq((deep - ic_wave) * .55f)) * (ic_wave < IC_FAR ? 1 : 0);
             float away = 1 - expf(-sq(best * .036f) - best * .012f), pool = expf(-(sq((i + .5f) * CW - mx) + sq((j + .5f) * CH - my)) / sq(PH * .17f));
             float gain = 1.06f + .70f * pool + .9f * ring + .12f * ic_kick;
-            float cool = sat(best * .045f); // teal dusk between the near rooms and the gold beyond
+            float cool = sat(best * .045f);
             float core = expf(-(d[0] * d[0] + d[1] * d[1]) / fmaxf(d[2] * d[2], 1e-3f) * 9);
             float hr = .24f + .86f * core, hg = .125f + .64f * core, hb = .085f + .22f * core;
             Ink z = inked(mixf(ink.r * gain, hr, away), mixf(ink.g * gain * (1 - .06f * cool), hg, away), mixf(ink.b * gain + .035f * cool, hb, away), mixf(ink.d, .30f + .60f * core, away));
             if (ink.ch && away < .62f)
                 z.ch = ink.ch;
-            float top = fmaxf(z.r, fmaxf(z.g, z.b)); // burn to gold, never to white
+            float top = fmaxf(z.r, fmaxf(z.g, z.b));
             if (top > 1) {
                 float a = sat((top - 1) * .5f);
                 z.r = mixf(z.r / top, 1, a), z.g = mixf(z.g / top, .78f, a), z.b = mixf(z.b / top, .36f, a);

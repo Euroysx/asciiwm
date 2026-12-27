@@ -169,7 +169,6 @@ def recent():
 
 
 def read_png(path):
-    # Do not follow a replacement symlink between opening the panel and copying.
     import stat
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
         st = os.fstat(f.fileno())
@@ -317,7 +316,7 @@ def screen(display):
     """The view as you see it, with the bar, cards, dock and blur. None when that is not possible."""
     try:
         p = sp.run(['grim', *dl.one_screen(), '-'], env=display_env(display), capture_output=True, timeout=3)
-    except (OSError, sp.TimeoutExpired):  # no grim, or a hidden canvas that draws no frames
+    except (OSError, sp.TimeoutExpired):
         return None
     return p.stdout if p.returncode == 0 and whole(p.stdout) else None
 

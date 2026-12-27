@@ -1,11 +1,3 @@
-//! Listening sockets that outlast a shortage of file descriptors.
-//!
-//! An `accept` that fails for want of a descriptor leaves the connection
-//! queued, so a level-triggered listener is ready again at once: polled
-//! straight on, it would spin on the same error. Instead it rests for
-//! [`ACCEPT_BACKOFF`] and tries again, and the queued connection is served once
-//! descriptors free up.
-
 use std::cell::Cell;
 use std::io;
 use std::os::fd::AsFd;
@@ -22,12 +14,8 @@ use smithay::reexports::wayland_server::ListeningSocket;
 
 use crate::state::{ClientState, AsciiWm};
 
-/// Long enough that a shortage costs four wakeups a second, short enough that
-/// a connection queued behind it hardly notices the wait.
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(250);
 
-/// Accept errors that leave the connection queued until descriptors or memory
-/// free up.
 pub fn out_of_resources(e: &io::Error) -> bool {
     matches!(
         e.raw_os_error(),
@@ -35,10 +23,6 @@ pub fn out_of_resources(e: &io::Error) -> bool {
     )
 }
 
-/// Poll `listener` and run `accept` while a connection waits. An error
-/// `accept` returns fails the loop's dispatch, as any source error does, unless
-/// [`out_of_resources`] says the listener should rest instead; it warns once per
-/// shortage.
 pub fn insert_listener<L: AsFd + 'static>(
     handle: &LoopHandle<'static, AsciiWm>,
     name: &'static str,
@@ -47,8 +31,6 @@ pub fn insert_listener<L: AsFd + 'static>(
 ) -> Result<(), calloop::Error> {
     let token = Rc::new(Cell::new(None));
     let own_token = token.clone();
-    // Weak: a strong handle inside one of the loop's own sources would keep the
-    // loop, and every source in it, alive after the loop is dropped.
     let own_loop = handle.downgrade();
     let mut short = false;
     let source = Generic::new(listener, Interest::READ, Mode::Level);
@@ -78,8 +60,6 @@ pub fn insert_listener<L: AsFd + 'static>(
     Ok(())
 }
 
-/// Stop polling the listener behind `token` and poll it again after
-/// [`ACCEPT_BACKOFF`], retrying at that pace while registering it again fails.
 fn rest(
     handle: &LoopHandle<'static, AsciiWm>,
     name: &'static str,
@@ -94,8 +74,6 @@ fn rest(
         };
         match handle.enable(&token) {
             Ok(()) => TimeoutAction::Drop,
-            // The epoll registration can fail for want of memory or of the
-            // user's epoll watches: giving up would leave the listener deaf.
             Err(e) => {
                 if !failed {
                     tracing::error!("{name} listener: not re-enabled ({e}), retrying");
@@ -107,8 +85,6 @@ fn rest(
     });
     match rearm {
         Ok(_) => PostAction::Disable,
-        // calloop never fails a timer's insertion; were it to, spinning beats
-        // never listening again.
         Err(e) => {
             tracing::error!("{name} listener: no retry timer: {e}");
             PostAction::Continue
@@ -116,7 +92,6 @@ fn rest(
     }
 }
 
-/// Serve Wayland clients connecting on `socket`.
 pub fn listen_wayland(
     handle: &LoopHandle<'static, AsciiWm>,
     socket: ListeningSocket,

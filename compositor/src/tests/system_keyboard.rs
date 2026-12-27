@@ -1,7 +1,3 @@
-//! The system's keyboard layout for a config that names none: what clients get
-//! at start-up, what reloads keep, and the tap a modifier-pair layout switch
-//! from the system becomes.
-
 use smithay::input::keyboard::xkb;
 use smithay::utils::SERIAL_COUNTER;
 
@@ -16,7 +12,6 @@ use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, Response};
 use crate::state::{ErrorSource, capture_spawns, take_captured_spawns};
 
-/// evdev codes, the space `key_press` reports in.
 const KEY_LEFTALT: u32 = 56;
 const KEY_LEFTSHIFT: u32 = 42;
 const KEY_LEFTCTRL: u32 = 29;
@@ -33,8 +28,6 @@ fn system((layout, options): (&str, &str)) -> KeyboardLayout {
     }
 }
 
-/// A focused window under `toml` and the system's `layout`, its client's
-/// keyboard events drained.
 fn focused(toml: &str, layout: (&str, &str)) -> (Fixture, ClientId) {
     let mut f = Fixture::with_system_keyboard(config(toml), system(layout));
     f.add_output(1, (1920, 1080));
@@ -48,7 +41,6 @@ fn keymap_text(layout: &str) -> String {
     compile_keymap(layout).get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)
 }
 
-/// The keymaps `id` received since its events were last drained.
 fn keymaps(f: &mut Fixture, id: ClientId) -> Vec<String> {
     f.roundtrip(id);
     f.client(id)
@@ -73,8 +65,6 @@ fn tap_alt_shift(f: &mut Fixture) {
     key_release(f, KEY_LEFTALT);
 }
 
-/// `focused`, then locked by a second client whose lock surface holds the
-/// keyboard.
 fn locked(toml: &str, layout: (&str, &str)) -> Fixture {
     let (mut f, _) = focused(toml, layout);
     f.skip_baseline_check();
@@ -86,8 +76,6 @@ fn locked(toml: &str, layout: (&str, &str)) -> Fixture {
     f
 }
 
-/// Reloads `toml`, then drops the mode change the reload queues for the
-/// headless output, which nothing here applies and the leak check counts.
 fn reload(f: &mut Fixture, toml: &str) {
     f.state().reload_config_from_contents(toml);
     f.state().pending_mode_changes.clear();
@@ -97,8 +85,6 @@ fn reload(f: &mut Fixture, toml: &str) {
 fn a_client_gets_the_systems_layout_when_the_config_names_none() {
     let mut f = Fixture::with_system_keyboard(config(""), system(("de", "")));
     let id = f.add_client();
-    // The keyboard binds off the seat global, which shows up after the first
-    // roundtrip; the second sees the keymap that bind brings.
     f.double_roundtrip(id);
 
     assert_eq!(keymaps(&mut f, id), [keymap_text("de")]);
@@ -257,7 +243,6 @@ fn a_rejected_system_layout_leaves_no_tap_from_its_switch_option() {
     );
 }
 
-/// The taps `msg bindings` lists, as `(trigger, action)`.
 fn listed_taps(f: &mut Fixture) -> Vec<(String, String)> {
     let Ok(Response::Bindings(info)) = dispatch(Request::Bindings, f.state()) else {
         panic!("expected a Bindings reply");
@@ -339,7 +324,6 @@ fn a_reload_that_adds_an_invalid_layout_keeps_the_systems_layout_and_its_tap() {
     assert_eq!(active_layout(&mut f), 1);
 }
 
-/// A layout xkb rejects, at start-up and on every reload.
 const REJECTED_LAYOUT: &str = "[input.keyboard]\nlayout = \"nosuchlayout\"\n";
 
 const TAP_SPAWNS: &str = "[keybindings]\n\"ctrl+shift\" = \"spawn echo tap\"\n";
@@ -420,7 +404,6 @@ fn with_us_in_place_of_a_rejected_system_layout_a_rejected_reload_gives_no_syste
     assert_eq!(listed_taps(&mut f), []);
 }
 
-/// What a client is sent for `layout` with `options`.
 fn keymap_text_with(layout: &str, options: &str) -> String {
     let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
     xkb::Keymap::new_from_names(

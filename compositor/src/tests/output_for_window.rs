@@ -1,9 +1,3 @@
-//! With several displays showing the same canvas area, the display a window
-//! "is on" is the pointer's, not whichever registered first: actions that work
-//! from that display (resize-to-snap, send-to-output, activation) follow the
-//! pointer. A pinned window keeps its pin's display and a fullscreen one the
-//! display it is fullscreen on.
-
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Point, SERIAL_COUNTER};
@@ -17,8 +11,6 @@ use super::{
     window_by_app_id, window_position,
 };
 
-/// `HEADLESS-1` 1920x1080 and `HEADLESS-2` 1280x720 to its right, both parked
-/// at the canvas origin at zoom 1, so both views show the same canvas area.
 fn two_overlapping_outputs() -> (Fixture, Output, Output) {
     let mut f = Fixture::with_config(config(
         r#"
@@ -94,8 +86,6 @@ fn resize_to_snap_stops_at_the_first_displays_edge_when_the_pointer_is_on_it() {
     assert_eq!(resize_to_snap_right_width(false), 1920 - 10 - 100);
 }
 
-/// A window both displays show, sent in `dir` from the display the pointer is
-/// on; where it ends up, or `None` when it stayed.
 fn sent(pointer_on_second: bool, dir: Direction) -> Option<Point<i32, smithay::utils::Logical>> {
     let (mut f, first, second) = two_overlapping_outputs();
     let id = f.add_client();
@@ -110,8 +100,6 @@ fn sent(pointer_on_second: bool, dir: Direction) -> Option<Point<i32, smithay::u
     (after != before).then_some(after)
 }
 
-/// The second display sits to the right of the first, so from the second one
-/// the way to the first is left.
 #[test]
 fn send_to_output_works_out_its_direction_from_the_pointer_display() {
     assert!(sent(true, Direction::Left).is_some());
@@ -130,9 +118,6 @@ fn send_to_output_from_the_first_display_when_the_pointer_is_on_it() {
     );
 }
 
-/// A window the second display shows clipped at its right edge and the first
-/// shows whole; returns whether each display's camera went on a flight to it
-/// after an activation request.
 fn activated_pans(pointer_on_second: bool) -> (bool, bool) {
     let (mut f, first, second) = two_overlapping_outputs();
     let id = f.add_client();

@@ -1,11 +1,3 @@
-//! Every translation scenario again, far past the typed range: around 1e17,
-//! where the grid is 16 px, and 1e24, where it is 2^27, on both sides of zero.
-//! Nothing there has to look like the base run, but everything has to work:
-//! each scenario returns, every wait in it ends within the fixture's tick cap,
-//! the stage stays consistent, every stored number stays finite and the scene
-//! comes to rest. At 1e17 the sizes it ends with stay within two grid steps of
-//! the base run's.
-
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Size};
 
@@ -21,30 +13,16 @@ use super::translation::{
 };
 use super::{Fixture, config, map_window, park_view, window_by_app_id};
 
-/// Where the grid is 16 px.
 const PAST_THE_LIMIT: f64 = 1e17;
 
-/// Where the grid is 2^27 px, far wider than a viewport.
 const PAST_A_VIEWPORT: f64 = 1e24;
 
-/// Where the grid is about 1.8e13 px, wider than the longest step anything
-/// takes at the zoom floor.
 const PAST_EVERY_STEP: f64 = 1e29;
 
-/// Two grid steps at 1e17.
 const SIZE_SLACK: i32 = 32;
 
-/// Scenarios whose sizes at 1e17 are not held to the base run's. Their press a
-/// few px outside a window's edge lands on the 16 px grid inside the window,
-/// so the border resize never starts: borders go by the grid that far out.
 const PRESS_FINER_THAN_THE_GRID: [&str; 1] = ["resize with an anchored edge"];
 
-/// Each number stored for `f`'s outputs, pointer, elements, widgets and
-/// bookmarks that is not finite, named. That covers every output's view, its
-/// saved returns, a zoom's anchor, edge-pan and momentum velocities, and each
-/// window animation's rect. The scenarios land their motion before they
-/// return, and landing clears an anchor, an edge pan and an animation, so
-/// those show here only when one is left behind.
 fn non_finite(f: &mut Fixture) -> Vec<String> {
     let mut found = Vec::new();
     let mut check = |what: String, values: &[f64]| {
@@ -160,7 +138,6 @@ fn non_finite(f: &mut Fixture) -> Vec<String> {
     found
 }
 
-/// Whatever is still moving in `f`, named.
 fn still_moving(f: &mut Fixture) -> Vec<String> {
     let state = f.state();
     let mut moving = Vec::new();
@@ -186,10 +163,8 @@ fn still_moving(f: &mut Fixture) -> Vec<String> {
     moving
 }
 
-/// An element's name, the size it has and the size it was last configured to.
 type SizeRecord = (String, Size<i32, Logical>, Option<Size<i32, Logical>>);
 
-/// Each element's [`SizeRecord`], by name.
 fn sizes(f: &mut Fixture) -> Vec<SizeRecord> {
     let mut sizes: Vec<_> = f
         .state()
@@ -208,10 +183,6 @@ fn sizes(f: &mut Fixture) -> Vec<SizeRecord> {
     sizes
 }
 
-/// Run `case` around `origin` and report what went wrong: anything not
-/// finite once it returned and again once a settle within the tick cap
-/// returned, and anything still moving then. The stage invariants are
-/// checked on the way.
 fn sweep(case: &Case, origin: f64) -> (Fixture, Vec<String>) {
     let o = Origin::at(origin);
     let mut f = scene(case.toml, o);
@@ -230,7 +201,6 @@ fn sweep(case: &Case, origin: f64) -> (Fixture, Vec<String>) {
     (f, wrong)
 }
 
-/// Where `far` strays from `base` by more than [`SIZE_SLACK`] in a size.
 fn size_departures(name: &str, base: &[SizeRecord], far: &[SizeRecord]) -> Option<String> {
     let near = |a: Size<i32, Logical>, b: Size<i32, Logical>| {
         (a.w - b.w).abs() <= SIZE_SLACK && (a.h - b.h).abs() <= SIZE_SLACK
@@ -276,8 +246,6 @@ fn every_scenario_works_where_the_grid_is_wider_than_a_viewport() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// A session saved far out keeps nothing past the limit: the restore drops
-/// the windows and the camera, and boots as if there were none.
 #[test]
 fn a_session_saved_past_the_limit_restores_no_window_and_no_camera() {
     for origin in [
@@ -303,8 +271,6 @@ fn a_session_saved_past_the_limit_restores_no_window_and_no_camera() {
     }
 }
 
-/// A 1920x1080 output under `toml` with its camera at `camera` and `zoom`, the
-/// pointer on the view's centre.
 fn far_view(toml: &str, camera: Point<f64, Logical>, zoom: f64) -> (Fixture, Output) {
     let mut f = Fixture::with_config(config(toml));
     let output = f.add_output(1, (1920, 1080));
@@ -316,8 +282,6 @@ fn far_view(toml: &str, camera: Point<f64, Logical>, zoom: f64) -> (Fixture, Out
     (f, output)
 }
 
-/// A pan outward from a camera so far out that a step is under half a grid
-/// step changes nothing, and lands; so does a pan back.
 #[test]
 fn a_pan_where_a_step_is_finer_than_the_grid_leaves_the_camera_put() {
     let camera = Point::from((PAST_EVERY_STEP, -PAST_EVERY_STEP));
@@ -335,12 +299,6 @@ fn a_pan_where_a_step_is_finer_than_the_grid_leaves_the_camera_put() {
     }
 }
 
-/// The longest nudge and resize steps the config allows, `i32::MAX` screen
-/// px, and a pan step as long, taken outward at the zoom floor fifty times
-/// over, from the origin, from 1e12 and from a camera far out: every step
-/// lands and every number stays finite. From the origin and 1e12 the camera
-/// and the window travel the whole way; far out a step is finer than the
-/// grid, so there this only shows nothing overflows.
 #[test]
 fn many_maximum_steps_in_a_row_keep_everything_finite() {
     let toml = format!(
@@ -384,11 +342,6 @@ fn many_maximum_steps_in_a_row_keep_everything_finite() {
             let panned = f.state().camera() - camera;
             let moved = f.state().stage.position_of(&window).unwrap();
             let moved = (moved.x() - placed.x(), moved.y() - placed.y());
-            // A pan step is `i32::MAX` screen px, a thousand times that on the
-            // canvas at the zoom floor. A nudge saturates at `i32::MAX` canvas
-            // px. The first grow up stretches the window's 300 px to
-            // `i32::MAX`, moving its top edge by the difference; the rest stop
-            // there.
             let largest = f64::from(i32::MAX);
             let pan = 50.0 * largest * 1000.0;
             let nudged = 50.0 * largest;

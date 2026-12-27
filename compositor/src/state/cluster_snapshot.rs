@@ -1,7 +1,3 @@
-//! Cluster snapshots captured at drag/resize grab start: cluster membership
-//! plus per-member offsets / classifications for the motion loop. Only reads
-//! `stage`, `decorations`, and `config.snap_gap`.
-
 use asciiwm::canvas::CanvasLoc;
 use asciiwm::window_ext::WindowExt;
 use smithay::{
@@ -19,11 +15,6 @@ use crate::decorations::{DecorationKey, WindowDecoration};
 
 use super::{AsciiWm, PendingRecenter, StageWindow, SuspendedId};
 
-/// A cluster member a grab holds across motion ticks. `PointerGrab`/`TouchGrab`
-/// require `Send`, but `StageWindow` wraps a non-`Send` `Rc`, so a grab can't
-/// store one directly. `Window` and `SuspendedId` are both `Send`; the grab
-/// stores this and re-resolves it to a live `StageWindow` each tick (a member
-/// closed mid-drag simply stops resolving).
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub enum ClusterMember {
     Client(Window),
@@ -38,10 +29,6 @@ impl ClusterMember {
         }
     }
 
-    /// Resolve back to the live stage element, or `None` if it left the stage.
-    /// The `Client` arm checks *liveness* (`IsAlive`); the `Suspended` arm checks
-    /// *stage presence* — two different notions, so this can't be collapsed into
-    /// one uniform check.
     pub fn resolve(&self, stage: &asciiwm::stage::Stage<StageWindow>) -> Option<StageWindow> {
         match self {
             Self::Client(w) => {
@@ -68,13 +55,6 @@ impl From<SuspendedId> for ClusterMember {
     }
 }
 
-/// Cluster member (other than primary) captured at resize grab start.
-/// Non-shifted members are stored too so the motion-time cascade can detect
-/// post-shift overlap and pull them in.
-///
-/// `axis_x` / `axis_y` are `Some` for the *static* shift set (direct
-/// neighbors of the primary's resized edge, plus downstream cluster
-/// members). `None` means stationary unless cascade picks it up.
 pub struct ClusterResizeMember {
     pub window: ClusterMember,
     pub initial_pos: CanvasLoc,
@@ -84,39 +64,20 @@ pub struct ClusterResizeMember {
 }
 
 impl ClusterResizeMember {
-    /// A member is in the static-shift (exclude) set exactly when it has an
-    /// axis classification; stationary members stay snap targets.
     pub fn is_shifted(&self) -> bool {
         self.axis_x.is_some() || self.axis_y.is_some()
     }
 }
 
-/// Frozen-at-grab-start cluster snapshot for `ResizeGrab`.
-///
-/// `members` holds every cluster member except primary. The snap-target
-/// exclude set is the *static* shift set only (members with an axis
-/// classification, see [`ClusterResizeMember::is_shifted`]) — stationary
-/// members stay valid `snap_targets` so e.g. `A.right` can snap to a
-/// still-life neighbor; grabs resolve it live via [`Self::exclude_set`].
 pub struct ClusterResizeSnapshot {
     pub members: Vec<ClusterResizeMember>,
-    /// Sticky bonds formed during push cascade. Once `(m, n)` is bonded, `n`
-    /// tracks `m`'s leading edge ± gap unconditionally — including drag
-    /// reversal past `n`'s initial position. Vec preserves insertion order
-    /// for transitive chains (A→B before B→C). Persists until grab end.
     pub bonds: Vec<(usize, usize)>,
-    /// O(1) dedup mirror of `bonds`.
     bonds_set: HashSet<(usize, usize)>,
-    /// Primary's rect frozen at grab start, for primary-push encroachment.
     pub primary_rect: asciiwm::layout::snap::SnapRect,
-    /// Active resize edges as raw bitmask (top=1, bottom=2, left=4, right=8).
-    /// Combined with `primary_rect` + current deltas, reconstructs the
-    /// primary's current rect each frame.
     pub resize_edges: u32,
 }
 
 impl ClusterResizeSnapshot {
-    /// Empty snapshot for single-window resize (no cluster members).
     pub fn empty() -> Self {
         Self {
             members: Vec::new(),
@@ -132,9 +93,6 @@ impl ClusterResizeSnapshot {
         }
     }
 
-    /// The static-shift members resolved to live stage elements — the snap
-    /// exclude set for the active resize. Rebuilt per tick since a grab can't
-    /// hold `StageWindow`s.
     #[allow(clippy::mutable_key_type)]
     pub fn exclude_set(&self, stage: &asciiwm::stage::Stage<StageWindow>) -> HashSet<StageWindow> {
         self.members
@@ -144,18 +102,6 @@ impl ClusterResizeSnapshot {
             .collect()
     }
 
-    /// Compute shifts, reposition every affected cluster member, and re-map
-    /// the primary so it stays on top of its own cluster: to the top of the
-    /// z-order, or of the widgets for a widget. Writes go through the stage
-    /// (the map_window contract, inlined here because the grab owns this
-    /// snapshot, not `AsciiWm`). A member that moves takes its fit and fill
-    /// records and the settle it owes in `pending_recenter` along.
-    ///
-    /// Returns the members whose *live* position actually changed this call
-    /// (compared before each re-map, excluding the primary's z-raise re-map) —
-    /// the interactive-resize blur bump and the animation take-down consume
-    /// this. "Shifts non-empty" would over-report, bumping every tick of a held
-    /// cascade.
     #[allow(clippy::too_many_arguments)]
     pub fn apply_member_shifts(
         &mut self,
@@ -185,8 +131,6 @@ impl ClusterResizeSnapshot {
             if old_pos != Some(new_pos) {
                 moved.push(element.clone());
             }
-            // Delta from the position found here, not `initial_pos`: a drag
-            // re-maps from `initial_pos` every tick.
             if let Some(old) = old_pos
                 && old != new_pos
             {
@@ -211,12 +155,6 @@ impl ClusterResizeSnapshot {
         moved
     }
 
-    /// Per-member translation vector for one motion tick. Wraps
-    /// `resolve_cluster_shifts`, persisting newly-formed bonds across frames.
-    /// `stage` resolves each member's liveness: a client dies with its surface,
-    /// but a stand-in can also leave the stage mid-drag (dismissed via IPC or a
-    /// keybind, or adopted by a relaunch), so both degrade to `DEAD_RECT` rather
-    /// than ghost-push at their frozen rect.
     pub fn compute_shifts(
         &mut self,
         stage: &asciiwm::stage::Stage<StageWindow>,
@@ -233,8 +171,6 @@ impl ClusterResizeSnapshot {
         shifts
     }
 
-    /// [`Self::compute_shifts`] without recording the bonds it forms, which it
-    /// returns instead: for trying a size the grab may not take.
     pub fn resolve_shifts(
         &self,
         stage: &asciiwm::stage::Stage<StageWindow>,
@@ -244,8 +180,6 @@ impl ClusterResizeSnapshot {
     ) -> asciiwm::layout::cluster::ShiftsAndBonds {
         use asciiwm::layout::cluster::{ResizeClassification, resolve_cluster_shifts};
 
-        // Dead windows get a degenerate rect that can't overlap in cascade,
-        // preventing ghost-rect collisions from mid-drag unmaps.
         const DEAD_RECT: asciiwm::layout::snap::SnapRect = asciiwm::layout::snap::SnapRect {
             x_low: f64::MAX / 2.0,
             x_high: f64::MAX / 2.0,
@@ -266,8 +200,6 @@ impl ClusterResizeSnapshot {
             })
             .collect();
 
-        // Reconstruct primary's current rect from frozen initial + active
-        // edges + deltas, so phase 2.5 can push members.
         let mut p_cur = self.primary_rect;
         if self.resize_edges & 8 != 0 {
             p_cur.x_high += width_delta as f64;
@@ -294,18 +226,9 @@ impl ClusterResizeSnapshot {
     }
 }
 
-/// Snapshot for a move drag: each cluster member (other than primary) with its
-/// canvas offset from the primary. Members may be suspended stand-ins. The
-/// grab converts these into `Send`-safe [`ClusterMember`]s and derives the
-/// `snap_targets` exclude set from them each tick.
 pub type ClusterDragSnapshot = Vec<(StageWindow, Point<f64, Logical>)>;
 
 impl AsciiWm {
-    /// Snap target rects for all windows except `primary` and
-    /// `cluster_excludes` (latter used during multi-window cluster drags to
-    /// stop members snapping against each other). The targets are `primary`'s own
-    /// class (see [`Self::snap_rects_for_layer`]); pinned and fullscreen windows
-    /// are never snap targets (see `snap_rect_for`).
     #[allow(clippy::mutable_key_type)]
     pub fn snap_targets(
         &self,
@@ -324,13 +247,6 @@ impl AsciiWm {
         (others, self_bar, self_bw)
     }
 
-    /// The rects of the elements `primary` may align to: its own class only.
-    /// Widgets are the class `widget = "movable"` hands to the pointer, and they snap
-    /// to each other — a dragged panel docks to the bar beside it, while a widget
-    /// never magnetises to an application window and a window never magnetises to
-    /// a widget. `movable_only` narrows the list to what a drag can carry along,
-    /// which is what a *cluster* wants: an immovable widget is a fine thing to
-    /// snap to and a broken thing to be moved by one.
     pub fn snap_rects_for_layer(
         &self,
         primary: &StageWindow,
@@ -348,12 +264,6 @@ impl AsciiWm {
             .collect()
     }
 
-    /// Snap a dragged element's natural content top-left to nearby windows,
-    /// mirroring the client move-grab magnetic snap. `primary` identifies the
-    /// dragged element (its size + SSD bar + border set the snapped extent);
-    /// `excludes` is its frozen cluster, kept out of the target set. Returns the
-    /// snapped content top-left. Callers gate on `config.snap_enabled`; the
-    /// suspended and client move grabs share this so their snap is identical.
     #[allow(clippy::mutable_key_type)]
     pub(crate) fn snap_move_location(
         &self,
@@ -371,18 +281,11 @@ impl AsciiWm {
         let (others, self_bar, self_bw) = self.snap_targets(primary, excludes);
         let size = primary.geometry().size;
 
-        // Inflate self's extent by `self_bw` on each side (and the SSD bar on
-        // top) so the snap math operates on the same visible-frame coords as
-        // `others`, which `window_snap_rect` already inflated.
         let extent_x = size.w as f64 + 2.0 * self_bw as f64;
         let extent_y = size.h as f64 + self_bar as f64 + 2.0 * self_bw as f64;
         let visual_x = natural.x - self_bw as f64;
         let visual_y = natural.y - self_bar as f64 - self_bw as f64;
 
-        // Perpendicular ranges track the *visual* window, not the raw cursor:
-        // a held-snapped axis can let the cursor drift by up to break_force
-        // while the window stays pinned, which would otherwise spawn spurious
-        // corner snaps on the other axis.
         let visual_y_for_perp = snap.y.as_ref().map_or(visual_y, |s| s.snapped_pos);
         let params_x = SnapParams {
             extent: extent_x,
@@ -419,9 +322,6 @@ impl AsciiWm {
         ))
     }
 
-    /// Every snappable element with its `SnapRect`, keyed by `StageWindow` so
-    /// suspended stand-ins traverse `cluster_of` as ordinary members. Feeds
-    /// `cluster_of` at drag start; BFS needs element identity, not surface.
     #[allow(clippy::mutable_key_type)]
     pub fn all_windows_with_snap_rects(
         &self,
@@ -432,22 +332,10 @@ impl AsciiWm {
             .collect()
     }
 
-    /// Border + title-bar inflated `SnapRect` for any stage element. `None` for
-    /// widgets / pinned / fullscreen / unmapped. Pinned and fullscreen windows
-    /// live in screen space (a fullscreen window is parked at its output's
-    /// camera origin), so they have no canvas snap rect — this excludes them
-    /// from snapping, clustering, and all the viewport-relation queries built
-    /// on top of it. A suspended stand-in's rect mirrors its live window's:
-    /// body rect + `window_ssd_bar` strip + the global-default border, so other
-    /// windows snap to it exactly as they would to the window it replaced.
     pub fn snap_rect_for(&self, w: &StageWindow) -> Option<asciiwm::layout::snap::SnapRect> {
         self.snap_rect_for_with(w, false)
     }
 
-    /// [`Self::snap_rect_for`] with the widget refusal liftable, for the widget
-    /// layer's own snapping. Every other reader wants widgets absent: a relation
-    /// to something no window may move is not one worth clustering, navigating or
-    /// fitting over.
     fn snap_rect_for_with(
         &self,
         w: &StageWindow,
@@ -456,10 +344,6 @@ impl AsciiWm {
         if self.is_pinned(w) || self.is_window_fullscreen(w) {
             return None;
         }
-        // A window held back for a deferred adopt is not drawn where it sits, so
-        // it must not be snapped to, clustered with, or navigated against there
-        // either — every relation built on this rect would be a relation to
-        // something the user cannot see.
         if self.hidden_by_deferred_adopt(w) {
             return None;
         }
@@ -484,40 +368,20 @@ impl AsciiWm {
         }
     }
 
-    /// Where an element's visible frame (border + SSD title bar + content) sits
-    /// on the canvas — the *navigation* rect. Delegates to
-    /// [`Self::snap_rect_for`] (stand-ins are snap targets too); kept as a
-    /// named alias so navigation / IPC callsites read by intent.
     pub fn visual_frame_rect(&self, w: &StageWindow) -> Option<asciiwm::layout::snap::SnapRect> {
         self.snap_rect_for(w)
     }
 
-    /// Snapshot `w`'s current `SnapRect` into `stable_snap_rects`. Call on
-    /// settled events: initial map, post-unfit recenter, a deferred
-    /// adopt's reveal, the commit that settles a relaunch adopt to the size it
-    /// configured, fit/unfit-snapped cluster members. Fit/unfit primaries are
-    /// cached by those paths directly (configure not yet acked, so
-    /// `geometry().size` would be wrong here). The cached rect outlives
-    /// mid-teardown geometry changes and is consulted by
-    /// `first_spatially_related_in_history`.
     pub fn refresh_stable_snap_rect(&mut self, w: &StageWindow) {
         let Some(rect) = self.snap_rect_for(w) else {
             return;
         };
-        // A stand-in has no surface to key the cache on — and needs none: its
-        // `snap_rect_for` is always live-correct (no configure lag to outlast).
         let Some(surface) = w.wl_surface() else {
             return;
         };
         self.stable_snap_rects.insert(surface.id(), rect);
     }
 
-    /// Cache `window`'s stable snap rect at a rect it has been *configured* into
-    /// rather than one built from `geometry()`, for the paths that place a
-    /// window optimistically — a non-interactive resize, an adopt's owed-rect
-    /// payoff. Their `geometry()` is still the pre-ack size, so
-    /// [`Self::refresh_stable_snap_rect`] would pair the new position with the
-    /// old dimensions.
     pub fn cache_stable_snap_rect(
         &mut self,
         window: &Window,
@@ -533,11 +397,6 @@ impl AsciiWm {
             .insert(surface.id(), super::fit::snap_rect_at(loc, size, bar, bw));
     }
 
-    /// Cache `w`'s stable snap rect where the user moved it: at the configured
-    /// size while it owes a recenter, at the larger of configured and committed
-    /// per axis while a sized configure is unanswered (a smaller one would read
-    /// the answer as growth and the reflow would move the window), else at the
-    /// committed size. Windows `snap_rect_for` refuses and stand-ins keep none.
     pub(crate) fn cache_moved_snap_rect(&mut self, w: &StageWindow) {
         let Some(window) = w.client().filter(|_| self.snap_rect_for(w).is_some()) else {
             return;
@@ -559,14 +418,6 @@ impl AsciiWm {
         }
     }
 
-    /// Snapshot the focused element's cluster for a move drag: each member with
-    /// its canvas offset from the primary. Frozen at drag start — cluster
-    /// membership and offsets are invariant over motion / snap / cross-output
-    /// teleport. Members may include suspended stand-ins, which ride along at
-    /// their fixed offset.
-    //
-    // `StageWindow` (like `Window`) hashes on pointer identity over an
-    // interior-mutable payload; the lint's concern doesn't apply.
     #[allow(clippy::mutable_key_type)]
     pub fn cluster_snapshot_for_drag(
         &self,
@@ -590,8 +441,6 @@ impl AsciiWm {
         members
     }
 
-    /// Snapshot focused window's cluster for a resize drag, classified against
-    /// live committed geometry — what an interactive resize wants.
     pub fn cluster_snapshot_for_resize(
         &self,
         window: &StageWindow,
@@ -604,19 +453,6 @@ impl AsciiWm {
         )
     }
 
-    /// [`Self::cluster_snapshot_for_resize`] over a caller-supplied rect list, so
-    /// the fit paths can classify against the pre-op primary rect their deltas
-    /// are measured from rather than the size the client still commits.
-    ///
-    /// Three-step classification per active resize edge:
-    ///   1. **Seed**: primary's direct neighbors on that edge.
-    ///   2. **BFS expand**: through the full cluster graph, adding any
-    ///      member whose rect is *downstream* of the primary's edge
-    ///      (for Right: `m.x_low >= primary.x_high`).
-    ///   3. Off-shift-set members are stored with `axis_x/axis_y = None` so
-    ///      the motion-time cascade can still detect overlap with them.
-    //
-    // Same Arc-identity rationale as `cluster_snapshot_for_drag`.
     #[allow(clippy::mutable_key_type)]
     pub fn cluster_snapshot_for_resize_with_rects(
         &self,
@@ -631,18 +467,14 @@ impl AsciiWm {
         let gap = self.config.snap_gap;
         let full = cluster_of(window, rects, gap);
 
-        // Primary's SnapRect for downstream filter; bail empty if absent
-        // (widget, unmapped).
         let Some(primary_rect) = rects.iter().find(|(w, _)| w == window).map(|(_, r)| *r) else {
             return ClusterResizeSnapshot::empty();
         };
 
-        // Rect lookup keyed on cloned element identity — cheap.
         let rect_of: HashMap<StageWindow, SnapRect> =
             rects.iter().map(|(w, r)| (w.clone(), *r)).collect();
 
         let compute_shift_set = |side: Side| -> HashSet<StageWindow> {
-            // Step 1: direct neighbors of primary on this side.
             let mut set: HashSet<StageWindow> = HashSet::new();
             let mut queue: std::collections::VecDeque<StageWindow> =
                 std::collections::VecDeque::new();
@@ -656,7 +488,6 @@ impl AsciiWm {
                 }
             }
 
-            // Step 2: BFS the full cluster graph, adding downstream members.
             let is_downstream = |r: &SnapRect| -> bool {
                 match side {
                     Side::Right => r.x_low >= primary_rect.x_high,
@@ -709,9 +540,6 @@ impl AsciiWm {
             HashSet::new()
         };
 
-        // Members come from the FULL cluster — unshifted ones still ride
-        // along so the cascade can reach them. The static-shift (exclude) set
-        // is recovered later from each member's axis classification.
         let mut members = Vec::new();
         for m in full {
             if &m == window {
@@ -756,11 +584,6 @@ impl AsciiWm {
     }
 }
 
-/// `(surface, snap_rect)` for one window. Y-low includes title-bar height
-/// for SSD windows; the rect is inflated by border_width on all four sides
-/// so snap/cluster math operates on the visible footprint. `None` for
-/// unmapped / surfaceless windows, and for widgets unless `widgets` is set
-/// (the widget layer's own snapping, [`AsciiWm::snap_rects_for_layer`]).
 fn window_snap_rect(
     stage: &asciiwm::stage::Stage<crate::state::StageWindow>,
     decorations: &HashMap<DecorationKey, WindowDecoration>,
@@ -817,8 +640,6 @@ mod tests {
         )))
     }
 
-    /// A single member shifted along the right edge; primary parked far away so
-    /// no primary-push interferes with the phase-1 static shift.
     fn snapshot_with_shifted_member(id: u64) -> ClusterResizeSnapshot {
         let mut snap = ClusterResizeSnapshot::empty();
         snap.members.push(ClusterResizeMember {
@@ -845,8 +666,6 @@ mod tests {
 
     #[test]
     fn dismissed_standin_member_degrades_to_dead_rect() {
-        // Alive: the stand-in is on the stage, so its Right-axis classification
-        // yields the static shift.
         let mut stage: Stage<StageWindow> = Stage::new();
         stage.map(stand_in(1), (0, 0));
         let shifts = snapshot_with_shifted_member(1).compute_shifts(&stage, 100, 0, 8.0);
@@ -856,8 +675,6 @@ mod tests {
             "a live member takes its edge-delta shift"
         );
 
-        // Dismissed mid-drag: no stage entry, so liveness resolves false and the
-        // member drops to `DEAD_RECT` with no axis — no shift, no ghost push.
         let empty: Stage<StageWindow> = Stage::new();
         let shifts = snapshot_with_shifted_member(1).compute_shifts(&empty, 100, 0, 8.0);
         assert!(

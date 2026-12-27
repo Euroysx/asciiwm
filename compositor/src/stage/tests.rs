@@ -18,8 +18,6 @@ fn z_labels(stage: &Stage<TestWindow>) -> Vec<u64> {
     stage.windows().map(|w| w.label()).collect()
 }
 
-/// Step the cycle with focus where the history says it is (the head) — the
-/// ordinary case, as opposed to focus parked on a window the history skips.
 fn cycle_step(stage: &mut Stage<TestWindow>, backward: bool) -> Option<TestWindow> {
     let focused = stage.focus_history().first().cloned();
     stage.cycle_step(backward, focused.as_ref())
@@ -68,8 +66,6 @@ fn remapping_a_widget_raises_it_among_the_widgets_only() {
 #[test]
 fn entries_mirror_windows_with_position_and_pin() {
     let (mut stage, windows) = stage_with(4);
-    // Z-order that differs from creation order, so a reordering accessor can't
-    // pass by accident.
     stage.raise(&windows[1]);
     stage.set_pin(
         &windows[2],
@@ -93,7 +89,6 @@ fn entries_mirror_windows_with_position_and_pin() {
         assert_eq!(Some(e.position), stage.position_of(e.window));
         assert_eq!(e.pinned, stage.is_pinned(e.window));
     }
-    // The pin actually reached an entry, so the check above isn't all-false.
     assert!(stage.entries().any(|e| e.pinned));
 }
 
@@ -104,7 +99,6 @@ fn map_assigns_stable_unique_ids() {
     let id1 = stage.id_of(&windows[1]).unwrap();
     assert_ne!(id0, id1);
 
-    // Remapping keeps the id; a fresh window gets a new one.
     stage.map(windows[0].clone(), (5, 5));
     assert_eq!(stage.id_of(&windows[0]), Some(id0));
     let w = TestWindow::new(99);
@@ -122,14 +116,11 @@ fn window_by_id_looks_up_by_stable_id() {
     assert_eq!(stage.window_by_id(id1), Some(&windows[1]));
     assert_eq!(stage.window_by_id(ElementId(999)), None);
 
-    // Ids survive a raise and a re-map (position change).
     stage.raise(&windows[0]);
     stage.map(windows[1].clone(), (7, 7));
     assert_eq!(stage.window_by_id(id0), Some(&windows[0]));
     assert_eq!(stage.window_by_id(id1), Some(&windows[1]));
 
-    // A remapped window (removed, then mapped again) gets a fresh id, and the
-    // old id no longer resolves.
     stage.remove(&windows[0]);
     stage.map(windows[0].clone(), (0, 0));
     let new_id = stage.id_of(&windows[0]).unwrap();
@@ -155,7 +146,6 @@ fn remove_purges_everywhere_and_clamps_cycle() {
     for w in &windows {
         stage.push_focus(w);
     }
-    // History (MRU): [2, 1, 0]. Point the cycle at the last entry.
     cycle_step(&mut stage, false);
     cycle_step(&mut stage, false);
     assert_eq!(stage.cycle_state(), Some(2));
@@ -171,7 +161,6 @@ fn remove_purges_everywhere_and_clamps_cycle() {
     assert!(!stage.contains(&windows[0]));
     assert!(!stage.focus_history().contains(&windows[0]));
     assert!(stage.fullscreen_on("DP-1").is_none());
-    // Cycle index clamped into the shrunk history.
     assert_eq!(stage.cycle_state(), Some(1));
     stage.verify_invariants();
 }
@@ -205,7 +194,6 @@ fn cycle_first_step_goes_to_previous_window() {
     for w in &windows {
         stage.push_focus(w);
     }
-    // History: [2, 1, 0]; first Tab jumps to index 1.
     let target = cycle_step(&mut stage, false).unwrap();
     assert_eq!(target.label(), 1);
     assert_eq!(stage.cycle_state(), Some(1));
@@ -213,7 +201,6 @@ fn cycle_first_step_goes_to_previous_window() {
     let target = cycle_step(&mut stage, false).unwrap();
     assert_eq!(target.label(), 0);
 
-    // Wraps around.
     let target = cycle_step(&mut stage, false).unwrap();
     assert_eq!(target.label(), 2);
 }
@@ -223,8 +210,6 @@ fn cycle_from_a_window_outside_the_history_starts_at_its_head() {
     let (mut stage, windows) = stage_with(3);
     stage.push_focus(&windows[0]);
     stage.push_focus(&windows[1]);
-    // History: [1, 0]. Focus sits on a pinned window, which never enters it, so
-    // the head is the window to go back to — not one to step over.
     stage.set_pin(
         &windows[2],
         PinnedSite {
@@ -243,8 +228,6 @@ fn cycle_from_a_window_at_the_history_head_steps_past_it() {
     for w in &windows {
         stage.push_focus(w);
     }
-    // History: [2, 1, 0] with focus on the head — a modal dialog over window 2
-    // resolves to window 2 (`cycle_anchor`), so Tab must still step past it.
     let target = stage.cycle_step(false, Some(&windows[2])).unwrap();
     assert_eq!(target.label(), 1);
 }
@@ -255,8 +238,6 @@ fn cycle_backward_wraps_to_oldest() {
     for w in &windows {
         stage.push_focus(w);
     }
-    // History: [2, 1, 0]; the first step with no cycle state is always
-    // index 1, regardless of direction.
     let target = cycle_step(&mut stage, true).unwrap();
     assert_eq!(target.label(), 1);
     let target = cycle_step(&mut stage, true).unwrap();
@@ -269,7 +250,6 @@ fn cycle_skips_fullscreen_windows() {
     for w in &windows {
         stage.push_focus(w);
     }
-    // History: [2, 1, 0]. Fullscreen the would-be first target (index 1).
     stage.set_fullscreen(
         "DP-1",
         windows[1].clone(),
@@ -309,7 +289,7 @@ fn end_cycle_commits_selection_to_front() {
         stage.push_focus(w);
     }
     cycle_step(&mut stage, false);
-    cycle_step(&mut stage, false); // now pointing at label 0 (index 2)
+    cycle_step(&mut stage, false);
     stage.end_cycle();
     assert_eq!(stage.cycle_state(), None);
     let labels: Vec<u64> = stage.focus_history().iter().map(|w| w.label()).collect();
@@ -334,10 +314,8 @@ fn drop_from_focus_history_clamps_cycle_index() {
         stage.push_focus(w);
     }
     cycle_step(&mut stage, false);
-    // Pin-style removal: an in-bounds index survives...
     stage.drop_from_focus_history(&windows[2]);
     assert_eq!(stage.cycle_state(), Some(1));
-    // ...and one pushed out of bounds clamps instead of going stale.
     stage.drop_from_focus_history(&windows[0]);
     assert_eq!(stage.cycle_state(), Some(0));
     stage.verify_invariants();
@@ -349,7 +327,6 @@ fn raise_with_children_stacks_child_directly_above_parent() {
     windows[1].set_parent(Some(windows[0].clone()));
     windows[2].set_parent(Some(windows[1].clone()));
 
-    // Raise unrelated 3 on top first, then raise 0's subtree.
     stage.raise(&windows[3]);
     stage.raise_with_children(&windows[0]);
     assert_eq!(z_labels(&stage), vec![3, 0, 1, 2]);
@@ -361,7 +338,6 @@ fn raise_with_children_leaves_unrelated_windows_alone() {
     let (mut stage, windows) = stage_with(3);
     windows[2].set_parent(Some(windows[0].clone()));
     stage.raise_with_children(&windows[0]);
-    // 1 keeps its slot below the raised subtree.
     assert_eq!(z_labels(&stage), vec![1, 0, 2]);
 }
 
@@ -369,7 +345,7 @@ fn raise_with_children_leaves_unrelated_windows_alone() {
 fn enforce_stacking_pushes_widgets_down_and_fullscreen_up() {
     let (mut stage, windows) = stage_with(4);
     windows[0].set_widget(true);
-    stage.raise(&windows[0]); // widget on top: [1, 2, 3, 0]
+    stage.raise(&windows[0]);
     stage.set_fullscreen(
         "DP-1",
         windows[1].clone(),
@@ -378,7 +354,6 @@ fn enforce_stacking_pushes_widgets_down_and_fullscreen_up() {
     );
 
     stage.enforce_stacking();
-    // Non-widgets keep relative order above the widget; fullscreen on top.
     assert_eq!(z_labels(&stage), vec![0, 2, 3, 1]);
     stage.verify_invariants();
 }
@@ -480,7 +455,6 @@ fn retain_alive_drops_dead_windows_but_keeps_history() {
     stage.retain_alive();
     assert!(!stage.contains(&windows[0]));
     assert!(stage.contains(&windows[1]));
-    // Mirrors Space::refresh: history cleanup belongs to the destroy handlers.
     assert_eq!(stage.focus_history().len(), 1);
     stage.verify_invariants();
 }
@@ -496,7 +470,6 @@ fn replace_preserves_index_id_and_entry_state() {
     let new = TestWindow::new_suspended(99);
     stage.replace(old, new.clone());
 
-    // Same z-slot (index 1), same ElementId, per-entry state carried over.
     assert_eq!(z_labels(&stage), vec![0, 99, 2]);
     assert_eq!(stage.id_of(&new), Some(id));
     assert!(!stage.contains(old));
@@ -519,15 +492,13 @@ fn replace_ignores_unknown_window() {
 #[test]
 fn suspended_element_survives_retain_alive() {
     let (mut stage, windows) = stage_with(2);
-    // Convert window 0 in place; its former client then dies.
     let suspended = TestWindow::new_suspended(99);
     stage.replace(&windows[0], suspended.clone());
     windows[0].kill();
-    suspended.kill(); // the backing "client" is gone...
+    suspended.kill();
 
     stage.retain_alive();
 
-    // ...but a suspended element stays alive until dismissed (removed).
     assert!(stage.contains(&suspended));
     assert!(stage.contains(&windows[1]));
     stage.verify_invariants();
@@ -535,8 +506,6 @@ fn suspended_element_survives_retain_alive() {
 
 #[test]
 fn adoption_compound_keeps_slot_and_discards_fresh_id() {
-    // By relaunch time the new client already owns a fresh stage entry, so
-    // adoption is remove-the-fresh-entry + replace-the-suspended-one.
     let (mut stage, windows) = stage_with(3);
     let suspended = TestWindow::new_suspended(9);
     stage.replace(&windows[1], suspended.clone());
@@ -549,8 +518,6 @@ fn adoption_compound_keeps_slot_and_discards_fresh_id() {
     stage.remove(&fresh);
     stage.replace(&suspended, fresh.clone());
 
-    // The adopted window takes the suspended slot, id, and position; the
-    // fresh entry's id is gone for good (ids are never reused).
     assert_eq!(z_labels(&stage), vec![0, 10, 2]);
     assert_eq!(stage.id_of(&fresh), Some(id));
     assert_eq!(stage.position_of(&fresh), Some(CanvasLoc::from((10, 0))));
@@ -575,7 +542,6 @@ fn remove_from_history_matching_clamps_cycle() {
 
 #[test]
 fn raise_lifts_only_own_children() {
-    // 0 has child 1; 2 is unrelated.
     let w: Vec<TestWindow> = (0..3).map(TestWindow::new).collect();
     w[1].set_parent(Some(w[0].clone()));
     let order = subtree_raise_order(&w, &w[0], |c, p| c.is_child_of(p));
@@ -586,7 +552,6 @@ fn raise_lifts_only_own_children() {
 
 #[test]
 fn raise_follows_nested_modal_chain() {
-    // 0 -> 1 -> 2 (dialog of a dialog), plus unrelated 3.
     let w: Vec<TestWindow> = (0..4).map(TestWindow::new).collect();
     w[1].set_parent(Some(w[0].clone()));
     w[2].set_parent(Some(w[1].clone()));
@@ -596,7 +561,6 @@ fn raise_follows_nested_modal_chain() {
 
 #[test]
 fn raise_terminates_on_cyclic_parents() {
-    // 0 and 1 claim each other as parent; must not loop forever.
     let w: Vec<TestWindow> = (0..2).map(TestWindow::new).collect();
     w[0].set_parent(Some(w[1].clone()));
     w[1].set_parent(Some(w[0].clone()));
@@ -608,11 +572,6 @@ fn labels(order: &[TestWindow]) -> Vec<u64> {
     order.iter().map(|w| w.label()).collect()
 }
 
-/// Randomized op-sequence harness. Each op mirrors the sequence of stage
-/// calls a `AsciiWm` entry point performs (new_toplevel, toplevel_destroyed,
-/// raise_and_focus, fullscreen enter/exit, fit toggle, MRU cycle, cluster
-/// move/resize); `verify_invariants` runs after every op. Cluster ops drive
-/// the real `cluster_of` / `adjacent_side` / `resolve_cluster_shifts`.
 mod harness {
     use proptest::prelude::*;
     use smithay::utils::{Logical, Point, Size};
@@ -628,11 +587,8 @@ mod harness {
 
     const OUTPUTS: [&str; 3] = ["OUT-0", "OUT-1", "OUT-2"];
     const GAP: f64 = 6.0;
-    /// Further from zero than any op sequence moves a window.
     const NEAR_BASE: f64 = 1e6;
-    /// Where the grid is 1.2e-4 px and where it is half a pixel.
     const FAR_OFFSETS: [f64; 2] = [1e12, 4e15];
-    /// Matches `adjacent_side`'s tolerance.
     const EPS: f64 = 1.0;
 
     #[derive(Debug, Clone)]
@@ -783,30 +739,16 @@ mod harness {
 
     struct Sim {
         stage: Stage<TestWindow>,
-        /// Every window ever created, including closed/crashed ones.
         windows: Vec<TestWindow>,
-        /// The keyboard-focused window; tracked separately since not every
-        /// focus target enters the history.
         focused: Option<TestWindow>,
-        /// Expected pre-fit size per window label, for the restore assertion.
         fit_expect: HashMap<u64, Size<i32, Logical>>,
-        /// Pin site saved when a pinned window fullscreens, restored on exit —
-        /// the model of `FullscreenReturn::pinned`.
         pin_return: HashMap<String, PinnedSite>,
         next_label: u64,
-        /// Live space outputs, mirroring the udev output registry.
         live: Vec<String>,
-        /// The single virtual placeholder kept when the last output is
-        /// removed (production's `disconnected_outputs`); pins/fullscreen may
-        /// still target it.
         placeholder: Option<String>,
-        /// Where the ops' canvas origin sits: every absolute coordinate an op
-        /// names, and the viewport it stands in for, is taken from here.
         base: CanvasLoc,
     }
 
-    /// Plain window footprint (no SSD bar / border in the model). Suspended
-    /// elements never snap or join clusters.
     fn rect_of(stage: &Stage<TestWindow>, w: &TestWindow) -> Option<SnapRect> {
         if w.is_widget() || w.is_suspended() || stage.is_fullscreen(w) || stage.is_pinned(w) {
             return None;
@@ -835,7 +777,6 @@ mod harness {
             && b.y_low < a.y_high - EPS
     }
 
-    /// Mirrors the modal walk in `AsciiWm::cycle_anchor`.
     fn cycle_anchor(focused: &TestWindow) -> TestWindow {
         let mut window = focused.clone();
         for _ in 0..10 {
@@ -848,10 +789,6 @@ mod harness {
         window
     }
 
-    /// True when following parent links from `w` loops back onto itself.
-    /// `subtree_raise_order` tolerates such cycles by construction, but
-    /// "child above parent" is unsatisfiable inside one, so the stacking
-    /// assertion skips cycle members.
     fn in_parent_cycle(w: &TestWindow) -> bool {
         let mut seen = vec![w.clone()];
         let mut cur = w.clone();
@@ -865,7 +802,6 @@ mod harness {
         false
     }
 
-    /// Innermost modal descendant, mirroring `AsciiWm::topmost_modal_child`.
     fn topmost_modal_child(stage: &Stage<TestWindow>, w: &TestWindow) -> Option<TestWindow> {
         let mut current = w.clone();
         for _ in 0..10 {
@@ -887,7 +823,6 @@ mod harness {
             Self::at(0.0)
         }
 
-        /// A sim whose canvas origin sits at `(base, base)`.
         fn at(base: f64) -> Self {
             Sim {
                 stage: Stage::new(),
@@ -902,9 +837,6 @@ mod harness {
             }
         }
 
-        /// Everything the ops left on the stage and in the sim, each canvas
-        /// position read from the base, so a sim far out can be held to one
-        /// near the origin.
         fn seen_from_base(&self) -> Vec<String> {
             let base = self.base;
             let label = |w: &TestWindow| w.label();
@@ -963,9 +895,6 @@ mod harness {
             seen
         }
 
-        /// The output-choosing ops' equivalent of `space.outputs()`: the live
-        /// outputs plus the single virtual placeholder (itself a normal space
-        /// output that fullscreen/pin may target).
         fn output_at(&self, sel: usize) -> String {
             let mut outs: Vec<&String> = self.live.iter().collect();
             if let Some(ph) = &self.placeholder {
@@ -974,12 +903,6 @@ mod harness {
             outs[sel % outs.len()].clone()
         }
 
-        /// Rebind every pin whose home output is no longer live to `to`,
-        /// keeping `screen_pos` (the harness has no output sizes to clamp
-        /// against). Mirrors `reassign_orphaned_pinned`: also rebinds pins
-        /// suspended in fullscreen (`pin_return`, modeling
-        /// `FullscreenReturn::pinned`), since a window pinned to output A but
-        /// fullscreened on B would otherwise restore onto the dead A.
         fn reassign_orphaned_pinned(&mut self, to: &str) {
             let live = self.live.clone();
             let orphans: Vec<(TestWindow, PinnedSite)> = self
@@ -1003,9 +926,6 @@ mod harness {
             }
         }
 
-        /// Every output referenced by a fullscreen entry or a pin site must
-        /// still be a live output or the virtual placeholder — output
-        /// teardown/connect never strands stage state on a gone output.
         fn verify_outputs(&self) {
             let mapped = |name: &str| {
                 self.live.iter().any(|o| o == name) || self.placeholder.as_deref() == Some(name)
@@ -1032,8 +952,6 @@ mod harness {
             }
         }
 
-        /// Suspended elements never hold fullscreen or pin membership and
-        /// never enter the MRU history (the pinned-window pattern).
         fn verify_suspended(&self) {
             for w in self.stage.windows() {
                 if w.is_suspended() {
@@ -1055,15 +973,10 @@ mod harness {
             (!self.windows.is_empty()).then(|| self.windows[idx % self.windows.len()].clone())
         }
 
-        /// Mirrors `AsciiWm::raise_and_focus` + the `focus_changed` history push.
-        /// Returns the window pushed to the MRU, if any.
         fn raise_and_focus(&mut self, w: &TestWindow) -> Option<TestWindow> {
             let order = self.stage.raise_with_children(w);
             self.stage.enforce_stacking();
 
-            // The modal-dialog stacking guard: within the raised subtree, every
-            // child sits above its own parent (fullscreen/widget re-stacking
-            // exempted).
             let z: Vec<TestWindow> = self.stage.windows().cloned().collect();
             let idx_of = |x: &TestWindow| z.iter().position(|y| y == x);
             for child in &order {
@@ -1084,13 +997,6 @@ mod harness {
             self.push_focus_as_focus_changed_would(w)
         }
 
-        /// Mirror of the `focus_changed` → `update_focus_history` chain. Pushes
-        /// to the real stage and returns the pushed window, if any; keyboard
-        /// focus (the cycle anchor) moves regardless of push eligibility.
-        ///
-        /// Focus-*change* gating is not modeled — the real chain only pushes
-        /// when keyboard focus actually changes — but the push is idempotent
-        /// at the MRU head, so the difference is unobservable here.
         fn push_focus_as_focus_changed_would(&mut self, w: &TestWindow) -> Option<TestWindow> {
             let focused = topmost_modal_child(&self.stage, w).unwrap_or_else(|| w.clone());
             let eligible = self.stage.cycle_state().is_none()
@@ -1106,23 +1012,17 @@ mod harness {
             pushed
         }
 
-        /// A dead window loses focus; production then refocuses the history
-        /// head, which is where a fresh cycle starts from anyway.
         fn clear_focus_if(&mut self, dead: &TestWindow) {
             if self.focused.as_ref() == Some(dead) {
                 self.focused = None;
             }
         }
 
-        /// Mirrors `AsciiWm::exit_fullscreen_on`'s stage half, including the
-        /// pin restore and the pinned-loc sync that follows.
         fn exit_fullscreen(&mut self, output: &str) {
             if let Some(entry) = self.stage.take_fullscreen(output) {
                 entry.window.exit_fullscreen_configure(entry.saved_size);
                 self.stage.map(entry.window.clone(), entry.saved_location);
                 if let Some(site) = self.pin_return.remove(output) {
-                    // The window may have entered the MRU while fullscreen;
-                    // re-pinning takes it back out (as the exit path does).
                     self.stage.drop_from_focus_history(&entry.window);
                     self.stage.set_pin(&entry.window, site);
                     self.sync_pinned();
@@ -1130,8 +1030,6 @@ mod harness {
             }
         }
 
-        /// Mirrors `sync_pinned_locs`: re-anchor every pinned window's position
-        /// in place, leaving the z-order alone.
         fn sync_pinned(&mut self) {
             let pinned: Vec<TestWindow> = self
                 .stage
@@ -1146,13 +1044,6 @@ mod harness {
             }
         }
 
-        /// Drive the real `place_auto` for a new window and assert its
-        /// contract: overlap-free against every obstacle rect (ineligible
-        /// windows included) and snap-adjacent to the anchor's cluster.
-        /// Deliberately wider than production's `place_adjacent_to`, which
-        /// drops ineligible windows from the obstacle list entirely — kept
-        /// here to exercise that half of the interface. Falls back to
-        /// `(vx, vy)` when there's no eligible anchor or no fit.
         #[allow(clippy::mutable_key_type)]
         fn auto_place(&self, new_w: i32, new_h: i32, vx: i32, vy: i32) -> CanvasLoc {
             let view = self.base + Point::from((vx, vy));
@@ -1221,8 +1112,6 @@ mod harness {
                 y_low: py,
                 y_high: py + new_h as f64,
             };
-            // place_auto's forbidden-interval logic must clear the new frame
-            // of every obstacle, not just its own cluster.
             for r in &rects {
                 let obstacle = SnapRect {
                     x_low: r.x,
@@ -1245,9 +1134,6 @@ mod harness {
             CanvasLoc::rounded(Point::from((px, py)))
         }
 
-        // TestWindow hashes by Rc pointer identity (stable under interior
-        // mutation), so clippy's mutable-key-type lint is a false positive —
-        // same rationale as production's smithay::Window keys.
         #[allow(clippy::mutable_key_type)]
         fn apply(&mut self, op: &Op) {
             match op {
@@ -1255,8 +1141,6 @@ mod harness {
                     let win = TestWindow::new(self.next_label);
                     self.next_label += 1;
                     win.set_size(Size::from((*w, *h)));
-                    // new_toplevel: map + raise + enforce; focus comes later
-                    // (first commit), modeled by RaiseAndFocus ops.
                     self.stage
                         .map(win.clone(), self.base + Point::from((*x, *y)));
                     self.stage.raise(&win);
@@ -1264,8 +1148,6 @@ mod harness {
                     self.windows.push(win);
                 }
                 Op::MapNewAutoPlaced { w, h, vx, vy } => {
-                    // new_toplevel with placement = "auto": place adjacent to
-                    // the focused window's cluster via the real place_auto.
                     let win = TestWindow::new(self.next_label);
                     self.next_label += 1;
                     win.set_size(Size::from((*w, *h)));
@@ -1277,9 +1159,6 @@ mod harness {
                 }
                 Op::CloseWindow { idx } => {
                     let Some(w) = self.pick(*idx) else { return };
-                    // toplevel_destroyed: fullscreen teardown first, then
-                    // unmap. The whole return payload is consumed — including
-                    // a saved pin site, which dies with the window.
                     if let Some(out) = self.stage.fullscreen_output_of(&w).map(str::to_owned) {
                         self.stage.take_fullscreen(&out);
                         self.pin_return.remove(&out);
@@ -1290,10 +1169,6 @@ mod harness {
                     self.clear_focus_if(&w);
                 }
                 Op::CrashWindow { idx } => {
-                    // Crash path: the destroy handlers purge the history and
-                    // reap any fullscreen entry the dead window left behind;
-                    // Space::refresh (mirrored by retain_alive) drops the
-                    // window from the z-order.
                     let Some(w) = self.pick(*idx) else { return };
                     w.kill();
                     self.stage.remove_from_history_matching(|x| x == &w);
@@ -1308,8 +1183,6 @@ mod harness {
                         .cloned()
                         .collect();
                     self.stage.retain_alive();
-                    // The idle-tick sweep must never cull a suspended entry —
-                    // they have no surface to die and leave only on dismissal.
                     for s in &suspended_before {
                         assert!(
                             self.stage.contains(s),
@@ -1319,10 +1192,6 @@ mod harness {
                     self.clear_focus_if(&w);
                 }
                 Op::Replace { idx } => {
-                    // Models the suspend conversion: client torn down, its slot
-                    // replaced in place by a surfaceless element. `replace`
-                    // doesn't touch focus-history/fullscreen, so we clear those
-                    // first, mirroring the real caller's responsibility.
                     let Some(old) = self.pick(*idx) else { return };
                     if !self.stage.contains(&old) || old.is_suspended() {
                         return;
@@ -1360,11 +1229,6 @@ mod harness {
                     assert!(!self.stage.contains(&old), "old element survived replace");
                 }
                 Op::AdoptRelaunch { idx } => {
-                    // Compound adoption: by relaunch time the new client
-                    // already owns a fresh stage entry (mapped at
-                    // new_toplevel), so a bare replace would duplicate it.
-                    // Adopt = remove the fresh entry (its id is discarded),
-                    // then replace the suspended one in place.
                     let suspended: Vec<TestWindow> = self
                         .stage
                         .windows()
@@ -1408,8 +1272,6 @@ mod harness {
                     );
                 }
                 Op::DismissSuspended { idx } => {
-                    // Closing a suspended window dismisses it — plain removal,
-                    // the only way a suspended entry leaves the stage.
                     let suspended: Vec<TestWindow> = self
                         .stage
                         .windows()
@@ -1424,7 +1286,6 @@ mod harness {
                     self.clear_focus_if(&target);
                 }
                 Op::SetParent { child, parent } => {
-                    // Suspended elements carry no xdg parent links.
                     let (Some(c), Some(p)) = (self.pick(*child), self.pick(*parent)) else {
                         return;
                     };
@@ -1433,9 +1294,6 @@ mod harness {
                     }
                 }
                 Op::MakeWidget { idx } => {
-                    // Widget rule applied on first commit: drop from history,
-                    // re-assert stacking. Rules need a surface — suspended
-                    // elements can't become widgets.
                     let Some(w) = self.pick(*idx) else { return };
                     if w.is_suspended() {
                         return;
@@ -1459,11 +1317,6 @@ mod harness {
                     self.raise_and_focus(&w.clone());
                 }
                 Op::HoverFocus { idx } => {
-                    // maybe_hover_focus (focus-follows-mouse): sloppy focus that
-                    // never raises. idx is the hit-test result — "this window
-                    // is under the cursor" — because the harness models focus
-                    // policy, not canvas geometry. The only push Op that
-                    // leaves the z-stack untouched outside cycling.
                     let Some(w) = self.pick(*idx) else { return };
                     if !self.stage.contains(&w) || w.is_widget() {
                         return;
@@ -1483,10 +1336,6 @@ mod harness {
                     );
                 }
                 Op::ClickFocus { idx } => {
-                    // on_pointer_button click-to-focus: unlike HoverFocus, this
-                    // raises the target to z-top in addition to pushing the MRU.
-                    // A widget click is focus-only: keyboard focus (the cycle
-                    // anchor) moves, but there is no raise and no MRU entry.
                     let Some(w) = self.pick(*idx) else { return };
                     if !self.stage.contains(&w) {
                         return;
@@ -1502,9 +1351,6 @@ mod harness {
                             Some(&target),
                             "click-focus left the clicked window off the MRU head"
                         ),
-                        // The raise machinery (subtree raise, enforce_stacking,
-                        // pinned re-sync) must not touch the history when the
-                        // target is ineligible for a push.
                         None => assert_eq!(
                             history_before,
                             self.stage.focus_history().to_vec(),
@@ -1513,7 +1359,6 @@ mod harness {
                     }
                 }
                 Op::MoveWindow { idx, dx, dy } => {
-                    // NudgeWindow: canvas windows only.
                     let Some(w) = self.pick(*idx) else { return };
                     if w.is_widget()
                         || w.is_suspended()
@@ -1532,8 +1377,6 @@ mod harness {
                     anchor,
                     side_sel,
                 } => {
-                    // Place `idx` flush against `anchor` with the snap gap, as
-                    // a drag-snap would — this is what forms clusters.
                     let (Some(w), Some(a)) = (self.pick(*idx), self.pick(*anchor)) else {
                         return;
                     };
@@ -1554,7 +1397,6 @@ mod harness {
                     let size = StageElement::size(&w);
                     let side = [Side::Right, Side::Left, Side::Bottom, Side::Top][side_sel % 4];
                     let (w_f, h_f) = (f64::from(size.w), f64::from(size.h));
-                    // Whole edges and a whole gap: every sum is whole.
                     let pos = match side {
                         Side::Right => (anchor_rect.x_high + GAP, anchor_rect.y_low),
                         Side::Left => (anchor_rect.x_low - GAP - w_f, anchor_rect.y_low),
@@ -1566,8 +1408,6 @@ mod harness {
                 Op::Cycle { backward } => {
                     let focused = self.focused.clone();
                     if let Some(target) = self.stage.cycle_step(*backward, focused.as_ref()) {
-                        // navigate_to_window → raise_and_focus; the history
-                        // push is skipped while cycling (focus_changed guard).
                         self.raise_and_focus(&target);
                     }
                 }
@@ -1579,7 +1419,6 @@ mod harness {
                         return;
                     }
                     let key = self.output_at(*output);
-                    // Idempotent re-assert keeps the existing saved geometry.
                     if self
                         .stage
                         .fullscreen_on(&key)
@@ -1596,9 +1435,6 @@ mod harness {
                     if self.stage.fullscreen_on(&key).is_some() {
                         self.exit_fullscreen(&key);
                     }
-                    // The real fit/fill arms read the size last *configured*;
-                    // this harness has no pending-configure state to model, so
-                    // it stands in with the committed size and covers fit only.
                     let saved_size = if self.stage.is_fit(&w) {
                         StageElement::size(&w)
                     } else {
@@ -1607,7 +1443,6 @@ mod harness {
                             .unwrap_or_else(|| StageElement::size(&w))
                     };
                     let saved_location = self.stage.position_of(&w).unwrap_or(self.base);
-                    // Unpin into fullscreen; the exit restores the site.
                     if let Some(site) = self.stage.take_pin(&w) {
                         self.pin_return.insert(key.clone(), site);
                     }
@@ -1624,10 +1459,6 @@ mod harness {
                 }
                 Op::ToggleFit { idx } => {
                     let Some(w) = self.pick(*idx) else { return };
-                    // Models the keybinding path, which filters fullscreen
-                    // windows out. The client-initiated maximize path has no
-                    // such guard — a quirk this harness deliberately does
-                    // not cover.
                     if w.is_widget()
                         || w.is_suspended()
                         || self.stage.is_fullscreen(&w)
@@ -1641,8 +1472,6 @@ mod harness {
                     };
                     if self.stage.is_fit(&w) {
                         let saved = self.stage.take_fit_saved_size(&w).unwrap();
-                        // The pre-fit-restore guarantee: unfit configures the
-                        // exact size saved when the window was fit.
                         assert_eq!(
                             Some(saved),
                             self.fit_expect.remove(&w.label()),
@@ -1663,9 +1492,6 @@ mod harness {
                     }
                 }
                 Op::ToggleFillMembership { idx } => {
-                    // Fill's geometry lives in AsciiWm, not the stage; here we
-                    // only exercise the membership field so verify_invariants
-                    // covers it. Same eligibility as the keybinding path.
                     let Some(w) = self.pick(*idx) else { return };
                     if w.is_widget()
                         || self.stage.is_fullscreen(&w)
@@ -1678,17 +1504,10 @@ mod harness {
                         self.stage.take_fill_saved(&w);
                     } else {
                         let pos = self.stage.position_of(&w).unwrap_or(self.base);
-                        // A fill on a fit window inherits its pre-fit size and
-                        // clears the fit, so `Op::ToggleFit`'s pre-fit-restore
-                        // assertion must stop expecting a saved size here.
                         let size = self
                             .stage
                             .fit_saved(&w)
                             .map_or_else(|| StageElement::size(&w), |saved| saved.size);
-                        // There is no camera or output in the harness, so the
-                        // viewport rect and its output name are stand-ins: any
-                        // non-degenerate rect satisfies the invariant, and this
-                        // fill leaves the window where it already sits.
                         self.stage.set_fill(
                             &w,
                             size,
@@ -1710,14 +1529,10 @@ mod harness {
                     }
                 }
                 Op::ResizeGrabEnd { idx, w: nw, h: nh } => {
-                    // End of a user resize: fit cleared at grab start, size
-                    // committed, restore size anchored to the user's choice.
                     let Some(w) = self.pick(*idx) else { return };
                     if !self.stage.contains(&w) {
                         return;
                     }
-                    // A suspended resize only updates the element's size — no
-                    // fit/restore bookkeeping (there is no client to configure).
                     if w.is_suspended() {
                         w.set_size(Size::from((*nw, *nh)));
                         return;
@@ -1728,10 +1543,6 @@ mod harness {
                     self.stage.set_restore_size(&w, Size::from((*nw, *nh)));
                 }
                 Op::TogglePin { idx, output } => {
-                    // Mirrors toggle_pin_to_screen: unpin remaps at the
-                    // derived canvas spot (raising, a widget only among the
-                    // widgets); pin drops the window from the MRU history
-                    // first.
                     let Some(w) = self.pick(*idx) else { return };
                     if !self.stage.contains(&w) || w.is_suspended() || self.stage.is_fullscreen(&w)
                     {
@@ -1753,9 +1564,6 @@ mod harness {
                     }
                 }
                 Op::RemoveOutput { output } => {
-                    // teardown_output: exit fullscreen on the gone output, then
-                    // either keep it as the last-output placeholder (pins stay)
-                    // or unmap it and rebind orphaned pins to a survivor.
                     if self.live.is_empty() {
                         return;
                     }
@@ -1770,9 +1578,6 @@ mod harness {
                     }
                 }
                 Op::AddOutput { output } => {
-                    // Connect handler: swap the placeholder for the new output
-                    // (exiting any fullscreen entered on it), then rebind pins
-                    // orphaned by the swap to the new output.
                     let name = OUTPUTS[*output % OUTPUTS.len()].to_string();
                     if self.live.contains(&name) {
                         return;
@@ -1808,18 +1613,13 @@ mod harness {
                                 .map(|p| (m.clone(), p - primary_pos))
                         })
                         .collect();
-                    // Each map raises, so a set's order would stack the members
-                    // differently from run to run.
                     members.sort_by_key(|(m, _)| m.label());
                     let new_loc = primary_pos + Point::from((*dx, *dy));
-                    // Members first, primary last — it stays on top of its
-                    // own cluster (move_grab's ordering invariant).
                     for (m, off) in &members {
                         self.stage.map(m.clone(), new_loc.moved_by(*off));
                     }
                     self.stage.map(w.clone(), new_loc);
 
-                    // A cluster drag is rigid: offsets survive verbatim.
                     for (m, off) in &members {
                         assert_eq!(
                             self.stage.position_of(m).unwrap()
@@ -1841,11 +1641,6 @@ mod harness {
             }
         }
 
-        /// One resize-grab motion tick against the primary's `side` edge,
-        /// classification mirroring `cluster_snapshot_for_resize` and shifts
-        /// from the real `resolve_cluster_shifts`.
-        //
-        // Same Rc-identity rationale as `apply` for the key-type lint.
         #[allow(clippy::mutable_key_type)]
         fn resize_cluster(&mut self, idx: usize, side_sel: usize, delta: i32) {
             let Some(w) = self.pick(idx) else { return };
@@ -1865,7 +1660,6 @@ mod harness {
             let size = StageElement::size(&w);
             let side = [Side::Right, Side::Left, Side::Bottom, Side::Top][side_sel % 4];
             let horizontal = matches!(side, Side::Right | Side::Left);
-            // Keep the window at a sane minimum so shrink deltas stay valid.
             let delta = if horizontal {
                 delta.max(20 - size.w)
             } else {
@@ -1880,8 +1674,6 @@ mod harness {
             let full = cluster::cluster_of(&w, &rects, GAP);
             let rect_lookup: HashMap<TestWindow, SnapRect> = rects.iter().cloned().collect();
 
-            // Shift set: direct neighbors on `side`, then BFS through the
-            // cluster adding downstream members (cluster_snapshot_for_resize).
             let is_downstream = |r: &SnapRect| match side {
                 Side::Right => r.x_low >= primary_rect.x_high,
                 Side::Left => r.x_high <= primary_rect.x_low,
@@ -1921,8 +1713,6 @@ mod harness {
                     Some((m.clone(), pos, *rect))
                 })
                 .collect();
-            // In a set's order the shifts, and the stacking their maps leave,
-            // would differ from run to run.
             members.sort_by_key(|(m, _, _)| m.label());
             let classifications: Vec<ResizeClassification> = members
                 .iter()
@@ -1950,8 +1740,6 @@ mod harness {
                 Some((primary_rect, primary_cur)),
             );
 
-            // Record which pairs were overlap-free before the op; the reflow
-            // must not create new overlaps among them.
             let clean_before: HashSet<(u64, u64)> = {
                 let mut all: Vec<(TestWindow, SnapRect)> =
                     members.iter().map(|(m, _, r)| (m.clone(), *r)).collect();
@@ -1967,7 +1755,6 @@ mod harness {
                 clean
             };
 
-            // Apply: members first, primary re-mapped last (apply_member_shifts).
             let mut shifts: Vec<_> = shifts.into_iter().collect();
             shifts.sort_by_key(|(i, _)| *i);
             for (i, (dx, dy)) in &shifts {
@@ -1978,7 +1765,6 @@ mod harness {
                 self.stage
                     .map(m.clone(), *initial_pos + Point::from((*dx, *dy)));
             }
-            // The primary's size/position change lands via the client commit.
             let (new_pos, new_size) = match side {
                 Side::Right => (primary_pos, Size::from((size.w + delta, size.h))),
                 Side::Left => (
@@ -1994,8 +1780,6 @@ mod harness {
             w.set_size(new_size);
             self.stage.map(w.clone(), new_pos);
 
-            // The reflow invariant, part 1: members directly snapped to the
-            // resized edge stay flush with it — same side, same gap.
             let new_primary_rect = rect_of(&self.stage, &w).unwrap();
             for m in &direct_neighbors {
                 let Some(m_rect) = rect_of(&self.stage, m) else {
@@ -2008,8 +1792,6 @@ mod harness {
                 );
             }
 
-            // Part 2: no overlap appears between pairs that were clean before
-            // (the cascade-convergence guarantee).
             let mut all_after: Vec<(TestWindow, SnapRect)> = members
                 .iter()
                 .filter_map(|(m, _, _)| rect_of(&self.stage, m).map(|r| (m.clone(), r)))
@@ -2043,7 +1825,6 @@ mod harness {
         sim.apply(&Op::TogglePin { idx: 0, output: 0 });
         assert_eq!(sim.stage.pin_of(&sim.windows[0]).unwrap().output, "OUT-0");
 
-        // Drop the two other outputs (non-last), then OUT-0 (last).
         sim.apply(&Op::RemoveOutput { output: 2 });
         sim.apply(&Op::RemoveOutput { output: 1 });
         assert_eq!(sim.live, ["OUT-0".to_string()]);
@@ -2052,7 +1833,6 @@ mod harness {
         sim.apply(&Op::RemoveOutput { output: 0 });
         assert!(sim.live.is_empty());
         assert_eq!(sim.placeholder.as_deref(), Some("OUT-0"));
-        // The last-output placeholder keeps its pins verbatim.
         assert_eq!(sim.stage.pin_of(&sim.windows[0]).unwrap().output, "OUT-0");
         sim.verify_outputs();
     }
@@ -2081,7 +1861,6 @@ mod harness {
         assert!(!sim.live.iter().any(|o| o == "OUT-2"));
         assert!(sim.stage.fullscreen_on("OUT-2").is_none());
         assert!(!sim.stage.is_fullscreen(&sim.windows[1]));
-        // The orphaned pin follows to the first survivor.
         assert_eq!(sim.stage.pin_of(&sim.windows[0]).unwrap().output, "OUT-0");
         sim.verify_outputs();
     }
@@ -2108,12 +1887,9 @@ mod harness {
         assert_eq!(sim.placeholder.as_deref(), Some("OUT-0"));
         assert_eq!(sim.stage.pin_of(&sim.windows[0]).unwrap().output, "OUT-0");
 
-        // Fullscreen on the placeholder is legal (a normal space output).
         sim.apply(&Op::EnterFullscreen { idx: 1, output: 0 });
         assert!(sim.stage.fullscreen_on("OUT-0").is_some());
 
-        // Reconnecting a differently-named output swaps out the placeholder:
-        // its fullscreen exits and the orphaned pin moves to the new output.
         sim.apply(&Op::AddOutput { output: 1 });
         assert_eq!(sim.live, ["OUT-1".to_string()]);
         assert!(sim.placeholder.is_none());
@@ -2140,9 +1916,6 @@ mod harness {
         fn fit_fullscreen_round_trips_restore_saved_sizes(
             ops in proptest::collection::vec(op_strategy(), 1..80)
         ) {
-            // Exercise the highest-leverage regression site (pre-fit-restore)
-            // through full random sequences, then unwind every window still
-            // fit or fullscreen and check the recorded configures.
             let mut sim = Sim::new();
             for op in &ops {
                 sim.apply(op);
@@ -2158,7 +1931,6 @@ mod harness {
                     w.exit_fit_configure(saved);
                 }
             }
-            // Every exit configure carried a non-empty size.
             for w in &sim.windows {
                 for c in w.sent_configures() {
                     if let SentConfigure::ExitFullscreen(s) | SentConfigure::ExitFit(s) = c {
@@ -2171,10 +1943,6 @@ mod harness {
             sim.verify_suspended();
         }
 
-        /// The same sequences around a base far out on each side, held after
-        /// every op to the run around a base near the origin on that side. The
-        /// near base keeps every position on its side of zero, where rounding
-        /// half away from zero translates.
         #[test]
         fn op_sequences_far_out_match_them_near_the_origin(
             ops in proptest::collection::vec(op_strategy(), 1..80)
@@ -2208,12 +1976,6 @@ mod harness {
     }
 }
 
-/// The placement record against a model of what each window hands back: a fit,
-/// fill or fullscreen undone gives back the position and size it found, a
-/// neighbour's push carries the records and never a size, the own size moves
-/// only where a size is chosen, and a stand-in keeps none of it. The ops drive
-/// the stage the way the compositor's policy does; every size is even, so the
-/// centring halves land on whole pixels.
 mod placement {
     use proptest::prelude::*;
     use smithay::utils::{Logical, Point, Size};
@@ -2278,7 +2040,6 @@ mod placement {
     #[derive(Clone, Copy, Debug)]
     enum Layer {
         None,
-        /// `home` is where an unfit lands.
         Fit {
             home: CanvasLoc,
             shift: Point<f64, Logical>,
@@ -2295,12 +2056,9 @@ mod placement {
     struct Slot {
         window: TestWindow,
         stand_in: bool,
-        /// The size last asked of the client; the window's size is what it
-        /// committed.
         configured: Size<i32, Logical>,
         own: Option<Size<i32, Logical>>,
         layer: Layer,
-        /// Where and at what size the window went fullscreen.
         fullscreen: Option<(CanvasLoc, Size<i32, Logical>)>,
     }
 
@@ -2318,7 +2076,6 @@ mod placement {
         loc.moved_by(Point::from((x, y)))
     }
 
-    /// `loc` shifted so a `from`-sized rect and a `to`-sized one share a centre.
     fn recentred(loc: CanvasLoc, from: Size<i32, Logical>, to: Size<i32, Logical>) -> CanvasLoc {
         moved(
             loc,
@@ -2383,7 +2140,6 @@ mod placement {
             self.stage.position_of(&self.slots[i].window).unwrap()
         }
 
-        /// The client takes the size the compositor asked for.
         fn configure(&mut self, i: usize, size: Size<i32, Logical>) {
             self.slots[i].configured = size;
             self.slots[i].window.set_size(size);
@@ -2534,8 +2290,6 @@ mod placement {
                     self.slots[i].layer = Layer::None;
                 }
                 Op::Move { by, .. } if placed && by != (0, 0) => {
-                    // A drag that moves the window ends its fill where it stands;
-                    // a fit goes along, its home with it.
                     let to = moved(self.position(i), f64::from(by.0), f64::from(by.1));
                     self.stage.clear_fill(&w);
                     self.stage.set_position(&w, to);
@@ -2600,8 +2354,6 @@ mod placement {
                 }
                 Op::Fullscreen(_) if !slot.stand_in && !fullscreen => {
                     let pos = self.position(i);
-                    // A fit or filled window comes back at the size it was
-                    // configured, any other at its own.
                     let saved_size = if self.stage.is_fit(&w) || self.stage.is_fill(&w) {
                         slot.configured
                     } else {

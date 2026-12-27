@@ -8,8 +8,6 @@ use asciiwm::config::{Action, ContextBindings, ContinuousAction, Direction};
 
 use super::{Config, Decision, TapOutcome, TouchInput, TouchKind, TouchRecognizer};
 
-/// Nested-backend fallback density (~96 dpi). Fixed so thresholds are concrete:
-/// dead zone 8px, nav-swipe 60px, min spread / min pinch delta 12px.
 const PX_PER_MM: f64 = 4.0;
 
 fn slot(id: u32) -> TouchSlot {
@@ -51,18 +49,12 @@ fn cfg_default() -> Config {
     Config::default()
 }
 
-/// All `[touch]` tiers unbound — every gesture is the app's.
 fn cfg_empty() -> Config {
     let mut cfg = Config::default();
     cfg.touch_gestures = ContextBindings::empty();
     cfg
 }
 
-/// Test double of the thin adapter: owns the recognizer plus the holdback buffer
-/// and last-3-finger-tap state the real adapter keeps in `touch_state`. Drives
-/// inputs, mirrors those two pieces of state from the emitted decisions (exactly
-/// as the adapter's `hold_touch_event` / `discard` / `flush` / tap paths do), and
-/// records the full decision stream.
 struct Harness<'a> {
     core: TouchRecognizer,
     cfg: &'a Config,
@@ -139,8 +131,6 @@ fn is_adaptive_step(d: &Decision) -> bool {
     matches!(d, Decision::AdaptiveQuickLift(Some(_)))
 }
 
-/// The decisions that mean a system gesture claimed the sequence — forbidden once
-/// the sequence is pinned to the app (`claims_blocked`) or when nothing is bound.
 fn is_gesture_claim(d: &Decision) -> bool {
     matches!(
         d,
@@ -166,8 +156,6 @@ fn adaptive_pan_duration_starts_when_its_finger_tier_is_reached() {
         down(0, 100.0, 200.0, false, 0),
         down(1, 200.0, 200.0, false, 5),
         down(2, 300.0, 200.0, false, 10),
-        // The drag begins well after the threshold measured from the third
-        // finger landing, but quickly after the dead zone is crossed.
         motion(0, 140.0, 200.0, 500),
         motion(1, 240.0, 200.0, 501),
         motion(2, 340.0, 200.0, 502),
@@ -311,9 +299,6 @@ fn two_finger_spread_on_canvas_zooms() {
 
 #[test]
 fn four_finger_swipe_fires_exactly_one_threshold() {
-    // Default `swipe = 4` fingers is the one-shot navigate (`focus-nearest`); the
-    // 3-finger tier pans continuously. Fingers move left → inverted nav vector
-    // points right → `FocusNearest(Right)`.
     let cfg = cfg_default();
     let mut seq = vec![
         down(0, 400.0, 500.0, false, 0),
@@ -368,9 +353,6 @@ fn bare_focus_nearest_takes_the_swipe_direction_like_center_nearest() {
 
 #[test]
 fn named_swipe_direction_is_physical() {
-    // Named per-direction triggers fire in physical finger direction (unlike bare
-    // center-nearest, which stays content-oriented). Base swipe and pinch unbound
-    // so the one-shot direction engine runs cleanly. Fingers move up → swipe-up.
     let cfg = Config::from_toml(
         "[touch.anywhere]\n\
          \"3-finger-swipe\" = \"none\"\n\
@@ -462,8 +444,6 @@ fn three_finger_swipe_pan_default_still_pans() {
 
 #[test]
 fn armed_doubletap_swipe_wins_over_swipe_grab() {
-    // Unbind the default 3-finger pinch so a staggered drag can't engage zoom and
-    // mask the grab under test.
     let cfg = Config::from_toml(
         "[touch.anywhere]\n\
          \"3-finger-pinch\" = \"none\"\n\
@@ -473,7 +453,6 @@ fn armed_doubletap_swipe_wins_over_swipe_grab() {
     )
     .unwrap();
     let mut h = Harness::new(&cfg);
-    // A clean 3-finger tap records the last-tap time, arming the next drag.
     h.run(&[
         down(0, 500.0, 500.0, false, 0),
         down(1, 550.0, 500.0, false, 10),
@@ -482,8 +461,6 @@ fn armed_doubletap_swipe_wins_over_swipe_grab() {
         up(1, 45),
         up(2, 50),
     ]);
-    // Within the double-tap window a fresh 3-finger drag arms move: the
-    // doubletap-swipe grab (move) wins over the swipe-slot grab (resize).
     h.run(&[
         down(0, 500.0, 500.0, false, 100),
         down(1, 550.0, 500.0, false, 110),
@@ -517,8 +494,6 @@ fn armed_doubletap_swipe_wins_over_swipe_grab() {
 
 #[test]
 fn held_hold_swipe_wins_over_swipe_grab() {
-    // Unbind the default 3-finger pinch so a staggered drag can't engage zoom and
-    // mask the grab under test.
     let cfg = Config::from_toml(
         "[touch.anywhere]\n\
          \"3-finger-pinch\" = \"none\"\n\
@@ -526,8 +501,6 @@ fn held_hold_swipe_wins_over_swipe_grab() {
          \"3-finger-swipe\" = \"move-window\"\n",
     )
     .unwrap();
-    // The fingers dwell past the default hold_time (350ms) before the drag
-    // activates → the hold-swipe grab (resize) wins over the swipe-slot grab (move).
     let seq = vec![
         down(0, 500.0, 500.0, false, 0),
         down(1, 550.0, 500.0, false, 10),
@@ -560,9 +533,6 @@ fn held_hold_swipe_wins_over_swipe_grab() {
 
 #[test]
 fn armed_held_uses_doubletap_hold_swipe_for_cluster() {
-    // A double-tap then hold-drag resolves to the doubletap-hold-swipe binding
-    // (move-snapped-windows, a cluster move). Pinch unbound so a staggered drag
-    // can't engage zoom and mask the grab.
     let cfg = Config::from_toml(
         "[touch.anywhere]\n\
          \"3-finger-pinch\" = \"none\"\n\
@@ -572,7 +542,6 @@ fn armed_held_uses_doubletap_hold_swipe_for_cluster() {
     )
     .unwrap();
     let mut h = Harness::new(&cfg);
-    // A clean 3-finger tap arms the next drag.
     h.run(&[
         down(0, 500.0, 500.0, false, 0),
         down(1, 550.0, 500.0, false, 10),
@@ -581,8 +550,6 @@ fn armed_held_uses_doubletap_hold_swipe_for_cluster() {
         up(1, 45),
         up(2, 50),
     ]);
-    // Armed drag that dwells past the default hold_time (350ms) before activating
-    // → armed AND held → the doubletap-hold-swipe binding (cluster move).
     h.run(&[
         down(0, 500.0, 500.0, false, 100),
         down(1, 550.0, 500.0, false, 110),
@@ -616,8 +583,6 @@ fn armed_held_uses_doubletap_hold_swipe_for_cluster() {
 
 #[test]
 fn armed_held_without_doubletap_hold_swipe_does_not_upgrade() {
-    // With no doubletap-hold-swipe bound, armed+held resolves to the plain
-    // doubletap-swipe (move-window); there's no implicit cluster upgrade.
     let cfg = Config::from_toml(
         "[touch.anywhere]\n\
          \"3-finger-pinch\" = \"none\"\n\
@@ -667,9 +632,6 @@ fn armed_held_without_doubletap_hold_swipe_does_not_upgrade() {
 
 #[test]
 fn armed_held_prefers_doubletap_swipe_over_hold_swipe() {
-    // Both doubletap-swipe and hold-swipe bound, no doubletap-hold-swipe: armed +
-    // held resolves to doubletap-swipe (arm 2), never hold-swipe (arm 3). Pins the
-    // arm ordering — swapping arms 2 and 3 would flip this to resize.
     let cfg = Config::from_toml(
         "[touch.anywhere]\n\
          \"3-finger-pinch\" = \"none\"\n\
@@ -720,9 +682,6 @@ fn armed_held_prefers_doubletap_swipe_over_hold_swipe() {
 
 #[test]
 fn armed_without_doubletap_swipe_falls_through_to_swipe_grab() {
-    // Symmetric fallthrough: armed but no doubletap-swipe bound, and the base
-    // swipe is a grab → the swipe grab fires (not a dead drag). A quick (not held)
-    // tap-then-drag exercises the armed-but-doubletap-swipe-unbound arm.
     let cfg = Config::from_toml(
         "[touch.anywhere]\n\
          \"3-finger-pinch\" = \"none\"\n\
@@ -771,7 +730,6 @@ fn three_finger_tap_within_window_taps() {
         up(2, 60),
     ];
     let decs = run_all(&cfg, &seq);
-    // Default 3-finger tap is `center-window` → the deferred-center outcome.
     assert!(
         decs.iter().any(|d| matches!(
             d,
@@ -789,8 +747,6 @@ fn three_finger_tap_within_window_taps() {
 #[test]
 fn slow_tap_past_tap_window_does_not_tap() {
     let cfg = cfg_default();
-    // Same clean 3-finger tap but the lift lands well past the default tap_time
-    // (250ms).
     let seq = vec![
         down(0, 500.0, 500.0, false, 0),
         down(1, 550.0, 500.0, false, 10),
@@ -806,8 +762,6 @@ fn slow_tap_past_tap_window_does_not_tap() {
     );
 }
 
-/// The same lift the default rejects, accepted once `tap_time` is widened — the
-/// configured value has to reach the recognizer, not just the `Config`.
 #[test]
 fn configured_tap_time_widens_the_tap_window() {
     let cfg = Config::from_toml("[touch]\ntap_time = 500\n").unwrap();
@@ -826,8 +780,6 @@ fn configured_tap_time_widens_the_tap_window() {
     );
 }
 
-/// `double_tap_time` is also the delay a single tap's action waits out, so the
-/// deferred-center outcome carries it verbatim.
 #[test]
 fn configured_double_tap_time_sets_the_deferred_center_delay() {
     let cfg = Config::from_toml("[touch]\ndouble_tap_time = 120\n").unwrap();
@@ -852,8 +804,6 @@ fn configured_double_tap_time_sets_the_deferred_center_delay() {
     );
 }
 
-/// A dwell too short for the default `hold_time` commits as a hold once the key
-/// is lowered.
 #[test]
 fn configured_hold_time_commits_the_hold_grab_sooner() {
     let cfg = Config::from_toml(
@@ -865,7 +815,6 @@ fn configured_hold_time_commits_the_hold_grab_sooner() {
          \"3-finger-swipe\" = \"move-window\"\n",
     )
     .unwrap();
-    // 150ms of dwell: past the configured 100ms, far short of the 350ms default.
     let seq = vec![
         down(0, 500.0, 500.0, false, 0),
         down(1, 550.0, 500.0, false, 10),
@@ -886,13 +835,9 @@ fn configured_hold_time_commits_the_hold_grab_sooner() {
     );
 }
 
-/// A drag that pans under the default dead zone stays inert once `tap_travel`
-/// puts it back inside.
 #[test]
 fn configured_tap_travel_widens_the_dead_zone() {
     let cfg = Config::from_toml("[touch]\ntap_travel = 30.0\n").unwrap();
-    // 60px of travel: past the default 2mm (8px here), inside the configured
-    // 30mm (120px).
     let seq = vec![
         down(0, 500.0, 500.0, false, 0),
         down(1, 600.0, 500.0, false, 10),
@@ -909,8 +854,6 @@ fn configured_tap_travel_widens_the_dead_zone() {
     );
 }
 
-/// Four fingers planted on one row, then walked through each frame's positions in
-/// slot order — the shape the one-shot navigate tier arbitrates on.
 fn four_finger_nav(start: [f64; 4], frames: &[[f64; 4]]) -> Vec<TouchInput> {
     let mut seq: Vec<TouchInput> = start
         .iter()
@@ -927,12 +870,8 @@ fn four_finger_nav(start: [f64; 4], frames: &[[f64; 4]]) -> Vec<TouchInput> {
     seq
 }
 
-/// The `[touch]` pinch keys default to the very `[gestures]` values they used to
-/// borrow, so only a non-default one proves the recognizer reads touch's own.
 #[test]
 fn configured_pinch_out_threshold_fires_a_spread_the_default_rejects() {
-    // A spread to scale 1.10, symmetric about the centroid so no swipe competes:
-    // past a configured 1.05, short of the 1.15 default.
     let seq = four_finger_nav(
         [200.0, 400.0, 700.0, 900.0],
         &[[172.0, 388.0, 712.0, 928.0], [165.0, 385.0, 715.0, 935.0]],
@@ -955,8 +894,6 @@ fn configured_pinch_out_threshold_fires_a_spread_the_default_rejects() {
 
 #[test]
 fn configured_pinch_in_threshold_fires_a_contraction_the_default_rejects() {
-    // The mirror image: a contraction to scale 0.90 — past a configured 0.95,
-    // short of the 0.85 default.
     let seq = four_finger_nav(
         [200.0, 400.0, 700.0, 900.0],
         &[[228.0, 412.0, 688.0, 872.0], [235.0, 415.0, 685.0, 865.0]],
@@ -979,8 +916,6 @@ fn configured_pinch_in_threshold_fires_a_contraction_the_default_rejects() {
 
 #[test]
 fn configured_swipe_threshold_makes_a_firing_swipe_inert() {
-    // 120px of centroid travel at a constant spread: past the default 15mm (60px
-    // here), nowhere near the configured 100mm (400px).
     let seq = four_finger_nav(
         [400.0, 500.0, 600.0, 700.0],
         &[
@@ -1007,13 +942,9 @@ fn configured_swipe_threshold_makes_a_firing_swipe_inert() {
     );
 }
 
-/// Swipe progress is a *ratio* of `swipe_threshold`, and the pinch has to out-rank
-/// it to fire, so a zero threshold once left the whole navigate tier inert. The
-/// tier has to stay live whatever the config says.
 #[test]
 fn zero_swipe_threshold_leaves_the_pinch_reachable() {
     let cfg = Config::from_toml("[touch]\nswipe_threshold = 0.0\n").unwrap();
-    // A deliberate spread to scale 1.25, past even the default 1.15 pinch-out.
     let seq = four_finger_nav(
         [200.0, 400.0, 700.0, 900.0],
         &[[130.0, 370.0, 730.0, 970.0], [112.5, 362.5, 737.5, 987.5]],
@@ -1030,12 +961,10 @@ fn zero_swipe_threshold_leaves_the_pinch_reachable() {
 fn holdback_then_claim_discards_and_cancels() {
     let cfg = cfg_default();
     let mut h = Harness::new(&cfg);
-    // 1 finger on a surface: unbound tier, but a 3-finger tier binds → withhold.
     let d0 = h.feed(&down(0, 500.0, 500.0, true, 0));
     assert_eq!(d0, vec![Decision::Hold]);
     let d1 = h.feed(&down(1, 550.0, 500.0, true, 10));
     assert_eq!(d1, vec![Decision::Hold]);
-    // Third finger reaches a bound tier → claim: drop the buffer, revoke the app.
     let d2 = h.feed(&down(2, 600.0, 500.0, true, 20));
     assert_eq!(d2.first(), Some(&Decision::Discard), "claim discards first");
     assert!(
@@ -1049,8 +978,7 @@ fn holdback_then_claim_discards_and_cancels() {
 fn holdback_flushes_on_lift() {
     let cfg = cfg_default();
     let mut h = Harness::new(&cfg);
-    h.feed(&down(0, 500.0, 500.0, true, 0)); // Hold
-    // The finger lifts before any higher tier claims → flush to the app.
+    h.feed(&down(0, 500.0, 500.0, true, 0));
     let d = h.feed(&up(0, 20));
     assert!(d.contains(&Decision::Hold), "lift is buffered, got {d:?}");
     assert!(d.contains(&Decision::Flush), "lift flushes, got {d:?}");
@@ -1063,7 +991,6 @@ fn deadline_models_a_flush() {
     assert_eq!(core.deadline_elapsed(), vec![Decision::Flush]);
 }
 
-/// A raw op tuple: (kind 0=down/1=motion/2=up, slot 0..5, x, y, app_owns, dt_ms).
 type RawOp = (u8, u32, f64, f64, bool, u32);
 
 fn arb_raw_op() -> impl Strategy<Value = RawOp> {
@@ -1077,8 +1004,6 @@ fn arb_raw_op() -> impl Strategy<Value = RawOp> {
     )
 }
 
-/// Turn raw ops into a slot-valid input sequence with monotone times: a slot must
-/// be down before it can move or lift, a down on an already-down slot is dropped.
 fn normalize(raws: Vec<RawOp>) -> Vec<TouchInput> {
     let mut active: HashSet<u32> = HashSet::new();
     let mut time = 0u32;
@@ -1110,8 +1035,6 @@ fn arb_sequence() -> impl Strategy<Value = Vec<TouchInput>> {
     proptest::collection::vec(arb_raw_op(), 0..60).prop_map(normalize)
 }
 
-/// Plant `n` fingers before any motion (so no finger-count tier crossing re-arms
-/// the navigate engine mid-drag), move them, then lift — a single navigate episode.
 fn arb_single_episode() -> impl Strategy<Value = Vec<TouchInput>> {
     (
         1usize..=5,
@@ -1138,9 +1061,6 @@ fn arb_single_episode() -> impl Strategy<Value = Vec<TouchInput>> {
         })
 }
 
-/// Plant `n` fingers on one point and jitter each within ±1px for a bounded number
-/// of frames: total centroid travel and spread change stay well under every gate
-/// (dead zone 8px, min spread / delta 12px, nav-swipe 60px).
 fn arb_dead_zone() -> impl Strategy<Value = Vec<TouchInput>> {
     (
         1usize..=5,
@@ -1170,8 +1090,6 @@ fn arb_dead_zone() -> impl Strategy<Value = Vec<TouchInput>> {
 }
 
 proptest! {
-    /// 1. The arbitrated navigate engine fires at most one threshold per episode,
-    ///    and its one-shot latches forbid firing both a swipe and a pinch.
     #[test]
     fn prop_one_shot_exclusivity(inputs in arb_single_episode()) {
         let cfg = cfg_default();
@@ -1179,18 +1097,10 @@ proptest! {
         prop_assert!(count(&decs, is_fire) <= 1, "fired more than once: {decs:?}");
     }
 
-    /// 2. Once a finger lifts while the plan is empty (`claims_blocked`), no later
-    ///    event in the sequence produces a gesture claim — only app forwarding.
     #[test]
     fn prop_claims_blocked_absorbs(tail in arb_sequence()) {
         let cfg = cfg_default();
         let mut h = Harness::new(&cfg);
-        // Prefix guarantees claims_blocked on a state production actually
-        // reaches: two fingers land on a surface (unbound tier, higher tier
-        // bound → held), one lifts while still unbound, and one stays down so
-        // the grab — and the blocked flag — persists into the tail. Prefix
-        // slots 7/8 are outside the generator's 0..5 range, so the tail stays
-        // slot-valid with slot 7 still held.
         h.feed(&down(7, 500.0, 500.0, true, 0));
         h.feed(&down(8, 520.0, 500.0, true, 5));
         h.feed(&up(8, 10));
@@ -1207,8 +1117,6 @@ proptest! {
         );
     }
 
-    /// 3. A claim (Discard) makes the withheld buffer invisible: a Flush only ever
-    ///    delivers a buffer that has held events since the last clear.
     #[test]
     fn prop_claimed_never_flushed(inputs in arb_sequence()) {
         let cfg = cfg_default();
@@ -1229,7 +1137,6 @@ proptest! {
         }
     }
 
-    /// 4. Below the gates: no viewport change and no navigate fire.
     #[test]
     fn prop_dead_zone_is_inert(inputs in arb_dead_zone()) {
         let cfg = cfg_default();
@@ -1239,8 +1146,6 @@ proptest! {
         prop_assert_eq!(count(&decs, is_fire), 0, "fire inside dead zone: {:?}", decs);
     }
 
-    /// 5. With every tier unbound, every event forwards (or holds-then-flushes) —
-    ///    nothing is ever claimed.
     #[test]
     fn prop_empty_plans_only_forward(inputs in arb_sequence()) {
         let cfg = cfg_empty();
@@ -1251,7 +1156,6 @@ proptest! {
         );
     }
 
-    /// 6. The recognizer is deterministic: identical inputs → identical decisions.
     #[test]
     fn prop_deterministic(inputs in arb_sequence()) {
         let cfg = cfg_default();

@@ -1,5 +1,3 @@
-// Fourth set of character-cell scenes: small stories. Included by ascii.h after
-// play.h; the helpers used here come from wild.h and play.h.
 typedef struct {
     float r, g, b, d;
     char ch;
@@ -20,12 +18,11 @@ static Ink night_sky(float x, float y, int k, float top, float glow) {
 }
 static float pointer_glow(float x, float y, float k) { return expf(-hypotf(x - mx, y - my) / PH * k); }
 
-// ---- ufo: you fly it. Park the beam over a cow.
 #define COWS 7
 static struct {
     float x, y, v, a, spin, gone;
 } cow[COWS];
-static int cow_at(float x, float y, int id) { // 1 white, 2 black, 3 pink, 4 eye
+static int cow_at(float x, float y, int id) {
     if (hypotf((x - .66f) / .045f, (y + .22f) / .045f) < 1)
         return 4;
     if (hypotf((x - .80f) / .085f, (y + .12f) / .085f) < 1 || (x > -.26f && x < -.06f && y > .20f && y < .33f))
@@ -61,7 +58,7 @@ static void ufo(bool first) {
     float tilt = fmaxf(-.32f, fminf(.32f, uvx * 1.6f)), reach = .085f + .06f * uy;
     for (int n = 0; n < COWS; n++) {
         float rest = farm_y(cow[n].x) - size * .53f, side = cow[n].x - ux;
-        if (cow[n].gone > 0) { // it strolls back once you have flown on
+        if (cow[n].gone > 0) {
             if (coast > 0 && (cow[n].gone += coast) > 60 && fabsf(side) > .35f)
                 cow[n].gone = 0, cow[n].y = rest, cow[n].a = cow[n].v = 0;
             continue;
@@ -93,7 +90,6 @@ static void ufo(bool first) {
             float hill = .70f - .055f * noise(x * 2.1f + 4, 2) - .018f * noise(x * 8, 7);
             if (y > hill)
                 p = inked(.055f, .150f + .04f * g, .165f, .32f + .08f * g), p.ch = y - hill < .014f ? '^' : 0;
-            // barn, windmill and fence
             float bx = x - ax * .135f, by = land - y;
             if (fabsf(bx) < .105f && by > 0 && by < .125f) {
                 bool door = fabsf(bx) < .035f && by < .075f;
@@ -115,7 +111,6 @@ static void ufo(bool first) {
             float post = fabsf(remainderf(x, .062f));
             if (by > 0 && by < .040f && x > ax * .28f && x < ax * .62f && (post < .004f || fabsf(by - .030f) < .005f || fabsf(by - .014f) < .005f))
                 p = inked(.24f, .20f, .17f, .5f), p.ch = post < .004f ? '|' : '-';
-            // tractor beam: bands climb towards the ship
             float bd = y - uy, wide = .034f + bd * .20f, inb = bd > .02f ? sat((wide - fabsf(x - ux - tilt * .1f)) * 60) : 0;
             if (inb > 0 && y < land + .035f) {
                 float edge = expf(-(wide - fabsf(x - ux)) * 46), band = .5f + .5f * sinf(bd * 88 + flow * 52), l = inb * (.20f + .30f * edge + .20f * band) * (1.1f - bd * .7f);
@@ -136,7 +131,6 @@ static void ufo(bool first) {
                 float l = .72f + .4f * expf(-fabsf(x - ux) * 9);
                 p = what == 1 ? inked(l * .95f, l * 1.0f, l * .95f, .9f) : what == 3 ? inked(l * 1.0f, l * .52f, l * .56f, .8f) : inked(.06f, .07f, .09f, what == 4 ? .1f : .45f);
             }
-            // the ship: hull, rim lights and a glass dome with its pilot
             float sx = (x - ux) * ct + (y - uy) * st, sy = (y - uy) * ct - (x - ux) * st, hull = hypotf(sx / .150f, sy / (sy < 0 ? .030f : .036f)), dome = hypotf(sx / .062f, (sy + .012f) / .062f);
             if (dome < 1 && sy < -.012f) {
                 float e = hypotf((fabsf(sx) - .013f) / .008f, (sy + .036f) / .011f), head = hypotf(sx / .027f, (sy + .034f) / .024f), shine = expf(-sq((sx + .028f) / .010f) - sq((sy + .045f) / .012f));
@@ -159,7 +153,6 @@ static void ufo(bool first) {
         }
 }
 
-// ---- sakura: be the wind under an old cherry tree.
 #define PETALS 2600
 static struct {
     float x, y, vx, vy, z;
@@ -180,7 +173,7 @@ static void bough(float x, float y, float a, float len, float wide, int depth, u
                 if (hypotf(px, py) < fmaxf(w, .0036f))
                     field[1][j * GW + i] = fmaxf(field[1][j * GW + i], .35f + .65f * sat(.5f - (px * sinf(a) - py * cosf(a)) / fmaxf(w, .004f) * .5f));
             }
-        if (depth <= 2 && s % 3 == 0) { // blossom clouds round the twigs
+        if (depth <= 2 && s % 3 == 0) {
             float R0 = .014f + .023f * rand1(id + s * 7 + 1), cx = x + (rand1(id + s * 7 + 2) - .5f) * .05f, cy = y + (rand1(id + s * 7 + 3) - .5f) * .045f;
             for (int j = MAX(0, (int)((cy - R0) * PH / CH)); j <= MIN(GH - 1, (int)((cy + R0) * PH / CH)); j++)
                 for (int i = MAX(0, (int)((cx - R0) * PH / CW)); i <= MIN(GW - 1, (int)((cx + R0) * PH / CW)); i++) {
@@ -196,7 +189,7 @@ static void bough(float x, float y, float a, float len, float wide, int depth, u
     for (int q = 0; q < kids; q++) {
         float turn1 = (q - (kids - 1) * .5f) * (.62f + .35f * rand1(id + q * 5 + 40)) + (rand1(id + q + 50) - .5f) * .4f;
         float na = a + turn1;
-        na += (sinf(na) > .1f ? -.28f : .05f) * (cosf(na) > 0 ? 1 : -1); // boughs level out rather than droop
+        na += (sinf(na) > .1f ? -.28f : .05f) * (cosf(na) > 0 ? 1 : -1);
         bough(x, y, na, len * (.66f + .20f * rand1(id + q + 60)), wide * .60f, depth - 1, id * 7 + q * 131 + 11);
     }
 }
@@ -215,7 +208,6 @@ static void sakura(bool first) {
     for (int n = 0; n < PETALS && dt > 0; n++) {
         typeof(&petal[0]) p = &petal[n];
         float dx = p->x - gx1, dy = p->y - gy1, w = expf(-(dx * dx + dy * dy) / .030f), floor0 = .865f + .125f * rand1(n + 300);
-        // the wake pushes along the stroke and curls round it
         p->vx += (wx1 * cap * .30f - dy * w * .010f * (wx1 > 0 ? 1 : -1)) * w, p->vy += (wy1 * cap * .30f + dx * w * .010f * (wx1 > 0 ? 1 : -1) - .0010f * fabsf(wx1) * 20 * w) * w;
         bool resting = p->y >= floor0;
         float fall = resting ? 0 : .0021f * p->z + .0013f * sinf(flow * 9 + n), breeze = resting ? 0 : .0011f + .0016f * sinf(flow * 5 + n * .7f);
@@ -223,7 +215,7 @@ static void sakura(bool first) {
         p->x += p->vx * dt * 1.5f, p->y += p->vy * dt * 1.5f;
         if (p->y > floor0)
             p->y = floor0, p->vy = 0, p->vx *= .8f;
-        if (p->x > ax + .1f || p->x < -.1f || p->y < -.2f) // blown away: a new one leaves the tree
+        if (p->x > ax + .1f || p->x < -.1f || p->y < -.2f)
             p->x = ax * (.05f + .50f * rand1(n + (int)(flow * 90))), p->y = .12f + .4f * rand1(n + 5 + (int)(flow * 90)), p->vx = p->vy = 0;
     }
     float sx = ax * .765f, sy = .30f, par = (wake(5).x / W - .5f) * .03f;
@@ -233,7 +225,6 @@ static void sakura(bool first) {
             float wisp = first ? (field[0][k] = step3(.48f, .80f, fbm(x * 1.5f + 8, y * 11))) : field[0][k];
             Ink p = inked(.30f + .44f * low + glow * .26f + wisp * .10f, .22f + .30f * low + glow * .12f + wisp * .10f, .44f + .12f * low + glow * .02f + wisp * .10f, .34f + .24f * low + glow * .22f + wisp * .10f);
             p.r = mixf(p.r, 1.0f, disc), p.g = mixf(p.g, .36f, disc), p.b = mixf(p.b, .30f, disc), p.d += disc * .35f;
-            // the mountain, its snow running down in tongues
             float fx = x - ax * .655f + par, peak = .285f + powf(fabsf(fx), .80f) * .62f - (fabsf(fx) < .035f ? .010f * cosf(fx * 60) - .012f : 0), depth = y - peak;
             if (depth > 0 && y < .72f) {
                 float tongue = .085f + .075f * noise(fx * 34 + 60, 1) + .035f * noise(fx * 90 + 90, 5), snow = step3(tongue + .012f, tongue - .012f, depth), lit = .72f + .28f * sat(.5f + fx * 5), haze = sat((y - .40f) * 2.6f);
@@ -245,7 +236,6 @@ static void sakura(bool first) {
                 if (y > hill)
                     p = inked(.42f - .13f * q, .29f - .070f * q, .44f - .10f * q, .46f - .06f * q + .08f * g), p.ch = y - hill < .016f && q == 2 ? '^' : 0;
             }
-            // five-storey pagoda
             float hx = x - ax * .905f + par * 3, hy = .765f - y;
             if (hy > 0 && hy < .42f && fabsf(hx) < .11f) {
                 int floor1 = (int)(hy / .062f);
@@ -281,7 +271,6 @@ static void sakura(bool first) {
     }
 }
 
-// ---- owl: it watches your firefly, and only the head turns.
 static void owl(bool first) {
     static const float feather[] = {.74f, .52f, .32f}, horned[] = {.62f, .42f, .26f}, claw[] = {.95f, .78f, .42f};
     const float hr = PH * .172f, ox = PW * .5f, oy = PH * .37f;
@@ -290,7 +279,6 @@ static void owl(bool first) {
     float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch), cr = cosf(roll), sr = sinf(roll), close0 = expf(-hypotf(u, v) / PH * 3.2f);
     float shut = powf(sat(sinf(flow * 7.5f) * 1.6f - .6f), 6) * sat(coast * 5), pupil = .185f - .085f * close0;
     clear_splats();
-    // body: barred breast, folded wings
     const int m = 150;
     for (int a = 0; a <= m; a++)
         for (int b = 0; b <= m; b++) {
@@ -320,7 +308,7 @@ static void owl(bool first) {
                 continue;
             V3 p = {ox + n.x * hr * 1.10f, oy + n.y * hr * .90f, n.z * hr + hr * 1.3f};
             float ex = fabsf(lx0) - .385f, ey = ly0 + .06f, r = hypotf(ex, ey), aa = atan2f(ey, ex), col[3] = {feather[0], feather[1], feather[2]}, gain = .60f + .45f * noise(lx0 * 13 + 30, ly0 * 13 + lz * 6 + 30);
-            if (lz > .12f && r < .56f) { // facial disk
+            if (lz > .12f && r < .56f) {
                 float ray = .74f + .30f * sinf(aa * 30 + r * 6);
                 col[0] = 1.0f, col[1] = .86f, col[2] = .66f, gain = ray * (r > .49f ? .28f : 1.0f - .4f * sat((r - .3f) * 3));
             }
@@ -366,7 +354,6 @@ static void owl(bool first) {
                 float crater = first ? (field[5][k] = fbm(X * 5 + 3, Y * 5 + 9)) : field[5][k], l = .84f - .30f * step3(.46f, .66f, crater);
                 p = inked(l * .80f, l * .86f, l * .92f, l * .75f);
             }
-            // branches and needles frame the moon
             float limb = .895f + .020f * sinf(X * 3.1f) + .010f * noise(X * 16, 3), thick = .020f + .008f * noise(X * 5, 8);
             if (fabsf(Y - limb) < thick) {
                 float s = (Y - limb) / thick, l = .16f + .24f * sat(-s) + near * .3f;
@@ -389,7 +376,6 @@ static void owl(bool first) {
     put(fi - 1, fj - flap, flap ? '\\' : '-', .9f, .95f, .6f), put(fi + 1, fj - flap, flap ? '/' : '-', .9f, .95f, .6f);
 }
 
-// ---- astronaut: adrift on a tether; tug it about with the pointer.
 static void astronaut(bool first) {
     static const float suit[] = {.96f, .97f, 1.02f}, grey[] = {.50f, .54f, .62f}, red[] = {1.05f, .22f, .16f}, hose[] = {.95f, .80f, .36f};
     static float ax, ay, avx, avy, ang, spin1;
@@ -431,7 +417,6 @@ static void astronaut(bool first) {
         for (int z = -1; z <= 1; z++)
             splat(q.x + z * 4, q.y, q.z + 60, k == 1 ? 1 : .25f, k == 4 ? 1 : k == 1 ? .25f : .75f, k == 2 ? 1 : .35f, .8f);
     }
-    // gold visor mirrors the planet, the stars and your light
     for (int a = -46; a <= 46; a++)
         for (int b = -46; b <= 46; b++) {
             float p = a / 46.f, q = b / 46.f, r2 = p * p + q * q;
@@ -466,7 +451,7 @@ static void astronaut(bool first) {
                 p = inked(mixf(.03f, .20f, land), mixf(.17f, .36f, land), mixf(.46f, .16f, land), .34f);
                 p.r = (mixf(p.r, .92f, cloud)) * (.10f + .95f * day) + edge * .22f, p.g = (mixf(p.g, .95f, cloud)) * (.12f + .93f * day) + edge * .42f, p.b = (mixf(p.b, 1, cloud)) * (.18f + .87f * day) + edge * .60f, p.d = (.30f + .5f * cloud + .1f * land) * (.3f + .7f * day) + edge * .3f;
                 if (land > .5f && day < .42f && cloud < .4f && g > .78f)
-                    p.r = 1, p.g = .74f, p.b = .30f, p.ch = g > .9f ? '*' : ':'; // cities on the night side
+                    p.r = 1, p.g = .74f, p.b = .30f, p.ch = g > .9f ? '*' : ':';
             }
             if (field[0][k] > -1e8f)
                 p = inked(field[1][k], field[2][k], field[3][k], field[4][k]);
@@ -476,7 +461,6 @@ static void astronaut(bool first) {
         }
 }
 
-// ---- tornado: drag the funnel over the plains; down the screen is closer.
 static void tornado(bool first) {
     static float rope[24], tz = .5f, bolt0;
     const float ax = PW / (float)PH, base = .245f;
@@ -492,7 +476,7 @@ static void tornado(bool first) {
             }
     }
     float moved = 0;
-    for (int k = 23; k >= 0; k--) { // the foot leads, the top is dragged along
+    for (int k = 23; k >= 0; k--) {
         float want = k == 23 ? goal : rope[k + 1] + .012f * sinf(k * .5f + flow * 4), was = rope[k];
         rope[k] += (want - rope[k]) * (k == 23 ? .16f : .52f);
         moved = fmaxf(moved, fabsf(rope[k] - was));
@@ -514,14 +498,14 @@ static void tornado(bool first) {
             float mam = under * step3(.45f, .8f, noise(x * 13, y * 15 + 9));
             p.r += mam * .06f, p.g += mam * .08f, p.b += mam * .06f, p.d += mam * .1f;
             p.r += flash * (.30f + .4f * dark), p.g += flash * (.34f + .4f * dark), p.b += flash * (.46f + .4f * dark), p.d += flash * .3f;
-            if (flash > .25f && y > base - .06f && y < horizon) { // a jagged stroke
+            if (flash > .25f && y > base - .06f && y < horizon) {
                 float lx1 = strike + .05f * (noise(y * 21, strike * 9) - .5f) * 2.4f + .025f * (noise(y * 63, strike * 5) - .5f), q = fabsf(x - lx1);
                 if (q < .005f)
                     p = inked(1, 1, 1, 1), p.ch = noise(y * 21 + .2f, strike * 9) > noise(y * 21, strike * 9) ? '\\' : '/';
                 p.r += expf(-q * 30) * flash * .5f, p.g += expf(-q * 30) * flash * .5f, p.b += expf(-q * 30) * flash * .7f;
             }
             if (y < base + .20f && g > .45f && noise(x * 40 + y * 12, y * 3) > .62f && x < ax * .42f && y > base)
-                p.ch = '/', p.r += .04f, p.g += .05f, p.b += .06f; // distant rain
+                p.ch = '/', p.r += .04f, p.g += .05f, p.b += .06f;
             if (y > horizon) {
                 float t = (y - horizon) / (1 - horizon), z = 1 / (t + .05f), road = fabsf(x - ax * .56f - (t - .2f) * .55f) / (.004f + .062f * t), furrow = fabsf(sinf((x - ax * .56f) * z * 5.5f));
                 p = inked(.36f + .22f * t + .14f * furrow, .32f + .16f * t + .12f * furrow, .125f + .05f * t, .34f + .24f * furrow + .14f * g), p.ch = g > .75f - t * .2f ? (t > .35f ? '"' : ',') : 0;
@@ -530,14 +514,12 @@ static void tornado(bool first) {
                 float sh = expf(-sq((x - fx) / (.10f * size)) - sq((y - foot1) / (.020f * size))) * .7f;
                 p.r *= 1 - sh, p.g *= 1 - sh, p.b *= 1 - sh, p.r += flash * .10f, p.g += flash * .10f, p.b += flash * .12f;
             }
-            // farmhouse and poles for scale
             float hx = x - ax * .17f, hy = .735f - y;
             if ((fabsf(hx) < .050f && hy > 0 && hy < .062f) || (hy >= .062f && hy < .105f && fabsf(hx) < .064f * (1 - (hy - .062f) / .043f)))
                 p = hy >= .062f ? inked(.17f, .13f, .13f, .6f) : fabsf(fabsf(hx) - .022f) < .009f && hy > .022f && hy < .045f ? inked(1, .78f, .34f, .9f) : inked(.40f, .40f, .38f, .55f);
             float pole = remainderf(x - .10f, .33f), tall = .125f;
             if (y < .715f && y > .715f - tall && (fabsf(pole) < .0036f || (fabsf(y - .715f + tall - .014f) < .006f && fabsf(pole) < .026f)))
                 p = inked(.10f, .09f, .09f, .6f), p.ch = fabsf(pole) < .0036f ? '|' : '-';
-            // funnel: a translucent cylinder of streaks wound round a bent rope
             if (y > base - .15f && y < foot1) {
                 float t = sat((y - base + .07f) / (foot1 - base + .07f)), top0 = step3(base - .15f, base + .06f, y), at = t * 22.99f;
                 int n = at;
@@ -553,19 +535,18 @@ static void tornado(bool first) {
             p.r = mixf(p.r, .52f, sat(dust * 1.1f)), p.g = mixf(p.g, .42f, sat(dust * 1.1f)), p.b = mixf(p.b, .28f, sat(dust * 1.1f)), p.d = mixf(p.d, .75f, sat(dust * .9f));
             lay(i, j, p);
         }
-    for (int n = 0; n < 420; n++) { // debris on rising helices
+    for (int n = 0; n < 420; n++) {
         float t = rand1(n) + flow * (.35f + .5f * rand1(n + 900)), z = rand1(n + 400);
         t -= floorf(t);
         float h = t * t * .75f, y = foot1 - h * (foot1 - base), at = (1 - h) * 22.9f, w = (.055f + .19f * powf(h, 1.4f) + .05f * z) * size * 1.25f, a = n * 2.4f + flow * (17 - 7 * h);
         int q = at;
         float x = rope[q] + cosf(a) * w, l = .45f + .45f * (sinf(a) > 0) + flash * .3f;
         if (sinf(a) < -.2f && cosf(a) > -.75f && cosf(a) < .75f)
-            continue; // behind the funnel
+            continue;
         put(x * PH / CW, (y + sinf(a) * w * .16f) * PH / CH, n % 37 == 0 ? '&' : n % 11 == 0 ? '#' : n % 5 == 0 ? '%' : n & 1 ? '\'' : '.', l * .80f, l * .66f, l * .44f);
     }
 }
 
-// ---- fireworks: strokes across the sky set off shells. They hang when you stop.
 #define SHELLS 22
 #define SPARKS 230
 static struct {
@@ -602,7 +583,7 @@ static void fireworks(bool first) {
             continue;
         if (s->age < bloom)
             s->age += 1.15f, alive = true;
-        else // full bloom: keep burning only while the pointer moves
+        else
             s->age += sat(coast * 3) * 1.1f;
         float age = s->age, fade = age < bloom ? 1 : sat(1 - (age - bloom) / 76), c1[3], c2[3];
         tint(s->hue, c1), tint(s->hue + (s->kind == 1 ? .5f : .12f), c2);
@@ -611,22 +592,22 @@ static void fireworks(bool first) {
         for (int q = 0; q < SPARKS; q++) {
             float a = q * 2.39996f, z = 1 - 2 * (q + .5f) / SPARKS, w = sqrtf(1 - z * z), vx = cosf(a) * w, vy = sinf(a) * w, sp = .0160f * (.92f + .16f * rand1(q + s->seed)), drag = .060f, heavy = .00016f;
             const float *col = c1;
-            if (s->kind == 1) { // ring and heart
+            if (s->kind == 1) {
                 a = q * tau / SPARKS;
                 if (q % 3) {
                     float u = sinf(a);
                     vx = u * u * u * .95f, vy = -(.81f * cosf(a) - .31f * cosf(2 * a) - .125f * cosf(3 * a) - .06f * cosf(4 * a));
                 } else
                     vx = cosf(a) * 1.25f, vy = sinf(a) * 1.25f, col = c2;
-            } else if (s->kind == 2) // willow
+            } else if (s->kind == 2)
                 drag = .050f, heavy = .00050f, sp *= .92f, col = gold;
-            else if (s->kind == 3) { // palm: few thick fronds
+            else if (s->kind == 3) {
                 a = (q % 11) * tau / 11 + .2f, vx = cosf(a), vy = sinf(a), sp *= .75f + .30f * rand1(q), heavy = .00030f;
                 vx += (rand1(q + 3) - .5f) * .12f, vy += (rand1(q + 5) - .5f) * .12f;
-            } else if (s->kind == 4) { // double chrysanthemum
+            } else if (s->kind == 4) {
                 if (q & 1)
                     sp *= .52f, col = c2;
-            } else if (s->kind == 5) { // saturn
+            } else if (s->kind == 5) {
                 if (q % 3 == 0)
                     vx = cosf(a) * 1.5f, vy = sinf(a) * .34f + cosf(a) * .4f, col = c2;
                 else
@@ -676,7 +657,6 @@ static void fireworks(bool first) {
                 float l = r[k] + g1[k] + b[k];
                 if (l > .02f)
                     p.r += r[k], p.g += g1[k], p.b += b[k], p.d += l * .45f, p.ch = dir[k] ? (char)dir[k] : p.ch;
-                // skyline
                 float id = floorf(x / .052f), seed = rand1((uint32_t)(id + 500)), roof = water - .030f - .125f * seed * seed - .03f * rand1((uint32_t)(id + 700));
                 if (y > roof) {
                     float in = x / .052f - id;
@@ -684,7 +664,6 @@ static void fireworks(bool first) {
                     if ((i & 1) && (j & 1) && in > .1f && in < .9f && g > .52f)
                         p = inked(.88f, .68f, .34f, .5f), p.ch = ':';
                 }
-                // suspension bridge
                 float span = ax * .52f, bx = remainderf(x - ax * .5f, span), tower = span * .5f - fabsf(bx), cable = deck - .135f * sq(bx / (span * .5f)) - .012f;
                 if (fabsf(y - deck) < .0068f)
                     p = inked(.62f, .22f, .16f, .7f), p.ch = '=';
@@ -714,7 +693,6 @@ static void fireworks(bool first) {
         }
 }
 
-// ---- silk: a simulated curtain. Brush it, or whip it.
 #define CX 66
 #define CY 36
 static V3 cloth[CY][CX], cloth0[CY][CX], drape0[CY][CX];
@@ -763,7 +741,7 @@ static void silk(bool first) {
         for (int i = 0; i < CX - 1; i++) {
             V3 a = cloth[j][i], b = cloth[j][i + 1], d = cloth[j + 1][i], e = cloth[j + 1][i + 1];
             V3 n[4];
-            for (int q = 0; q < 4; q++) { // smooth corner normals
+            for (int q = 0; q < 4; q++) {
                 int y = j + (q >> 1), x = i + (q & 1);
                 V3 l = cloth[y][MAX(0, x - 1)], r = cloth[y][MIN(CX - 1, x + 1)], u = cloth[MAX(0, y - 1)][x], w = cloth[MIN(CY - 1, y + 1)][x], s = {r.x - l.x, r.y - l.y, r.z - l.z}, t = {w.x - u.x, w.y - u.y, w.z - u.z};
                 n[q] = (V3){s.y * t.z - s.z * t.y, s.z * t.x - s.x * t.z, s.x * t.y - s.y * t.x};
@@ -776,7 +754,6 @@ static void silk(bool first) {
                     float l = 1 / sqrtf(m.x * m.x + m.y * m.y + m.z * m.z + 1e-6f), back = m.z < 0 ? -1 : 1;
                     m = (V3){m.x * l * back, m.y * l * back, m.z * l * back};
                     float U = (i + s) / (CX - 1), V = (j + t) / (CY - 1), dl = sqrtf(sq(mx - p.x) + sq(my - p.y) + sq(PH * .22f)), key = sat(m.x * -.62f + m.y * -.28f + m.z * .55f), lit = sat((m.x * (mx - p.x) + m.y * (my - p.y) + m.z * PH * .22f) / dl) * expf(-dl / PH * 2.4f), h = sat(m.x * -.35f + m.y * -.16f + m.z * .92f), gloss = powf(h, 26) * .55f;
-                    // woven medallions and a gold hem
                     float gx = remainderf(U * 9, 1), gy = remainderf(V * 5.0f + ((int)floorf(U * 9 + .5f) & 1) * .5f, 1), rr = hypotf(gx, gy), petals = .30f + .075f * cosf(atan2f(gy, gx) * 8), motif = fabsf(rr - petals) < .045f || fabsf(rr - .13f) < .035f || rr < .045f, hem = V > .945f || V < .02f || U < .018f || U > .982f || fabsf(V - .915f) < .008f, gold = motif || hem ? 1 : 0;
                     float f = .16f + .62f * key + 1.7f * lit;
                     float r = f * mixf(.86f, 1.15f, gold) + gloss * mixf(.75f, 1.0f, gold), g = f * mixf(.075f, .72f, gold) + gloss * mixf(.35f, .85f, gold), bl = f * mixf(.15f, .20f, gold) + gloss * mixf(.38f, .4f, gold);
@@ -804,16 +781,15 @@ static void silk(bool first) {
         }
 }
 
-// ---- train: the night express runs to wherever you point.
 #define PUFFS 130
 static struct {
     float x, y, vx, vy, age, size;
 } puff[PUFFS];
-static bool loco(float x, float y, float roll, Ink *p) { // units: rail to cab roof is about 1.1
+static bool loco(float x, float y, float roll, Ink *p) {
     float l;
     static const float wheels[][2] = {{-.55f, .27f}, {-.02f, .27f}, {.51f, .27f}, {.98f, .13f}, {1.26f, .13f}, {-1.62f, .14f}, {-1.24f, .14f}};
     bool on = false;
-    if (y > .20f && y < .86f && x > -1.84f && x < -.98f) { // tender heaped with coal
+    if (y > .20f && y < .86f && x > -1.84f && x < -.98f) {
         l = .22f + .22f * sat((y - .3f) * 1.6f), *p = inked(l * .62f, l * .30f, l * .26f, .3f + l), on = true;
         if (y > .74f)
             *p = inked(.10f, .10f, .13f, .45f), p->ch = '%';
@@ -822,7 +798,7 @@ static bool loco(float x, float y, float roll, Ink *p) { // units: rail to cab r
     }
     if (y > .33f && y < .40f && x > -.98f && x < 1.42f)
         l = .42f, *p = inked(l * 1.3f, l * .40f, l * .30f, .6f), p->ch = '=', on = true;
-    if (y > .40f && y < .84f && x > -.45f && x < 1.40f) { // boiler, lit as a cylinder
+    if (y > .40f && y < .84f && x > -.45f && x < 1.40f) {
         float s = (y - .62f) / .22f, band = fabsf(remainderf(x - .1f, .36f));
         l = .13f + .52f * expf(-sq((s - .52f) * 2.6f)) + .10f * sat(s), *p = x > 1.12f ? inked(l * .55f, l * .56f, l * .62f, .25f + l) : inked(l * .28f, l * .62f, l * .52f, .25f + l), on = true;
         if (band < .022f && x < 1.12f)
@@ -834,7 +810,7 @@ static bool loco(float x, float y, float roll, Ink *p) { // units: rail to cab r
     for (int q = 0; q < 2; q++)
         if (hypotf((x - (q ? .78f : .34f)) / .115f, (y - .84f) / .135f) < 1 && y > .82f)
             l = .55f + .4f * expf(-sq((x - (q ? .75f : .31f)) * 18)), *p = inked(l * 1.05f, l * .76f, l * .30f, l), on = true;
-    if (y > .36f && y < 1.10f && x > -.98f && x < -.42f) { // cab
+    if (y > .36f && y < 1.10f && x > -.98f && x < -.42f) {
         *p = inked(.17f, .33f, .28f, .42f), on = true;
         if (y > .70f && y < .96f && fabsf(fabsf(x + .70f) - .115f) < .080f)
             *p = inked(1, .72f, .30f, .95f);
@@ -863,7 +839,7 @@ static bool loco(float x, float y, float roll, Ink *p) { // units: rail to cab r
         *p = inked(.36f, .37f, .42f, .6f), on = true;
     return on;
 }
-static bool coach(float x, float y, float roll, int id, Ink *p) { // x in 0..2.5
+static bool coach(float x, float y, float roll, int id, Ink *p) {
     if (x < .06f || x > 2.44f)
         return y > .24f && y < .32f ? (*p = inked(.2f, .2f, .22f, .5f), true) : false;
     if (y > .24f && y < 1.0f) {
@@ -917,7 +893,7 @@ static void train(bool first) {
         typeof(&puff[0]) p = &puff[n];
         if (p->age > 95)
             continue;
-        if (!first && (tv != 0 || coast > 0)) // the plume hangs in still air
+        if (!first && (tv != 0 || coast > 0))
             p->age += 1, p->x += p->vx, p->y += p->vy, p->vx = p->vx * .95f - .00006f, p->vy *= .960f;
         float R = p->size * (1 + p->age * .036f), a = sat(p->age * .3f + .3f) * sat(1 - p->age / 95) * .85f;
         for (int j = MAX(0, (int)((p->y - R) * PH / CH)); j <= MIN(GH - 1, (int)((p->y + R) * PH / CH)); j++)
@@ -941,12 +917,10 @@ static void train(bool first) {
                     p = inked(.095f + .02f * q + snow * .7f + mist * .24f, .150f + snow * .8f + mist * .33f - .01f * q, .285f - .035f * q + snow * .9f + mist * .42f, .28f + snow * .7f + mist * .34f + .06f * g), p.ch = q == 2 && y - ridge < .022f ? '^' : 0;
                 }
             }
-            // river shining through the arches
             if (y > .865f) {
                 float w = noise(x * 11, y * 60 + flow * 2), path = expf(-sq((x - ax * .22f + (w - .5f) * .18f) / .09f));
                 p = inked(.05f + path * .55f * w, .165f + path * .60f * w + .06f * w, .30f + path * .55f * w + .12f * w, .22f + .15f * w + path * .5f * w), p.ch = w > .6f ? '~' : w > .45f ? '-' : 0;
             }
-            // stone viaduct
             float span = .285f, bx = remainderf(x, span), arch0 = rail + .070f, half = span * .5f - .030f, ry = (y - arch0 - half * .9f), open = fabsf(bx) < half && (y > arch0 + half * .9f || sq(bx / half) + sq(ry / (half * .9f)) < 1);
             if (y > rail + .012f && !open) {
                 int row = (int)floorf(y / .0235f), col = (int)floorf(x / .046f + .5f * (row & 1));
@@ -963,7 +937,7 @@ static void train(bool first) {
                 if (back < 0 ? loco(X, Y, roll, &q) : coach(2.5f - (back - id * 2.5f), Y, roll, id, &q))
                     p = q;
             }
-            if (beamx > 0) { // headlamp
+            if (beamx > 0) {
                 float cone = expf(-sq((y - lampy - beamx * .045f) / (.010f + beamx * .10f))) * expf(-beamx * 1.3f) * .62f;
                 p.r += cone * .95f, p.g += cone * .82f, p.b += cone * .48f, p.d += cone * .6f;
             }

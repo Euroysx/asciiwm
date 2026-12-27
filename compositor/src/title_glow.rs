@@ -1,10 +1,3 @@
-//! The glow that follows the pointer along the characters of an ASCII title bar, as it does
-//! on the status bar: the rule swells through heavier characters, everything near the pointer
-//! takes the glow's colour, and a short trail stays behind.
-//!
-//! The picture is repainted only where a column changed its shade, so a glow costs a few
-//! hundred pixels a step and a resting pointer costs nothing.
-
 use std::collections::HashMap;
 
 use smithay::utils::{Buffer, Logical, Point, Rectangle};
@@ -13,12 +6,9 @@ use asciiwm::config::DecorationConfig;
 
 use crate::decorations::{TitlePart, bar_fill, blend};
 
-/// What the rule swells through, from a faint glow to the middle of it.
 const RAMP: [char; 7] = ['=', '+', '*', 'x', '%', '#', '@'];
-/// Shades a column can have. A step smaller than one is not repainted.
 const SHADES: f32 = 32.0;
 
-/// One character of the rule.
 struct Cell {
     x: i32,
     rest: char,
@@ -26,7 +16,6 @@ struct Cell {
     color: [u8; 4],
 }
 
-/// A piece of text that keeps its characters and only takes the colour.
 struct Patch {
     x: i32,
     w: i32,
@@ -41,7 +30,6 @@ pub struct TitleGlow {
     radius: i32,
     bg: [u8; 4],
     glow: [u8; 4],
-    /// Width of a column in buffer pixels: one character.
     step: f64,
     cells: Vec<Cell>,
     patches: Vec<Patch>,
@@ -49,7 +37,6 @@ pub struct TitleGlow {
     glyph_w: i32,
     heat: Vec<f32>,
     shade: Vec<u8>,
-    /// Where the pointer was on this bar at the last step, in its logical pixels.
     at: Option<Point<f64, Logical>>,
     zoom: f64,
     alive: bool,
@@ -69,7 +56,6 @@ fn mix(a: [u8; 4], b: [u8; 4], t: f32) -> [u8; 4] {
 }
 
 impl TitleGlow {
-    /// `None` without a glow colour, or while there is no font to draw with.
     pub fn new(
         (w, h): (i32, i32),
         scale: i32,
@@ -148,8 +134,6 @@ impl TitleGlow {
         })
     }
 
-    /// Go on with the warmth of the bar this one replaces: a new title or a change of focus
-    /// must not put the glow out.
     pub fn take_over(&mut self, old: &TitleGlow) {
         for (c, heat) in self.heat.iter_mut().enumerate() {
             let x = (c as f64 + 0.5) * self.step / f64::from(self.scale);
@@ -162,10 +146,8 @@ impl TitleGlow {
         }
     }
 
-    /// Where a pointer on another screen counts as being.
     pub const AWAY: (f64, f64) = (-1.0e6, -1.0e6);
 
-    /// The pointer is gone at once, without a trail along the way it took.
     pub fn leave(&mut self) {
         self.at = Some(Self::AWAY.into());
         self.alive = true;
@@ -179,8 +161,6 @@ impl TitleGlow {
         self.alive
     }
 
-    /// One pointer sample, in the bar's logical pixels; it may be far outside. `stir` is how
-    /// fast it moves, 0 to 1. The columns to repaint, if any.
     pub fn follow(
         &mut self,
         at: Point<f64, Logical>,
@@ -193,7 +173,6 @@ impl TitleGlow {
         }
         let from = self.at.replace(at).unwrap_or(at);
         self.zoom = zoom;
-        // The glow is as wide on the screen at any zoom, up to where characters blur.
         let k = 1.0 / (zoom as f32).clamp(0.25, 1.0);
         let h = self.h as f32 / self.scale as f32;
         let y = at.y as f32;
@@ -208,7 +187,6 @@ impl TitleGlow {
             let x = ((c as f64 + 0.5) * self.step / f64::from(self.scale)) as f32;
             let bell = |to: f32| (-((x - to) / reach).powi(2)).exp();
             let still = near * 0.62 * bell(at.x as f32);
-            // The nearest point of the way travelled, so a fast flick leaves no gaps.
             let now = near * bell(x.clamp(lo, hi)) * (0.62 + 0.38 * stir);
             let mut heat = now.max(still + (self.heat[c] - still) * fade);
             if (heat - still).abs() < 0.012 {
@@ -226,8 +204,6 @@ impl TitleGlow {
         dirty
     }
 
-    /// Paint columns `first` to `last` into the whole bar's pixels. A character can stand on
-    /// two columns, so one more on each side is painted. The rectangle that changed.
     pub fn paint(
         &self,
         pixels: &mut [u8],
@@ -311,7 +287,6 @@ mod tests {
         }
     }
 
-    /// `None` where no font is installed: there is nothing to draw then.
     fn bar() -> Option<TitleGlow> {
         let (loaded, scanned) = std::sync::mpsc::channel();
         asciiwm::text::warm_fonts(move || {
@@ -358,8 +333,6 @@ mod tests {
         assert!(0.0 < far && far < near, "{far} {near}");
     }
 
-    /// Only the columns that changed are painted, so what they leave must be what a whole
-    /// new picture would show.
     #[test]
     fn painting_the_changed_columns_is_painting_the_bar() {
         let Some(mut glow) = bar() else { return };

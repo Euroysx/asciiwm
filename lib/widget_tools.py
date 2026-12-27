@@ -91,7 +91,6 @@ def ensure_canvas(timeout: float = 8.0) -> bool:
     return False
 
 
-# ---------------------------------------------------------------- widget runtime
 def _log(name: str) -> Path:
     d = dl.awm_state() / 'widgets'
     d.mkdir(parents=True, exist_ok=True)
@@ -100,7 +99,6 @@ def _log(name: str) -> Path:
 
 def _spawn(name: str) -> int:
     """Start the widget process (call only inside the canvas). Returns its pid."""
-    # Do not shadow Python's calendar module on the widget import path.
     script = ROOT / 'widgets' / dl.WIDGET_SCRIPTS[name]
     if not script.is_file():
         return 0
@@ -109,12 +107,12 @@ def _spawn(name: str) -> int:
     log.flush()
     env = dict(os.environ)
     env.setdefault('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
-    env['NO_AT_BRIDGE'] = '1'  # skip AT-SPI; avoids a ~2s DBus timeout during GTK init
+    env['NO_AT_BRIDGE'] = '1'
     if dl.cards_ascii():
-        env.setdefault('GSK_RENDERER', 'cairo')  # opens sooner and draws the characters with less work
+        env.setdefault('GSK_RENDERER', 'cairo')
     p = sp.Popen([PY, str(script)] + (['--mission'] if name == 'mission' else []), start_new_session=True, env=env,
                  stdin=sp.DEVNULL, stdout=log, stderr=log, close_fds=True)
-    if name == 'map':  # jump publishes its own PID only after acquiring the lock
+    if name == 'map':
         dl.write_pid(name, p.pid)
     return p.pid
 
@@ -133,7 +131,6 @@ def _wait_window(name: str, timeout: float = 6.0) -> dict | None:
 
 def _place(name: str, wid: int, st: dict) -> None:
     if name in ('clock', 'sessions', 'sysmon'):
-        # display widgets own a fixed left rail; do not scan around the pile
         x, y = dl.widget_target(name, st)
     else:
         live = {**st, 'windows': [w for w in st.get('windows', []) if w.get('id') != wid]}
@@ -141,7 +138,6 @@ def _place(name: str, wid: int, st: dict) -> None:
     dl.canvas_msg('move', '--id', str(wid), str(int(x)), str(int(y)))
 
 
-# These are managed by `awm widgets`, not by the normal GTK card launcher.
 OVERLAYS = {'hud': 'Small clock · pinned HUD', 'dock': 'Dock · app shortcuts'}
 LAYERS = ('map', 'jump', 'mission', 'settings')
 ALL_NAMES = (*dl.WIDGET_NAMES, *OVERLAYS)
@@ -152,7 +148,7 @@ def _overlay(name, action):
 
 
 def wait_layer(name):
-    for _ in range(100):  # ~6s: GTK init + layer-shell map can be slow on a busy canvas
+    for _ in range(100):
         if is_open(name, dl.state() or {}):
             print(f'{name} on')
             return 0
@@ -307,7 +303,6 @@ def widget_menu():
     except (OSError, sp.TimeoutExpired) as exc:
         print('Widget picker:', exc, file=sys.stderr)
         return 1
-    # Keep the identity from the displayed list; re-check before toggling.
     return 0 if index is None else toggle_widget(names[index])
 
 
@@ -350,7 +345,6 @@ def layer_cmd(name, argv) -> int:
         if not alive:
             print(f'{name} is not running')
             return 0
-        # Do not signal an unrelated process if a PID file survived a crash.
         try:
             fd = os.pidfd_open(pid)
             try:
@@ -373,7 +367,6 @@ def layer_cmd(name, argv) -> int:
     return open_widget(name)
 
 
-# ---------------------------------------------------------------- window picker / zoom
 def switch(argv) -> int:
     st = dl.state()
     if not st:
@@ -440,7 +433,6 @@ def zoom(argv) -> int:
     return 0
 
 
-# ---------------------------------------------------------------- palette
 def palette(argv) -> int:
     if not ensure_canvas():
         print('canvas is not available', file=sys.stderr)
@@ -472,7 +464,6 @@ def palette(argv) -> int:
     return 0
 
 
-# Scenes via the core CLI's layout store when present (awm layout save NAME).
 def scene(argv) -> int:
     name = argv[0] if argv else ''
     if not name:
@@ -485,7 +476,6 @@ def scene(argv) -> int:
     return sp.run([str(awm), 'layout', 'load', name]).returncode
 
 
-# ---------------------------------------------------------------- notes / todo
 def note(argv) -> int:
     if not argv or argv[0] in ('open', 'show'):
         return open_widget('notes')
@@ -578,7 +568,6 @@ def todo(argv) -> int:
     return 2
 
 
-# ---------------------------------------------------------------- windows list / completions
 def windows(argv) -> int:
     st = dl.state()
     if not st:

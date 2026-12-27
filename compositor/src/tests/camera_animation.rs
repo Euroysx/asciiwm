@@ -1,17 +1,3 @@
-//! Camera and zoom animations. `pan-viewport` extends where the view is
-//! heading (`camera_target`, or a zoom flight's anchor) and lets the viewport
-//! tick move the camera there, warping the pointer by each camera delta so the
-//! cursor keeps its screen position.
-//! Combined zoom+camera animations pin the anchor's canvas point at a fixed
-//! screen point while zoom lerps to target, and finish both coordinates in the
-//! same tick — zoom snaps to target but keeps animating while the anchor is
-//! still off its screen point, and there is never a camera-only handoff tail.
-//!
-//! The tests at the end cover the other side of that warp: a compositor grab
-//! measures against a frozen canvas anchor, so camera motion it did not cause
-//! reads to it as user input. Installing one takes the viewport out of flight —
-//! except for edge-pan, the one camera motion a grab does cause.
-
 use std::time::{Duration, Instant};
 
 use smithay::backend::input::{AxisSource, InputTime};
@@ -38,10 +24,8 @@ use super::{
 
 const TICK: Duration = Duration::from_millis(16);
 const MAX_TICKS: usize = 600;
-/// Screen px one unit of edge-pan speed covers in one `TICK`.
 const PX_PER_UNIT_PER_TICK: f64 = TICK.as_secs_f64() * 180.0;
 
-/// evdev code for Super, the default `mod_key`.
 const KEY_LEFTMETA: u32 = 125;
 
 fn approx(a: Point<f64, Logical>, b: Point<f64, Logical>, tol: f64) -> bool {
@@ -54,7 +38,6 @@ fn dist_sq(a: Point<f64, Logical>, b: Point<f64, Logical>) -> f64 {
     dx * dx + dy * dy
 }
 
-/// Canvas point currently shown at screen point `s`: `camera + s / zoom`.
 fn point_at_screen(f: &mut Fixture, s: Point<f64, Logical>) -> Point<f64, Logical> {
     let camera = f.state().camera();
     let zoom = f.state().zoom();
@@ -87,8 +70,6 @@ fn run_zoom_animation(f: &mut Fixture) {
     panic!("zoom animation did not converge within {MAX_TICKS} ticks");
 }
 
-/// A pan action leaves the camera put and sets a target one step away; a second
-/// pan extends the target from the target, not from the unmoved camera.
 #[test]
 fn pan_viewport_sets_target_instead_of_jumping() {
     let mut f = Fixture::new();
@@ -125,7 +106,6 @@ fn pan_viewport_sets_target_instead_of_jumping() {
     );
 }
 
-/// The camera lerps onto the target and clears it on arrival.
 #[test]
 fn pan_viewport_converges_and_clears_target() {
     let mut f = Fixture::new();
@@ -150,8 +130,6 @@ fn pan_viewport_converges_and_clears_target() {
     );
 }
 
-/// Every camera tick warps the pointer by the camera delta, so the cursor's
-/// screen position is unchanged across the whole pan.
 #[test]
 fn pan_keeps_pointer_screen_position() {
     let mut f = Fixture::new();
@@ -181,7 +159,6 @@ fn pan_keeps_pointer_screen_position() {
     );
 }
 
-/// A 1920x1080 output parked at the origin at zoom 1, nothing in flight.
 fn parked(toml: &str) -> Fixture {
     let mut f = Fixture::with_config(config(toml));
     f.add_output(1, (1920, 1080));
@@ -189,8 +166,6 @@ fn parked(toml: &str) -> Fixture {
     f
 }
 
-/// A zoom out armed and flown `frames` frames: the usable centre it holds and
-/// the zoom it lands at.
 fn zoom_out_flying(f: &mut Fixture, frames: usize) -> (Point<f64, Logical>, f64) {
     let centre = f.state().viewport_center_canvas();
     f.state().execute_action(&Action::ZoomOut);
@@ -201,7 +176,6 @@ fn zoom_out_flying(f: &mut Fixture, frames: usize) -> (Point<f64, Logical>, f64)
     (centre, target)
 }
 
-/// How far the usable centre lands from `centre`.
 fn landed_shift(f: &mut Fixture, centre: Point<f64, Logical>) -> Point<f64, Logical> {
     settle(f);
     f.state().viewport_center_canvas() - centre
@@ -224,8 +198,6 @@ fn a_pan_key_during_a_zoom_flight_lands_at_its_zoom_with_the_centre_one_step_ove
     );
 }
 
-/// The step is screen px at the zoom the view lands at, not at the frame the
-/// key arrives on.
 #[test]
 fn a_pan_keys_step_is_sized_for_the_zoom_the_flight_lands_at() {
     let mut f = parked("[zoom]\nstep = 2.0\n");
@@ -265,7 +237,6 @@ fn two_quick_pan_keys_during_a_zoom_flight_add_up_to_two_steps() {
     );
 }
 
-/// A wheel notch zooming out at event time `time`.
 fn wheel_notch_out_at(f: &mut Fixture, time: u32) {
     axis_at(
         f,
@@ -277,9 +248,6 @@ fn wheel_notch_out_at(f: &mut Fixture, time: u32) {
     );
 }
 
-/// Wheel notch, pan key, wheel notch, with no frame between the last two: the
-/// view lands where the two notches alone land, one step over at the zoom the
-/// first notch was flying to.
 #[test]
 fn a_pan_key_between_two_wheel_notches_keeps_its_whole_step() {
     let run = |pan: bool| {
@@ -312,10 +280,6 @@ fn a_pan_key_between_two_wheel_notches_keeps_its_whole_step() {
     );
 }
 
-/// As above with a resting cursor's edge-pan moving the flight between the pan
-/// key and the second notch: the flight stays the wheel's own, so the second
-/// notch still carries the rest of the step. The edge-pan travels the same with
-/// and without the key.
 #[test]
 fn a_pan_keys_step_between_two_wheel_notches_survives_an_edge_pan_in_between() {
     let run = |pan: bool| {
@@ -352,9 +316,6 @@ fn a_pan_keys_step_between_two_wheel_notches_survives_an_edge_pan_in_between() {
     );
 }
 
-/// A zoom animation with the anchor's canvas point already at its screen point
-/// keeps that point pinned every tick while zoom lerps to target, then clears
-/// cleanly with no camera-only tail.
 #[test]
 fn zoom_anchor_holds_screen_point() {
     let mut f = Fixture::new();
@@ -362,7 +323,6 @@ fn zoom_anchor_holds_screen_point() {
 
     let s = Point::from((960.0, 540.0));
     let camera = Point::from((100.0, 50.0));
-    // The canvas point shown at S right now, so only zoom animates.
     let c = Point::from((camera.x + s.x, camera.y + s.y));
     f.state().with_output_state(|os| {
         os.camera = camera;
@@ -408,10 +368,6 @@ fn zoom_anchor_holds_screen_point() {
     );
 }
 
-/// The coupled-finish invariant: when zoom reaches its close band it snaps to
-/// target, but the animation stays alive while the anchor is still off its
-/// screen point — and it drives the camera directly, never handing off through
-/// `camera_target`. Both coordinates then clear in the same tick.
 #[test]
 fn zoom_finish_is_coupled() {
     let mut f = Fixture::new();
@@ -420,7 +376,6 @@ fn zoom_finish_is_coupled() {
     let s = Point::from((960.0, 540.0));
     let camera = Point::from((100.0, 50.0));
     let zoom = 0.4995;
-    // Displace the anchor's canvas point ~100px from the point now shown at S.
     let at_screen: Point<f64, Logical> =
         Point::from((camera.x + s.x / zoom, camera.y + s.y / zoom));
     let c = Point::from((at_screen.x + 100.0, at_screen.y));
@@ -463,9 +418,6 @@ fn zoom_finish_is_coupled() {
     );
 }
 
-/// A keyboard zoom action anchors on the viewport center: the anchor's screen
-/// point is the usable center and its canvas point is what that center shows,
-/// which ends back under the center at the new zoom.
 #[test]
 fn zoom_action_anchors_at_viewport_center() {
     let mut f = Fixture::new();
@@ -496,8 +448,6 @@ fn zoom_action_anchors_at_viewport_center() {
     );
 }
 
-/// A `[zoom] step` below 1 makes zoom-out magnify, and the action still stops
-/// at the default `max` of `NATIVE_ZOOM`.
 #[test]
 fn zoom_out_with_a_step_below_1_stops_at_the_max_zoom() {
     let mut f = Fixture::with_config(config("[zoom]\nstep = 0.5\n"));
@@ -518,8 +468,6 @@ fn zoom_out_with_a_step_below_1_stops_at_the_max_zoom() {
     }
 }
 
-/// With the same step, zoom-in shrinks, and the action still stops at the
-/// state's minimum zoom.
 #[test]
 fn zoom_in_with_a_step_below_1_stops_at_the_min_zoom() {
     let mut f = Fixture::with_config(config("[zoom]\nstep = 0.5\n"));
@@ -541,9 +489,6 @@ fn zoom_in_with_a_step_below_1_stops_at_the_min_zoom() {
     }
 }
 
-/// Tick `output`'s viewport until its camera and zoom flights are over, asserting
-/// that every tick which moved the view left the output either marked for a
-/// redraw or still animating, which udev marks on its own after the tick.
 fn tick_flight_asserting_each_move_redraws(f: &mut Fixture, output: &smithay::output::Output) {
     let view = || {
         let os = output_state(output);
@@ -572,8 +517,6 @@ fn tick_flight_asserting_each_move_redraws(f: &mut Fixture, output: &smithay::ou
     panic!("the flight did not land within {MAX_TICKS} ticks");
 }
 
-/// `zoom-reset` snaps the last sliver of zoom and clears the flight in one tick;
-/// that snap must still be drawn, or the output rests a hair short of zoom 1.
 #[test]
 fn the_tick_that_lands_a_zoom_reset_still_redraws_the_output() {
     let mut f = Fixture::new();
@@ -586,8 +529,6 @@ fn the_tick_that_lands_a_zoom_reset_still_redraws_the_output() {
     assert_eq!(f.state().zoom(), 1.0, "the reset lands on zoom 1");
 }
 
-/// A camera-only flight ends the same way: the last half pixel is snapped and
-/// the target cleared in one tick, and that frame has to be composed too.
 #[test]
 fn the_tick_that_lands_a_pan_still_redraws_the_output() {
     let mut f = Fixture::new();
@@ -604,7 +545,6 @@ fn the_tick_that_lands_a_pan_still_redraws_the_output() {
     assert_eq!(f.state().camera(), target, "the pan lands on its target");
 }
 
-/// Camera at the canvas origin, zoom 1, so canvas and screen coincide.
 fn origin_view(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.camera = Point::from((0.0, 0.0));
@@ -612,25 +552,17 @@ fn origin_view(f: &mut Fixture) {
     });
 }
 
-/// Put a camera and a zoom flight in progress, aimed far enough away that a
-/// handful of ticks move the camera by hundreds of canvas pixels.
 fn arm_distant_flight(f: &mut Fixture) {
     arm_distant_pan(f);
     f.state().with_output_state(|os| os.zoom_target = Some(2.0));
 }
 
-/// The camera half of `arm_distant_flight` alone. The tick runs the zoom step
-/// too, and a zoom moves the pointer's canvas position off the camera delta,
-/// so a test about what the pan does to a grab arms only the pan.
 fn arm_distant_pan(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.camera_target = Some(Point::from((2000.0, 0.0)));
     });
 }
 
-/// How many configures the client has seen and the size the last one carried. A
-/// resize nobody asked for shows up as another configure with a bigger size, so
-/// pinning both catches it whichever way the fixture's baseline sits.
 fn configure_trace(
     f: &mut Fixture,
     id: ClientId,
@@ -647,8 +579,6 @@ fn configure_trace(
     )
 }
 
-/// Map one 400x300 client at canvas (400, 300) on a single output, viewport at
-/// the origin — the shared fixture for the grab-versus-camera scenarios.
 fn one_window(f: &mut Fixture) -> (ClientId, wayland_client::protocol::wl_surface::WlSurface) {
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
@@ -660,10 +590,6 @@ fn one_window(f: &mut Fixture) -> (ClientId, wayland_client::protocol::wl_surfac
     (id, surface)
 }
 
-/// A resize grab measures every delta from the canvas point it was pressed at,
-/// and a camera tick warps the pointer synchronously into whatever grab is live.
-/// A flight still running when the grab installs would therefore resize the
-/// window from a mouse that never moved.
 #[test]
 fn a_camera_flight_does_not_resize_the_window_a_resize_grab_just_took() {
     let mut f = Fixture::new();
@@ -691,8 +617,6 @@ fn a_camera_flight_does_not_resize_the_window_a_resize_grab_just_took() {
         ),
         "precondition: the resize grab installed"
     );
-    // Park the cursor on the grab origin, so anything the size does from here is
-    // the camera's doing and not the pointer's.
     motion(&mut f, grab_at);
     f.double_roundtrip(id);
     let before = configure_trace(&mut f, id, &surface);
@@ -715,9 +639,6 @@ fn a_camera_flight_does_not_resize_the_window_a_resize_grab_just_took() {
     end_grab(&mut f);
 }
 
-/// The move half of the same rule. Driven through `try_start_gesture_move`
-/// rather than the pinned path, whose screen-space math shifts cursor and
-/// camera by the same delta and so cannot show the defect either way.
 #[test]
 fn a_camera_flight_does_not_move_the_window_a_move_grab_just_took() {
     let mut f = Fixture::new();
@@ -754,8 +675,6 @@ fn a_camera_flight_does_not_move_the_window_a_move_grab_just_took() {
     end_grab(&mut f);
 }
 
-/// `begin_client_resize` is the chokepoint every client-resize entry point runs
-/// through, so stopping the flight there covers all of them at once.
 #[test]
 fn starting_a_client_resize_ends_the_camera_flight() {
     let mut f = Fixture::new();
@@ -780,8 +699,6 @@ fn starting_a_client_resize_ends_the_camera_flight() {
     end_grab(&mut f);
 }
 
-/// `arm_interactive_move` is the other chokepoint: every move-grab install and
-/// the stand-in resize arms run through it.
 #[test]
 fn starting_a_move_grab_ends_the_camera_flight() {
     let mut f = Fixture::new();
@@ -798,9 +715,6 @@ fn starting_a_move_grab_ends_the_camera_flight() {
     end_grab(&mut f);
 }
 
-/// A stand-in resize reaches neither `begin_client_resize` (there is no client
-/// to configure) nor any move grab, and still has to stop the flight — it runs
-/// the same `ResizeGrab` against the same frozen anchor.
 #[test]
 fn starting_a_stand_in_resize_ends_the_camera_flight() {
     let config = config(
@@ -840,10 +754,6 @@ fn starting_a_stand_in_resize_ends_the_camera_flight() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Scoping the cancel to the active output leaves a real hole: the cancel runs
-/// once at install, but `focused_output` keeps moving — a `ResizeGrab` forces it
-/// onto its own output on the first motion that crosses — so a flight left
-/// running elsewhere becomes the active one mid-grab and warps the pointer then.
 #[test]
 fn a_grab_install_ends_the_camera_flight_on_every_output() {
     let mut f = Fixture::new();
@@ -888,9 +798,6 @@ fn a_grab_install_ends_the_camera_flight_on_every_output() {
     end_grab(&mut f);
 }
 
-/// Edge-pan is the one camera motion a grab does cause, and it drives the camera
-/// directly rather than through `camera_target` — so the install cancel must
-/// leave it alone.
 #[test]
 fn edge_pan_still_drives_the_camera_under_a_live_move_grab() {
     let mut f = Fixture::new();
@@ -906,16 +813,12 @@ fn edge_pan_still_drives_the_camera_under_a_live_move_grab() {
         f.state()
             .try_start_gesture_move(Point::from((600.0, 450.0)), false)
     );
-    // Drag into the left edge zone; the grab arms edge-pan itself.
     motion(&mut f, Point::from((50.0, 500.0)));
     assert!(
         { output_state(&out).edge_pan_velocity }.is_some(),
         "precondition: the drag armed edge-pan"
     );
 
-    // Every tick re-drives the grab through `warp_pointer`, which re-arms the
-    // request — so a suppression anywhere in that loop shows up as a camera that
-    // stalls, not only as a missing first step.
     let mut previous = f.state().camera().x;
     for _ in 0..3 {
         f.state().tick_viewports(TICK);
@@ -929,10 +832,6 @@ fn edge_pan_still_drives_the_camera_under_a_live_move_grab() {
     end_grab(&mut f);
 }
 
-/// A wheel zoom anchors the canvas point under the cursor, and every zoom tick
-/// rebuilds the camera from that anchor. Edge-pan moving the camera underneath
-/// it would get pulled straight back, stalling a drag in the edge zone — and the
-/// zoom would never finish either, the pan keeping it off its anchor.
 #[test]
 fn a_wheel_zoom_during_an_edge_pan_drag_lets_both_carry_on() {
     let mut f = Fixture::with_config(config(
@@ -969,14 +868,11 @@ fn a_wheel_zoom_during_an_edge_pan_drag_lets_both_carry_on() {
 
     let mut trace = Vec::new();
     for _ in 0..60 {
-        // The frame tick measures its own dt off the wall clock.
         f.state().last_animation_tick = Instant::now() - TICK;
         f.state().tick_all_animations();
         trace.push((f.state().camera().x, window_position(&mut f, &window).x));
     }
 
-    // A whole pixel per tick: the stall is an asymptotic approach, so a bare
-    // "still decreasing" passes on the vanishing steps it ends in.
     for pair in trace[trace.len() - 10..].windows(2) {
         let ((camera_before, window_before), (camera_after, window_after)) = (pair[0], pair[1]);
         assert!(
@@ -994,9 +890,6 @@ fn a_wheel_zoom_during_an_edge_pan_drag_lets_both_carry_on() {
     key_release(&mut f, KEY_LEFTMETA);
 }
 
-/// A press on the canvas catches a flight in progress, as every grab install
-/// does — even though the pan grab, held still, ignores the warps the flight
-/// sends it.
 #[test]
 fn a_press_on_the_canvas_catches_a_camera_flight() {
     let mut f = Fixture::new();
@@ -1026,15 +919,10 @@ fn a_press_on_the_canvas_catches_a_camera_flight() {
     release(&mut f, &mouse, BTN_LEFT);
 }
 
-/// The zoom tick warps the pointer to hold its screen spot, and under a pan
-/// grab that warp arrives as a motion. A cursor that has not moved on screen is
-/// no pan, so it must not end the wheel zoom that caused it.
 #[test]
 fn a_wheel_zoom_under_a_held_still_pan_grab_lands() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
-    // Far from the origin, so the warp's canvas-to-screen round trip leaves
-    // float noise instead of the exact zero it happens to give at the origin.
     let camera = Point::from((12345.678, -9876.543));
     f.state().with_output_state(|os| {
         os.camera = camera;
@@ -1073,15 +961,8 @@ fn a_wheel_zoom_under_a_held_still_pan_grab_lands() {
     key_release(&mut f, KEY_LEFTMETA);
 }
 
-/// Drag the right edge out by a fractional amount, so the grab is carrying a
-/// real displacement rather than sitting on its origin where every delta reads
-/// as zero regardless. Fractional because the delta feeds an `as i32`
-/// truncation and the screen round-trip is only exact to within an ulp.
 const DRAG_OUT: Point<f64, Logical> = Point::new(60.5, 0.0);
 
-/// Cancelling the flight at grab install only covers the flights already
-/// running. Sixteen producers can arm one mid-drag — a keyboard pan, a bookmark
-/// jump, a window mapping — and the warp that follows is not the user's hand.
 #[test]
 fn a_camera_flight_armed_after_a_resize_grab_does_not_resize_the_window() {
     let mut f = Fixture::new();
@@ -1131,9 +1012,6 @@ fn a_camera_flight_armed_after_a_resize_grab_does_not_resize_the_window() {
     end_grab(&mut f);
 }
 
-/// The zoom half. The cursor has to be off the grab origin first: parked on it
-/// the screen delta is zero at any zoom, and an anchor that divided by the
-/// *live* zoom would sail through.
 #[test]
 fn a_zoom_flight_armed_after_a_resize_grab_does_not_rescale_the_window() {
     let mut f = Fixture::new();
@@ -1182,9 +1060,6 @@ fn a_zoom_flight_armed_after_a_resize_grab_does_not_rescale_the_window() {
     end_grab(&mut f);
 }
 
-/// The pinned arm freezes its anchor too. It already measured in screen space,
-/// but re-projecting a canvas anchor through the live camera every motion drifts
-/// it by the camera delta scaled by zoom.
 #[test]
 fn a_camera_flight_armed_after_a_pinned_resize_grab_does_not_resize_the_window() {
     let config = config(
@@ -1208,8 +1083,6 @@ fn a_camera_flight_armed_after_a_pinned_resize_grab_does_not_resize_the_window()
         .expect("precondition: the rule pinned the window to the screen")
         .screen_pos;
 
-    // Camera and zoom are the identity here, so the pin's screen rect and its
-    // canvas rect coincide and the grab point can be written in either.
     let grab_at = Point::from((site.x as f64 + 390.0, site.y as f64 + 150.0));
     let pointer = f.state().seat.get_pointer().unwrap();
     let serial = SERIAL_COUNTER.next_serial();
@@ -1248,9 +1121,6 @@ fn a_camera_flight_armed_after_a_pinned_resize_grab_does_not_resize_the_window()
     end_grab(&mut f);
 }
 
-/// The move grab is the deliberate opposite, and the ordering that breaks the
-/// resize grab is the one that makes this work: hold a window, jump somewhere
-/// else, and the window comes along.
 #[test]
 fn a_camera_flight_armed_after_a_move_grab_still_carries_the_window() {
     let mut f = Fixture::new();
@@ -1287,11 +1157,8 @@ fn a_camera_flight_armed_after_a_move_grab_still_carries_the_window() {
     end_grab(&mut f);
 }
 
-/// Long enough for the 50 ms auto-launch deadline to be safely in the past.
 const PAST_MOMENTUM_DEADLINE: Duration = Duration::from_millis(80);
 
-/// Two pans a few ms apart on `output`, which is what the velocity tracker needs
-/// to produce a non-zero launch velocity — one sample launches at zero.
 fn pan_burst(f: &mut Fixture, output: &smithay::output::Output, first_time_ms: u32) {
     f.state()
         .drift_pan_on(Point::from((10.0, 0.0)), first_time_ms, output);
@@ -1303,8 +1170,6 @@ fn coasting(output: &smithay::output::Output) -> bool {
     output_state(output).momentum.coasting
 }
 
-/// A pan burst arrives at touchpad rates, so the auto-launch timer is inserted
-/// once and left alone; only its deadline moves.
 #[test]
 fn a_pan_burst_arms_the_momentum_timer_once() {
     let mut f = Fixture::new();
@@ -1334,9 +1199,6 @@ fn a_pan_burst_arms_the_momentum_timer_once() {
     );
 }
 
-/// The timer fires once, launches, and drops itself — and clears its own token
-/// on the way out, so the next burst arms a fresh one. Leaving the token set
-/// would wedge the lazy re-arm and silently kill auto-launch for the session.
 #[test]
 fn the_momentum_timer_fires_once_and_a_later_pan_re_arms_it() {
     let mut f = Fixture::new();
@@ -1378,9 +1240,6 @@ fn the_momentum_timer_fires_once_and_a_later_pan_re_arms_it() {
     );
 }
 
-/// A pan driven onto a non-active output launches momentum *there*. The deadline
-/// carries the output it was armed for, rather than the callback asking which
-/// output happens to be active when it fires.
 #[test]
 fn a_pan_on_an_inactive_output_auto_launches_momentum_there() {
     let mut f = Fixture::new();
@@ -1403,9 +1262,6 @@ fn a_pan_on_an_inactive_output_auto_launches_momentum_there() {
     );
 }
 
-/// A real finger lift launches immediately and disarms the deadline; the timer
-/// it leaves behind fires once, finds nothing pending, and collects itself
-/// without launching a second time.
 #[test]
 fn an_explicit_launch_leaves_the_armed_timer_to_collect_itself() {
     let mut f = Fixture::new();
@@ -1434,8 +1290,6 @@ fn an_explicit_launch_leaves_the_armed_timer_to_collect_itself() {
     );
 }
 
-/// `cancel_animations_on` is per-output — fit, navigation and every grab install
-/// route through it — so it must disarm only a launch pending on its own output.
 #[test]
 fn cancelling_one_output_leaves_anothers_pending_launch_armed() {
     let mut f = Fixture::new();
@@ -1468,9 +1322,6 @@ fn cancelling_one_output_leaves_anothers_pending_launch_armed() {
     );
 }
 
-/// An explicit launch disarms per-output for the same reason: a finger lift
-/// reported on one screen must not swallow the auto-launch another screen's
-/// burst is still waiting on.
 #[test]
 fn launching_one_output_leaves_anothers_pending_launch_armed() {
     let mut f = Fixture::new();
@@ -1488,7 +1339,6 @@ fn launching_one_output_leaves_anothers_pending_launch_armed() {
         "precondition: a launch is pending on the second output"
     );
 
-    // The finger-lift path, which targets the active output.
     f.state().launch_momentum();
     assert!(
         f.state().momentum_deadline.is_some(),
@@ -1518,7 +1368,6 @@ const TABLET_ON_SECOND_OUTPUT: &str = r#"
 map_to_output = "HEADLESS-2"
 "#;
 
-/// A two-finger scroll over empty canvas, lifted while still moving.
 fn trackpad_fling(f: &mut Fixture) {
     let touchpad = FakeDevice::touchpad();
     for time in [20_000, 20_004, 20_008] {
@@ -1527,7 +1376,6 @@ fn trackpad_fling(f: &mut Fixture) {
     trackpad_scroll_lift_at(f, &touchpad, 20_012);
 }
 
-/// Tick until nothing on `output` animates any more; false if it never stops.
 fn comes_to_rest(f: &mut Fixture, output: &smithay::output::Output) -> bool {
     for _ in 0..MAX_TICKS {
         if !f.state().output_has_active_animations(output) {
@@ -1538,10 +1386,6 @@ fn comes_to_rest(f: &mut Fixture, output: &smithay::output::Output) -> bool {
     false
 }
 
-/// A pan whose grab another button's drag takes over never sees its own
-/// release. That must not leave its output holding momentum back as though the
-/// pan were still live: the next fling there coasts and comes to rest, rather
-/// than hanging as an animation that never ticks.
 #[test]
 fn a_fling_after_a_pan_another_drag_took_over_coasts_and_comes_to_rest() {
     let mut f = Fixture::with_config(config(RIGHT_DRAG_FOCUSES_NEAREST));
@@ -1575,9 +1419,6 @@ fn a_fling_after_a_pan_another_drag_took_over_coasts_and_comes_to_rest() {
     );
 }
 
-/// A pen coming into range on another output makes that output the active one
-/// while a mouse pan is still held. The release lifts the hold on the output
-/// the pan ran on, which is where its fling goes.
 #[test]
 fn a_pan_released_after_a_pen_made_another_output_active_flings_where_it_panned() {
     let mut f = Fixture::with_config(config(TABLET_ON_SECOND_OUTPUT));
@@ -1590,7 +1431,6 @@ fn a_pan_released_after_a_pen_made_another_output_active_flings_where_it_panned(
     let mouse = FakeDevice::mouse();
     pointer_to(&mut f, &mouse, Point::from((600.0, 450.0)));
     press(&mut f, &mouse, BTN_LEFT);
-    // Pinned 10 ms apart, so the release has a fling to launch.
     pointer_relative_motion_at(&mut f, &mouse, Point::from((40.0, 0.0)), 1_000);
     pointer_relative_motion_at(&mut f, &mouse, Point::from((40.0, 0.0)), 1_010);
     pen_proximity_in_screen(&mut f, &pen, Point::from((640.0, 360.0)));
@@ -1610,9 +1450,6 @@ fn a_pan_released_after_a_pen_made_another_output_active_flings_where_it_panned(
     );
 }
 
-/// A pan whose grab a second pan takes over hands the hold straight on, so
-/// momentum that auto-launches under the still hand leaves the camera where
-/// the hand holds it.
 #[test]
 fn a_pan_taking_over_from_another_pan_still_holds_the_camera() {
     let mut f = Fixture::with_config(config(MIDDLE_DRAG_PANS));
@@ -1656,10 +1493,6 @@ fn a_pan_taking_over_from_another_pan_still_holds_the_camera() {
     release(&mut f, &mouse, BTN_LEFT);
 }
 
-/// Momentum that auto-launches under a pan held still cannot tick, since the
-/// hand holds the camera, so it is no animation: counted as one, it would keep
-/// the output rendering every frame for as long as the button stays down. A
-/// hand that moves on and lets go still flings.
 #[test]
 fn momentum_under_a_pan_held_still_is_no_animation() {
     let mut f = Fixture::new();
@@ -1693,7 +1526,6 @@ fn momentum_under_a_pan_held_still_is_no_animation() {
         "momentum the hand holds back is no animation"
     );
 
-    // The auto-launch spent the tracked samples, so only motion after it flings.
     pointer_relative_motion_at(&mut f, &mouse, Point::from((40.0, 0.0)), 2_000);
     pointer_relative_motion_at(&mut f, &mouse, Point::from((40.0, 0.0)), 2_010);
     release(&mut f, &mouse, BTN_LEFT);
@@ -1706,9 +1538,6 @@ fn momentum_under_a_pan_held_still_is_no_animation() {
     );
 }
 
-/// A new burst stops a coast but leaves its velocity behind, and nothing ticks
-/// that velocity until the burst's own launch replaces it: no animation in
-/// between. Asserted before the auto-launch, which only fires from a pump.
 #[test]
 fn a_coast_a_new_burst_stopped_is_no_animation_before_the_burst_launches() {
     let mut f = Fixture::new();
@@ -1739,11 +1568,6 @@ fn a_coast_a_new_burst_stopped_is_no_animation_before_the_burst_launches() {
     );
 }
 
-/// A fullscreen window is parked at its output's camera; a drag that outlives
-/// the entry must not slide it off. Motion after the park leaves both the
-/// camera and the window exactly where the park put them, a release banks no
-/// fling from the frozen portion of the drag, and a later exit restores the
-/// camera the drag interrupted rather than the rounded park value.
 #[test]
 fn fullscreen_mid_pan_grab_freezes_the_camera_and_release_banks_no_fling() {
     let mut f = Fixture::new();
@@ -1752,9 +1576,6 @@ fn fullscreen_mid_pan_grab_freezes_the_camera_and_release_banks_no_fling() {
     let id = f.add_client();
     map_window(&mut f, id, "fs", (800, 600));
     let window = window_by_app_id(&mut f, "fs").unwrap();
-    // Non-integer, so the park (which rounds) is a different value than the
-    // camera the exit must restore — an integer start would make the two
-    // indistinguishable and the exit assertion below trivially true either way.
     f.state().with_output_state(|os| {
         os.camera = Point::from((120.3, 45.7));
         os.zoom = 1.0;
@@ -1788,9 +1609,6 @@ fn fullscreen_mid_pan_grab_freezes_the_camera_and_release_banks_no_fling() {
         "precondition: the fullscreen park mapped the window at the camera origin"
     );
 
-    // Pinned timestamps 10 ms apart: the fling assertion below only bites while
-    // both motions stay inside the velocity window, and the shared clock cannot
-    // promise that under parallel threads.
     pointer_relative_motion_at(&mut f, &device, Point::from((80.0, -40.0)), 1_000);
     pointer_relative_motion_at(&mut f, &device, Point::from((-30.0, 90.0)), 1_010);
     assert_eq!(
@@ -1805,9 +1623,6 @@ fn fullscreen_mid_pan_grab_freezes_the_camera_and_release_banks_no_fling() {
     );
 
     release(&mut f, &device, BTN_LEFT);
-    // `launch()` always flips `coasting` true and lets the next tick judge the
-    // velocity — with the tracker never accumulated, that tick finds zero and
-    // clears it right back.
     f.state().tick_all_animations();
     assert!(
         !coasting(&output),
@@ -1827,10 +1642,6 @@ fn fullscreen_mid_pan_grab_freezes_the_camera_and_release_banks_no_fling() {
     );
 }
 
-/// The compensating pointer warp only makes sense because the pan it offsets
-/// moves the camera. Once fullscreen locks the camera, the warp must go
-/// inert too, or the cursor slides opposite the drag while the camera sits
-/// still.
 #[test]
 fn a_live_pan_grabs_pointer_does_not_drift_once_fullscreen_locks_the_camera() {
     let mut f = Fixture::new();
@@ -1869,11 +1680,6 @@ fn a_live_pan_grabs_pointer_does_not_drift_once_fullscreen_locks_the_camera() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The multi-output regression guard: the fullscreen lock is
-/// `is_output_fullscreen(output)` on the grab's own output, never global. A
-/// second monitor must keep panning normally while the first is fullscreen —
-/// a lock that read the active output (or any output) instead of the grab's
-/// own would freeze every viewport, not just the fullscreen one.
 #[test]
 fn panning_output_b_still_works_while_output_a_is_fullscreen() {
     let mut f = Fixture::new();
@@ -1887,7 +1693,6 @@ fn panning_output_b_still_works_while_output_a_is_fullscreen() {
     f.state().enter_fullscreen(&window, Some(out1.clone()));
     let out1_parked = { output_state(&out1).camera };
 
-    // Route the next press to output B, far from anything on the shared canvas.
     {
         let mut os = output_state(&out2);
         os.camera = Point::from((50_000.0, 50_000.0));
@@ -1929,9 +1734,6 @@ fn panning_output_b_still_works_while_output_a_is_fullscreen() {
     f.state().exit_fullscreen_on(&out1);
 }
 
-/// Touch reaches the same inertness as the mouse grab: `apply_pan` funnels
-/// through `drift_pan_on` exactly like `PanGrab` does, so a one-finger pan
-/// already running when fullscreen lands goes inert too.
 #[test]
 fn a_touch_pan_in_flight_goes_inert_once_fullscreen_locks_the_camera() {
     let mut f = Fixture::new();
@@ -1945,9 +1747,7 @@ fn a_touch_pan_in_flight_goes_inert_once_fullscreen_locks_the_camera() {
         .map_window(StageWindow::Client(window.clone()), (3000, 3000), true);
 
     touch_down(&mut f, Point::from((500.0, 500.0)), 0);
-    // Clears the dead zone; the recognizer only baselines here, no pan yet.
     touch_motion(&mut f, Point::from((500.0, 480.0)), 0);
-    // A real pan, still pre-fullscreen — proves the rig actually drives the camera.
     touch_motion(&mut f, Point::from((500.0, 440.0)), 0);
     assert_ne!(
         f.state().camera(),
@@ -1975,11 +1775,6 @@ fn a_touch_pan_in_flight_goes_inert_once_fullscreen_locks_the_camera() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The pinch-zoom counterpart: `apply_zoom` has its own fullscreen guard (it
-/// can't funnel through `drift_pan_on` like a pan does — a pinch also
-/// re-anchors the camera), so a two-finger pinch already spreading when
-/// fullscreen lands must leave both the camera and the zoom exactly where the
-/// park put them.
 #[test]
 fn a_touch_pinch_in_flight_goes_inert_once_fullscreen_locks_the_zoom() {
     let mut f = Fixture::new();
@@ -1992,14 +1787,8 @@ fn a_touch_pinch_in_flight_goes_inert_once_fullscreen_locks_the_zoom() {
     f.state()
         .map_window(StageWindow::Client(window.clone()), (3000, 3000), true);
 
-    // A pinch-IN (fingers converging): the default `max` is 1.0 (the canvas's
-    // "actual pixels"), so a spreading pinch from zoom 1.0 clamps away to
-    // nothing — only a contraction can show a real, observable zoom change here.
     touch_down(&mut f, Point::from((300.0, 500.0)), 0);
     touch_down(&mut f, Point::from((900.0, 500.0)), 1);
-    // A real pinch, still pre-fullscreen — proves the rig actually drives the
-    // zoom (same step shape as `two_finger_spread_on_canvas_zooms` in the
-    // recognizer's own unit tests, mirrored to contract instead of spread).
     touch_motion(&mut f, Point::from((360.0, 500.0)), 0);
     touch_motion(&mut f, Point::from((840.0, 500.0)), 1);
     touch_motion(&mut f, Point::from((420.0, 500.0)), 0);
@@ -2041,9 +1830,6 @@ fn a_touch_pinch_in_flight_goes_inert_once_fullscreen_locks_the_zoom() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// Edge-pan drives the camera directly, not through `camera_target`, so it
-/// needs its own fullscreen check in `effective_edge_pan_velocity` — a
-/// velocity the camera cannot act on must not walk the cursor either.
 #[test]
 fn edge_pan_goes_inert_on_a_fullscreen_output() {
     let mut f = Fixture::new();
@@ -2079,11 +1865,6 @@ fn edge_pan_goes_inert_on_a_fullscreen_output() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// Arming a zoom/camera flight on a fullscreen output must clear it, not
-/// merely leave it stuck — `set_zoom_target(None)` is only reached once zoom
-/// *arrives*, so an ignored target would spin the lerp for the whole
-/// fullscreen session. The frame tick answers it by calling
-/// `disarm_view_flight_on_fullscreen` once per output.
 #[test]
 fn arming_a_zoom_target_on_a_fullscreen_output_gets_cleared_not_ignored() {
     let mut f = Fixture::new();
@@ -2094,8 +1875,6 @@ fn arming_a_zoom_target_on_a_fullscreen_output_gets_cleared_not_ignored() {
     let window = window_by_app_id(&mut f, "fs").unwrap();
     f.state().enter_fullscreen(&window, Some(output.clone()));
 
-    // `zoom_to_anchored` arms targets without consulting fullscreen; only the
-    // eventual camera/zoom write is guarded. Zooming out since the default `max` is 1.0.
     f.state().zoom_to_anchored(0.5);
     assert!(
         f.state().zoom_target().is_some(),
@@ -2121,9 +1900,6 @@ fn arming_a_zoom_target_on_a_fullscreen_output_gets_cleared_not_ignored() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// A fit parks its camera move on the window's frozen geometry animation until
-/// the window tick releases it. That tick runs before the viewport step, so the
-/// released move takes its first step in the same frame.
 #[test]
 fn a_fit_released_by_the_window_tick_moves_the_camera_in_that_same_tick() {
     let mut f = Fixture::new();
@@ -2164,8 +1940,6 @@ fn a_fit_released_by_the_window_tick_moves_the_camera_in_that_same_tick() {
     );
 }
 
-/// The frame tick runs every output's flight, but only the output under the
-/// cursor carries the pointer along.
 #[test]
 fn a_camera_flight_on_an_inactive_output_advances_without_moving_the_pointer() {
     let mut f = Fixture::new();
@@ -2214,8 +1988,6 @@ fn a_camera_flight_on_an_inactive_output_advances_without_moving_the_pointer() {
     );
 }
 
-/// Camera x travelled over one `TICK` of edge pan after the bare cursor (no grab)
-/// moves to `(x, 500)`, with a 200 px cursor zone.
 fn cursor_edge_pan_tick_at(x: f64) -> f64 {
     let mut f = Fixture::with_config(config(
         r#"
@@ -2239,16 +2011,12 @@ fn bare_cursor_edge_pan_is_slower_just_inside_the_zone_than_at_the_edge() {
     let at_edge = cursor_edge_pan_tick_at(0.0).abs();
     assert!(shallow > 0.0, "precondition: the cursor zone pans");
     assert!(shallow < at_edge, "{shallow} should be below {at_edge}");
-    // Depth 0.05 of the zone at the default min 4 / max 10: 0.05 * (4 + 6 * 0.05^2).
     assert!(
         (shallow - 0.20075 * PX_PER_UNIT_PER_TICK).abs() < 1e-9,
         "shallow tick moved {shallow}"
     );
 }
 
-/// Camera travel over one `TICK` of edge pan after the bare cursor (no grab) moves
-/// to `pos` on a 1920x1080 output under a 100 px top panel, with a 200 px
-/// cursor zone.
 fn cursor_edge_pan_tick_below_a_panel(pos: (f64, f64)) -> Point<f64, Logical> {
     let mut f = Fixture::with_config(config(
         r#"
@@ -2269,8 +2037,6 @@ fn cursor_edge_pan_tick_below_a_panel(pos: (f64, f64)) -> Point<f64, Logical> {
     Point::from((after.x - before.x, after.y - before.y))
 }
 
-/// The cursor cannot push against a panel, so the whole band below it pans at
-/// `speed_max` (10 units, 1800 px/s) wherever the cursor rests in it.
 #[test]
 fn bare_cursor_below_a_top_panel_pans_at_speed_max_across_the_band() {
     for y in [100.0, 101.0, 200.0, 299.0] {
@@ -2316,9 +2082,6 @@ fn bare_cursor_below_a_top_panel_still_ramps_at_the_bare_bottom_edge() {
     );
 }
 
-/// At scale 1.75 a 1920 px mode is 1097.14 logical px wide: the layer map
-/// rounds that to 1097 where the output's own size rounds up to 1098, and the
-/// bare right edge must not read as a bar from the difference.
 #[test]
 fn bare_cursor_at_a_fractional_scale_ramps_at_the_bare_right_edge() {
     let mut f = Fixture::with_config(config(
@@ -2330,7 +2093,6 @@ fn bare_cursor_at_a_fractional_scale_ramps_at_the_bare_right_edge() {
     ));
     f.add_output_scaled(1, (1920, 1080), 1.75);
     origin_view(&mut f);
-    // 190 px short of the last pixel, x = 1096.
     motion(&mut f, Point::from((906.0, 300.0)));
     f.state().refresh_cursor_edge_pan();
     let before = f.state().camera().x;
@@ -2342,8 +2104,6 @@ fn bare_cursor_at_a_fractional_scale_ramps_at_the_bare_right_edge() {
     );
 }
 
-/// A window drag held at x = 50 in the default 100 px zone pans at the drag's
-/// ramp: halfway in, 0.375 * 4 + 0.125 * 10 = 2.75 units (180 px/s each), leftwards.
 #[test]
 fn window_drag_edge_pan_moves_the_camera_by_the_ramp_value_in_speed_units() {
     let mut f = Fixture::new();
@@ -2377,8 +2137,6 @@ fn window_drag_edge_pan_moves_the_camera_by_the_ramp_value_in_speed_units() {
     );
 }
 
-/// A fixture with a window drag held at x = 50 on a 1920x1080 output, inside
-/// the default edge zone, so the camera pans left every tick.
 fn window_drag_held_in_the_left_edge_zone() -> Fixture {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
@@ -2396,8 +2154,6 @@ fn window_drag_held_in_the_left_edge_zone() -> Fixture {
     f
 }
 
-/// A fixture with a touch window-move whose finger rests at x = 50, inside the
-/// default edge zone.
 fn touch_drag_held_in_the_left_edge_zone() -> Fixture {
     let mut f = Fixture::new();
     let out = f.add_output(1, (1920, 1080));
@@ -2433,8 +2189,6 @@ fn touch_drag_held_in_the_left_edge_zone() -> Fixture {
     f
 }
 
-/// Camera x travelled by `ticks`, each of the given length, from `f`'s present
-/// camera.
 fn camera_x_travel(f: &mut Fixture, ticks: &[Duration]) -> f64 {
     let before = f.state().camera().x;
     for &dt in ticks {
@@ -2443,8 +2197,6 @@ fn camera_x_travel(f: &mut Fixture, ticks: &[Duration]) -> f64 {
     f.state().camera().x - before
 }
 
-/// The same 16 ms of real time as one tick or four: the pan follows elapsed
-/// time, not how many ticks it was delivered in.
 #[test]
 fn window_drag_edge_pan_travels_the_same_over_split_ticks() {
     let mut whole = window_drag_held_in_the_left_edge_zone();
@@ -2496,9 +2248,6 @@ fn touch_drag_edge_pan_travels_the_same_over_split_ticks() {
     );
 }
 
-/// One second of ticks moves the camera as far at 60 Hz as at 144 Hz. The
-/// tolerance covers `Duration`'s nanosecond rounding of 1/60 s and 1/144 s
-/// (about 6e-8 of a second over 60 and 144 ticks).
 #[test]
 fn edge_pan_travels_the_same_in_a_second_at_60_and_144_ticks_per_second() {
     let mut at_60 = window_drag_held_in_the_left_edge_zone();
@@ -2544,8 +2293,6 @@ fn window_drag_pointer_keeps_its_screen_position_across_uneven_ticks() {
 const CURSOR_PAN_ON: &str = "[navigation.edge_pan]\ncursor_pan = true\ncursor_zone = 200.0\n";
 const CURSOR_PAN_OFF: &str = "[navigation.edge_pan]\ncursor_pan = false\ncursor_zone = 200.0\n";
 
-/// A fixture from `toml` with the bare cursor resting at x = 50, inside the
-/// 200 px zone, and the pan re-armed from where it rests.
 fn bare_cursor_resting_at_the_left_edge(toml: &str) -> Fixture {
     let mut f = Fixture::with_config(config(toml));
     f.add_output(1, (1920, 1080));
@@ -2555,15 +2302,11 @@ fn bare_cursor_resting_at_the_left_edge(toml: &str) -> Fixture {
     f
 }
 
-/// Reloads `toml`, then drops the mode-change bookkeeping a reload leaves
-/// behind (no client is connected to receive it).
 fn reload(f: &mut Fixture, toml: &str) {
     f.state().reload_config_from_contents(toml);
     f.state().pending_mode_changes.clear();
 }
 
-/// Camera x travel over one production frame tick, so the per-frame cursor pan
-/// re-arm is part of what is under test.
 fn refreshed_tick_travel(f: &mut Fixture) -> f64 {
     let before = f.state().camera().x;
     f.state().last_animation_tick = Instant::now() - TICK;
@@ -2630,8 +2373,6 @@ fn toggle_cursor_pan_off_stops_an_armed_cursor_pan() {
     assert_eq!(refreshed_tick_travel(&mut f), 0.0);
 }
 
-/// The drag's own pan is armed by the grab, not by the cursor switch, so the
-/// switch going off mid-drag must not cut it.
 #[test]
 fn toggle_cursor_pan_off_leaves_a_window_drags_pan_running() {
     let mut f = window_drag_held_in_the_left_edge_zone();
@@ -2648,8 +2389,6 @@ fn a_reload_turning_cursor_pan_off_leaves_a_window_drags_pan_running() {
     assert!(camera_x_travel(&mut f, &[TICK]) < 0.0);
 }
 
-/// Camera x travel over one frame of the shared tick at a fixed `TICK`, the
-/// cursor pan re-armed first from where the cursor rests.
 fn resting_cursor_frame(f: &mut Fixture) -> f64 {
     let before = f.state().camera().x;
     f.state().refresh_cursor_edge_pan();
@@ -2657,9 +2396,6 @@ fn resting_cursor_frame(f: &mut Fixture) -> f64 {
     f.state().camera().x - before
 }
 
-/// A pan key's flight under a bare cursor resting in the edge zone: the two
-/// add up. A target the edge-pan left behind would pull each step back, and
-/// the view would stall a few px past it.
 #[test]
 fn a_pan_key_flight_under_a_resting_cursor_pans_on_and_lands_shifted() {
     const FRAMES: usize = 60;
@@ -2732,16 +2468,11 @@ fn a_reload_turning_cursor_pan_off_under_a_held_button_stops_the_pan_after_relea
 
 const TAP_TOGGLES_CURSOR_PAN: &str = "[touch.anywhere]\n\"1-finger-tap\" = \"toggle-cursor-pan\"\n";
 
-/// A one-finger tap in mid-screen, far from the cursor resting in the zone.
 fn tap_away_from_the_cursor(f: &mut Fixture) {
     touch_down(f, Point::from((1000.0, 500.0)), 0);
     touch_up(f, 0);
 }
 
-/// The binding runs inside the touch grab's callback, which holds the touch
-/// handle's lock. A setter that refreshed the pan there would re-take it and
-/// hang this test rather than fail it. The pan is proven by the camera, not the
-/// switch: the tap leaves the bare cursor where it rested.
 #[test]
 fn a_touch_tap_bound_to_toggle_cursor_pan_turns_it_on() {
     let mut f =
@@ -2758,8 +2489,6 @@ fn a_touch_tap_bound_to_toggle_cursor_pan_stops_an_armed_cursor_pan() {
     assert_eq!(refreshed_tick_travel(&mut f), 0.0);
 }
 
-/// Control for the stop-on-tap test: the same tap without the binding leaves the
-/// pan running, so the toggle is what stopped it.
 #[test]
 fn an_unbound_touch_tap_leaves_an_armed_cursor_pan_running() {
     let mut f = bare_cursor_resting_at_the_left_edge(CURSOR_PAN_ON);
@@ -2767,8 +2496,6 @@ fn an_unbound_touch_tap_leaves_an_armed_cursor_pan_running() {
     assert!(refreshed_tick_travel(&mut f) < 0.0);
 }
 
-/// Camera x travel over one frame, through the frame's own entry, which
-/// refreshes the cursor pan before it ticks the viewports.
 fn frame_x_travel(f: &mut Fixture) -> f64 {
     let before = f.state().camera().x;
     f.state().last_animation_tick = Instant::now() - TICK;
@@ -2776,9 +2503,6 @@ fn frame_x_travel(f: &mut Fixture) -> f64 {
     f.state().camera().x - before
 }
 
-/// A press stops the pan the resting cursor armed for as long as its grab is
-/// held, rather than sliding the canvas on under it; the release hands the
-/// pan back.
 #[test]
 fn a_held_click_stops_a_bare_cursor_pan_until_release() {
     let mut f = bare_cursor_resting_at_the_left_edge(CURSOR_PAN_ON);
@@ -2809,7 +2533,6 @@ fn a_held_click_stops_a_bare_cursor_pan_until_release() {
     );
 }
 
-/// A window move owns the pan it arms, with the cursor switch off or on.
 #[test]
 fn a_pointer_window_move_in_the_zone_keeps_edge_panning_through_the_refresh() {
     for cursor_pan in [false, true] {
@@ -2827,8 +2550,6 @@ fn a_pointer_window_move_in_the_zone_keeps_edge_panning_through_the_refresh() {
     }
 }
 
-/// A pinned window ignores the camera, so its move owns no pan: the pan the
-/// resting cursor armed stops under it as under any other grab.
 #[test]
 fn a_pinned_window_move_in_the_zone_stops_a_bare_cursor_pan() {
     const KEY_LEFTALT: u32 = 56;
@@ -2847,7 +2568,6 @@ fn a_pinned_window_move_in_the_zone_stops_a_bare_cursor_pan() {
         "precondition: the resting cursor pans"
     );
 
-    // The default `alt+left` moves the window under the cursor.
     key_press(&mut f, KEY_LEFTALT);
     press(&mut f, &FakeDevice::mouse(), BTN_LEFT);
     let pointer = f.state().seat.get_pointer().unwrap();
@@ -2881,8 +2601,6 @@ fn a_touch_window_move_in_the_zone_keeps_edge_panning_through_the_refresh() {
     }
 }
 
-/// A long flight starts gently: its first frame covers a sliver of the way, by
-/// ratio, and the zoom only ever moves toward its target.
 #[test]
 fn long_zoom_flight_eases_in_by_ratio() {
     let mut f = Fixture::new();
@@ -2905,7 +2623,6 @@ fn long_zoom_flight_eases_in_by_ratio() {
     assert!(f.state().zoom_target().is_none());
 }
 
-/// One step of a pan is short: it answers at full speed from its first frame.
 #[test]
 fn short_pan_starts_at_full_speed() {
     let mut f = Fixture::new();

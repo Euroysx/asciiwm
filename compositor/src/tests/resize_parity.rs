@@ -1,22 +1,3 @@
-//! Resize-grab parity: a suspended stand-in and a client window flow through
-//! the one unified [`ResizeGrab`], so a stand-in resize gains the client's
-//! constraint floor, output-edge clamp, and cursor reset, while the client's
-//! configure/commit settle and the shared interactive-resize blur bump keep
-//! their existing behavior.
-//!
-//! Client grabs are installed directly via `ResizeGrab::new`, over the same
-//! `begin_client_resize` the real entry points run, so `handle_resize_commit`
-//! reposition/settle runs instead of early-returning.
-//! Suspended grabs run through the real `try_suspended_button`
-//! button path so the cursor and cluster install exactly as production drives
-//! them — the single-motion precedent in `suspended.rs`.
-//!
-//! The tests at the end instead drive the start paths themselves — the pointer
-//! helpers directly, and the client's own `xdg_toplevel.resize` over the wire —
-//! since what they pin down is what those paths do before any grab exists. The
-//! last two then drag through the grab the client's request installs, pinning
-//! the sizes and positions it reaches under a panned, zoomed camera.
-
 use std::cell::RefCell;
 
 use smithay::backend::input::{ButtonState, InputTime};
@@ -46,7 +27,6 @@ fn pt(x: f64, y: f64) -> Point<f64, Logical> {
     Point::from((x, y))
 }
 
-/// Camera at the canvas origin, zoom 1, on the active output: canvas == screen.
 fn origin_view(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.zoom = 1.0;
@@ -54,7 +34,6 @@ fn origin_view(f: &mut Fixture) {
     });
 }
 
-/// A held-modifier resize binding to start a stand-in resize from a click.
 fn config_resize_binding() -> Config {
     config(
         r#"
@@ -64,7 +43,6 @@ fn config_resize_binding() -> Config {
     )
 }
 
-/// Deliver one pointer motion at canvas-space `loc` to the active grab.
 fn motion(f: &mut Fixture, loc: Point<f64, Logical>) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let event = MotionEvent {
@@ -75,7 +53,6 @@ fn motion(f: &mut Fixture, loc: Point<f64, Logical>) {
     pointer.motion(f.state(), None, &event);
 }
 
-/// Release the left button, ending the resize through the real grab teardown.
 fn release(f: &mut Fixture) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let event = ButtonEvent {
@@ -87,9 +64,6 @@ fn release(f: &mut Fixture) {
     pointer.button(f.state(), &event);
 }
 
-/// Start a stand-in border resize the way production does: a held `super+left`
-/// over the stand-in. The resize edge is derived from where `click` lands
-/// within the body, and the cursor + cluster install through the real path.
 fn start_suspended_resize(f: &mut Fixture, click: Point<f64, Logical>) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let held = ModifiersState {
@@ -101,7 +75,6 @@ fn start_suspended_resize(f: &mut Fixture, click: Point<f64, Logical>) {
         .try_suspended_button(&pointer, click, BTN_LEFT, serial, held);
 }
 
-/// Read the server-side `ResizeState` a grab/commit left on `surface`.
 fn resize_state(surface: &WlSurface) -> ResizeState {
     with_states(surface, |states| {
         *states
@@ -112,8 +85,6 @@ fn resize_state(surface: &WlSurface) -> ResizeState {
     })
 }
 
-/// A right-edge shrink past the usable-chrome floor stops at `MIN_SUSPENDED_SIZE`
-/// on both axes — the stand-in arm folds its floor into the shared constraints.
 #[test]
 fn suspended_resize_floors_at_min_size() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -123,7 +94,6 @@ fn suspended_resize_floors_at_min_size() {
         .state()
         .insert_suspended_for_test(1, (400, 300), Size::from((400, 300)), "s", "S");
 
-    // Right third of the body → a right-edge resize; drag the edge far left.
     start_suspended_resize(&mut f, pt(700.0, 450.0));
     motion(&mut f, pt(400.0, 450.0));
 
@@ -138,10 +108,6 @@ fn suspended_resize_floors_at_min_size() {
     f.state().dismiss_suspended(sid);
 }
 
-/// `MIN_SUSPENDED_SIZE` is a floor on the stand-in's *visible* frame, not its
-/// stored body: with a border configured, an interactive drag (not just the
-/// non-interactive `msg resize` in `resize_ipc.rs`) floors the width further
-/// below 120, since the border eats into the body on top of the bar.
 #[test]
 fn suspended_resize_floors_at_min_size_with_border() {
     let mut f = Fixture::with_config(config(
@@ -158,15 +124,12 @@ fn suspended_resize_floors_at_min_size_with_border() {
         .state()
         .insert_suspended_for_test(1, (400, 300), Size::from((400, 300)), "s", "S");
 
-    // Right third of the body → a right-edge resize; drag the edge far left.
     start_suspended_resize(&mut f, pt(700.0, 450.0));
     motion(&mut f, pt(400.0, 450.0));
 
     let s = f.state().find_suspended(sid).unwrap();
     assert_eq!(
         s.size.get(),
-        // 120 minus the 4px border on the dragged axis (height is untouched
-        // by a pure right-edge drag): 120 - 2×4 = 112.
         Size::from((112, 300)),
         "a shrink past the floor clamps to the border-deflated floor, not the borderless 120"
     );
@@ -175,8 +138,6 @@ fn suspended_resize_floors_at_min_size_with_border() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A top-left corner drag keeps the opposite (bottom-right) corner fixed: the
-/// position shifts by exactly the size change on each dragged edge.
 #[test]
 fn suspended_top_left_corner_resize_keeps_opposite_corner_fixed() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -186,7 +147,6 @@ fn suspended_top_left_corner_resize_keeps_opposite_corner_fixed() {
         .state()
         .insert_suspended_for_test(1, (400, 300), Size::from((400, 300)), "s", "S");
 
-    // Top-left third → TopLeft edge; drag the corner inward by (100, 100).
     start_suspended_resize(&mut f, pt(450.0, 350.0));
     motion(&mut f, pt(550.0, 450.0));
 
@@ -207,8 +167,6 @@ fn suspended_top_left_corner_resize_keeps_opposite_corner_fixed() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Releasing a stand-in resize persists the resized size and tears the grab
-/// down (no revert, no lingering grab).
 #[test]
 fn suspended_resize_release_persists_size_and_ends_grab() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -236,8 +194,6 @@ fn suspended_resize_release_persists_size_and_ends_grab() {
     f.state().dismiss_suspended(sid);
 }
 
-/// After releasing a stand-in border resize the resize-edge cursor is reset to
-/// the default shape.
 #[test]
 fn releasing_suspended_resize_resets_cursor() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -273,8 +229,6 @@ fn releasing_suspended_resize_resets_cursor() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A stand-in dismissed mid-resize turns further motion into a pass-through
-/// (the pointer keeps tracking) and release tears the pass-through grab down.
 #[test]
 fn suspended_resize_mid_drag_dismiss_forwards_then_release_cleans_up() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -302,8 +256,6 @@ fn suspended_resize_mid_drag_dismiss_forwards_then_release_cleans_up() {
     );
 }
 
-/// A stand-in resize dragged past the output's right edge stops at the
-/// edge-derived maximum instead of tracking the raw (off-screen) coordinate.
 #[test]
 fn suspended_resize_clamps_at_output_edge() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -313,8 +265,6 @@ fn suspended_resize_clamps_at_output_edge() {
         .state()
         .insert_suspended_for_test(1, (400, 300), Size::from((400, 300)), "s", "S");
 
-    // Right-edge drag to canvas x = 3000, far past the 1920-wide output. The
-    // pointer clamps to screen x = 1919, so the width stops at 400 + (1919-700).
     start_suspended_resize(&mut f, pt(700.0, 450.0));
     motion(&mut f, pt(3000.0, 450.0));
 
@@ -329,8 +279,6 @@ fn suspended_resize_clamps_at_output_edge() {
     f.state().dismiss_suspended(sid);
 }
 
-/// The interactive-resize blur bump fires on a size-progressing stand-in tick
-/// but not on a no-op tick that leaves the size unchanged.
 #[test]
 fn suspended_resize_tick_bumps_blur_only_when_size_progresses() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -349,7 +297,6 @@ fn suspended_resize_tick_bumps_blur_only_when_size_progresses() {
         "a size-progressing stand-in resize tick bumps the blur generation"
     );
 
-    // Same location again → same delta → no size change → no bump.
     motion(&mut f, pt(800.0, 450.0));
     let gen2 = f.state().render.blur_geometry_generation;
     assert_eq!(
@@ -361,8 +308,6 @@ fn suspended_resize_tick_bumps_blur_only_when_size_progresses() {
     f.state().dismiss_suspended(sid);
 }
 
-/// The client arm shares the same blur bump: it fires on a size-progressing
-/// resize tick but not on a no-op tick.
 #[test]
 fn client_resize_tick_bumps_blur_only_when_size_progresses() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -401,8 +346,6 @@ fn client_resize_tick_bumps_blur_only_when_size_progresses() {
     release(&mut f);
 }
 
-/// A resize commit bumps the blur generation only when it changes the committed
-/// size; a damage-only commit at the same size leaves it untouched.
 #[test]
 fn client_resize_commit_bumps_blur_only_on_size_change() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -434,7 +377,6 @@ fn client_resize_commit_bumps_blur_only_on_size_change() {
         "a size-changing resize commit bumps the blur generation"
     );
 
-    // A repaint at the same size — a busy client under a held-still border.
     f.client(id).window(&csurface).attach_new_buffer();
     f.client(id).window(&csurface).commit();
     f.double_roundtrip(id);
@@ -447,11 +389,6 @@ fn client_resize_commit_bumps_blur_only_on_size_change() {
     release(&mut f);
 }
 
-/// A drag resized larger, committed there, then released and committed back at
-/// the exact initial size still bumps blur on the settle commit. This pins
-/// `finalize()` carrying the *stored* `last_committed_size` (the larger value)
-/// into `WaitingForLastCommit`: re-seeding from `initial_window_size` instead
-/// would make the settle compare equal to the initial size and skip the bump.
 #[test]
 fn client_settle_commit_at_initial_size_still_bumps_blur() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -472,19 +409,13 @@ fn client_settle_commit_at_initial_size_still_bumps_blur() {
         ClusterResizeSnapshot::empty(),
     );
 
-    // Grow to 500 and let the client commit there — write-back records
-    // last_committed_size = 500.
     motion(&mut f, pt(900.0, 450.0));
     f.double_roundtrip(id);
     adopt_last_configure(&mut f, id, &csurface);
 
-    // Release arms the settle; finalize must carry the 500 forward.
     release(&mut f);
     f.double_roundtrip(id);
 
-    // The client settles back at the *initial* 400×300. current_geo now equals
-    // initial_window_size, so the only thing that can make the settle bump is a
-    // carried last_committed_size that still differs (the 500).
     let gen_before = f.state().render.blur_geometry_generation;
     f.client(id).window(&csurface).set_size(400, 300);
     f.client(id).window(&csurface).attach_new_buffer();
@@ -500,9 +431,6 @@ fn client_settle_commit_at_initial_size_still_bumps_blur() {
     );
 }
 
-/// A client resize runs the full grab lifecycle: motion configures the new size
-/// with the Resizing state, the ack/commit repositions a left-edge drag, and
-/// release then a final commit settles the restore size back to Idle.
 #[test]
 fn client_resize_configures_repositions_and_settles() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -515,8 +443,6 @@ fn client_resize_configures_repositions_and_settles() {
         .map_window(StageWindow::Client(window.clone()), (400, 300), true);
     let ssurface = server_surface(&window);
 
-    // Left-edge drag: grab origin at the left edge, dragged 100px left → the
-    // width grows by 100 and the left edge (position) must move to compensate.
     install_client_resize_grab(
         &mut f,
         &window,
@@ -580,10 +506,6 @@ fn client_resize_configures_repositions_and_settles() {
     );
 }
 
-/// The top/left compensation is measured per commit against the size that
-/// commit replaces, so a drag the client acks in several steps lands exactly
-/// where one grown-from-the-grab-start step would: the opposite edges never
-/// move, however many commits the delta is spread over.
 #[test]
 fn a_top_left_resize_holds_its_opposite_edges_across_every_commit() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -596,8 +518,6 @@ fn a_top_left_resize_holds_its_opposite_edges_across_every_commit() {
         .map_window(StageWindow::Client(window.clone()), (400, 300), true);
     let ssurface = server_surface(&window);
 
-    // Grab the top-left corner: the right edge sits at 800, the bottom at 600,
-    // and both must stay there for the whole drag.
     install_client_resize_grab(
         &mut f,
         &window,
@@ -651,9 +571,6 @@ fn a_top_left_resize_holds_its_opposite_edges_across_every_commit() {
     );
 }
 
-/// A client dying mid-resize degrades the grab to a pass-through: the cluster
-/// cascade stops (a neighbor no longer moves) and release cleans up with no
-/// panic.
 #[test]
 fn client_dead_mid_resize_stops_cascade_and_cleans_up() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -684,7 +601,6 @@ fn client_dead_mid_resize_stops_cascade_and_cleans_up() {
         cluster,
     );
 
-    // First tick cascades the downstream neighbor.
     motion(&mut f, pt(900.0, 450.0));
     let n = f.state().find_suspended(nid).unwrap();
     let after_first = f
@@ -701,7 +617,6 @@ fn client_dead_mid_resize_stops_cascade_and_cleans_up() {
     f.kill_client(id);
     f.pump(3);
 
-    // The primary is dead → the grab is a pass-through and the cascade stops.
     motion(&mut f, pt(1000.0, 450.0));
     let after_death = f
         .state()
@@ -722,10 +637,6 @@ fn client_dead_mid_resize_stops_cascade_and_cleans_up() {
     f.state().dismiss_suspended(nid);
 }
 
-/// `"p"` at (400, 300) with `"n"` docked to its right and filled, and a grab on
-/// `"p"`'s right edge at x = 800 that carries `"n"` along. The origin view, so
-/// the drag's canvas points are its screen points. Returns the client, `"p"`'s
-/// and `"n"`'s surfaces, and `"n"`.
 fn drag_beside_a_filled_neighbour(
     f: &mut Fixture,
 ) -> (
@@ -760,8 +671,6 @@ fn drag_beside_a_filled_neighbour(
     (id, p_surface, n_surface, n)
 }
 
-/// Drag the edge from 800 out to 900, back to 880 and out to 920, release, and
-/// let `"p"` take the width it ends on. Returns how far that moved `"n"`.
 fn waver_out_to_920(
     f: &mut Fixture,
     id: super::client::ClientId,
@@ -780,9 +689,6 @@ fn waver_out_to_920(
     moved
 }
 
-/// The grab re-places a pushed neighbour from where the drag started on every
-/// motion, so the fill record follows each motion's own step; following the
-/// distance from the start would run ahead of a drag that wavers.
 #[test]
 fn a_filled_neighbour_pushed_by_a_wavering_drag_stays_filled_where_it_landed() {
     let mut f = Fixture::new();
@@ -812,9 +718,6 @@ fn a_filled_neighbour_pushed_by_a_wavering_drag_unfills_where_the_push_left_it()
     );
 }
 
-/// Map a client at (400, 300), fit it, and frame the viewport on it. Returns
-/// the client id, its surface, the server-side window, and a grab point inside
-/// the window's right edge.
 fn fitted_client(
     f: &mut Fixture,
 ) -> (
@@ -823,8 +726,6 @@ fn fitted_client(
     Window,
     Point<f64, Logical>,
 ) {
-    // Moving the camera seeds a per-output blur generation that only clears on
-    // output disconnect, so it can't return to the construction baseline.
     f.skip_baseline_check();
     origin_view(f);
     let id = f.add_client();
@@ -840,12 +741,6 @@ fn fitted_client(
     (id, csurface, window, grab_at)
 }
 
-/// Resizing a fitted window clears the compositor's fit state, so the configure
-/// that starts the resize has to clear the client's `Maximized` too. A client
-/// left holding it has a dead restore button: the `unmaximize_request` that
-/// button dispatches finds no fit left and `unfit_window` drops it silently.
-/// The pointer arm here; `gesture_resize.rs` covers the trackpad and touch
-/// arms, so the four cannot diverge unnoticed.
 #[test]
 fn pointer_resize_of_a_fitted_window_clears_the_client_maximized_state() {
     let mut f = Fixture::new();
@@ -870,10 +765,6 @@ fn pointer_resize_of_a_fitted_window_clears_the_client_maximized_state() {
     release(&mut f);
 }
 
-/// The fourth arm: a CSD client dragging its own border sends
-/// `xdg_toplevel.resize`, which clears fit state like every other arm and so
-/// owes the client the same `Maximized` clear — otherwise the window it just
-/// dragged still shows a restore button that does nothing.
 #[test]
 fn client_resize_request_on_a_fitted_window_clears_the_client_maximized_state() {
     let mut f = Fixture::new();
@@ -881,8 +772,6 @@ fn client_resize_request_on_a_fitted_window_clears_the_client_maximized_state() 
     let (id, csurface, window, grab_at) = fitted_client(&mut f);
     let ssurface = server_surface(&window);
 
-    // A press over the window installs smithay's `ClickGrab` with the surface
-    // as its focus — the pointer grab `check_grab` gates the request on.
     let pointer = f.state().seat.get_pointer().unwrap();
     let focus = Some((FocusTarget(ssurface.clone()), Point::from((0.0, 0.0))));
     pointer.motion(
@@ -924,9 +813,6 @@ fn client_resize_request_on_a_fitted_window_clears_the_client_maximized_state() 
     release(&mut f);
 }
 
-/// Press the left button over `surface` at canvas `at`: smithay's `ClickGrab`
-/// with the surface as its focus, the grab a client's move or resize request
-/// is checked against.
 fn press_on(f: &mut Fixture, surface: &WlSurface, at: Point<f64, Logical>) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let focus = Some((FocusTarget(surface.clone()), Point::from((0.0, 0.0))));
@@ -950,10 +836,6 @@ fn press_on(f: &mut Fixture, surface: &WlSurface, at: Point<f64, Logical>) {
     );
 }
 
-/// A client that repeats its resize request mid-drag gets the grab it already
-/// has: the second request would otherwise restart the drag from the window's
-/// resized rect while the press point stays put, growing it by the drag so far
-/// twice. The drag lands where a single request's does.
 #[test]
 fn a_repeated_resize_request_leaves_the_running_resize_alone() {
     let mut f = Fixture::with_config(config_resize_binding());
@@ -1020,8 +902,6 @@ fn a_repeated_resize_request_leaves_the_running_resize_alone() {
     );
 }
 
-/// A repeated move request mid-drag must not restart the move from the moved
-/// position, which would carry the window the drag so far twice.
 #[test]
 fn a_repeated_move_request_moves_the_window_by_the_pointer_once() {
     let mut f = Fixture::new();
@@ -1066,14 +946,8 @@ fn a_repeated_move_request_moves_the_window_by_the_pointer_once() {
     );
 }
 
-/// A resize that cannot start leaves the window untouched, per
-/// `start_compositor_resize_with_edge`'s bail-before-mutation contract: no
-/// fit clear, no `ResizeState`, no `Resizing` on the toplevel, no grab
-/// cursor, no grab installed.
 #[test]
 fn a_resize_that_cannot_start_touches_nothing() {
-    // No output at all, so `active_output()` is `None` — the bail furthest down
-    // the start path, past everything it would otherwise have written.
     let mut f = Fixture::new();
     let id = f.add_client();
     map_window(&mut f, id, "c", (400, 300));
@@ -1126,8 +1000,6 @@ fn a_resize_that_cannot_start_touches_nothing() {
     );
 }
 
-/// A move that cannot start reports it, rather than leaving the caller to
-/// assume a grab exists. The pick drag keys its grab cursor off exactly this.
 #[test]
 fn a_move_of_a_dismissed_stand_in_reports_failure() {
     let mut f = Fixture::new();
@@ -1154,9 +1026,6 @@ fn a_move_of_a_dismissed_stand_in_reports_failure() {
     assert!(f.state().interactive_move.is_empty(), "nothing was armed");
 }
 
-/// Press the left button over `window` at `loc`, which installs smithay's
-/// `ClickGrab` with the window's surface as its focus — the pointer grab
-/// `check_grab` gates a client's own `xdg_toplevel.resize` on.
 fn press_over(f: &mut Fixture, window: &Window, loc: Point<f64, Logical>) {
     let ssurface = server_surface(window);
     let pointer = f.state().seat.get_pointer().unwrap();
@@ -1181,8 +1050,6 @@ fn press_over(f: &mut Fixture, window: &Window, loc: Point<f64, Logical>) {
     );
 }
 
-/// Config pinning `pin` to the screen at a known size, so the pinned half of
-/// the entry-point tests has a pin site to anchor against.
 fn config_pinned() -> Config {
     config(
         r#"
@@ -1194,11 +1061,6 @@ size = [400, 300]
     )
 }
 
-/// The whole invariant the pointer entry point establishes, plain and pinned.
-/// The four entry points each hand-roll it, so each one is pinned in full here
-/// or in `gesture_resize.rs` — `initial_screen_pos` above all, the field that
-/// decides whether the commit-time reposition moves a canvas location or a pin
-/// site.
 #[test]
 fn pointer_resize_entry_establishes_the_whole_resize_invariant() {
     for seed in [seed_fit, seed_fill] {
@@ -1210,7 +1072,6 @@ fn pointer_resize_entry_establishes_the_whole_resize_invariant() {
         let window = window_by_app_id(&mut f, "c").unwrap();
         f.state()
             .map_window(StageWindow::Client(window.clone()), (400, 300), true);
-        // Each membership in turn, so clearing either is observable.
         seed(&mut f, &window);
 
         let pointer = f.state().seat.get_pointer().unwrap();
@@ -1268,10 +1129,6 @@ fn pointer_resize_entry_establishes_the_whole_resize_invariant() {
     }
 }
 
-/// The same invariant through the client's own `xdg_toplevel.resize`. This arm
-/// interleaves the pieces differently from the other three — the pin lookup
-/// sits between the membership clear and the `ResizeState` seed — so what it
-/// ends up writing is worth pinning independently.
 #[test]
 fn client_resize_request_establishes_the_whole_resize_invariant() {
     for seed in [seed_fit, seed_fill] {
@@ -1283,7 +1140,6 @@ fn client_resize_request_establishes_the_whole_resize_invariant() {
         let window = window_by_app_id(&mut f, "c").unwrap();
         f.state()
             .map_window(StageWindow::Client(window.clone()), (400, 300), true);
-        // Each membership in turn, so clearing either is observable.
         seed(&mut f, &window);
 
         press_over(&mut f, &window, pt(790.0, 450.0));
@@ -1335,8 +1191,6 @@ fn client_resize_request_establishes_the_whole_resize_invariant() {
     }
 }
 
-/// Canvas != screen in both offset and scale, with a window at (400, 300) still
-/// on screen and the zoom above the pick-mode threshold.
 fn panned_and_zoomed_view(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.zoom = 2.0;
@@ -1344,10 +1198,6 @@ fn panned_and_zoomed_view(f: &mut Fixture) {
     });
 }
 
-/// The client's own `xdg_toplevel.resize` anchors the drag on the screen point
-/// the press landed at, and measures the drag in screen px over the grab's
-/// zoom: 60px left and 40px up on screen at zoom 2 grows a top-left drag by
-/// 30x20 canvas px, and the commit moves the window's corner by the same.
 #[test]
 fn a_client_requested_resize_measures_the_drag_through_the_camera_and_zoom() {
     let mut f = Fixture::new();
@@ -1359,7 +1209,6 @@ fn a_client_requested_resize_measures_the_drag_through_the_camera_and_zoom() {
         .map_window(StageWindow::Client(window.clone()), (400, 300), true);
     panned_and_zoomed_view(&mut f);
 
-    // The window's top-left corner is at screen (200, 200).
     let press = to_canvas(&mut f, pt(210.0, 210.0));
     let drag = to_canvas(&mut f, pt(150.0, 170.0));
     press_over(&mut f, &window, press);
@@ -1391,9 +1240,6 @@ fn a_client_requested_resize_measures_the_drag_through_the_camera_and_zoom() {
     release(&mut f);
 }
 
-/// A pinned window resized through the client's own request is measured in raw
-/// output-relative screen px (a pin ignores the camera and zoom), and the commit
-/// moves the pin site, not a canvas location.
 #[test]
 fn a_client_requested_resize_of_a_pin_measures_the_drag_in_screen_pixels() {
     let mut f = Fixture::with_config(config_pinned());

@@ -3,8 +3,6 @@ use asciiwm::config::Direction;
 use smithay::utils::{Logical, Point};
 use std::f64::consts::FRAC_1_SQRT_2;
 
-// --- Direction::to_unit_vec tests ---
-
 #[test]
 fn direction_up_unit_vec() {
     let (x, y) = Direction::Up.to_unit_vec();
@@ -139,9 +137,6 @@ fn all_directions_have_unit_magnitude() {
     }
 }
 
-// --- find_nearest cone search tests ---
-
-/// Helper: build items list from (name, x, y) tuples.
 fn items<'a>(positions: &'a [(&'a str, f64, f64)]) -> Vec<(&'a str, Point<f64, Logical>)> {
     positions
         .iter()
@@ -162,7 +157,6 @@ fn find_nearest_directly_right() {
 
 #[test]
 fn find_nearest_44_degrees_inside_cone() {
-    // tan(44°) ≈ 0.9657 — just inside the ±45° cone
     let w = items(&[("a", 100.0, 96.0)]);
     let result = find_nearest(origin(0.0, 0.0), &Direction::Right, w.into_iter(), None);
     assert_eq!(result, Some("a"), "44° should be inside the 90° cone");
@@ -170,7 +164,6 @@ fn find_nearest_44_degrees_inside_cone() {
 
 #[test]
 fn find_nearest_46_degrees_outside_cone() {
-    // tan(46°) ≈ 1.0355 — just outside the ±45° cone
     let w = items(&[("a", 100.0, 104.0)]);
     let result = find_nearest(origin(0.0, 0.0), &Direction::Right, w.into_iter(), None);
     assert_eq!(result, None, "46° should be outside the 90° cone");
@@ -178,7 +171,6 @@ fn find_nearest_46_degrees_outside_cone() {
 
 #[test]
 fn find_nearest_exactly_45_degrees_is_on_boundary() {
-    // At exactly 45°, cross == dot, so cross <= dot → included
     let w = items(&[("a", 100.0, 100.0)]);
     let result = find_nearest(origin(0.0, 0.0), &Direction::Right, w.into_iter(), None);
     assert_eq!(
@@ -190,7 +182,6 @@ fn find_nearest_exactly_45_degrees_is_on_boundary() {
 
 #[test]
 fn find_nearest_no_window_in_direction() {
-    // Window is behind the origin (to the left), searching right
     let w = items(&[("a", -200.0, 0.0)]);
     let result = find_nearest(origin(0.0, 0.0), &Direction::Right, w.into_iter(), None);
     assert_eq!(result, None);
@@ -236,7 +227,6 @@ fn find_nearest_skip_only_candidate_returns_none() {
 
 #[test]
 fn find_nearest_diagonal_direction() {
-    // Searching DownRight from origin — window at (100, 100) is directly on that diagonal
     let w = items(&[("a", 100.0, 100.0)]);
     let result = find_nearest(origin(0.0, 0.0), &Direction::DownRight, w.into_iter(), None);
     assert_eq!(result, Some("a"));
@@ -244,7 +234,6 @@ fn find_nearest_diagonal_direction() {
 
 #[test]
 fn find_nearest_diagonal_rejects_perpendicular() {
-    // Searching DownRight — window at (-100, 100) is in the DownLeft direction
     let w = items(&[("a", -100.0, 100.0)]);
     let result = find_nearest(origin(0.0, 0.0), &Direction::DownRight, w.into_iter(), None);
     assert_eq!(result, None);
@@ -252,7 +241,6 @@ fn find_nearest_diagonal_rejects_perpendicular() {
 
 #[test]
 fn find_nearest_up_direction() {
-    // y-axis is inverted (up = negative y)
     let w = items(&[("above", 0.0, -300.0), ("below", 0.0, 300.0)]);
     let result = find_nearest(origin(0.0, 0.0), &Direction::Up, w.into_iter(), None);
     assert_eq!(result, Some("above"));
@@ -267,8 +255,6 @@ fn find_nearest_nonzero_origin() {
 
 #[test]
 fn find_nearest_prefers_aligned() {
-    // "right_45" at 45° is closer by distance, but "far_right" at 0° wins
-    // because it's perfectly aligned with the direction axis.
     let w = items(&[("right_45", 100.0, 100.0), ("far_right", 180.0, 0.0)]);
     let result = find_nearest(origin(0.0, 0.0), &Direction::Right, w.into_iter(), None);
     assert_eq!(result, Some("far_right"));

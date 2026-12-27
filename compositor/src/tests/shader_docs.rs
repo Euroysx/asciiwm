@@ -1,7 +1,3 @@
-//! The shader page and `extras/wallpapers` against the renderer's uniforms, and
-//! the background page's wallpaper table against the files. With a GL context,
-//! each whole shader also compiles and draws with nothing on the error bar.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -23,12 +19,9 @@ const SHADERS_PAGE: &str = "docs/shaders.md";
 const BACKGROUND_PAGE: &str = "docs/background.md";
 const DECLARATIONS_MIN: usize = 31;
 
-/// Uniforms smithay's prelude adds that the renderer's lists do not name. A plain
-/// shader gets `alpha` too, but the page lists it once, with the image's inputs.
 const PLAIN_BUILT_INS: &[(&str, &str)] = &[("size", "vec2")];
 const TEXTURED_BUILT_INS: &[(&str, &str)] = &[("tex", "sampler2D"), ("alpha", "float")];
 
-/// A `uniform` declaration, possibly of several names: type, then the names.
 static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+([^;]+);").unwrap()
 });
@@ -43,8 +36,6 @@ fn glsl_type(type_: UniformType) -> &'static str {
     }
 }
 
-/// The renderer's uniforms for a plain background shader and for one that
-/// samples `tex`, as name to GLSL type.
 fn provided(textured: bool) -> BTreeMap<String, String> {
     let (list, built_ins) = if textured {
         (BG_TEX_UNIFORMS, TEXTURED_BUILT_INS)
@@ -61,7 +52,6 @@ fn provided(textured: bool) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// `source` with comments blanked and the line breaks kept.
 fn without_comments(source: &str) -> String {
     static COMMENT: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?s)//[^\n]*|/\*.*?\*/").unwrap());
@@ -72,7 +62,6 @@ fn without_comments(source: &str) -> String {
         .into_owned()
 }
 
-/// What a shader declares: line within the source (from 1), type and name.
 fn declared(source: &str) -> Vec<(usize, String, String)> {
     let code = without_comments(source);
     let mut found = Vec::new();
@@ -85,7 +74,6 @@ fn declared(source: &str) -> Vec<(usize, String, String)> {
     found
 }
 
-/// A shader is textured when the renderer says so: it declares `sampler2D tex`.
 fn is_textured(source: &str) -> bool {
     references_uniform(source, "sampler2D", "tex")
 }
@@ -96,11 +84,8 @@ struct Shader {
     source: String,
 }
 
-/// The one dot grid among the wallpapers: only the file in the root of
-/// `extras/wallpapers`. The background page names it in prose, not in its table.
 pub(super) const DOT_GRID: &str = "dot_grid.glsl";
 
-/// Every `.glsl` under `extras/wallpapers`, as a path from there, sorted.
 pub(super) fn wallpaper_files() -> Vec<String> {
     fn walk(root: &Path, dir: &Path, files: &mut Vec<String>) {
         for entry in std::fs::read_dir(dir).unwrap() {
@@ -124,7 +109,6 @@ pub(super) fn wallpaper_files() -> Vec<String> {
     files
 }
 
-/// The shaders that come with asciiwm besides the dot grid.
 pub(super) fn wallpaper_shaders() -> Vec<String> {
     wallpaper_files()
         .into_iter()
@@ -150,15 +134,11 @@ fn shaders() -> Vec<Shader> {
     from_page.chain(from_files).collect()
 }
 
-/// A `Name`, `Type` table of the shader page: its line and its `uniform <type>`
-/// rows as name to line and GLSL type. `varying` rows do not count.
 struct UniformTable {
     line: usize,
     rows: BTreeMap<String, (usize, String)>,
 }
 
-/// The two input tables of the page: what every shader gets, and "the same, with
-/// these differences" for one that samples an image. Found by their header.
 fn input_tables() -> (UniformTable, UniformTable) {
     let page = read(&repo().join(SHADERS_PAGE));
     let mut found: Vec<UniformTable> = tables(&page)
@@ -191,8 +171,6 @@ fn input_tables() -> (UniformTable, UniformTable) {
     (found.swap_remove(0), differences)
 }
 
-/// What the page says a shader of this kind gets: the first table, and for a
-/// textured one without `size`, plus the second.
 fn page_kind(textured: bool) -> BTreeMap<String, (usize, String)> {
     let (inputs, differences) = input_tables();
     let mut rows = inputs.rows;
@@ -203,8 +181,6 @@ fn page_kind(textured: bool) -> BTreeMap<String, (usize, String)> {
     rows
 }
 
-/// Compare the renderer's uniforms for one kind of shader with the page's, both
-/// ways. `table_of` gives the line of the table a missing name belongs in.
 fn compare_kind(
     kind: &str,
     renderer: &BTreeMap<String, String>,
@@ -321,8 +297,6 @@ fn every_uniform_a_shader_declares_is_one_the_renderer_provides() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// A fence of the page that is a shader but not tagged `glsl` would escape the
-/// checks above.
 #[test]
 fn a_shader_on_the_shader_page_is_in_a_glsl_fence() {
     let page = read(&repo().join(SHADERS_PAGE));
@@ -405,8 +379,6 @@ fn write_texture(dir: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// Draw one frame with `source` as the background shader and return what the
-/// error bar says about the background, `None` when this machine has no EGL.
 fn error_after_a_frame(source: &str, dir: &Path) -> Option<Option<String>> {
     let renderer = gl::surfaceless_renderer("shader docs")?;
     let path = dir.join("shader.glsl");
@@ -472,8 +444,6 @@ fn every_whole_shader_compiles_and_draws_a_frame() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// The text the pages quote is what the bar shows for a shader that does not
-/// compile.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_broken_shader_shows_the_quoted_error_on_the_bar() {

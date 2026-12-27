@@ -1,5 +1,4 @@
-// Fifth set of character-cell scenes. Included by ascii.h after tales.h.
-static float bumpy; // hide texture for hulk(), 0 is smooth
+static float bumpy;
 static void hulk(V3 c0, V3 a, V3 b, V3 d, const float *col, float gain) {
     float la = a.x * a.x + a.y * a.y + a.z * a.z + 1e-3f, lb = b.x * b.x + b.y * b.y + b.z * b.z + 1e-3f, ld = d.x * d.x + d.y * d.y + d.z * d.z + 1e-3f;
     int m = MIN(200, 6 + (int)(sqrtf(fmaxf(la, fmaxf(lb, ld))) * .60f));
@@ -22,7 +21,6 @@ static bool covered(int k) { return field[0][k] > -1e8f; }
 static V3 mid3(V3 a, V3 b, float t) { return (V3){mixf(a.x, b.x, t), mixf(a.y, b.y, t), mixf(a.z, b.z, t)}; }
 static void limb(V3 a, V3 b, float r0, float r1, const float *col, float gain) { horn(a, mid3(a, b, .5f), b, r0, r1, col, gain); }
 
-// ---- kaiju: you fly the helicopter. Moving fast is a bad idea.
 static void kaiju(bool first) {
     static const float hide[] = {.56f, .78f, .64f}, belly[] = {.72f, .74f, .56f}, bone0[] = {1.0f, .95f, .78f};
     static float yaw, heat, hx0, hy0;
@@ -76,13 +74,12 @@ static void kaiju(bool first) {
             limb(ha, add3(ha, KV3(.34f, .10f * k - .05f, .10f * k), 1), s * .07f, 1.5f, bone0, 1);
     }
     bumpy = 0;
-    // maple-leaf plates down the spine light up from tail to neck
     for (int k = 0; k < 15; k++) {
         float t = k / 14.f, big = (.28f + .95f * sinf(3.1416f * powf(t, .78f))) * s, a, b, na, nb;
         if (t < .42f) {
             float u = 1 - t / .42f, v = 1 - u;
             a = v * v * -5.0f + 2 * u * v * 0, a = (1 - u) * 0, (void)v;
-            float q = u * .85f; // along the tail curve
+            float q = u * .85f;
             a = (1 - q) * (1 - q) * -.5f + 2 * q * (1 - q) * -3.1f + q * q * -5.0f, b = (1 - q) * (1 - q) * 1.7f + 2 * q * (1 - q) * .1f + q * q * 1.0f + .55f * (1 - q * .8f), na = -.25f, nb = 1;
         } else {
             float q = (t - .42f) / .58f;
@@ -115,11 +112,10 @@ static void kaiju(bool first) {
             Ink p = inked(.130f + 1.15f * fire, .095f + .46f * fire, .185f + .12f * fire, .18f + .66f * fire);
             if (Y < .55f && g > .988f)
                 p.ch = '.', p.r += .4f, p.g += .4f, p.b += .5f;
-            for (int q = 0; q < 2; q++) { // sweeping searchlights
+            for (int q = 0; q < 2; q++) {
                 float a = atan2f(PH - y, x - PW * (q ? .88f : .10f)) - (1.57f + (q ? .35f : -.35f) + .30f * sinf(flow * 2.4f + q * 2)), c1 = expf(-sq(a / .035f)) * .16f * (1 - .5f * (1 - Y));
                 p.r += c1 * .9f, p.g += c1, p.b += c1 * .9f, p.d += c1;
             }
-            // far skyline, the beast, then the near blocks at its feet
             for (int q = 0; q < 2; q++) {
                 if (q == 1 && covered(k))
                     p = splatted(k), p.r += .035f + .10f * fire * heat, p.g += .02f;
@@ -134,7 +130,7 @@ static void kaiju(bool first) {
                         p.ch = '_', p.r += .20f, p.g += .10f, p.b += .08f;
                 }
             }
-            if (ray > 0) { // atomic breath
+            if (ray > 0) {
                 float t = (x - mouth.x) * bx + (y - mouth.y) * by, d = fabsf((x - mouth.x) * by - (y - mouth.y) * bx), wob = 1 + .35f * noise(t * .03f - flow * 60, 4), wide = (9 + t * .020f) * wob;
                 if (t > -4) {
                     float core = expf(-sq(d / wide)) * ray, halo0 = expf(-d / (wide * 4.5f)) * ray * .55f;
@@ -147,7 +143,7 @@ static void kaiju(bool first) {
             }
             lay(i, j, p);
         }
-    bool right = cy > 0; // the pilot always faces the monster
+    bool right = cy > 0;
     static const char *heli[] = {"  -----+----- ", "   ___/^\\___  ", "*=/____[]_o_\\ ", "       \\___/  ", "      --'-'-- "};
     int ci = (int)(hx0 / CW) - 7, cj = (int)(hy0 / CH) - 2;
     for (int j = 0; j < 5; j++)
@@ -163,12 +159,11 @@ static void kaiju(bool first) {
         }
 }
 
-// ---- bamboo: the pointer is a katana. Swipe.
 #define ST 17
 static struct {
     float x, wide, cut, slope, tall, lean;
     int layer;
-    float fx, fy, vx, vy, a, va, from; // the falling half
+    float fx, fy, vx, vy, a, va, from;
     bool down;
 } cane[ST];
 static struct {
@@ -181,7 +176,6 @@ static void cane_part(int n, float y0, float y1, bool falling) {
     for (float y = y0; y < y1; y += 5) {
         float part = (y + n * 37) / node, e = part - floorf(part), ring = e < .045f ? 1.25f : e > .955f ? .55f : 1, sway = cane[n].lean * sq((PH - y) / PH) * PH * .10f;
         for (float q = -1; q <= 1; q += 3.2f / w) {
-            // the slanted cut leaves a pale face
             if (!falling && cane[n].cut > 0 && y < cane[n].cut + q * w * cane[n].slope)
                 continue;
             if (falling && y > cane[n].from + q * w * cane[n].slope)
@@ -193,7 +187,7 @@ static void cane_part(int n, float y0, float y1, bool falling) {
             bool face = !falling && cane[n].cut > 0 && y < cane[n].cut + q * w * cane[n].slope + 11;
             splat(X, Y, cane[n].layer * 1000 + z * w, face ? 1 : l * .56f, face ? .98f : l * 1.05f, face ? .72f : l * .40f, face ? 1 : l + .08f);
         }
-        if (e < .02f || (e > .48f && e < .50f && lattice(n, (int)floorf(part)) > .6f)) // leafy twigs at the nodes
+        if (e < .02f || (e > .48f && e < .50f && lattice(n, (int)floorf(part)) > .6f))
             for (int side = -1; side <= 1; side += 2) {
                 if (lattice(n * 3 + side, (int)floorf(part) + 50) < .58f)
                     continue;
@@ -226,7 +220,7 @@ static void bamboo(bool first) {
         cane[14].cut = PH * .38f, cane[14].slope = .5f, cane[14].tall = .01f;
     }
     float px = mx - lx, py = my - ly, sp = hypotf(px, py);
-    if (sp > PH * .022f) { // fast enough to cut
+    if (sp > PH * .022f) {
         static int next3;
         slash[next3 = (next3 + 1) % 10] = (typeof(slash[0])){P(lx - px * .25f, ly - py * .25f), P(mx + px * .25f, my + py * .25f), 0};
         for (int n = 0; n < ST; n++) {
@@ -249,7 +243,7 @@ static void bamboo(bool first) {
             cane_part(n, -PH * .25f, cane[n].from + cane[n].wide * 1.3f, true);
             if (cane[n].fy > PH * 1.35f)
                 cane[n].down = false, cane[n].tall = .01f;
-        } else if (cane[n].tall > 0 && coast > 0) { // it grows back while you play
+        } else if (cane[n].tall > 0 && coast > 0) {
             cane[n].tall += coast * .9f;
             if (cane[n].tall > 70)
                 cane[n].cut -= PH * .012f * coast, cane[n].slope *= .98f;
@@ -263,7 +257,7 @@ static void bamboo(bool first) {
             float x = (i + .5f) * CW, y = (j + .5f) * CH, X = x / PH, Y = y / PH, g = grain[k], mr = hypotf(x - PW * .62f, y - PH * .34f) / PH, moon = step3(.215f, .207f, mr), ml = expf(-fmaxf(0, mr - .2f) * 3), mist = .55f + .45f * noise(X * 2.2f + flow * .2f, Y * 5);
             Ink p = inked(.080f + ml * .34f * mist, .170f + ml * .52f * mist + .07f * Y, .150f + ml * .42f * mist + .04f * Y, .22f + ml * .46f * mist);
             p.r = mixf(p.r, .92f, moon), p.g = mixf(p.g, .94f, moon), p.b = mixf(p.b, .78f, moon), p.d = mixf(p.d, .82f, moon);
-            for (int q = 0; q < 2; q++) { // stands lost in the mist
+            for (int q = 0; q < 2; q++) {
                 float pitch = q ? .062f : .034f, id = floorf(X / pitch), in = (X / pitch - id - .5f + .3f * (rand1((uint32_t)id + q * 99 + 7) - .5f)) * pitch, w = q ? .0082f : .0046f;
                 if (fabsf(in) < w && rand1((uint32_t)id + q * 77) > .28f) {
                     float l = q ? .20f : .32f, nd = fabsf(remainderf(Y + rand1((uint32_t)id) * .1f, .085f));
@@ -276,7 +270,7 @@ static void bamboo(bool first) {
                 p = splatted(k);
             lay(i, j, p);
         }
-    for (int n = 0; n < 60; n++) { // leaves
+    for (int n = 0; n < 60; n++) {
         float t = rand1(n) + flow * (.12f + .1f * rand1(n + 9)), x = rand1(n + 40) + .03f * sinf(flow * 5 + n);
         t -= floorf(t);
         put((int)(x * GW), (int)(t * GH), "/\\-~"[(n + (int)(flow * 9)) & 3], .52f, .82f, .34f);
@@ -291,7 +285,6 @@ static void bamboo(bool first) {
     }
 }
 
-// ---- puppet: hold the crossbar and make it dance.
 enum { HEAD0, NECK0, HIP0, ELL, ELR, HAL, HAR, KNL, KNR, FTL, FTR, PJ };
 static struct {
     float x, y, ox, oy;
@@ -331,7 +324,7 @@ static void puppet(bool first) {
             hold(HEAD0, NECK0, s * 1.25f, false, 1), hold(NECK0, HIP0, s * 2.5f, false, 1), hold(HEAD0, HIP0, s * 3.7f, false, .5f);
             hold(NECK0, ELL, s * 1.75f, false, 1), hold(NECK0, ELR, s * 1.75f, false, 1), hold(ELL, HAL, s * 1.35f, false, 1), hold(ELR, HAR, s * 1.35f, false, 1);
             hold(HIP0, KNL, s * 1.75f, false, 1), hold(HIP0, KNR, s * 1.75f, false, 1), hold(KNL, FTL, s * 1.7f, false, 1), hold(KNR, FTR, s * 1.7f, false, 1);
-            if (joint[KNR].x - joint[KNL].x < s * .75f) { // knees do not pass through each other
+            if (joint[KNR].x - joint[KNL].x < s * .75f) {
                 float f = (s * .75f - joint[KNR].x + joint[KNL].x) * .25f;
                 joint[KNR].x += f, joint[KNL].x -= f;
             }
@@ -402,7 +395,7 @@ static void puppet(bool first) {
             float fold = .5f + .5f * sinf(x / PH * 44 + 1.6f * sinf(x / PH * 9)), l = (.24f + .30f * fold) * (.60f + 1.1f * cone);
             Ink p = inked(l * .55f + cone * .05f, l * .12f, l * .45f, .10f + l * .9f);
             float side = fminf(x, PW - x) / PH, sw = .20f + .05f * sinf(Y * 3.4f) + .12f * sq(1 - Y);
-            if (side < sw || Y < .085f + .030f * fabsf(sinf(x / PH * 9))) { // front curtain and its scalloped valance
+            if (side < sw || Y < .085f + .030f * fabsf(sinf(x / PH * 9))) {
                 float f2 = .5f + .5f * sinf(side * 78 + 2 * sinf(Y * 2)), q = .30f + .55f * f2;
                 p = inked(q * .95f, q * .10f, q * .14f, .15f + q * .75f), p.ch = f2 > .82f ? '|' : 0;
                 if (Y > .068f + .030f * fabsf(sinf(x / PH * 9)) && Y < .1f + .030f * fabsf(sinf(x / PH * 9)) && side > sw)
@@ -412,7 +405,6 @@ static void puppet(bool first) {
                 float sh = expf(-sq((x - spot) / (PH * .10f)) - sq((Y - .900f) / .016f)) * sat(1.4f - (floor0 - joint[FTL].y) / PH * 3) * .65f;
                 p = inked(w * 1.1f * (1 - sh), w * .70f * (1 - sh), w * .40f * (1 - sh), .15f + w * (1 - sh)), p.ch = pl < 4 ? '|' : 0;
             }
-            // heads in the stalls
             float seat = remainderf(x + (Y > .97f ? 60 : 0), PH * .125f), hd = hypotf(seat, (Y - 1.0f - .012f * sinf(x * .03f)) * PH) / (PH * .036f);
             if (hd < 1 || (Y > .985f && fabsf(seat) < PH * .055f))
                 p = inked(.030f + .09f * pool, .022f + .05f * pool, .040f, .25f), p.ch = 0;
@@ -430,7 +422,6 @@ static void puppet(bool first) {
     thread(P(bx - 14 * ct, by - PH * .035f), P(bx + 14 * ct, by + PH * .02f), 1, .74f, .40f, 0);
 }
 
-// ---- snowglobe: shake it.
 #define FLAKES 2100
 static struct {
     float x, y, vx, vy;
@@ -482,10 +473,9 @@ static void snowglobe(bool first) {
     for (int j = 0, k = 0; j < GH; j++)
         for (int i = 0; i < GW; i++, k++) {
             float X = (i + .5f) * CW / PH, Y = (j + .5f) * CH / PH, g = grain[k], near = pointer_glow(X * PH, Y * PH, 4.5f), lamp1 = expf(-hypotf(X - ax * .86f, (Y - .30f) * 1.1f) * 2.2f);
-            // a dark study: shelves, a window onto the night, a desk
             float wall = .5f + .5f * noise(X * 3, Y * 3);
             Ink p = inked(.150f + .52f * lamp1 + near * .12f, .098f + .30f * lamp1 + near * .10f, .100f + .10f * lamp1 + near * .08f, .20f + .36f * lamp1 + .05f * wall + near * .1f);
-            if (X < ax * .27f && Y > .05f && Y < .78f) { // books
+            if (X < ax * .27f && Y > .05f && Y < .78f) {
                 int shelf = (int)floorf((Y - .05f) / .182f);
                 float in = (Y - .05f) / .182f - shelf, id = floorf(X / .0265f), tall = .30f + .26f * rand1((uint32_t)id * 7 + shelf * 31), h0 = rand1((uint32_t)id * 13 + shelf * 5), l = .34f + .24f * lamp1 + near * .4f;
                 if (in > .90f)
@@ -505,7 +495,6 @@ static void snowglobe(bool first) {
                 p = inked(l * 1.25f * gr * (1 - sh), l * .74f * gr * (1 - sh), l * .42f * gr * (1 - sh), .2f + l * gr), p.ch = Y < .858f ? '_' : g > .78f ? '-' : 0;
             }
             float x = (X - cx) * ct + (Y - cy) * st, y = (Y - cy) * ct - (X - cx) * st, r = hypotf(x, y) / R;
-            // turned wooden foot with a brass plate
             float fy = y - R * .90f, fw = .235f + .070f * sat(fy / .10f) + .012f * sinf(fy * 90);
             if (fy > 0 && fy < .125f && fabsf(x) < fw && r > .97f) {
                 float q = x / fw, l = .26f + .60f * expf(-sq((q + .3f) * 1.8f)) + near * .2f;
@@ -527,7 +516,7 @@ static void snowglobe(bool first) {
                 float hill = gnd - .055f - .040f * sinf(x * 13 + 2) * .8f;
                 if (y > hill)
                     p = inked(.34f, .40f, .60f, .5f);
-                for (int q = 0; q < 6; q++) { // pines
+                for (int q = 0; q < 6; q++) {
                     static const float at[6][2] = {{-.255f, .16f}, {-.205f, .21f}, {.235f, .20f}, {.285f, .13f}, {.180f, .14f}, {-.045f, .12f}};
                     float tx = x - at[q][0], ty = gnd + .004f - y, h = at[q][1], tier = ty / h * 4.2f, w = (1 - ty / h) * h * .36f * (.68f + .42f * (1 - tier + floorf(tier)));
                     if (ty > h * .10f && ty < h && fabsf(tx) < w)
@@ -535,7 +524,7 @@ static void snowglobe(bool first) {
                     else if (ty > 0 && ty <= h * .10f && fabsf(tx) < .006f)
                         p = inked(.35f, .22f, .15f, .6f);
                 }
-                float hx = x - .055f, hy = gnd + .002f - y; // cottage
+                float hx = x - .055f, hy = gnd + .002f - y;
                 if (fabsf(hx) < .080f && hy > 0 && hy < .078f) {
                     bool pane = fabsf(fabsf(hx) - .046f) < .015f && hy > .028f && hy < .057f, door = fabsf(hx) < .013f && hy < .046f;
                     p = pane ? inked(1, .80f, .36f, 1) : door ? inked(.38f, .16f, .10f, .5f) : inked(.62f, .34f, .22f, .6f), p.ch = pane || door ? 0 : j & 1 ? '=' : '-';
@@ -543,7 +532,7 @@ static void snowglobe(bool first) {
                     p = inked(.90f, .94f, 1, .95f);
                 else if (hx > .034f && hx < .054f && hy >= .1f && hy < .158f)
                     p = inked(.52f, .24f, .18f, .7f);
-                float sx = x + .115f, sy = gnd - y; // snowman
+                float sx = x + .115f, sy = gnd - y;
                 if (hypotf(sx, sy - .026f) < .032f || hypotf(sx, sy - .072f) < .022f || hypotf(sx, sy - .104f) < .0155f)
                     p = inked(.94f, .97f, 1, .95f);
                 if ((fabsf(sx) < .020f && fabsf(sy - .118f) < .0055f) || (fabsf(sx) < .012f && sy > .118f && sy < .145f))
@@ -554,7 +543,6 @@ static void snowglobe(bool first) {
                     float l = .74f + .20f * noise(x * 24, y * 40) - (y - gnd) * 1.1f;
                     p = inked(l * .90f, l * .95f, l * 1.08f, l), p.r += expf(-sq((x - .055f) / .07f) - sq((y - gnd - .02f) / .02f)) * .25f;
                 }
-                // glass: bright rim, a window highlight, your light sliding over it
                 float rim = powf(r, 14), hl = expf(-sq((x + .19f) / .035f + (y + .22f) / .06f) - sq((y + .20f) / .075f)) * .42f, lx1 = (X - mx / PH), ly1 = (Y - my / PH), gl = expf(-(lx1 * lx1 + ly1 * ly1) * 240) * .5f;
                 p.r += rim * .42f + hl + gl, p.g += rim * .52f + hl + gl, p.b += rim * .66f + hl + gl * .9f, p.d += rim * .5f + hl * .6f + gl * .5f;
             } else if (r < 1.012f)
@@ -568,9 +556,8 @@ static void snowglobe(bool first) {
     }
 }
 
-// ---- pyramids: the pointer is the sun. Set it and the stars come out.
-static const float tomb[3][4] = {{-1.5f, 9.5f, 2.6f, 3.3f}, {3.3f, 13.5f, 2.9f, 3.7f}, {6.6f, 9.2f, 1.25f, 1.6f}}; // x, z, half width, height
-static float hit_tomb(int q, V3 o, V3 d, V3 *n) { // convex clip against four faces
+static const float tomb[3][4] = {{-1.5f, 9.5f, 2.6f, 3.3f}, {3.3f, 13.5f, 2.9f, 3.7f}, {6.6f, 9.2f, 1.25f, 1.6f}};
+static float hit_tomb(int q, V3 o, V3 d, V3 *n) {
     float t0 = -1e9f, t1 = 1e9f, w = tomb[q][2], h = tomb[q][3], l = 1 / sqrtf(w * w + h * h);
     for (int f = 0; f < 4; f++) {
         V3 m = {(f == 0) - (f == 1), 0, (f == 2) - (f == 3)};
@@ -590,10 +577,10 @@ static float hit_tomb(int q, V3 o, V3 d, V3 *n) { // convex clip against four fa
     }
     return t0 < t1 && t0 > 1e-3f ? t0 : -1;
 }
-static bool camel(float x, float y, float walk) { // x forward, y up, about 1 tall
+static bool camel(float x, float y, float walk) {
     if (hypotf((x + .02f) / .36f, (y - .58f) / .15f) < 1 || hypotf((x + .02f) / .13f, (y - .74f) / .15f) < 1)
         return true;
-    float nx = x - .34f, ny = y - .60f; // neck, head
+    float nx = x - .34f, ny = y - .60f;
     if (nx > -.03f && nx < .24f && fabsf(ny - (nx * nx * 7 - .03f)) < .060f)
         return true;
     if (hypotf((x - .64f) / .125f, (y - .985f) / .052f) < 1)
@@ -604,7 +591,7 @@ static bool camel(float x, float y, float walk) { // x forward, y up, about 1 ta
             return true;
     }
     if (hypotf((x + .02f) / .055f, (y - 1.05f) / .16f) < 1 || hypotf(x + .02f, y - 1.24f) < .058f)
-        return true; // rider
+        return true;
     return x < -.34f && x > -.42f && y > .34f && y < .62f && fabsf(x + .36f + (y - .5f) * .1f) < .016f;
 }
 static void pyramids(bool first) {
@@ -612,7 +599,6 @@ static void pyramids(bool first) {
     float sx0 = mx / PW - .5f, alt = hz - my / PH, day = step3(-.10f, .20f, alt), dusk = expf(-sq((alt - .02f) / .13f)), night = 1 - step3(-.13f, .03f, alt);
     float az = sx0 * 1.9f, el = fmaxf(.035f, alt * 1.7f);
     V3 L = {sinf(az) * cosf(el), sinf(el), cosf(az) * cosf(el) * (el > 1.0f ? .4f : 1)};
-    // moonlight takes over from the other side
     if (night > .5f)
         L = (V3){-.55f, .55f, -.45f};
     float ll = 1 / sqrtf(L.x * L.x + L.y * L.y + L.z * L.z), power = night > .5f ? .30f * night : .35f + .75f * day;
@@ -647,7 +633,7 @@ static void pyramids(bool first) {
                 float row = at.y * 7.5f, e = row - floorf(row), lit = fmaxf(0, n.x * L.x + n.y * L.y + n.z * L.z) * power, amb = .15f + .36f * day + .10f * dusk + .08f * night, block = .82f + .34f * lattice((int)floorf((at.x + at.z) * 6) + 300, (int)row), l = (lit + amb) * block * (e < .22f ? .70f : 1), haze = sat(best / 42) * .55f;
                 p = inked(mixf(l * (.95f * Lr + .1f), .85f * day + .5f * dusk + .05f, haze), mixf(l * (.80f * Lg + .1f), .75f * day + .28f * dusk + .06f, haze), mixf(l * (.58f * Lb + .08f), .72f * day + .2f * dusk + .12f, haze), .10f + l * .95f), p.ch = e < .22f && l > .12f ? '_' : 0;
                 if (who == 1 && at.y > tomb[1][3] * .80f)
-                    p.r *= 1.18f, p.g *= 1.2f, p.b *= 1.28f, p.ch = 0; // casing stones
+                    p.r *= 1.18f, p.g *= 1.2f, p.b *= 1.28f, p.ch = 0;
             } else if (Y > hz - .004f) {
                 float t = fminf(ground1, 60), wx = eye0.x + d.x * t, wz = eye0.z + t, dune = noise(wx * .7f + 30, wz * .5f), rip = sinf(wz * 9 + 3 * noise(wx * 1.6f + 40, wz * 1.1f) * 3 + wx * 1.2f) * sat(1.6f - t * .09f), nx = -.25f * (noise(wx * .7f + 30.4f, wz * .5f) - dune) * 3 + .10f * rip, nz = -.22f * rip, lit = fmaxf(0, (nx * L.x + L.y + nz * L.z)) * power * 1.05f, amb = .15f + .24f * day + .09f * night;
                 float shadow = 0;
@@ -657,7 +643,6 @@ static void pyramids(bool first) {
                 float graze = dusk * .28f * (1 - shadow), l = lit * (1 - shadow * .86f) + amb + graze, haze = sat(t / 40) * .6f;
                 p = inked(mixf(l * (1.0f * Lr + .1f), .85f * day + .5f * dusk + .05f, haze), mixf(l * (.80f * Lg + .1f), .75f * day + .28f * dusk + .06f, haze), mixf(l * (.50f * Lb + .06f), .70f * day + .2f * dusk + .12f, haze), .10f + l * .85f + .05f * dune), p.ch = rip > .72f && l > .15f ? '~' : g > .93f ? '.' : 0;
             }
-            // the caravan crests a near dune
             float crest = .905f + .035f * sinf(X * 1.9f + .5f) + .010f * sinf(X * 6);
             for (int q = 0; q < 5; q++) {
                 float h = .118f, cx = PW / (float)PH * .16f + q * .205f + flow * .16f, ax = PW / (float)PH + .4f;
@@ -676,7 +661,6 @@ static void pyramids(bool first) {
         }
 }
 
-// ---- dandelion: blow.
 #define SEEDS 620
 static struct {
     float x, y, vx, vy, off, a, grown;
@@ -684,7 +668,7 @@ static struct {
 } seed0[SEEDS];
 static void dandelion(bool first) {
     static float bend[3], bendv[3];
-    static const float plant0[3][4] = {{.40f, .40f, .175f, 360}, {.74f, .52f, .105f, 160}, {.13f, .60f, .080f, 100}}; // x, y, radius, seeds
+    static const float plant0[3][4] = {{.40f, .40f, .175f, 360}, {.74f, .52f, .105f, 160}, {.13f, .60f, .080f, 100}};
     const float ax = PW / (float)PH;
     float px = (mx - lx) / PH, py = (my - ly) / PH, cap = fminf(1, .08f / fmaxf(hypotf(px, py), 1e-4f)), dt = sat(coast * 2.4f), cxs[3], cys[3];
     for (int h = 0; h < 3; h++) {
@@ -705,7 +689,7 @@ static void dandelion(bool first) {
             float a = q * 2.39996f, z = 1 - 2 * (q + .5f) / plant0[h][3], w = sqrtf(1 - z * z), hx = cxs[h] + cosf(a) * w * plant0[h][2], hy = cys[h] + sinf(a) * w * plant0[h][2] * .98f;
             if (first) {
                 s->head = h, s->off = 0, s->grown = 1, s->a = rand1(n);
-                if (h == 0 && cosf(a) * w > .30f && rand1(n + 9) > .45f) // the breeze already took a few
+                if (h == 0 && cosf(a) * w > .30f && rand1(n + 9) > .45f)
                     s->off = 1, s->x = hx + .10f + .75f * rand1(n + 3), s->y = hy - .22f * rand1(n + 4) + .05f, s->vx = .002f, s->vy = -.0004f;
             }
             if (s->off == 0) {
@@ -729,7 +713,7 @@ static void dandelion(bool first) {
             float X = (i + .5f) * CW / PH, Y = (j + .5f) * CH / PH, g = grain[k], r = hypotf(X - sx, Y - sy), glow = expf(-r * 2.3f), disc = step3(.090f, .080f, r), near = pointer_glow(X * PH, Y * PH, 6);
             float t = sat(Y / .75f);
             Ink p = inked(.27f + .60f * t * t + glow * .50f, .28f + .32f * t * t + glow * .30f, .52f - .20f * t * t + glow * .02f, .32f + .30f * t * t + glow * .34f);
-            for (int q = 0; q < 9; q++) { // out-of-focus lights
+            for (int q = 0; q < 9; q++) {
                 float b = hypotf(X - ax * rand1(q + 60), Y - .30f - .55f * rand1(q + 80)) / (.030f + .045f * rand1(q + 90)), l = step3(1.05f, .92f, b) * (.10f + .10f * b * b);
                 p.r += l * 1.1f, p.g += l * .85f, p.b += l * .35f, p.d += l * .8f;
             }
@@ -741,7 +725,7 @@ static void dandelion(bool first) {
                     p = inked(l * (.60f + glow * .7f), l * 1.0f, l * .32f, .15f + l), p.ch = g > .35f ? (lean > 0 ? '/' : '\\') : '|';
                 }
             }
-            for (int h = 0; h < 3; h++) { // stems and bare crowns
+            for (int h = 0; h < 3; h++) {
                 float cy = cys[h], x0 = plant0[h][0] * ax - .02f + .04f * h * .5f, u = sat((1.02f - Y) / (1.02f - cy)), sxm = mixf(x0, cxs[h], u * u * (3 - 2 * u)), w = .0052f + .02f * plant0[h][2];
                 if (Y > cy && fabsf(X - sxm) < w) {
                     float l = .36f + .4f * sat(.5f + (X - sxm) / w * .5f) + near * .2f;
@@ -778,7 +762,6 @@ static void dandelion(bool first) {
     }
 }
 
-// ---- carousel: swipe to spin it; it coasts like the real thing.
 static void carousel(bool first) {
     static const float paint[8][3] = {{1, .96f, .90f}, {.95f, .36f, .38f}, {.38f, .62f, 1}, {1, .78f, .30f}, {.62f, .92f, .60f}, {.86f, .52f, .98f}, {1, .60f, .32f}, {.50f, .92f, .94f}}, gold[] = {1.1f, .82f, .30f}, dark[] = {.34f, .20f, .14f};
     static float spin3, turn3;
@@ -795,7 +778,7 @@ static void carousel(bool first) {
 #define WAY(X, U, Q) ((V3){(X), -(U) * ce + (Q) * se, (Q) * ce + (U) * se})
     clear_splats();
     const float deck = -PH * .24f, roof = PH * .17f;
-    for (int a = 0; a < 900; a++) { // floor, rim boards, canopy
+    for (int a = 0; a < 900; a++) {
         float t = a * tau / 900, ca = cosf(t), sa = sinf(t), id = (t - turn3) * 16 / tau;
         bool odd = ((int)floorf(id + 160) & 1);
         for (float r = .10f; r < 1.04f; r += .019f) {
@@ -822,14 +805,14 @@ static void carousel(bool first) {
             float l = sa > 0 ? .85f : .30f;
             splat(p.x, p.y, p.z, l * (u > .82f ? 1 : odd ? .90f : 1), l * (u > .82f ? .8f : odd ? .24f : .90f), l * (u > .82f ? .3f : odd ? .30f : .74f), l);
         }
-        for (float u = -.24f; u < .17f; u += .010f) { // mirrored drum
+        for (float u = -.24f; u < .17f; u += .010f) {
             V3 p = AT3(t, R * .17f, u * PH);
             float gl = .5f + .5f * sinf((t - turn3) * 8), l = .35f + .5f * gl;
             splat(p.x, p.y, p.z, l * 1.0f, l * .80f, l * .46f, l);
         }
         (void)ca;
     }
-    for (int q = 0; q < 48; q++) { // chasing bulbs
+    for (int q = 0; q < 48; q++) {
         float a = turn3 + q * tau / 48, on = ((q + (int)(turn3 * 14 + 100)) % 3) ? .55f : 1;
         V3 p = AT3(a, R * 1.135f, roof + 2);
         if (sinf(a) > -.25f)
@@ -841,7 +824,6 @@ static void carousel(bool first) {
         V3 c0 = AT3(a, R * side, deck + PH * .165f + bob), F = WAY(-sinf(a), 0, cosf(a)), U = WAY(0, 1, 0), N = WAY(cosf(a), 0, sinf(a)), pole0 = AT3(a, R * side, deck), pole1 = AT3(a, R * side, roof);
         const float *c = paint[q];
         float dim = .78f + .30f * sat(sinf(a) + .4f);
-        // F points along travel: horses run the way it usually spins
 #define HPT(f, u, n) add3(add3(add3(c0, F, h * (f)), U, h * (u)), N, h * (n))
 #define HS3(v, s) add3((V3){0}, v, h * (s))
         limb(pole0, pole1, 3.5f, 3.5f, gold, dim);
@@ -873,7 +855,6 @@ static void carousel(bool first) {
             float x = (i + .5f) * CW, y = (j + .5f) * CH, X = x / PH, Y = y / PH, g = grain[k], halo0 = expf(-hypotf(x - ox, (y - PH * .45f) * 1.2f) / PH * 2.0f), near = pointer_glow(x, y, 6);
             Ink p = night_sky(x, y, k, 2.4f, 0);
             p.r += .03f + halo0 * .46f, p.g += .02f + halo0 * .25f, p.b += .05f + halo0 * .26f, p.d += .04f + halo0 * .30f;
-            // big wheel in the distance
             float dx = x - fx, dy = y - fy, r = hypotf(dx, dy), a = atan2f(dy, dx) - fa, sp = fabsf(remainderf(a, tau / 12)) * r;
             if (fabsf(r - FR) < 5 || fabsf(r - FR * .90f) < 3.5f)
                 p = inked(.44f, .24f, .46f, .5f), p.ch = along(dx, dy);
@@ -883,7 +864,6 @@ static void carousel(bool first) {
                 p = inked(1, .55f + .4f * (((int)roundf(a / (tau / 12)) & 1)), .35f, 1), p.ch = 'O';
             if (y > fy && fabsf(fabsf(dx) - (y - fy) * .32f) < 4 && Y < .80f)
                 p = inked(.24f, .19f, .32f, .4f), p.ch = dx > 0 ? '\\' : '/';
-            // tents and strings of lights
             float tx = remainderf(X - .05f, .24f), th = .735f + fabsf(tx) * .42f;
             if (Y > th && fabsf(tx) < .105f && (X < .50f || X > PW / (float)PH - .42f)) {
                 bool strip = ((int)floorf((tx + 1) / .026f) & 1);
@@ -904,7 +884,6 @@ static void carousel(bool first) {
         }
 }
 
-// ---- koi: a pond you can touch. Fish come to the ripples.
 #define KF 6
 #define KC 26
 static Point carp[KF][KC];
@@ -916,7 +895,7 @@ static void koi(bool first) {
         for (int j = 0, k = 0; j < GH; j++)
             for (int i = 0; i < GW; i++, k++) {
                 float x = i * CW / 46.f, y = j * CH / 46.f, best = 9, who = 0;
-                for (int b = -1; b <= 1; b++) // cobbles: distance to the nearest scattered centre
+                for (int b = -1; b <= 1; b++)
                     for (int a = -1; a <= 1; a++) {
                         int ci = (int)floorf(x) + a, cj = (int)floorf(y) + b;
                         float d = hypotf(ci + .15f + .7f * lattice(ci + 50, cj + 50) - x, cj + .15f + .7f * lattice(ci + 90, cj + 20) - y);
@@ -976,7 +955,7 @@ static void koi(bool first) {
                 }
             bool fan = t > .80f;
             float reach = fan ? L * (.02f + .62f * (t - .80f)) : t > .20f && t < .30f ? L * .155f * (1 - (t - .20f) * 6) : t > .56f && t < .62f ? L * .075f : 0;
-            if (reach > 0) // tail and side fins, half transparent
+            if (reach > 0)
                 for (int side = -1; side <= 1; side += 2)
                     for (int s = 0; s < 22; s++) {
                         float o = s / 21.f, back = fan ? L * .10f * o * o : L * .10f * o, w = (fan ? 0 : r * .8f) + o * reach, fold = fan ? 1 : .82f + .18f * sinf(carpt[f] * .7f + side);
@@ -988,12 +967,10 @@ static void koi(bool first) {
     for (int j = 0, k = 0; j < GH; j++)
         for (int i = 0; i < GW; i++, k++) {
             float gx1 = h[k + (i < GW - 1)] - h[k - (i > 0)], gy1 = h[k + (j < GH - 1) * GW] - h[k - (j > 0) * GW], x = (i + .5f) * CW, y = (j + .5f) * CH, X = x / PH, Y = y / PH, near = pointer_glow(x, y, 4);
-            // refraction: look a little to the side where the surface slopes
             int ri = MAX(0, MIN(GW - 1, i + (int)roundf(gx1 * 7))), rj = MAX(0, MIN(GH - 1, j + (int)roundf(gy1 * 4))), rk = rj * GW + ri;
             float peb = field[5][rk], deep = .62f + .38f * noise(X * 2.2f + 4, Y * 2.2f + 9), web = fabsf(sinf(X * 17 + 2.4f * noise(X * 6 + flow * .5f, Y * 6) * 3) + sinf(Y * 19 + 2.6f * noise(X * 5, Y * 5 + 30 - flow * .5f) * 3)), ca = expf(-web * 4.2f) * .30f;
             float l = (.24f + .42f * peb) * deep + ca * deep;
             Ink p = inked(l * .42f, l * .98f + .035f, l * .95f + .060f, .10f + l * .95f);
-            // shadows on the bottom, then the fish
             int sk = MIN(GH - 1, rj + 3) * GW + MIN(GW - 1, ri + 3);
             if (covered(sk))
                 p.r *= .45f, p.g *= .45f, p.b *= .5f, p.d *= .7f;
@@ -1003,13 +980,13 @@ static void koi(bool first) {
             p.r = p.r * (1 - dark * .5f) + shine * .75f + near * .03f, p.g = p.g * (1 - dark * .45f) + shine * .92f + near * .05f, p.b = p.b * (1 - dark * .4f) + shine * .95f + near * .05f, p.d += shine * .7f;
             if (shine > .30f)
                 p.ch = along(gx1 / 14, gy1 / 24);
-            for (int q = 0; q < 11; q++) { // lily pads ride the waves
+            for (int q = 0; q < 11; q++) {
                 float a0 = rand1(q + 5) * tau, cx = PW * (.5f + (.40f + .11f * rand1(q + 9)) * cosf(q * .62f + .3f)), cy = PH * (.5f + (.42f + .10f * rand1(q + 19)) * sinf(q * .62f + .3f)), R0 = PH * (.052f + .045f * rand1(q + 29)), dx = x - cx - gx1 * 9, dy = (y - cy - gy1 * 9) * 1.04f, r = hypotf(dx, dy) / R0, a = remainderf(atan2f(dy, dx) - a0, tau);
                 if (r > 1.0f || (fabsf(a) < .24f && r > .08f))
                     continue;
                 float vein = fabsf(remainderf(a, tau / 11)) * r * 11, l1 = (.42f + .22f * (1 - r) + .10f * noise(dx * .05f + 9, dy * .05f + 9)) * (r > .92f ? 1.35f : 1) + near * .15f + shine * .2f;
                 p = inked(l1 * .42f, l1 * 1.0f, l1 * .40f, l1 + .05f), p.ch = vein < .55f ? slope_glyph(dx, dy) : r > .92f ? 'o' : 0;
-                if (q % 4 == 1) { // lotus
+                if (q % 4 == 1) {
                     float pr = r * 1.55f, pet = .62f + .34f * fabsf(cosf(a * 4)), pet2 = .38f + .2f * fabsf(sinf(a * 4));
                     if (pr < pet) {
                         float b1 = .72f + .30f * (1 - pr / pet);

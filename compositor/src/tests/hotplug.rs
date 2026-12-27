@@ -1,9 +1,3 @@
-//! Output hotplug (connect/disconnect) policy driven through real clients.
-//! Every server dispatch runs the stage invariant check, so a leaked stage
-//! entry against a dead output aborts the scenario even without an explicit
-//! assert. Client-side `wl_surface` enter/leave aren't recorded, so window
-//! membership is asserted server-side via `output_for_window`.
-
 use smithay::desktop::layer_map_for_output;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
@@ -20,8 +14,6 @@ use super::{
     window_by_app_id,
 };
 
-/// A window on the surviving output keeps its stage entry when a different
-/// output is unplugged.
 #[test]
 fn window_survives_output_removal() {
     let mut f = Fixture::new();
@@ -44,8 +36,6 @@ fn window_survives_output_removal() {
     );
 }
 
-/// A window fullscreen on the removed output exits fullscreen and lands on the
-/// survivor; the client sees a configure without the Fullscreen state.
 #[test]
 fn fullscreen_on_removed_output_exits_to_survivor() {
     let mut f = Fixture::with_config(config(
@@ -62,7 +52,6 @@ output = "HEADLESS-2"
     let surface = map_window(&mut f, id, "fs", (400, 300));
     let window = window_by_app_id(&mut f, "fs").unwrap();
 
-    // Client requests fullscreen with no output; the rule directs it to HEADLESS-2.
     f.client(id).window(&surface).set_fullscreen(None);
     f.double_roundtrip(id);
     assert_eq!(
@@ -70,7 +59,6 @@ output = "HEADLESS-2"
         Some("HEADLESS-2")
     );
 
-    // Discard configures seen so far so the post-removal ones stand alone.
     let _ = f.client(id).window(&surface).format_recent_configures();
 
     f.remove_output(&out2);
@@ -95,8 +83,6 @@ output = "HEADLESS-2"
     );
 }
 
-/// A screen-pinned window on the removed output reassigns to the survivor with
-/// its screen position clamped into the smaller survivor's bounds.
 #[test]
 fn pinned_on_removed_output_reassigns() {
     let mut f = Fixture::with_config(config(
@@ -107,8 +93,6 @@ pinned_to_screen = true
 size = [320, 240]
 "#,
     ));
-    // Add HEADLESS-2 first so it's the focused/active output the pin binds to;
-    // HEADLESS-1 is the smaller survivor, forcing a clamp on reassignment.
     let out2 = f.add_output(2, (1920, 1080));
     let _out1 = f.add_output(1, (800, 600));
     let id = f.add_client();
@@ -117,21 +101,15 @@ size = [320, 240]
     let window = window_by_app_id(&mut f, "pin").unwrap();
     let site = f.state().stage.pin_of(&window).cloned().unwrap();
     assert_eq!(site.output, "HEADLESS-2");
-    // Output center: (1920/2 - 320/2, 1080/2 - 240/2).
     assert_eq!(site.screen_pos, Point::from((800, 420)));
 
     f.remove_output(&out2);
 
     let site = f.state().stage.pin_of(&window).cloned().unwrap();
     assert_eq!(site.output, "HEADLESS-1");
-    // Clamped into the 800×600 survivor for the 320×240 window:
-    // x -> min(800, 800-320)=480, y -> min(420, 600-240)=360.
     assert_eq!(site.screen_pos, Point::from((480, 360)));
 }
 
-/// Removing the last output keeps a virtual placeholder (so `active_output()`
-/// stays Some and the window survives); reconnecting a new output retires the
-/// placeholder and re-homes the window.
 #[test]
 fn last_output_removal_leaves_placeholder() {
     let mut f = Fixture::new();
@@ -149,8 +127,6 @@ fn last_output_removal_leaves_placeholder() {
     assert_eq!(f.state().stage.windows().count(), 1);
     assert_eq!(f.state().stage.position_of_i32(&window), Some(pos_before));
 
-    // Reconnect with a fresh name: the placeholder retires and the window
-    // re-homes onto the new output.
     let out2 = f.add_output(2, (1280, 720));
     f.roundtrip(id);
 
@@ -162,8 +138,6 @@ fn last_output_removal_leaves_placeholder() {
     );
 }
 
-/// Fullscreen entered while only a placeholder is attached must not leak a stage
-/// entry against the dead output name: reconnecting exits it cleanly.
 #[test]
 fn fullscreen_survives_unplug_replug_without_leak() {
     let mut f = Fixture::new();
@@ -179,12 +153,10 @@ fn fullscreen_survives_unplug_replug_without_leak() {
     f.double_roundtrip(id);
     assert!(f.state().stage.has_fullscreen());
 
-    // Unplug the only output: is_last exits fullscreen and keeps a placeholder.
     f.remove_output(&out1);
     assert!(!f.state().stage.has_fullscreen());
     assert!(f.state().disconnected_outputs.contains("HEADLESS-1"));
 
-    // The window re-enters fullscreen while only the placeholder is attached.
     f.client(id).window(&surface).set_fullscreen(None);
     f.double_roundtrip(id);
     assert!(f.state().stage.has_fullscreen());
@@ -193,8 +165,6 @@ fn fullscreen_survives_unplug_replug_without_leak() {
         Some("HEADLESS-1")
     );
 
-    // Reconnect: retiring the placeholder must exit the fullscreen held against
-    // the dead name — no stage entry, no stranded fullscreen_return.
     let out2 = f.add_output(2, (1280, 720));
     assert!(f.state().disconnected_outputs.is_empty());
     assert!(!f.state().stage.has_fullscreen());
@@ -212,15 +182,12 @@ fn fullscreen_survives_unplug_replug_without_leak() {
     );
 }
 
-/// Removing the focused output transfers focus to a survivor.
 #[test]
 fn focus_and_pointer_move_to_survivor() {
     let mut f = Fixture::new();
     let out1 = f.add_output(1, (1920, 1080));
     let out2 = f.add_output(2, (1280, 720));
 
-    // Simulate the pointer sitting on the second output; move it off the
-    // survivor's center so the disconnect warp is observable.
     f.state().focused_output = Some(out2.clone());
     f.state().warp_pointer((2400.0, 300.0).into());
     assert_eq!(
@@ -234,16 +201,10 @@ fn focus_and_pointer_move_to_survivor() {
         f.state().focused_output.as_ref().map(|o| o.name()),
         Some(out1.name())
     );
-    // Warped to the survivor's viewport center: camera (-960, -540) at zoom 1
-    // over a 1920×1080 output.
     let pointer = f.state().seat.get_pointer().unwrap().current_location();
     assert_eq!((pointer.x, pointer.y), (0.0, 0.0));
 }
 
-/// A pin suspended by fullscreen rebinds by its *visual frame* too. The saved
-/// site is invisible to `pinned_windows()`, so it takes a pass of its own —
-/// clamped as content, the fullscreen exit would restore the pin with its title
-/// bar off the top of the survivor.
 #[test]
 fn a_fullscreen_suspended_pin_rebinds_with_its_whole_frame_on_screen() {
     let mut f = Fixture::with_config(config(
@@ -257,9 +218,6 @@ pinned_to_screen = true
 decoration = "server"
 "#,
     ));
-    // out1 is active, so the pin binds there; the window then fullscreens on
-    // out2, which parks the pin in out2's `fullscreen_return` where the ordinary
-    // orphan pass can't see it.
     let out1 = f.add_output(1, (1920, 1080));
     let _out2 = f.add_output(2, (800, 600));
     let id = f.add_client();
@@ -299,8 +257,6 @@ decoration = "server"
         .expect("the suspended pin survives the unplug");
     assert_eq!(saved.output, "HEADLESS-2");
 
-    // Clamped against the pre-fullscreen 320x240 size, so the frame is 328x273
-    // and fits the 800x600 survivor exactly at its bottom-right corner.
     let frame = chrome.frame_loc(saved.screen_pos);
     let frame_size = chrome.frame_size(smithay::utils::Size::from((320, 240)));
     assert!(
@@ -314,24 +270,6 @@ decoration = "server"
     );
 }
 
-/// The client is told a new `wp_fractional_scale_v1` scale when its window
-/// comes up on an output of a different density. Before the membership pass
-/// carried the scale, `set_preferred_scale` had a single call site at surface
-/// creation, so a window born on a 1.0 output rendered at 1.0 for the rest of
-/// its life and the compositor stretched its buffer onto the 1.5 panel.
-///
-/// Both outputs start with a camera on the canvas origin, so their viewports
-/// coincide; the sharp one is panned away first so each window belongs to one
-/// output at a time, the way separate panels behave.
-///
-/// The scale follows visibility, not the output set: unplugging the coarse
-/// output leaves the window off-canvas, where no scale is right and the client
-/// keeps the one it has. It is panning the survivor onto the window — the
-/// moment the window is actually shown at 1.5 — that re-sends.
-///
-/// The whole log is asserted: the scale object is bound after the window is
-/// placed, so it hears the stored scale of the coarse output once as it is
-/// created, and the pan adds exactly one more.
 #[test]
 fn window_shown_on_a_sharper_output_is_told_the_new_scale() {
     let mut f = Fixture::new();
@@ -367,7 +305,6 @@ fn window_shown_on_a_sharper_output_is_told_the_new_scale() {
          scale for an output that does not show it"
     );
 
-    // The survivor pans onto the window: now it really is on a 1.5 output.
     crate::state::output_state(&fine).camera = Point::from((-960.0, -600.0));
     f.state().update_output_from_camera();
     f.state().refresh_window_outputs();
@@ -380,18 +317,12 @@ fn window_shown_on_a_sharper_output_is_told_the_new_scale() {
     );
 }
 
-/// Both outputs show the window whole, so the equal share goes to the output
-/// with the larger scale (registration order plays no part), while the coarse
-/// one is the active output.
 fn sharp_output_shows_the_window_coarse_one_is_active(f: &mut Fixture) {
     f.add_output_scaled(1, (2880, 1800), 2.0);
     let coarse = f.add_output_scaled(2, (1920, 1080), 1.0);
     f.state().focused_output = Some(coarse);
 }
 
-/// A client that asks for its `wp_fractional_scale_v1` object after the
-/// compositor has stored the window's scale hears that scale once, not the
-/// active output's guess wedged between two copies of it.
 #[test]
 fn late_fractional_scale_object_hears_only_the_scale_of_the_output_showing_the_window() {
     let mut f = Fixture::new();
@@ -405,8 +336,6 @@ fn late_fractional_scale_object_hears_only_the_scale_of_the_output_showing_the_w
     assert_eq!(f.client(id).preferred_scales_for(&surface), vec![240]);
 }
 
-/// With nothing stored yet, the object starts from the active output's scale
-/// and is corrected to the showing output's once the window is placed.
 #[test]
 fn scale_object_bound_before_the_first_commit_hears_the_active_output_then_the_showing_one() {
     let mut f = Fixture::new();
@@ -432,9 +361,6 @@ fn scale_object_bound_before_the_first_commit_hears_the_active_output_then_the_s
     assert_eq!(f.client(id).preferred_scales_for(&surface), vec![120, 240]);
 }
 
-/// The membership pass stores the window's scale on its subsurfaces as well,
-/// so a subsurface that binds its scale object after a pass has run hears that
-/// scale once, not the active output's guess.
 #[test]
 fn late_fractional_scale_object_on_a_subsurface_hears_only_the_stored_scale() {
     let mut f = Fixture::new();
@@ -452,9 +378,6 @@ fn late_fractional_scale_object_on_a_subsurface_hears_only_the_stored_scale() {
     assert_eq!(f.client(id).preferred_scales_for(&sub), vec![240]);
 }
 
-/// A subsurface that binds in the same breath as it is created has nothing
-/// stored yet: it starts from the active output's scale, and the next pass
-/// corrects it to the showing output's.
 #[test]
 fn fractional_scale_object_on_a_fresh_subsurface_hears_the_active_output_then_the_showing_one() {
     let mut f = Fixture::new();
@@ -470,16 +393,9 @@ fn fractional_scale_object_on_a_fresh_subsurface_hears_the_active_output_then_th
     assert_eq!(f.client(id).preferred_scales_for(&sub), vec![120, 240]);
 }
 
-/// A layer surface is told the scale of the output it is anchored to even when
-/// it asks for its `wp_fractional_scale_v1` object *after* taking the
-/// layer-shell role. The client picks that order. The role's first commit
-/// stores the output's scale, so an object bound after it hears that scale
-/// once, and the active output's scale is never sent to it.
 #[test]
 fn layer_asking_for_the_scale_last_still_gets_its_own_output() {
     let mut f = Fixture::new();
-    // The active output is the coarse one, so the scale the creation-time
-    // event can offer is the wrong one for a bar anchored to the sharp output.
     let _coarse = f.add_output_scaled(1, (1920, 1080), 1.0);
     let fine = f.add_output_scaled(2, (2880, 1800), 1.5);
     let id = f.add_client();
@@ -497,7 +413,6 @@ fn layer_asking_for_the_scale_last_still_gets_its_own_output() {
         "panel",
     );
     let surface = layer.surface.clone();
-    // Unanchored, so a non-zero requested size is required on every commit.
     layer.set_configure_props(super::client::LayerConfigureProps {
         size: Some((400, 300)),
         ..Default::default()
@@ -505,7 +420,6 @@ fn layer_asking_for_the_scale_last_still_gets_its_own_output() {
     layer.commit();
     f.double_roundtrip(id);
 
-    // Only now, with the role already taken: the order this test is about.
     f.client(id).get_fractional_scale(&surface);
     let layer = f.client(id).layer(&surface);
     layer.set_size(400, 300);
@@ -520,12 +434,6 @@ fn layer_asking_for_the_scale_last_still_gets_its_own_output() {
     );
 }
 
-/// A canvas layer created for the sharper of two outputs, while the coarser is
-/// the active one, hears only the sharper scale, once, though it binds its
-/// scale object after the role's first commit (which stores the creation
-/// output's scale). Placement changes nothing: both views show the widget
-/// whole and the equal share goes to the sharper output. A widget created for
-/// the coarse output would hear the coarse scale, then the sharper one.
 #[test]
 fn canvas_layer_is_told_its_own_output_scale() {
     let mut f = Fixture::with_config(config(
@@ -578,9 +486,6 @@ position = [0, 0]
     );
 }
 
-/// A view a test parks on an output before unplugging it: off the default
-/// centred camera, and at a zoom the round trip through a viewport centre
-/// keeps exact.
 type View = (Point<f64, Logical>, f64);
 const PANNED: View = (Point::new(-1234.0, -5678.0), 0.5);
 
@@ -597,8 +502,6 @@ fn view(output: &Output) -> View {
     (os.camera, os.zoom)
 }
 
-/// A monitor unplugged beside another comes back at the view it had, though the
-/// state file stops listing it once it is unmapped.
 #[test]
 fn a_second_monitor_plugged_back_in_gets_its_view_back() {
     let mut f = Fixture::new();
@@ -624,8 +527,6 @@ fn the_last_monitor_plugged_back_in_gets_its_view_back() {
     assert_eq!(view(&back), PANNED);
 }
 
-/// The last monitor comes back at the view its placeholder reached while it
-/// was away, not the one it was unplugged at.
 #[test]
 fn the_last_monitor_comes_back_at_the_view_its_placeholder_reached() {
     let mut f = Fixture::new();
@@ -640,7 +541,6 @@ fn the_last_monitor_comes_back_at_the_view_its_placeholder_reached() {
     assert_eq!(view(&back), moved);
 }
 
-/// The same when a window mapped while no monitor was attached moved it.
 #[test]
 fn the_last_monitor_comes_back_where_a_window_mapped_while_away_moved_its_view() {
     let mut f = Fixture::with_config(config(
@@ -665,8 +565,6 @@ reset_on_new_window = true
     assert_eq!(view(&back), moved);
 }
 
-/// Control: a monitor never seen before starts at the default centred view,
-/// whatever view another unplugged monitor holds.
 #[test]
 fn a_monitor_never_seen_before_starts_at_the_default_view() {
     let mut f = Fixture::new();
@@ -697,8 +595,6 @@ fn a_monitor_unplugged_again_comes_back_at_its_latest_view() {
     assert_eq!(view(&again), later);
 }
 
-/// A monitor unplugged while showing a fullscreen window comes back at the view
-/// from before the fullscreen, which the unplug ends.
 #[test]
 fn a_monitor_unplugged_in_fullscreen_comes_back_at_the_view_before_it() {
     let mut f = Fixture::with_config(config(
@@ -732,8 +628,6 @@ output = "HEADLESS-2"
     assert_eq!(view(&back), PANNED);
 }
 
-/// One tick into a flight from [`PANNED`] towards `landing`: under way, landed
-/// nowhere yet.
 fn tick_into_flight(f: &mut Fixture, output: &Output, landing: View) {
     f.state().tick_viewports(TICK);
     let now = view(output);
@@ -743,8 +637,6 @@ fn tick_into_flight(f: &mut Fixture, output: &Output, landing: View) {
     );
 }
 
-/// A monitor unplugged mid-pan comes back at the view the pan was heading to,
-/// not at the frame it had reached.
 #[test]
 fn a_monitor_unplugged_mid_pan_comes_back_at_the_pans_target() {
     let mut f = Fixture::new();
@@ -761,15 +653,12 @@ fn a_monitor_unplugged_mid_pan_comes_back_at_the_pans_target() {
     assert_eq!(view(&back), landing);
 }
 
-/// The same for a zoom, whose camera lands where its anchor puts it.
 #[test]
 fn a_monitor_unplugged_mid_zoom_comes_back_at_the_zooms_landing() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     let out2 = f.add_output(2, (1920, 1080));
     park(&out2, PANNED);
-    // Holding canvas (1000, 2000) at screen (960, 540) at zoom 0.25 puts the
-    // camera at (1000 - 960 / 0.25, 2000 - 540 / 0.25).
     let landing: View = (Point::from((-2840.0, -160.0)), 0.25);
     f.state().set_camera_anchor(
         &out2,
@@ -785,7 +674,6 @@ fn a_monitor_unplugged_mid_zoom_comes_back_at_the_zooms_landing() {
     assert_eq!(view(&back), landing);
 }
 
-/// Layers held in any output's layer map, the placeholder's included.
 fn mapped_layers(f: &mut Fixture) -> usize {
     let outputs: Vec<Output> = f.state().space.outputs().cloned().collect();
     outputs
@@ -794,8 +682,6 @@ fn mapped_layers(f: &mut Fixture) -> usize {
         .sum()
 }
 
-/// A Top bar created with no output named, mapped the way a bar maps it if the
-/// compositor configures it.
 fn create_bar(f: &mut Fixture, id: ClientId, kb: KeyboardInteractivity) -> ClientSurface {
     let layer = f.client(id).create_layer(None, Layer::Top, "bar");
     let surface = layer.surface.clone();
@@ -807,7 +693,6 @@ fn create_bar(f: &mut Fixture, id: ClientId, kb: KeyboardInteractivity) -> Clien
     });
     layer.commit();
     f.roundtrip(id);
-    // A layer closed at its creation is sent no configure to answer.
     if !f.client(id).layer(&surface).configures_received.is_empty() {
         let layer = f.client(id).layer(&surface);
         layer.set_size(300, 40);
@@ -818,8 +703,6 @@ fn create_bar(f: &mut Fixture, id: ClientId, kb: KeyboardInteractivity) -> Clien
     surface
 }
 
-/// A bar created while no monitor is attached has no output to live on: it is
-/// closed, not mapped on the placeholder the last monitor left.
 #[test]
 fn a_bar_created_with_no_monitor_attached_is_closed() {
     let mut f = Fixture::new();
@@ -834,13 +717,9 @@ fn a_bar_created_with_no_monitor_attached_is_closed() {
         "the bar must be closed"
     );
     assert_eq!(mapped_layers(&mut f), 0, "no layer map may hold the bar");
-    // Retires the placeholder, which teardown counts as a leak.
     f.hotplug_output(1, (1920, 1080));
 }
 
-/// A launcher asking for the keyboard while no monitor is attached is closed
-/// before it can take it, and the keyboard stays with the window once a
-/// monitor is plugged back in.
 #[test]
 fn a_launcher_created_with_no_monitor_attached_does_not_take_the_keyboard() {
     let mut f = Fixture::new();
@@ -864,7 +743,6 @@ fn a_launcher_created_with_no_monitor_attached_does_not_take_the_keyboard() {
     assert_eq!(keyboard_focus(&mut f), Some(server_surface(&window)));
 }
 
-/// Guard: with a monitor attached the same bar maps and stays open.
 #[test]
 fn a_bar_created_with_a_monitor_attached_maps() {
     let mut f = Fixture::new();
@@ -877,8 +755,6 @@ fn a_bar_created_with_a_monitor_attached_maps() {
     assert_eq!(mapped_layers(&mut f), 1);
 }
 
-/// Guard: once a monitor is plugged back in, a bar created then maps and
-/// stays open.
 #[test]
 fn a_bar_created_after_the_monitor_is_plugged_back_in_maps() {
     let mut f = Fixture::new();
@@ -895,8 +771,6 @@ fn a_bar_created_after_the_monitor_is_plugged_back_in_maps() {
 
 const KEY_Z: u32 = 44;
 
-/// Unplugging a monitor ends the pointer grab, and with it a menu open on any
-/// monitor: the menu is dismissed, and the keyboard goes back to its window.
 #[test]
 fn unplugging_a_monitor_dismisses_an_open_menu() {
     let mut f = Fixture::new();
@@ -918,7 +792,6 @@ fn unplugging_a_monitor_dismisses_an_open_menu() {
         f.state().popup_grab.is_some(),
         "precondition: the menu holds a popup grab"
     );
-    // A key typed into the menu moves the keyboard onto it.
     key_press(&mut f, KEY_Z);
     key_release(&mut f, KEY_Z);
     assert_ne!(

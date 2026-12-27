@@ -1,13 +1,3 @@
-//! `AsciiWm::refresh_pointer_focus` runs once per iteration from
-//! `refresh_and_flush_clients`, so every fixture pump is a pull. Coverage
-//! scenarios: a popup or layer mapping under a stationary cursor, a
-//! compositor-side move shoving a neighbour or nudging a window. Contract
-//! scenarios pin the rules that keep a per-iteration recompute honest: never
-//! dispatch through a grab that supplies its own focus (a live popup grab
-//! excepted), never re-seat a lock whose target is unchanged, and re-evaluate
-//! a constraint on every pull even when nothing is delivered. Design notes in
-//! `dev/docs/caveats.md`.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -37,11 +27,6 @@ use super::{
     window_by_app_id,
 };
 
-/// Map a parent window, park a stationary cursor where the default
-/// positioner's popup will land (centred on the parent's top-left corner),
-/// take a real press+release over the parent for a serial, then open a popup
-/// there and grab it. Returns the parent window, its stage position, the
-/// cursor, and the popup's client surface.
 fn setup_grabbed_popup_over_stationary_cursor(
     f: &mut Fixture,
     id: ClientId,
@@ -84,9 +69,6 @@ fn setup_grabbed_popup_over_stationary_cursor(
     popup.ack_last_and_commit();
     f.double_roundtrip(id);
 
-    // A freshly mapped popup's input region is a single logical pixel until
-    // its viewport destination is set: grow it to the positioner's own size,
-    // which the default centres on the cursor above.
     super::popups::grow_popup(f, id, &popup_surface, (200, 100));
 
     let popup_server = first_popup_surface(&server_surface(&parent_window)).unwrap();
@@ -104,9 +86,6 @@ fn setup_grabbed_popup_over_stationary_cursor(
     (parent_window, parent_pos, cursor, popup_surface)
 }
 
-/// A popup that takes a popup grab, mapping under a stationary cursor, takes
-/// pointer focus; dismissing it hands focus back to the parent beneath the
-/// cursor.
 #[test]
 fn a_grabbed_popup_mapping_under_a_stationary_cursor_takes_pointer_focus_and_hands_it_back() {
     let mut f = Fixture::new();
@@ -118,9 +97,6 @@ fn a_grabbed_popup_mapping_under_a_stationary_cursor_takes_pointer_focus_and_han
         setup_grabbed_popup_over_stationary_cursor(&mut f, id, &device);
 
     f.client(id).popup(&popup_surface).destroy();
-    // The teardown defers the pointer ungrab to an idle: the destroy's own
-    // pull tears the dead grab down, and the idle's restore motion lands on
-    // the pull after that.
     f.double_roundtrip(id);
     f.pump(3);
 
@@ -138,14 +114,8 @@ fn a_grabbed_popup_mapping_under_a_stationary_cursor_takes_pointer_focus_and_han
     );
 }
 
-/// evdev code for a key with no default binding — the space `key_press`
-/// reports in.
 const KEY_Z: u32 = 44;
 
-/// Dismissing a grabbing popup hands keyboard focus back to its parent. A
-/// popup grab seats keyboard focus on the popup lazily, at the first key it
-/// forwards, so the test presses one first; tearing the dead grab down
-/// restores nothing on its own, and the pull has to re-derive focus.
 #[test]
 fn dismissing_a_grabbing_popup_hands_keyboard_focus_back_to_its_parent() {
     let mut f = Fixture::new();
@@ -167,7 +137,6 @@ fn dismissing_a_grabbing_popup_hands_keyboard_focus_back_to_its_parent() {
     );
 
     f.client(id).popup(&popup_surface).destroy();
-    // The ungrab idle fires after the destroy's own pull; see above.
     f.double_roundtrip(id);
     f.pump(3);
 
@@ -179,8 +148,6 @@ fn dismissing_a_grabbing_popup_hands_keyboard_focus_back_to_its_parent() {
     );
 }
 
-/// Same shape as the grabbed popup above, but a grab-less popup (a tooltip):
-/// no grab teardown or idle to wait out.
 #[test]
 fn a_grabless_popup_mapping_under_a_stationary_cursor_takes_focus_and_hands_it_back() {
     let mut f = Fixture::new();
@@ -207,8 +174,6 @@ fn a_grabless_popup_mapping_under_a_stationary_cursor_takes_focus_and_hands_it_b
     );
 
     let popup_surface = map_popup(&mut f, id, &parent);
-    // See the grabbed-popup helper: a freshly mapped popup is a single
-    // logical pixel until its viewport destination is set.
     super::popups::grow_popup(&mut f, id, &popup_surface, (200, 100));
     let popup_server = first_popup_surface(&server_surface(&parent_window)).unwrap();
     assert_eq!(
@@ -239,10 +204,6 @@ fn a_grabless_popup_mapping_under_a_stationary_cursor_takes_focus_and_hands_it_b
     );
 }
 
-/// `fit_window_snapped` on window A shoves its snapped neighbour B. A
-/// stationary cursor resting well inside B — far enough from its near edge
-/// that the shove cannot push it past — must be delivered B's new local
-/// point.
 #[test]
 fn fit_window_snapped_shoves_a_stationary_cursor_resting_on_the_snapped_neighbour() {
     let mut f = Fixture::new();
@@ -255,9 +216,6 @@ fn fit_window_snapped_shoves_a_stationary_cursor_resting_on_the_snapped_neighbou
     f.state()
         .map_window(StageWindow::Client(a.clone()), (100, 100), false);
 
-    // B is far wider than any shove `fit_window_snapped` can cause (bounded by
-    // the 1920px-wide usable area), so a cursor parked deep inside it stays
-    // covered whichever way the shift lands.
     map_window(&mut f, id, "b", (3000, 300));
     let b = window_by_app_id(&mut f, "b").unwrap();
     let a_frame = f
@@ -324,8 +282,6 @@ fn fit_window_snapped_shoves_a_stationary_cursor_resting_on_the_snapped_neighbou
     );
 }
 
-/// `Action::NudgeWindow` on the window under a stationary cursor delivers the
-/// new local point: the old one minus the nudge delta.
 #[test]
 fn nudge_window_delivers_the_new_local_point_to_a_stationary_cursor() {
     let mut f = Fixture::new();
@@ -373,8 +329,6 @@ fn nudge_window_delivers_the_new_local_point_to_a_stationary_cursor() {
     assert_eq!(f.client(id).state.pointer_frames, frames_before + 1);
 }
 
-/// The same class of compositor-side move, through the IPC `move` verb rather
-/// than a keybinding.
 #[test]
 fn ipc_move_delivers_the_new_local_point_to_a_stationary_cursor() {
     let mut f = Fixture::new();
@@ -428,9 +382,6 @@ fn ipc_move_delivers_the_new_local_point_to_a_stationary_cursor() {
     );
 }
 
-/// A pen in proximity resting on a window that is nudged gets the new local
-/// point on the seat's `wl_pointer` — the pull refreshes the seat pointer,
-/// not tablet-v2 tool motion.
 #[test]
 fn a_pen_resting_on_a_nudged_window_gets_the_new_local_point() {
     let mut f = Fixture::new();
@@ -479,9 +430,6 @@ fn a_pen_resting_on_a_nudged_window_gets_the_new_local_point() {
     );
 }
 
-/// A layer surface mapping under a stationary cursor gets `enter` with no
-/// pointer motion in between, and a press on it then installs a
-/// `ScreenSpaceClickGrab`.
 #[test]
 fn a_layer_surface_mapping_under_a_stationary_cursor_gets_enter_and_a_click_grab() {
     let mut f = Fixture::new();
@@ -516,7 +464,6 @@ fn a_layer_surface_mapping_under_a_stationary_cursor_gets_enter_and_a_click_grab
         "exactly one enter for the stationary cursor now over the freshly \
          mapped bar"
     );
-    // 1040 is the bottom-anchored 40 px bar's top edge on the 1080 px output.
     assert_eq!(
         f.client(id).state.pointer_positions.last(),
         Some(&(over_bar.x, over_bar.y - 1040.0))
@@ -534,8 +481,6 @@ fn a_layer_surface_mapping_under_a_stationary_cursor_gets_enter_and_a_click_grab
     f.double_roundtrip(id);
 }
 
-/// A `PointerGrab` that counts every `motion` it receives, standing in for
-/// any grab that supplies its own focus and does work in `motion`.
 struct CountingGrab {
     start_data: GrabStartData<AsciiWm>,
     motions: Arc<AtomicUsize>,
@@ -568,8 +513,6 @@ impl PointerGrab<AsciiWm> for CountingGrab {
     crate::grabs::forward_pointer_grab_methods!();
 }
 
-/// A live pointer grab is never ticked by the pull, even when a scene change
-/// under it would otherwise force a dispatch.
 #[test]
 fn a_live_grab_is_never_ticked_by_the_pull() {
     let mut f = Fixture::new();
@@ -616,8 +559,6 @@ fn a_live_grab_is_never_ticked_by_the_pull() {
         "test setup bug: the grab must be installed"
     );
 
-    // A scene change under the grab — a compositor-side move — that would
-    // force a dispatch were the grab not skipped outright.
     f.state()
         .map_window(StageWindow::Client(window.clone()), (500, 500), false);
 
@@ -633,8 +574,6 @@ fn a_live_grab_is_never_ticked_by_the_pull() {
     end_grab(&mut f);
 }
 
-/// An open menu (a live popup grab) over a stationary cursor gets exactly one
-/// motion over several pulls — not one per pull for as long as it stays open.
 #[test]
 fn an_open_menu_over_a_stationary_cursor_gets_no_further_motion_over_several_pulls() {
     let mut f = Fixture::new();
@@ -646,8 +585,6 @@ fn an_open_menu_over_a_stationary_cursor_gets_no_further_motion_over_several_pul
         setup_grabbed_popup_over_stationary_cursor(&mut f, id, &device);
 
     let positions_before = f.client(id).state.pointer_positions.len();
-    // Roundtrip rather than a bare pump: the client has to actually dispatch
-    // for a wrongly-sent motion to show up here at all.
     for _ in 0..5 {
         f.roundtrip(id);
     }
@@ -663,9 +600,6 @@ fn an_open_menu_over_a_stationary_cursor_gets_no_further_motion_over_several_pul
     f.pump(3);
 }
 
-/// A menu open on one client, the cursor resting on another client's window,
-/// and that window moved away under the stationary cursor. Dismissing the
-/// menu must not hand the bystander an enter.
 #[test]
 fn a_window_that_left_a_stationary_cursor_under_an_open_menu_is_not_re_entered_on_dismiss() {
     let mut f = Fixture::new();
@@ -676,9 +610,6 @@ fn a_window_that_left_a_stationary_cursor_under_an_open_menu_is_not_re_entered_o
 
     map_window(&mut f, bystander, "bystander", (400, 300));
     let bystander_window = window_by_app_id(&mut f, "bystander").unwrap();
-    // The fixture cascades a second window over the first by a few pixels, so
-    // park the bystander (by its centre, as IPC moves go) clear of where the
-    // menu owner and its popup land, still inside the viewport.
     let bystander_centre = (700, 0);
     dispatch(
         Request::Move {
@@ -739,9 +670,6 @@ fn a_window_that_left_a_stationary_cursor_under_an_open_menu_is_not_re_entered_o
     );
 }
 
-/// As above, with the bystander's move and the menu's dismiss landing in the
-/// same dispatch: the pull that finds the grab ended is the first to see the
-/// bystander gone, and the restore must still not enter it.
 #[test]
 fn a_window_that_leaves_in_the_dismissing_dispatch_is_not_re_entered_either() {
     let mut f = Fixture::new();
@@ -781,8 +709,6 @@ fn a_window_that_leaves_in_the_dismissing_dispatch_is_not_re_entered_either() {
     );
     let positions_before = f.client(bystander).state.pointer_positions.len();
 
-    // Queued client-side until the roundtrip below; the move lands first on
-    // the server, so one dispatch processes both.
     f.client(menu_owner).popup(&popup_surface).destroy();
     dispatch(
         Request::Move {
@@ -808,8 +734,6 @@ fn a_window_that_leaves_in_the_dismissing_dispatch_is_not_re_entered_either() {
     );
 }
 
-/// A persistent confine whose region is re-set around the parked cursor arms
-/// on the next pull with no motion delivered.
 #[test]
 fn a_persistent_confine_arms_once_its_region_is_reset_around_the_parked_cursor() {
     let mut f = Fixture::new();
@@ -851,10 +775,6 @@ fn a_persistent_confine_arms_once_its_region_is_reset_around_the_parked_cursor()
     );
 }
 
-/// A click-drag that stays over the window it started on: smithay's implicit
-/// `ClickGrab` keeps delivering to that window at `under`'s origin, so the
-/// delivery record must already match what the client was handed — releasing
-/// leaves nothing new to send.
 #[test]
 fn a_drag_inside_a_window_leaves_nothing_for_the_pull_to_send_at_release() {
     let mut f = Fixture::new();
@@ -889,7 +809,6 @@ fn a_drag_inside_a_window_leaves_nothing_for_the_pull_to_send_at_release() {
          smithay's implicit click grab"
     );
 
-    // The client has received the enter and both of these.
     pointer_to_screen(&mut f, &device, start + Point::from((5.0, 0.0)));
     pointer_to_screen(&mut f, &device, start + Point::from((10.0, 0.0)));
     f.roundtrip(id);

@@ -1,13 +1,3 @@
-//! `ext-workspace-v1` (staging): exports asciiwm bookmarks to bars and shells
-//! through the workspace metaphor. One group represents the whole canvas; each
-//! bookmark is a workspace named after it. The single `active` state bit tracks
-//! the focused viewport's nearest visible bookmark.
-//!
-//! This is an *export of bookmarks*, not real workspaces — no window↔workspace
-//! association exists or is implied. smithay ships no helper for this protocol,
-//! so it is hand-rolled against the generated interfaces, diffing the registry
-//! per frame like `foreign_toplevel`.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use smithay::output::Output;
@@ -24,13 +14,6 @@ use smithay::reexports::wayland_server::{
 
 const VERSION: u32 = 1;
 
-/// One bound client: its manager, the single group handle, the per-bookmark
-/// workspace handles, the outputs already advertised via `output_enter`, and
-/// the double-buffered requests awaiting `commit`.
-///
-/// `group` is `None` once the client destroys the group handle while keeping
-/// the manager live: workspaces, state, and `done` keep flowing, but
-/// group-scoped events (output/workspace enter/leave) are then skipped.
 struct ManagerInstance {
     manager: ExtWorkspaceManagerV1,
     group: Option<ExtWorkspaceGroupHandleV1>,
@@ -39,8 +22,6 @@ struct ManagerInstance {
     pending: Vec<PendingOp>,
 }
 
-/// A request accumulated on the manager between `commit`s (the protocol
-/// double-buffers). Applied atomically when the client commits.
 enum PendingOp {
     Activate(String),
     Create(String),
@@ -50,11 +31,7 @@ enum PendingOp {
 pub struct ExtWorkspaceManagerState {
     display: DisplayHandle,
     instances: Vec<ManagerInstance>,
-    /// Bookmark names last advertised as workspaces — the diff baseline for
-    /// `refresh` and the hydration list for `bind`.
     workspaces: BTreeSet<String>,
-    /// Name of the workspace currently carrying the `active` bit (the focused
-    /// output's incumbent), diffed each refresh to emit state flips.
     active: Option<String>,
 }
 
@@ -94,11 +71,6 @@ impl ExtWorkspaceManagerState {
     }
 }
 
-/// Create a workspace handle for one bookmark on one instance and send its
-/// initial burst: `workspace` (manager) → `id` → `name` → `capabilities` →
-/// `state` → `workspace_enter` (group). The protocol requires `state` among the
-/// initial details, so every workspace starts at `empty`; the caller re-emits
-/// `state(active)` on the active one within the same atomic `done`.
 fn create_workspace_handle<D>(
     display: &DisplayHandle,
     client: &Client,
@@ -113,7 +85,6 @@ fn create_workspace_handle<D>(
         return;
     };
     inst.manager.workspace(&handle);
-    // The registry key is unique and stable, so it doubles as the protocol id.
     handle.id(name.to_owned());
     handle.name(name.to_owned());
     handle.capabilities(WorkspaceCapabilities::Activate | WorkspaceCapabilities::Remove);
@@ -124,15 +95,6 @@ fn create_workspace_handle<D>(
     inst.workspaces.insert(name.to_owned(), handle);
 }
 
-/// Diff the bookmark registry against the advertised set and reconcile every
-/// bound client, emitting `done` per instance only when something changed.
-/// `active` is the focused output's incumbent — the only output whose
-/// incumbent the protocol projects. `outputs` are the live outputs (those
-/// with a wl_output global).
-///
-/// Runs every frame: the manager global predates every wl_output global and
-/// clients bind outputs on their own schedule, so output_enter can only be
-/// delivered by diffing per frame, as the protocol requires.
 pub fn refresh<D>(
     ws_state: &mut ExtWorkspaceManagerState,
     bookmarks: &BTreeMap<String, [f64; 2]>,
@@ -154,11 +116,7 @@ pub fn refresh<D>(
         };
         let mut changed = false;
 
-        // Reconcile group outputs only while the group handle is live.
         if let Some(group) = inst.group.clone() {
-            // The distinct wl_output resources this client has bound across the
-            // live outputs. Each distinct resource gets its own enter; the
-            // dedup only guards against the same resource being listed twice.
             let mut current: Vec<WlOutput> = Vec::new();
             for output in outputs {
                 for wl_output in output.client_outputs(&client) {
@@ -176,8 +134,6 @@ pub fn refresh<D>(
             }
             inst.outputs.retain(|wl_output| {
                 if !wl_output.is_alive() {
-                    // Client released the proxy: drop it, but never send a leave
-                    // to a dead wl_output (segfault hazard).
                     return false;
                 }
                 if current.contains(wl_output) {
@@ -192,8 +148,6 @@ pub fn refresh<D>(
 
         for name in &removed {
             if let Some(handle) = inst.workspaces.remove(name) {
-                // A workspace must leave its group before removal — the protocol
-                // only removes workspaces belonging to no group.
                 if let Some(group) = &inst.group {
                     group.workspace_leave(&handle);
                 }
@@ -206,8 +160,6 @@ pub fn refresh<D>(
             changed = true;
         }
         if active_changed {
-            // Clearing the old handle is skipped when it was just removed above
-            // (its entry is already gone), so no event targets a dead handle.
             if let Some(old) = old_active.as_deref()
                 && let Some(handle) = inst.workspaces.get(old)
             {
@@ -230,10 +182,6 @@ pub fn refresh<D>(
     ws_state.active = active.map(str::to_owned);
 }
 
-/// Retract a disconnecting output from every bound client's group via
-/// `output_leave`. MUST run before the caller disables the wl_output global — a
-/// leave sent after teardown carries a NULL wl_output and segfaults clients that
-/// don't null-check it.
 pub fn send_output_leave(ws_state: &mut ExtWorkspaceManagerState, output: &Output) {
     for inst in &mut ws_state.instances {
         let Some(client) = inst.manager.client() else {
@@ -288,7 +236,6 @@ where
             manager.version(),
             (),
         ) else {
-            // Without a group nothing works; don't track a half-built instance.
             manager.done();
             return;
         };
@@ -408,7 +355,6 @@ where
                     inst.pending.push(PendingOp::Create(workspace));
                 }
             }
-            // Destroy is a destructor — the tombstone happens in `destroyed`.
             ext_workspace_group_handle_v1::Request::Destroy => {}
             other => {
                 tracing::debug!("ext_workspace_group_handle_v1: ignoring unknown request {other:?}")
@@ -422,8 +368,6 @@ where
         resource: &ExtWorkspaceGroupHandleV1,
         _data: &(),
     ) {
-        // The client dropped the group but may keep the manager and workspaces:
-        // tombstone only the group so its events stop while the rest flows.
         if let Some(inst) = state
             .ext_workspace_state()
             .instances
@@ -467,11 +411,8 @@ where
             ext_workspace_handle_v1::Request::Remove => {
                 inst.pending.push(PendingOp::Remove(name));
             }
-            // deactivate/assign are unsupported (capabilities omit them); accept
-            // them as no-ops per protocol politeness.
             ext_workspace_handle_v1::Request::Deactivate
             | ext_workspace_handle_v1::Request::Assign { .. } => {}
-            // Destroy is a destructor — cleanup happens in `destroyed`.
             ext_workspace_handle_v1::Request::Destroy => {}
             other => {
                 tracing::debug!("ext_workspace_handle_v1: ignoring unknown request {other:?}")

@@ -19,7 +19,6 @@ use zwlr_output_mode_v1::ZwlrOutputModeV1;
 
 const VERSION: u32 = 4;
 
-/// Snapshot of one output's current state.
 pub struct OutputHeadState {
     pub name: String,
     pub description: String,
@@ -38,11 +37,10 @@ pub struct OutputHeadState {
 pub struct ModeInfo {
     pub width: i32,
     pub height: i32,
-    pub refresh: i32, // mHz
+    pub refresh: i32,
     pub preferred: bool,
 }
 
-/// What the client requested for one head in an Apply.
 pub struct RequestedHeadConfig {
     pub output_name: String,
     pub enabled: bool,
@@ -64,13 +62,11 @@ enum ConfigState {
     Finished,
 }
 
-/// Attached as user_data on ZwlrOutputConfigurationHeadV1 resources.
 pub enum ConfigHeadData {
     Cancelled,
     Ok(String, ZwlrOutputConfigurationV1),
 }
 
-/// user_data on ZwlrOutputModeV1 — enables direct index lookup in SetMode.
 pub struct ModeData {
     pub output_name: String,
     pub mode_index: usize,
@@ -93,9 +89,6 @@ pub trait OutputManagementHandler {
 }
 
 impl OutputManagementState {
-    /// Returns the most recently broadcast head state for an output, if any.
-    /// Used by handlers to validate `SetMode` indices against the modes list
-    /// clients were last told about.
     pub fn current_state_for(&self, output_name: &str) -> Option<&OutputHeadState> {
         self.current_state.get(output_name)
     }
@@ -126,7 +119,6 @@ impl OutputManagementState {
     }
 }
 
-/// Send updated output state to all clients. Takes split references.
 pub fn notify_changes<D>(
     om: &mut OutputManagementState,
     new_state: HashMap<String, OutputHeadState>,
@@ -135,7 +127,6 @@ pub fn notify_changes<D>(
     D: Dispatch<ZwlrOutputModeV1, ModeData>,
     D: 'static,
 {
-    // Destroy all old heads
     for client_data in om.clients.values_mut() {
         for (_name, (head, modes)) in client_data.heads.drain() {
             for mode in &modes {
@@ -268,8 +259,6 @@ fn wl_to_transform(t: WlTransform) -> Option<Transform> {
     })
 }
 
-// 1. GlobalDispatch — bind
-
 impl<D> GlobalDispatch<ZwlrOutputManagerV1, OutputManagementGlobalData, D> for OutputManagementState
 where
     D: GlobalDispatch<ZwlrOutputManagerV1, OutputManagementGlobalData>,
@@ -310,8 +299,6 @@ where
         (global_data.filter)(&client)
     }
 }
-
-// 2. Dispatch<ZwlrOutputManagerV1> — CreateConfiguration, Stop
 
 impl<D> Dispatch<ZwlrOutputManagerV1, (), D> for OutputManagementState
 where
@@ -362,8 +349,6 @@ where
         state.output_management_state().clients.remove(&client);
     }
 }
-
-// 3. Dispatch<ZwlrOutputConfigurationV1> — EnableHead, DisableHead, Apply, Test, Destroy
 
 impl<D> Dispatch<ZwlrOutputConfigurationV1, u32, D> for OutputManagementState
 where
@@ -517,9 +502,6 @@ where
                     return;
                 };
 
-                // Test reply is optimistic — the actual atomic-test commit happens
-                // in the backend, not here. Clients that need ground truth must
-                // observe state changes after Apply.
                 conf.succeeded();
             }
             zwlr_output_configuration_v1::Request::Destroy => {
@@ -532,8 +514,6 @@ where
         }
     }
 }
-
-// 4. Dispatch<ZwlrOutputConfigurationHeadV1> — SetMode, SetCustomMode, SetPosition, SetTransform, SetScale
 
 impl<D> Dispatch<ZwlrOutputConfigurationHeadV1, ConfigHeadData, D> for OutputManagementState
 where
@@ -597,14 +577,11 @@ where
                 head_cfg.scale = Some(scale);
             }
             zwlr_output_configuration_head_v1::Request::SetAdaptiveSync { .. } => {
-                // VRR not supported
             }
             _ => {}
         }
     }
 }
-
-// 5. Dispatch<ZwlrOutputHeadV1> — Release
 
 impl<D> Dispatch<ZwlrOutputHeadV1, String, D> for OutputManagementState
 where
@@ -639,8 +616,6 @@ where
     }
 }
 
-// 6. Dispatch<ZwlrOutputModeV1> — Release
-
 impl<D> Dispatch<ZwlrOutputModeV1, ModeData, D> for OutputManagementState
 where
     D: GlobalDispatch<ZwlrOutputManagerV1, OutputManagementGlobalData>,
@@ -667,8 +642,6 @@ where
         }
     }
 }
-
-// --- Delegate macro ---
 
 #[macro_export]
 macro_rules! delegate_output_management {

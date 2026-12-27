@@ -84,7 +84,6 @@ def read():
 def draw(data, asked):
     global rows
     waiting = armed and time.monotonic() < armed[1]
-    # Rows must not move under the pointer: the next click could hit another process.
     if rows and not asked and (waiting or hover.contains_pointer()):
         if not waiting:
             status.set_text('Paused while the pointer is over the list')

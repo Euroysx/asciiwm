@@ -1,11 +1,5 @@
-//! Abrupt client death in every window state. The compositor must reap all
-//! traces without panicking — every server dispatch in the fixture already
-//! runs the stage invariant check, so a stale entry aborts the test even
-//! without an explicit assert.
-
 use super::{Fixture, config};
 
-/// Map one toplevel with a buffer at `size` and settle.
 fn map_window(f: &mut Fixture, id: super::client::ClientId, size: (u16, u16)) {
     let window = f.client(id).create_window();
     let surface = window.surface.clone();
@@ -100,7 +94,6 @@ fn kill_mid_configure_does_not_panic() {
 
     map_window(&mut f, id, (800, 600));
     let surface = f.client(id).state.windows[0].surface.clone();
-    // Send a fullscreen configure the client will never ack.
     f.client(id).window(&surface).set_fullscreen(None);
     f.double_roundtrip(id);
 

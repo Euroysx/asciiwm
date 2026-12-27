@@ -1,8 +1,4 @@
 #!/bin/sh
-# flotsam's caffeine button: "on" keeps a closed lid from suspending the
-# machine, "off" lets it again. The screen still locks before sleep either way.
-# Each swayidle runs as its own systemd user unit, so a restart of the island
-# doesn't take it down.
 
 tag=drift-caffeine
 
@@ -11,7 +7,6 @@ is_on() { pgrep -f "systemd-inhibit.*--who=$tag" >/dev/null; }
 on() {
     is_on && return
     pkill -x swayidle
-    # inner quotes: see idle.sh
     systemd-run --user --quiet --collect --unit="$tag" \
         systemd-inhibit --what=handle-lid-switch --mode=block \
         --who="$tag" --why=caffeine \

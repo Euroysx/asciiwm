@@ -1,7 +1,3 @@
-//! A window whose client sets no app_id, or an empty one (a browser's
-//! picture-in-picture window), is listed in `state` like any other: with an
-//! empty `app_id` and its title, selectable by `id`.
-
 use std::time::{Duration, Instant};
 
 use super::client::ClientId;
@@ -18,8 +14,6 @@ title = "Picture in picture"
 pinned_to_screen = true
 "#;
 
-/// Map a toplevel with a title; `app_id` is declared (possibly as "") only
-/// when given.
 fn map_nameless(f: &mut Fixture, id: ClientId, app_id: Option<&str>) -> smithay::desktop::Window {
     let window = f.client(id).create_window();
     let surface = window.surface.clone();
@@ -109,7 +103,6 @@ fn a_pinned_window_with_an_empty_app_id_is_listed() {
     let id = f.add_client();
     map_nameless(&mut f, id, Some(""));
     let dir = TempDir::new();
-    // The writer's camera baseline outlives the scenario by design.
     f.skip_baseline_check();
 
     let (fullscreen, pinned) = f.state().screen_space_inventory();
@@ -139,7 +132,6 @@ fn a_fullscreen_window_with_an_empty_app_id_is_listed() {
     let window = map_nameless(&mut f, id, Some(""));
     f.state().enter_fullscreen(&window, Some(output));
     let dir = TempDir::new();
-    // The writer's camera baseline outlives the scenario by design.
     f.skip_baseline_check();
 
     let (fullscreen, pinned) = f.state().screen_space_inventory();

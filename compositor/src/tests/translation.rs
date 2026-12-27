@@ -1,24 +1,3 @@
-//! A scene near the canvas origin and the same scene translated far out: the
-//! compositor does everything identically with both. Each scenario builds its
-//! scene around an [`Origin`] and reports what it saw relative to it, and
-//! [`assert_translates`] runs it at a base and at offsets out to 1e12 (4e15
-//! for whole-pixel scenes), each in a fresh fixture, holding every run to the
-//! base field by field. Each run also checks the scenario did what it set out
-//! to, so one that does nothing anywhere cannot pass by matching itself.
-//!
-//! Exact equality asks three things of a scenario. A scene and all its
-//! translations stay on one side of zero on both axes, since truncation and
-//! rounding half away from zero only translate while the sign holds; so every
-//! scenario runs twice, above zero with positive offsets and below it with
-//! negative ones. Inputs are whole or quarter pixels and zooms 1 or 0.5, which
-//! stay exact at every offset. And only settled states are compared.
-//!
-//! What cannot be exact, a fractional zoom or motion that eases or coasts, is
-//! held to its base within a tolerance at 1e10 by [`assert_translates_within`].
-//! Every scenario also runs once near the typed limit, where the grid is a
-//! whole pixel and quarter-pixel inputs round onto it, within 2 px: a teleport
-//! there lands somewhere that works.
-
 use std::fmt::Debug;
 
 use smithay::desktop::Window;
@@ -52,50 +31,33 @@ use super::{
     park_view, window_by_app_id,
 };
 
-/// evdev codes of the keys the default bindings hold.
 const KEY_LEFTALT: u32 = 56;
 const KEY_LEFTSHIFT: u32 = 42;
 const KEY_LEFTMETA: u32 = 125;
 
-/// How far each side's base sits from zero on both axes: far enough that a
-/// whole scene, built a few thousand px either way of its origin, stays on
-/// that side.
 pub(super) const BASE: f64 = 100_000.0;
 
-/// How much further from zero than the base the shifted runs sit.
 const OFFSETS: [f64; 3] = [2_147_483_655.0, 10_000_000_019.0, 999_999_999_989.0];
 
-/// [`OFFSETS`] plus one under 2^52, where half pixels are still exact and
-/// quarter pixels no longer are: for scenarios that type only whole pixels and
-/// stay at zoom 1.
 const WITH_WHOLE_PIXEL_OFFSET: [f64; 4] =
     [2_147_483_655.0, 10_000_000_019.0, 999_999_999_989.0, 4e15];
 
-/// Where the scenarios that cannot be exact are held to their base.
 const TOLERANT_OFFSET: [f64; 1] = [10_000_000_019.0];
 
-/// Near the typed limit, where the grid is a whole pixel.
 const NEAR_THE_LIMIT: [f64; 1] = [8e15];
 
-/// Positions within a pixel, cameras within a thousandth of one, sizes and
-/// zooms exact.
 const CLOSE: Tolerance = Tolerance {
     position: 1.0,
     camera: 1e-3,
     size: 0.0,
 };
 
-/// Near the typed limit: 2 px on positions and cameras. The pointer sits on
-/// the 1 px grid there, so a quarter-pixel drag travels a different whole
-/// number of pixels and the size it resizes to may be one off.
 const AT_THE_LIMIT: Tolerance = Tolerance {
     position: 2.0,
     camera: 2.0,
     size: 1.0,
 };
 
-/// Where a scenario's scene sits on the canvas. The scenario adds it to every
-/// absolute coordinate it types and takes it off every one it reads.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Origin {
     x: f64,
@@ -107,32 +69,22 @@ impl Origin {
         Self { x: v, y: v }
     }
 
-    /// The canvas point `(x, y)` from the origin.
     fn pt(self, x: f64, y: f64) -> Point<f64, Logical> {
         Point::from((self.x + x, self.y + y))
     }
 
-    /// The canvas location `(x, y)` from the origin.
     fn loc(self, x: i32, y: i32) -> CanvasLoc {
         CanvasLoc::rounded(self.pt(f64::from(x), f64::from(y)))
     }
 
-    /// Whether the scene lies in the range a camera may be typed into, where
-    /// every whole pixel is exact. There a scenario checks it did what it set
-    /// out to; past it a scene need only keep working.
     fn in_typed_range(self) -> bool {
         self.x.abs() <= CAMERA_LIMIT
     }
 
-    /// `d` pointing away from zero on the run's side, so a scene reaching that
-    /// far still stays on it.
     fn outward(self, d: f64) -> f64 {
         d.copysign(self.x)
     }
 
-    /// The rule-space point (frame centre, Y-up) `(x, y)` from the origin.
-    /// Saturating, so an origin past the i64 range types a number the doors
-    /// refuse instead of overflowing here.
     fn rule(self, x: i64, y: i64) -> (i64, i64) {
         (
             (self.x as i64).saturating_add(x),
@@ -140,8 +92,6 @@ impl Origin {
         )
     }
 
-    /// A canvas point read back from the origin. Adding zero folds a -0.0,
-    /// which only the sign of the run's side could have put there.
     fn back(self, p: Point<f64, Logical>) -> (f64, f64) {
         (p.x - self.x + 0.0, p.y - self.y + 0.0)
     }
@@ -150,7 +100,6 @@ impl Origin {
         self.back(loc.to_f64())
     }
 
-    /// A rule-space point (Y-up) read back from the origin.
     fn back_rule(self, (x, y): (i64, i64)) -> (i64, i64) {
         (
             x.saturating_sub(self.x as i64),
@@ -169,8 +118,6 @@ impl Origin {
     }
 }
 
-/// What a scenario saw, as `(field, value)` lines in the order it read them,
-/// each canvas coordinate taken relative to its origin.
 #[derive(Debug, Default)]
 pub(super) struct Record(Vec<(String, String)>);
 
@@ -180,21 +127,14 @@ impl Record {
     }
 }
 
-/// A scene built around an origin, reporting what it saw relative to it, for
-/// [`assert_translates`] to compare. In [`Origin::in_typed_range`] it also
-/// checks, by [`did`], that it did what it set out to. Past that range it
-/// asserts nothing, so it can run anywhere on the canvas.
 pub(super) type Scenario = fn(&mut Fixture, Origin) -> Record;
 
-/// A scenario and the config it runs under.
 pub(super) struct Case {
     pub(super) name: &'static str,
     pub(super) toml: &'static str,
     pub(super) scenario: Scenario,
 }
 
-/// A fresh fixture under `toml`, on one 1920x1080 output whose camera starts
-/// at `origin`, with the pointer on the view's centre.
 pub(super) fn scene(toml: &str, origin: Origin) -> Fixture {
     let mut f = Fixture::with_config(config(toml));
     f.add_output(1, (1920, 1080));
@@ -205,13 +145,11 @@ pub(super) fn scene(toml: &str, origin: Origin) -> Fixture {
     f
 }
 
-/// Run `scenario` in a fresh [`scene`].
 fn run(toml: &str, scenario: Scenario, origin: Origin) -> Record {
     let mut f = scene(toml, origin);
     scenario(&mut f, origin)
 }
 
-/// The first line on which `shifted` departs from `base`.
 fn first_difference(base: &Record, shifted: &Record) -> Option<String> {
     for ((field, at_base), (shifted_field, at_shifted)) in base.0.iter().zip(&shifted.0) {
         if field != shifted_field {
@@ -234,8 +172,6 @@ fn first_difference(base: &Record, shifted: &Record) -> Option<String> {
     })
 }
 
-/// How far a shifted run may stray from its base, by what a number measures.
-/// Zooms, ids and counts never may.
 #[derive(Clone, Copy, Debug)]
 struct Tolerance {
     position: f64,
@@ -243,7 +179,6 @@ struct Tolerance {
     size: f64,
 }
 
-/// Fields that hold positions, alongside anything else they name.
 const POSITION_FIELDS: [&str; 14] = [
     "position",
     "pointer",
@@ -262,10 +197,6 @@ const POSITION_FIELDS: [&str; 14] = [
 ];
 
 impl Tolerance {
-    /// What a number under `field`, inside the Debug fields `names`, may stray
-    /// by: the tightest that the field and each name allow. A field that is
-    /// not a position, camera or size is exact, as is a number under an id or
-    /// a zoom; one under a size or a camera takes that tolerance.
     fn of(self, field: &str, names: &[&str]) -> f64 {
         let field_is = |kinds: &[&str]| kinds.iter().any(|kind| field.ends_with(kind));
         let by_field = if field_is(&["camera", "camera target"]) {
@@ -286,8 +217,6 @@ impl Tolerance {
     }
 }
 
-/// How many bytes of `s` the number it starts with takes, as `Debug` prints an
-/// integer or a float; 0 when it does not start with one.
 fn number_len(s: &str) -> usize {
     let b = s.as_bytes();
     let digits = |from: usize| {
@@ -315,7 +244,6 @@ fn number_len(s: &str) -> usize {
     len
 }
 
-/// The Debug field name `s` starts with, as in `name: value`.
 fn field_name(s: &str) -> Option<&str> {
     let len = s
         .bytes()
@@ -325,16 +253,11 @@ fn field_name(s: &str) -> Option<&str> {
     (starts_with_a_letter && s[len..].starts_with(": ")).then(|| &s[..len])
 }
 
-/// A number in a Debug-printed value, with the names of the Debug fields it
-/// sits inside, outermost first.
 type Number<'a> = (f64, Vec<&'a str>);
 
-/// `value`'s numbers, and its text with each number replaced by `#`.
 fn numbers_and_text(value: &str) -> (Vec<Number<'_>>, String) {
     let mut numbers = Vec::new();
     let mut text = String::new();
-    // Each field name open at this point, with the bracket depth it sits at:
-    // a comma at that depth or a bracket closing it ends the field.
     let mut names: Vec<(usize, &str)> = Vec::new();
     let mut depth = 0usize;
     let mut in_string = false;
@@ -373,9 +296,6 @@ fn numbers_and_text(value: &str) -> (Vec<Number<'_>>, String) {
     (numbers, text)
 }
 
-/// The first line on which `shifted` strays from `base` by more than
-/// `tolerance`: the text between the numbers must match, and each number lie
-/// within the tolerance of its field and the Debug fields it sits inside.
 fn first_departure(base: &Record, shifted: &Record, tolerance: Tolerance) -> Option<String> {
     for ((field, at_base), (shifted_field, at_shifted)) in base.0.iter().zip(&shifted.0) {
         if field != shifted_field {
@@ -414,10 +334,6 @@ fn first_departure(base: &Record, shifted: &Record, tolerance: Tolerance) -> Opt
     })
 }
 
-/// Run `scenario` above zero at [`BASE`] and at `BASE` plus each offset, and
-/// below zero at the mirror images, and hold every shifted run to its side's
-/// base run by `differ`: the first difference of each shifted run that has
-/// one.
 fn departures_from_base(
     name: &str,
     toml: &str,
@@ -446,7 +362,6 @@ fn assert_none(departures: Vec<String>) {
     assert!(departures.is_empty(), "{}", departures.join("\n"));
 }
 
-/// Hold every shifted run to its side's base run with no difference at all.
 fn assert_translates(name: &str, toml: &str, offsets: &[f64], scenario: Scenario) {
     assert_none(departures_from_base(
         name,
@@ -457,8 +372,6 @@ fn assert_translates(name: &str, toml: &str, offsets: &[f64], scenario: Scenario
     ));
 }
 
-/// Every shifted run that strays from its side's base run by more than
-/// `tolerance`.
 fn departures_beyond(
     name: &str,
     toml: &str,
@@ -471,7 +384,6 @@ fn departures_beyond(
     })
 }
 
-/// Hold every shifted run to its side's base run within `tolerance`.
 fn assert_translates_within(
     name: &str,
     toml: &str,
@@ -482,18 +394,14 @@ fn assert_translates_within(
     assert_none(departures_beyond(name, toml, offsets, tolerance, scenario));
 }
 
-/// The app id an element answers to, a stand-in's included.
 fn name_of(w: &StageWindow) -> String {
     w.app_id_or_class().unwrap_or_default()
 }
 
-/// Assert, where `o` is [`Origin::in_typed_range`], that the scenario did
-/// `what`.
 fn did(o: Origin, what: &str, done: bool) {
     assert!(!o.in_typed_range() || done, "the scenario did not {what}");
 }
 
-/// The element `app_id` on the stage, a stand-in's included.
 fn element(f: &mut Fixture, app_id: &str) -> StageWindow {
     f.state()
         .stage
@@ -503,10 +411,8 @@ fn element(f: &mut Fixture, app_id: &str) -> StageWindow {
         .unwrap_or_else(|| panic!("no {app_id} on the stage"))
 }
 
-/// Where an element sits, from the origin, and its size.
 type Frame = ((f64, f64), Size<i32, Logical>);
 
-/// The element `app_id`'s [`Frame`].
 fn frame_of(f: &mut Fixture, o: Origin, app_id: &str) -> Frame {
     let w = element(f, app_id);
     let at = f.state().stage.position_of(&w).unwrap();
@@ -517,7 +423,6 @@ fn rect((at, size): Frame) -> Rectangle<f64, Logical> {
     Rectangle::new(at.into(), size.to_f64())
 }
 
-/// Whether no two of `frames` overlap.
 fn apart(frames: &[Frame]) -> bool {
     frames
         .iter()
@@ -538,9 +443,6 @@ fn pan_grab_held(f: &mut Fixture) -> bool {
         .unwrap_or(false)
 }
 
-/// Note everything observable now, under `step`: the view and the pointer,
-/// focus, each element bottom to top with its position, sizes and
-/// memberships, and the `state` reply.
 fn observe(f: &mut Fixture, o: Origin, step: &str, rec: &mut Record) {
     let camera = f.state().camera();
     rec.note(format!("{step}: camera"), o.back(camera));
@@ -646,8 +548,6 @@ fn observe(f: &mut Fixture, o: Origin, step: &str, rec: &mut Record) {
     observe_reply(f, o, step, "state", Request::State, rec);
 }
 
-/// Send `request` over IPC dispatch and note the reply under `step: what`,
-/// with every canvas coordinate in it read back from the origin.
 fn observe_reply(
     f: &mut Fixture,
     o: Origin,
@@ -712,7 +612,6 @@ fn observe_reply(
     }
 }
 
-/// Map a client window `app_id` of `size` and move it to `at` from the origin.
 fn window_at(
     f: &mut Fixture,
     o: Origin,
@@ -722,7 +621,6 @@ fn window_at(
 ) -> (ClientId, WlSurface, Window) {
     let id = f.add_client();
     let surface = map_window(f, id, app_id, size);
-    // The map answered these.
     f.client(id).window(&surface).recent_configures().count();
     let window = window_by_app_id(f, app_id).unwrap();
     f.state()
@@ -730,17 +628,12 @@ fn window_at(
     (id, surface, window)
 }
 
-/// Land every flight and window animation, then park the view at `camera`
-/// from the origin at zoom 1, still.
 fn settle_view_at(f: &mut Fixture, o: Origin, camera: (f64, f64)) {
     settle_all(f);
     park_view(f, o.pt(camera.0, camera.1), 1.0);
     f.state().update_output_from_camera();
 }
 
-/// Run frames, window animations first as the frame loop does, so a pan a
-/// window animation holds back is released and lands too, until nothing is
-/// moving.
 pub(super) fn settle_all(f: &mut Fixture) {
     for _ in 0..MAX_TICKS {
         if !moving(f) {
@@ -753,7 +646,6 @@ pub(super) fn settle_all(f: &mut Fixture) {
     panic!("the scene did not settle within {MAX_TICKS} frames");
 }
 
-/// Whether a window animation runs, or on any output a flight or a coast.
 fn moving(f: &mut Fixture) -> bool {
     let state = f.state();
     state.window_animations.is_active()
@@ -768,8 +660,6 @@ fn focus(f: &mut Fixture, window: &Window) {
         .raise_and_focus(window, SERIAL_COUNTER.next_serial());
 }
 
-/// `a`, 401x301 at (300, 300) and focused, with `b`, 301x301, level with it
-/// `b_x` px from the origin; the view parked on the origin and still.
 fn a_and_b(f: &mut Fixture, o: Origin, b_x: i32) -> [(ClientId, WlSurface, Window); 2] {
     let a = window_at(f, o, "a", (401, 301), (300, 300));
     let b = window_at(f, o, "b", (301, 301), (b_x, 300));
@@ -778,9 +668,6 @@ fn a_and_b(f: &mut Fixture, o: Origin, b_x: i32) -> [(ClientId, WlSurface, Windo
     [a, b]
 }
 
-/// Ack the newest configure `window` was sent since it last answered one, and
-/// commit at the size it asked for, keeping the window's own size on an axis
-/// the configure leaves to the client. With none new there is nothing to ack.
 fn adopt(f: &mut Fixture, (id, surface, window): &(ClientId, WlSurface, Window)) {
     f.double_roundtrip(*id);
     let kept = window.geometry().size;
@@ -797,8 +684,6 @@ fn adopt(f: &mut Fixture, (id, surface, window): &(ClientId, WlSurface, Window))
     f.double_roundtrip(*id);
 }
 
-/// Press `button` at `from` with `keys` held, move through `path`, noting
-/// what each motion left behind, and let go.
 fn drag(
     f: &mut Fixture,
     o: Origin,
@@ -824,8 +709,6 @@ fn drag(
     }
 }
 
-/// Three windows of odd sizes opened one after another under auto placement:
-/// the first on the view centre, each next docked beside the focused one.
 fn auto_placement(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let id = f.add_client();
@@ -853,8 +736,6 @@ fn auto_placement_translates() {
     );
 }
 
-/// Three equal windows opened on the view centre: each one after the first
-/// wants the spot already taken and cascades off it.
 fn cascade(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let id = f.add_client();
@@ -885,8 +766,6 @@ fn a_cascade_translates() {
     );
 }
 
-/// An odd-sized window opened centred on the cursor, whose top-left lands on
-/// a tie on both axes.
 fn cursor_spawn(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     pointer_to(f, &FakeDevice::mouse(), o.pt(700.0, 400.0));
@@ -913,8 +792,6 @@ fn a_cursor_spawn_translates() {
     );
 }
 
-/// `a` dragged by alt+left from a quarter-pixel grab point: once through open
-/// canvas, where the drag truncates, then to within snapping range of `b`.
 fn client_drag_with_snap(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     a_and_b(f, o, 1100);
@@ -945,8 +822,6 @@ fn a_client_drag_with_snapping_translates() {
     );
 }
 
-/// A stand-in the size of `a`, dragged by its title bar the way
-/// [`client_drag_with_snap`] drags `a`.
 fn stand_in_drag_with_snap(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     window_at(f, o, "b", (301, 301), (1100, 300));
@@ -986,8 +861,6 @@ fn a_stand_in_drag_with_snapping_translates() {
     );
 }
 
-/// `a` with `b` docked on its right: alt+shift+left drags the pair, while
-/// `c`, clear of both, stays where it is.
 fn cluster_move(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     window_at(f, o, "c", (251, 151), (1500, 750));
@@ -1018,8 +891,6 @@ fn a_cluster_move_translates() {
     assert_translates("cluster move", "", &OFFSETS, cluster_move);
 }
 
-/// `a` with `b` docked on its right: alt+right on `a`'s right third widens
-/// it by a quarter-pixel pointer travel and pushes `b` along.
 fn cluster_resize(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let [a, b] = a_and_b(f, o, 713);
@@ -1053,8 +924,6 @@ fn a_cluster_resize_translates() {
     assert_translates("cluster resize", "", &OFFSETS, cluster_resize);
 }
 
-/// `a`'s left border dragged out by a quarter-pixel travel, then its top-left
-/// corner: each answer moves the window so the opposite edges stay put.
 fn anchored_edge_resize(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let a = window_at(f, o, "a", (401, 301), (300, 300));
@@ -1101,8 +970,6 @@ fn a_resize_with_an_anchored_edge_translates() {
     );
 }
 
-/// Run `action` on the focused `a` twice, answering each configure and
-/// landing every flight: in, then back out, as `is_in` tells.
 fn toggle_twice(
     f: &mut Fixture,
     o: Origin,
@@ -1125,8 +992,6 @@ fn toggle_twice(
     }
 }
 
-/// The odd-sized `a`, whose centre sits on a half pixel, fit to the view and
-/// back.
 fn fit_and_unfit(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let [a, _] = a_and_b(f, o, 1100);
@@ -1141,7 +1006,6 @@ fn fit_and_unfit_translate() {
     assert_translates("fit and unfit", "", &WITH_WHOLE_PIXEL_OFFSET, fit_and_unfit);
 }
 
-/// `a` filled up to `b` under a camera on a quarter pixel, and back.
 fn fill_and_unfill(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let [a, _] = a_and_b(f, o, 1100);
@@ -1157,8 +1021,6 @@ fn fill_and_unfill_translate() {
     assert_translates("fill and unfill", "", &OFFSETS, fill_and_unfill);
 }
 
-/// `a` taken fullscreen from a camera on a half and a quarter pixel, which
-/// the park rounds, and back.
 fn fullscreen_in_and_out(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let [a, _] = a_and_b(f, o, 1100);
@@ -1179,9 +1041,6 @@ fn fullscreen_in_and_out_translates() {
     assert_translates("fullscreen in and out", "", &OFFSETS, fullscreen_in_and_out);
 }
 
-/// `a` pinned under a camera on a half and a quarter pixel, the view zoomed
-/// out to 0.5 under it, and `a` unpinned back onto the canvas spot its
-/// screen site now covers.
 fn pin_zoom_unpin(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     a_and_b(f, o, 1100);
@@ -1203,9 +1062,6 @@ fn pin_zoom_unpin(f: &mut Fixture, o: Origin) -> Record {
     observe_reply(f, o, "zoomed", "zoom", Request::Zoom(Some(0.5)), &mut rec);
     settle_all(f);
     f.state().update_output_from_camera();
-    // The zoom carries the pointer by a warp each tick, each off by up to a
-    // grid step, and the grid coarsens with distance: put it back on a
-    // quarter pixel, as any later motion would.
     pointer_to(f, &FakeDevice::mouse(), o.pt(800.25, 600.5));
     observe(f, o, "zoomed", &mut rec);
     did(o, "zoom out to 0.5", f.state().zoom() == 0.5);
@@ -1221,8 +1077,6 @@ fn pin_zoom_and_unpin_translate() {
     assert_translates("pin, zoom, unpin", "", &OFFSETS, pin_zoom_unpin);
 }
 
-/// `a` nudged straight and diagonally, walked to its snap stops beside `b`
-/// and grown to the stops on its right and bottom.
 fn keyboard_nudge_and_snap(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let [a, _] = a_and_b(f, o, 1100);
@@ -1261,9 +1115,6 @@ fn keyboard_nudge_and_snap_translate() {
     );
 }
 
-/// The IPC verbs that take or report canvas numbers: `move` by selector and
-/// on the focused window, its read-back, `camera` set and read, `cursor`,
-/// `focus`, `resize`, a bookmark set, read and moved to; `state` after each.
 fn ipc_move_and_state(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     a_and_b(f, o, 1100);
@@ -1282,7 +1133,6 @@ fn ipc_move_and_state(f: &mut Fixture, o: Origin) -> Record {
     observe_reply(f, o, "move a", "reply", to_focused, &mut rec);
     settle_all(f);
     observe(f, o, "moved", &mut rec);
-    // Each move centres the window on the point it names, Y-up.
     let moved = (frame_of(f, o, "a").0, frame_of(f, o, "b").0);
     did(
         o,
@@ -1323,7 +1173,6 @@ fn ipc_move_and_state(f: &mut Fixture, o: Origin) -> Record {
     observe_reply(f, o, "camera set", "reply", camera, &mut rec);
     settle_all(f);
     observe(f, o, "camera set", &mut rec);
-    // The view's centre on the point it names, Y-up.
     let camera = o.back(f.state().camera());
     did(
         o,
@@ -1376,9 +1225,6 @@ fn ipc_move_and_state_translate() {
     );
 }
 
-/// Map a popup positioned by `props` on `parent`, note where it was
-/// configured relative to its parent, and take it down again. Returns that
-/// position.
 fn place_popup(
     f: &mut Fixture,
     (id, parent, _): &(ClientId, WlSurface, Window),
@@ -1395,8 +1241,6 @@ fn place_popup(
     configure.pos
 }
 
-/// Popups on `a`, whose right and bottom edges sit near the view's: one slides
-/// back on screen, one flips to the other side of its anchor.
 fn popups_on_screen(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let a = window_at(f, o, "a", (401, 301), (1400, 700));
@@ -1410,8 +1254,6 @@ fn popups_on_screen(f: &mut Fixture, o: Origin) -> Record {
         constraint_adjustment: ConstraintAdjustment::SlideX | ConstraintAdjustment::SlideY,
         ..Default::default()
     };
-    // Its 200x100 would end at (1991, 1091) on screen, so it slides back to
-    // end on the view's edges.
     let slid = place_popup(f, &a, "sliding", sliding, &mut rec);
     did(o, &format!("slide the popup: {slid:?}"), slid == (320, 280));
     let flipping = PopupProps {
@@ -1421,7 +1263,6 @@ fn popups_on_screen(f: &mut Fixture, o: Origin) -> Record {
         constraint_adjustment: ConstraintAdjustment::FlipX | ConstraintAdjustment::FlipY,
         ..Default::default()
     };
-    // It would end at 1991 too, so it flips to end on its anchor's left.
     let flipped = place_popup(f, &a, "flipping", flipping, &mut rec);
     did(
         o,
@@ -1441,9 +1282,6 @@ fn popups_on_a_parent_on_screen_translate() {
     );
 }
 
-/// Popups on a parent 3e9 px past the view, further than an i32 reaches: the
-/// view made relative to the parent is clamped to the positioner's range, and
-/// a popup that may slide or flip lands where that clamped view sends it.
 fn popups_far_off_screen(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let id = f.add_client();
@@ -1454,10 +1292,7 @@ fn popups_far_off_screen(f: &mut Fixture, o: Origin) -> Record {
     settle_view_at(f, o, (0.0, 0.0));
     observe(f, o, "set up", &mut rec);
     let parent = (id, surface, window);
-    // The 200x100 popup centred on the parent's top-left, 700 px right of it.
     let natural = (600, -50);
-    // The view's left edge from the parent, 3e9 px away, clamped; and the
-    // popup slid to lie within the view's 1920 px from there.
     let view_left = -o.outward(REL_I32_BOUND);
     let slid = (600f64.clamp(view_left, view_left + 1720.0) as i32, -50);
     for (what, adjustment, lands) in [
@@ -1467,7 +1302,6 @@ fn popups_far_off_screen(f: &mut Fixture, o: Origin) -> Record {
             ConstraintAdjustment::SlideX | ConstraintAdjustment::SlideY,
             slid,
         ),
-        // Flipped about its centred anchor, it fits no better, so it stays.
         (
             "flipping",
             ConstraintAdjustment::FlipX | ConstraintAdjustment::FlipY,
@@ -1499,9 +1333,6 @@ fn popups_on_a_parent_far_off_screen_translate() {
     );
 }
 
-/// `a` focused with `b` in view to its right, `c` past the view's right edge
-/// and `d` below its bottom edge: focus-nearest right twice, centre-nearest
-/// back left, focus-nearest down.
 fn nearest_navigation(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     window_at(f, o, "c", (301, 201), (2400, 350));
@@ -1540,16 +1371,10 @@ fn focus_nearest_and_centre_nearest_translate() {
     );
 }
 
-/// Put the pointer back on a quarter pixel after a zoom flight: each tick
-/// carries it by a warp, each off by up to a grid step, and the grid coarsens
-/// with distance, as [`pin_zoom_unpin`] says.
 fn replace_pointer(f: &mut Fixture, o: Origin) {
     pointer_to(f, &FakeDevice::mouse(), o.pt(800.25, 600.5));
 }
 
-/// `a` and `b` spread 3520 px wide, twice the 1760 px the 80 px fit padding
-/// leaves of the view, so the fit zooms out to exactly 0.5; then the toggle
-/// back.
 fn zoom_to_fit_and_back(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     a_and_b(f, o, 3519);
@@ -1570,7 +1395,6 @@ fn zoom_to_fit_and_back_translate() {
     assert_translates("zoom-to-fit and back", "", &OFFSETS, zoom_to_fit_and_back);
 }
 
-/// A bookmark `name` at `(x, y)` from the origin, set over IPC.
 fn bookmark(f: &mut Fixture, o: Origin, name: &str, (x, y): (i64, i64), rec: &mut Record) {
     let (x, y) = o.rule(x, y);
     let mark = Request::Bookmark {
@@ -1581,8 +1405,6 @@ fn bookmark(f: &mut Fixture, o: Origin, name: &str, (x, y): (i64, i64), rec: &mu
     observe_reply(f, o, "bookmark set", "reply", mark, rec);
 }
 
-/// Camera flights to their landings: to a bookmark, and to `b` from zoom 0.5,
-/// the zoom reset on the way and the camera held to an anchor every tick.
 fn camera_flights(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let [_, b] = a_and_b(f, o, 1100);
@@ -1615,8 +1437,6 @@ fn camera_flights(f: &mut Fixture, o: Origin) -> Record {
     rec
 }
 
-/// Where the view lands centred on the bookmark at (2500, -1500), Y-up, from
-/// the origin.
 const BOOKMARKED_CAMERA: (f64, f64) = (2500.0 - 960.0, 1500.0 - 540.0);
 
 #[test]
@@ -1624,9 +1444,6 @@ fn camera_flights_translate() {
     assert_translates("camera flights", "", &OFFSETS, camera_flights);
 }
 
-/// A pan grab pressed on empty canvas and held still while a flight to a
-/// bookmark runs: each tick's warp reaches the grab as a motion that moved
-/// nothing on screen, so the flight lands, and the release is a click.
 fn flight_under_a_held_pan_grab(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     a_and_b(f, o, 1100);
@@ -1639,8 +1456,6 @@ fn flight_under_a_held_pan_grab(f: &mut Fixture, o: Origin) -> Record {
     observe(f, o, "pressed", &mut rec);
     f.state()
         .execute_action(&Action::GoToBookmark("far".into()));
-    // A grab lost cannot come back without a new press, so one held as the
-    // flight sets off and again once it lands was held all the way.
     let flying = f.state().camera_target().is_some();
     did(
         o,
@@ -1672,8 +1487,6 @@ fn a_flight_under_a_held_pan_grab_translates() {
     );
 }
 
-/// `a` sent to a second output, right of the first and zoomed out to 0.5
-/// over another part of the scene, and back.
 fn send_to_output_and_back(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     a_and_b(f, o, 1100);
@@ -1685,7 +1498,6 @@ fn send_to_output_and_back(f: &mut Fixture, o: Origin) -> Record {
     }
     f.state().update_output_from_camera();
     observe(f, o, "set up", &mut rec);
-    // What each output shows, from the origin: the second 1280x720 at 0.5.
     let first = Rectangle::new((0.0, 0.0).into(), (1920.0, 1080.0).into());
     let second = Rectangle::new((3000.0, 2000.0).into(), (2560.0, 1440.0).into());
     for (dir, view) in [(Direction::Right, second), (Direction::Left, first)] {
@@ -1713,9 +1525,6 @@ fn send_to_output_and_back_translates() {
     );
 }
 
-/// The rules the rule scenarios map under, written around `o`: `placed`
-/// centred on a canvas point, `pinned` pinned to the screen, and a
-/// canvas-layer `widget` centred on another canvas point.
 fn rules(o: Origin) -> String {
     let (px, py) = o.rule(700, -400);
     let (wx, wy) = o.rule(1500, -900);
@@ -1727,8 +1536,6 @@ fn rules(o: Origin) -> String {
     )
 }
 
-/// Load [`rules`] for `o` as a config reload does, noting how many lines of
-/// it the loader warned about.
 fn load_rules(f: &mut Fixture, o: Origin, rec: &mut Record) {
     let toml = rules(o);
     let (_, warnings) = Config::from_toml_collect(&toml).unwrap();
@@ -1736,7 +1543,6 @@ fn load_rules(f: &mut Fixture, o: Origin, rec: &mut Record) {
     f.state().reload_config_from_contents(&toml);
 }
 
-/// An odd-sized window a rule centres on a canvas point.
 fn rule_placed_window(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     load_rules(f, o, &mut rec);
@@ -1744,7 +1550,6 @@ fn rule_placed_window(f: &mut Fixture, o: Origin) -> Record {
     map_window(f, id, "placed", (401, 301));
     settle_all(f);
     observe(f, o, "opened", &mut rec);
-    // Centred on (700, 400), the size halved as an i32.
     let (at, _) = frame_of(f, o, "placed");
     did(
         o,
@@ -1764,8 +1569,6 @@ fn a_rule_placed_window_translates() {
     );
 }
 
-/// A window a rule pins to the screen, its canvas position following the
-/// camera.
 fn rule_pinned_window(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     load_rules(f, o, &mut rec);
@@ -1793,8 +1596,6 @@ fn a_rule_pinned_window_translates() {
     );
 }
 
-/// An odd-sized layer surface a rule turns into a canvas widget centred on a
-/// canvas point.
 fn rule_placed_widget(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     load_rules(f, o, &mut rec);
@@ -1813,7 +1614,6 @@ fn rule_placed_widget(f: &mut Fixture, o: Origin) -> Record {
             )
         })
         .collect();
-    // Centred on (1500, 900), the size halved as an i32.
     let placed = [("widget".to_string(), (1500, -900), Some((1400.0, 825.0)))];
     did(
         o,
@@ -1837,14 +1637,10 @@ fn a_rule_placed_widget_translates() {
 
 pub(super) const RESTORE_WINDOWS: &str = "[session]\nrestore_windows = true\n";
 
-/// `a` and `b` and a parked view saved to a session file, and a fresh
-/// compositor restored from it. Returns what was saved and the restored
-/// compositor, its pointer on its view's centre.
 pub(super) fn save_and_restore(f: &mut Fixture, o: Origin) -> (SessionEnvelope, Fixture) {
     let dir = TempDir::new();
     let path = dir.path().join("session.json");
     f.state().session_store.path = Some(path.clone());
-    // Neither window needs a desktop entry: a relaunch command is enough.
     f.state().desktop_entry_cache = Some(DesktopEntryCache::new(vec![dir.path().to_path_buf()]));
     for (_, _, window) in a_and_b(f, o, 1100) {
         let name = window.app_id_or_class().unwrap_or_default();
@@ -1860,7 +1656,6 @@ pub(super) fn save_and_restore(f: &mut Fixture, o: Origin) -> (SessionEnvelope, 
     restored.skip_baseline_check();
     restored.state().session_store.path = Some(path);
     restored.state().load_session();
-    // Nothing writes to the file once its directory is gone.
     restored.state().session_store.path = None;
     restored.hotplug_output(1, (1920, 1080));
     let centre = restored.state().camera() + Point::from((960.0, 540.0));
@@ -1868,8 +1663,6 @@ pub(super) fn save_and_restore(f: &mut Fixture, o: Origin) -> (SessionEnvelope, 
     (saved, restored)
 }
 
-/// [`save_and_restore`]: the saved entries and camera, and the restored
-/// compositor, all read from the origin.
 fn session_save_and_restore(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let (saved, mut restored) = save_and_restore(f, o);
@@ -1911,8 +1704,6 @@ fn session_save_and_restore_translate() {
     );
 }
 
-/// [`client_drag_with_snap`] at zoom 0.7, then focus-nearest right twice: to
-/// `b` in view, and on to `c` past the view's edge.
 fn drag_and_step_at_zoom_point_seven(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     window_at(f, o, "c", (301, 201), (2900, 350));
@@ -1959,7 +1750,6 @@ fn a_drag_and_steps_at_zoom_point_seven_translate_within_a_pixel() {
     );
 }
 
-/// A two-finger fling on empty canvas, coasting to rest after the lift.
 fn fling_to_rest(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     a_and_b(f, o, 1100);
@@ -1984,7 +1774,6 @@ fn fling_to_rest(f: &mut Fixture, o: Origin) -> Record {
     rec
 }
 
-/// How far the fling coasts at the least, in px.
 const MIN_COAST: f64 = 2000.0;
 
 #[test]
@@ -1998,8 +1787,6 @@ fn a_fling_coasting_to_rest_translates_within_a_pixel() {
     );
 }
 
-/// `a` dragged by alt+left into the view's right edge zone and held there for
-/// half a second of frames while the view pans under it, then dropped.
 fn edge_pan_under_a_drag(f: &mut Fixture, o: Origin) -> Record {
     let mut rec = Record::default();
     let a = window_at(f, o, "a", (401, 301), (300, 300));
@@ -2042,7 +1829,6 @@ fn an_edge_pan_under_a_drag_translates_within_a_pixel() {
     );
 }
 
-/// Every scenario in this file, with its config.
 pub(super) const SCENARIOS: &[Case] = &[
     Case {
         name: "auto placement",
@@ -2186,10 +1972,6 @@ pub(super) const SCENARIOS: &[Case] = &[
     },
 ];
 
-/// Scenarios left out near the typed limit. The edge pan adds a fractional
-/// step to the camera every frame, and on a 1 px grid each step rounds, 10.7
-/// px to 11: after half a second the view is 8 px ahead of its base. The
-/// camera moving in grid steps there is an accepted artifact.
 const FRAME_STEPPED: [&str; 1] = ["edge pan under a drag"];
 
 #[test]

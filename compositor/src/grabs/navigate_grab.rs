@@ -12,21 +12,14 @@ use crate::state::{AsciiWm, output_state};
 use asciiwm::canvas::{CanvasPos, canvas_to_screen};
 use asciiwm::config::{Action, Direction};
 
-/// Squared pixel threshold before a direction is chosen (same as 4-finger swipe).
 const THRESHOLD_SQ: f64 = 16.0 * 16.0;
 
-/// Pointer grab that accumulates drag delta to navigate to the nearest window.
-/// Uses the pan sense: drag right → navigate left, as if the drag pulled the
-/// canvas (negated screen delta, matching the 4-finger swipe).
 pub struct NavigateGrab {
     pub start_data: GrabStartData<AsciiWm>,
     last_screen_pos: Point<f64, Logical>,
     cumulative: Point<f64, Logical>,
     fired: bool,
-    /// Output this grab is pinned to (uses its camera/zoom throughout).
     pub output: Output,
-    /// The directional action the drag fires: `Action::CenterNearest` or
-    /// `Action::FocusNearest`.
     action: fn(Direction) -> Action,
 }
 
@@ -65,7 +58,6 @@ impl PointerGrab<AsciiWm> for NavigateGrab {
         self.last_screen_pos = current_screen;
 
         if !self.fired {
-            // Pan sense: negate delta (drag right → navigate left)
             self.cumulative -= screen_delta;
 
             let mag_sq =
@@ -73,9 +65,6 @@ impl PointerGrab<AsciiWm> for NavigateGrab {
 
             if mag_sq >= THRESHOLD_SQ {
                 let action = (self.action)(direction_from_vector(self.cumulative));
-                // Deferred: the action can exit fullscreen, which warps the
-                // pointer — outer pointer calls from inside this grab callback
-                // would deadlock on the pointer mutex.
                 data.loop_handle.insert_idle(move |data| {
                     data.execute_action(&action);
                 });
@@ -83,8 +72,6 @@ impl PointerGrab<AsciiWm> for NavigateGrab {
             }
         }
 
-        // Always forward — warp_pointer sends motion during camera animation
-        // to keep cursor at the same screen position
         handle.motion(data, None, event);
     }
 

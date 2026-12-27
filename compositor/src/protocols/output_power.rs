@@ -45,9 +45,6 @@ impl OutputPowerState {
         }
     }
 
-    /// Re-broadcast `mode` events for any output whose DPMS state changed since
-    /// the last refresh, and fail the objects of outputs that went away.
-    /// Client-initiated changes are already broadcast inline.
     pub fn refresh<D: OutputPowerHandler>(state: &mut D) {
         let mut output_powers = mem::take(&mut state.output_power_state().output_powers);
         output_powers.retain(|output_power, old_mode| {

@@ -1,12 +1,3 @@
-//! Trackpad-gesture and touch resize entry points. Both pick their target with
-//! the stand-in-aware `draggable_element_under`, so a suspended stand-in resizes
-//! exactly like a live window — except that a stand-in's size is the
-//! compositor's own number, so no configure is sent and no surface state is
-//! written. Pinned windows keep their screen-space branch and widgets stay
-//! grab-proof. Driven through the real entry points (`try_start_gesture_resize`,
-//! `build_touch_gesture_resize_grab`) rather than a hand-installed grab, so the
-//! pickers are under test too.
-
 use std::cell::RefCell;
 
 use smithay::backend::input::{InputTime, TouchSlot};
@@ -34,7 +25,6 @@ fn pt(x: f64, y: f64) -> Point<f64, Logical> {
     Point::from((x, y))
 }
 
-/// Camera at the canvas origin, zoom 1: canvas == screen.
 fn origin_view(f: &mut Fixture) {
     f.state().with_output_state(|os| {
         os.zoom = 1.0;
@@ -42,7 +32,6 @@ fn origin_view(f: &mut Fixture) {
     });
 }
 
-/// Deliver one pointer motion at canvas-space `loc` to the active grab.
 fn motion(f: &mut Fixture, loc: Point<f64, Logical>) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let event = MotionEvent {
@@ -53,8 +42,6 @@ fn motion(f: &mut Fixture, loc: Point<f64, Logical>) {
     pointer.motion(f.state(), None, &event);
 }
 
-/// End the swipe the way `on_gesture_swipe_end` does — there's no button to
-/// release on a gesture.
 fn end_swipe(f: &mut Fixture) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let serial = SERIAL_COUNTER.next_serial();
@@ -65,9 +52,6 @@ fn slot() -> TouchSlot {
     TouchSlot::from(Some(0))
 }
 
-/// Install the touch resize grab the hold-then-drag handoff would, for fingers
-/// landed at canvas-space `at`. `false` when nothing resizable is there (keep
-/// panning).
 fn start_touch_gesture_resize(f: &mut Fixture, at: Point<f64, Logical>, output: Output) -> bool {
     let start = TouchGrabStartData {
         focus: None,
@@ -111,10 +95,6 @@ fn lift_finger(f: &mut Fixture) {
     );
 }
 
-/// Resize geometry shared by the client and stand-in halves: an element at
-/// (400, 300) sized 400×300, grabbed in its right third (→ a `Right` edge on
-/// both the 3×3 touch grid and the pointer's edge inference) and dragged 200px
-/// right.
 const INITIAL: Point<i32, Logical> = Point::new(400, 300);
 fn initial_size() -> Size<i32, Logical> {
     Size::from((400, 300))
@@ -129,7 +109,6 @@ fn drag_to() -> Point<f64, Logical> {
     pt(900.0, 450.0)
 }
 
-/// The size the compositor most recently configured on `surface`'s window.
 fn last_configured_size(
     f: &mut Fixture,
     id: super::client::ClientId,
@@ -144,8 +123,6 @@ fn last_configured_size(
         .size
 }
 
-/// Read the server-side `ResizeState` on `surface`, `Idle` when the grab never
-/// seeded one.
 fn resize_state(surface: &WlSurface) -> ResizeState {
     with_states(surface, |states| {
         states
@@ -156,8 +133,6 @@ fn resize_state(surface: &WlSurface) -> ResizeState {
     })
 }
 
-/// A trackpad resize gesture grows a client and a stand-in alike: the client is
-/// configured at the new size, the stand-in's own size follows the drag.
 #[test]
 fn swipe_resize_grows_client_and_stand_in_alike() {
     {
@@ -210,8 +185,6 @@ fn swipe_resize_grows_client_and_stand_in_alike() {
     }
 }
 
-/// A touch resize gesture grows a client and a stand-in alike, through the touch
-/// picker and `ResizeGrab::new_touch`.
 #[test]
 fn touch_gesture_resize_grows_client_and_stand_in_alike() {
     {
@@ -264,15 +237,12 @@ fn touch_gesture_resize_grows_client_and_stand_in_alike() {
     }
 }
 
-/// A settled touch resize of a live client is durable session state, as a
-/// pointer resize is: its lift queues the write.
 #[test]
 fn a_touch_resize_of_a_client_queues_the_session_write_on_its_lift() {
     let tmp = TempDir::new();
     let mut f = Fixture::new();
     let out = f.add_output(1, (1920, 1080));
     origin_view(&mut f);
-    // Without a path the mark-dirty sites all return early.
     f.state().session_store.path = Some(tmp.path().join("session.json"));
     let id = f.add_client();
     map_window(&mut f, id, "c", (400, 300));
@@ -286,8 +256,6 @@ fn a_touch_resize_of_a_client_queues_the_session_write_on_its_lift() {
     );
     touch_motion(&mut f, drag_to());
     f.double_roundtrip(id);
-    // The map, its focus and the resize's configures arm the write as well, so
-    // flush here: past this point only the lift can arm it again.
     f.state().session_store_write_now();
     assert!(!f.state().session_store_dirty());
 
@@ -296,18 +264,11 @@ fn a_touch_resize_of_a_client_queues_the_session_write_on_its_lift() {
         f.state().session_store_dirty(),
         "the client's settled size is queued for the durable write"
     );
-    // Cancel the debounce timer the lift armed; teardown would not catch it.
     f.state().session_store_write_now();
 }
 
-/// A left-edge gesture resize keeps the client's opposite edge fixed: the grab
-/// seeds `ResizeState::Resizing` on the surface, and the ack/commit uses it to
-/// shift the window left by exactly the width it gained. Without that seed the
-/// commit has nothing to reposition from and the right edge walks.
 #[test]
 fn left_edge_gesture_resize_keeps_a_client_right_edge_fixed() {
-    // Grab in the left third → a `Left` edge on both the pointer's inference and
-    // the 3×3 touch grid; drag 100px further left.
     let grab_at = pt(450.0, 450.0);
     let drag_left = pt(350.0, 450.0);
 
@@ -378,8 +339,6 @@ fn left_edge_gesture_resize_keeps_a_client_right_edge_fixed() {
     }
 }
 
-/// Neither gesture may shrink a stand-in below the usable-chrome floor: a drag
-/// far past it stops at `MIN_SUSPENDED_SIZE`.
 #[test]
 fn gesture_resize_floors_a_stand_in_at_min_size() {
     {
@@ -425,8 +384,6 @@ fn gesture_resize_floors_a_stand_in_at_min_size() {
     }
 }
 
-/// A widget is not resizable: both gestures find nothing and the caller falls
-/// back to panning the canvas.
 #[test]
 fn gesture_resize_leaves_a_widget_alone() {
     let mut f = Fixture::with_config(config(
@@ -469,9 +426,6 @@ widget = true
     );
 }
 
-/// `widget = "movable"` gives a widget its resize gestures back: the swipe
-/// configures it at the dragged size and the touch handoff follows, exactly as
-/// they would for an ordinary window.
 #[test]
 fn gesture_resize_grows_a_movable_widget() {
     let mut f = Fixture::with_config(config(
@@ -503,9 +457,6 @@ widget = "movable"
     );
     end_swipe(&mut f);
 
-    // The swipe's configure is what the grab started from, not a committed
-    // buffer the test client never sends, so the touch leg only asserts growth
-    // from wherever the swipe left the number.
     let before_touch = last_configured_size(&mut f, id, &wsurface);
     assert!(
         start_touch_gesture_resize(&mut f, grab_point(), out),
@@ -520,9 +471,6 @@ widget = "movable"
     lift_finger(&mut f);
 }
 
-/// Occlusion is a stop, not a skip. A widget covering the grab point makes both
-/// resize gestures find nothing at all — they must never reach past it to resize
-/// the client underneath, which the user cannot see.
 #[test]
 fn resize_gestures_do_not_reach_a_client_behind_a_widget() {
     let mut f = Fixture::with_config(config(
@@ -552,8 +500,6 @@ widget = true
         canvas_loc(INITIAL),
         true,
     );
-    // The stage never stacks a widget above a window; raised by hand to give
-    // the occlusion guard something to stop at.
     f.state().stage.raise(&widget);
     assert_eq!(
         f.state().stage.windows().next_back(),
@@ -579,8 +525,6 @@ widget = true
     );
 }
 
-/// A stand-in covering a client claims the resize: the gesture sizes the
-/// stand-in and the hidden client is never configured.
 #[test]
 fn swipe_resize_over_a_stand_in_sizes_it_not_the_client_beneath() {
     let mut f = Fixture::new();
@@ -614,10 +558,6 @@ fn swipe_resize_over_a_stand_in_sizes_it_not_the_client_beneath() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A screen-pinned window is claimed by the pinned branch before the canvas
-/// picker sees it: the trackpad gesture takes the screen-space resize path
-/// (which anchors to the pin site), and the touch canvas picker declines so the
-/// touch grab's own pinned branch can handle it.
 #[test]
 fn gesture_resize_on_a_pinned_window_takes_the_screen_space_path() {
     let mut f = Fixture::with_config(config(
@@ -636,8 +576,6 @@ size = [400, 300]
     let site = f.state().stage.pin_of(&window).unwrap().screen_pos;
     let ssurface = server_surface(&window);
 
-    // Canvas == screen here, so the pin site's screen coords double as the
-    // gesture's canvas position; land in the window's right third.
     let grab_at = pt(site.x as f64 + 350.0, site.y as f64 + 150.0);
 
     assert!(
@@ -667,9 +605,6 @@ size = [400, 300]
     end_swipe(&mut f);
 }
 
-/// The pinned settle compensates per commit, exactly like the canvas one, so a
-/// top-left drag the client acks in several steps holds the pin's right and
-/// bottom screen edges still through every one of them.
 #[test]
 fn a_top_left_pinned_resize_holds_its_opposite_edges_across_every_commit() {
     let mut f = Fixture::with_config(config(
@@ -686,19 +621,14 @@ size = [400, 300]
     let csurface = map_window(&mut f, id, "pin", (400, 300));
     let window = window_by_app_id(&mut f, "pin").unwrap();
 
-    // No rule `position` centers the pin: (1920/2 - 200, 1080/2 - 150). Its
-    // right edge sits at 1160 and its bottom at 690, where they must stay.
     let site = f.state().stage.pin_of(&window).unwrap().screen_pos;
     assert_eq!(site, Point::from((760, 390)), "precondition: the pin site");
 
-    // Canvas == screen here; land in the window's top-left ninth.
     assert!(
         f.state()
             .try_start_gesture_resize(pt(site.x as f64 + 50.0, site.y as f64 + 50.0), false)
     );
 
-    // The grab sits 50px inside the corner, so the corner tracks the cursor at
-    // that offset.
     for (drag_to, expected) in [
         (pt(710.0, 390.0), Point::from((660, 340))),
         (pt(660.0, 340.0), Point::from((610, 290))),
@@ -729,9 +659,6 @@ size = [400, 300]
     );
 }
 
-/// A pinned window's stage entry keeps its stale canvas position (only its
-/// screen-space site is live) — the walk must skip past it rather than
-/// stopping there, so `under`, genuinely mapped beneath it, stays reachable.
 #[test]
 fn draggable_element_under_reaches_through_a_pinned_windows_phantom_rect() {
     let mut f = Fixture::with_config(config(
@@ -752,9 +679,6 @@ size = [400, 300]
 
     map_window(&mut f, id, "under", (400, 300));
     let under = window_by_app_id(&mut f, "under").unwrap();
-    // Overlap the pin's phantom canvas rect exactly, then re-raise the pin so
-    // it stays topmost — the walk must reach `under` by skipping past it, not
-    // because `under` happens to be on top.
     f.state()
         .map_window(StageWindow::Client(under.clone()), canvas_loc(site), false);
     f.state().raise_window(&pin, false);
@@ -767,9 +691,6 @@ size = [400, 300]
     );
 }
 
-/// Gesture targeting accepts every band the walk offers, but a band never
-/// covers a neighbour's frame: window A's margin reaching over neighbour B's
-/// content leaves the point to B.
 #[test]
 fn draggable_element_under_leaves_a_neighbours_frame_to_the_neighbour() {
     let mut f = Fixture::new();
@@ -787,7 +708,6 @@ fn draggable_element_under_leaves_a_neighbours_frame_to_the_neighbour() {
     f.state()
         .map_window(StageWindow::Client(a.clone()), (400, 0), false);
 
-    // A's left resize margin overhangs B's right edge: x in [392, 400).
     let overhang = pt(396.0, 150.0);
     assert_eq!(
         f.state().draggable_element_under(overhang),
@@ -796,12 +716,6 @@ fn draggable_element_under_leaves_a_neighbours_frame_to_the_neighbour() {
     );
 }
 
-/// The pinned branch is widget-proof. A window that is both `pinned_to_screen`
-/// and a widget is claimed by the screen-space pinned arm before the canvas
-/// picker (which rejects widgets) ever sees it, so that arm has to reject it
-/// itself — otherwise a wallpaper or panel pinned to the screen becomes
-/// gesture-draggable. Covers move and resize together: both go through the one
-/// `gesture_target_under`.
 #[test]
 fn gesture_picker_declines_a_pinned_widget() {
     let mut f = Fixture::with_config(config(
@@ -820,8 +734,6 @@ size = [400, 300]
     let window = window_by_app_id(&mut f, "pw").unwrap();
     let site = f.state().stage.pin_of(&window).unwrap().screen_pos;
 
-    // Canvas == screen here, so the pin site's screen coords double as the
-    // gesture's canvas position; land in the window's right third.
     let over_pin = pt(site.x as f64 + 350.0, site.y as f64 + 150.0);
     assert!(
         f.state().pinned_element_under(over_pin).is_some(),
@@ -847,19 +759,11 @@ size = [400, 300]
     );
 }
 
-/// Resizing a fitted window clears the compositor's fit state, so the configure
-/// that starts the resize has to clear the client's `Maximized` too. A client
-/// left holding it has a dead restore button: the `unmaximize_request` that
-/// button dispatches finds no fit left and `unfit_window` drops it silently.
-/// The two gesture arms here; `resize_parity.rs` covers the pointer arm and the
-/// client's own `xdg_toplevel.resize`, so the four cannot diverge unnoticed.
 #[test]
 fn gesture_resize_of_a_fitted_window_clears_the_client_maximized_state() {
     {
         let mut f = Fixture::new();
         f.add_output(1, (1920, 1080));
-        // Moving the camera seeds a per-output blur generation that only clears
-        // on output disconnect, so it can't return to the construction baseline.
         f.skip_baseline_check();
         origin_view(&mut f);
         let id = f.add_client();
@@ -917,9 +821,6 @@ fn gesture_resize_of_a_fitted_window_clears_the_client_maximized_state() {
     }
 }
 
-/// Both gesture resizes arm the interactive-move guard for the length of the
-/// drag and disarm it on teardown — that's what stops a relaunching app being
-/// adopted into the stand-in's slot mid-resize and fighting the grab.
 #[test]
 fn gesture_resizes_arm_the_relaunch_adoption_guard() {
     {
@@ -975,10 +876,6 @@ fn gesture_resizes_arm_the_relaunch_adoption_guard() {
     }
 }
 
-/// The whole invariant the touch entry point establishes, plain and pinned.
-/// The pinned half calls `build_touch_resize_grab` the way the touch gesture
-/// grab's own pinned branch does — the canvas picker declines pinned windows,
-/// so the gesture helper above can't reach it.
 #[test]
 fn touch_resize_entry_establishes_the_whole_resize_invariant() {
     for seed in [seed_fit, seed_fill] {
@@ -993,7 +890,6 @@ fn touch_resize_entry_establishes_the_whole_resize_invariant() {
             canvas_loc(INITIAL),
             true,
         );
-        // Each membership in turn, so clearing either is observable.
         seed(&mut f, &window);
 
         assert!(start_touch_gesture_resize(&mut f, grab_point(), out));
@@ -1055,10 +951,6 @@ size = [400, 300]
     }
 }
 
-/// The whole invariant the trackpad entry point establishes. Only the canvas
-/// arm writes it: a pinned window is handed to the pointer path instead, which
-/// `gesture_resize_on_a_pinned_window_takes_the_screen_space_path` pins — so
-/// this arm's `initial_screen_pos` is `None` by construction.
 #[test]
 fn swipe_resize_entry_establishes_the_whole_resize_invariant() {
     for seed in [seed_fit, seed_fill] {
@@ -1073,7 +965,6 @@ fn swipe_resize_entry_establishes_the_whole_resize_invariant() {
             canvas_loc(INITIAL),
             true,
         );
-        // Each membership in turn, so clearing either is observable.
         seed(&mut f, &window);
 
         assert!(f.state().try_start_gesture_resize(grab_point(), false));

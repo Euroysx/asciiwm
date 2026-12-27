@@ -51,7 +51,7 @@ def exercise(tmp, binary, log, rounds):
                 stage.msg('zoom', zoom)
                 time.sleep(.12)
             for name in ('mission', 'settings'):
-                for _ in range(2):  # open, then close half way through its entrance
+                for _ in range(2):
                     stage.msg('action', 'exec', f'{stage.root}/awmw toggle {name}')
                     time.sleep(.45)
             stage.awm('bg', 'set', ('torii', 'ink', 'sakura')[i % 3])

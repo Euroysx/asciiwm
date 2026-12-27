@@ -88,7 +88,7 @@ def thumbnail(payload, box, density=1):
     source = cairo.ImageSurface.create_for_data(bytearray(data.get_data()), cairo.FORMAT_ARGB32, w, h, stride)
     small = cairo.ImageSurface(cairo.FORMAT_RGB24, box[0]*density, box[1]*density)
     cr = cairo.Context(small)
-    cr.set_source_rgb(.24, .29, .37)  # see-through pictures: dark and light ink both show on this
+    cr.set_source_rgb(.24, .29, .37)
     cr.paint()
     cr.scale(box[2]*density, box[2]*density)
     cr.set_source_surface(source, 0, 0)
@@ -98,7 +98,6 @@ def thumbnail(payload, box, density=1):
 
 
 def recognize(data):
-    # Upscale small UI labels locally so glyphs survive Tesseract segmentation.
     import cairo
     import io
     src = cairo.ImageSurface.create_from_png(io.BytesIO(data))
@@ -126,7 +125,6 @@ def gateway():
 
 
 def ping(target):
-    # Distinguish no reply from a missing client/permission/route.
     try:
         addr = str(ipaddress.ip_address(target))
         result = sp.run(['ping', '-n', '-c', '1', '-W', '1', addr], capture_output=True,
@@ -176,7 +174,6 @@ def adjust(key, action):
 
 def services(mode):
     if mode == 'Docker':
-        # No remote contexts and no privilege escalation.
         rt = Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))
         sock = next((p for p in (rt/'docker.sock', Path('/var/run/docker.sock')) if p.is_socket()), None)
         if not sock:
@@ -202,7 +199,6 @@ def services(mode):
         return None
 
 
-# ------------------------------------------------------------------ processes
 KEEP = ('asciiwm', 'hyprland', 'systemd', 'dbus-', 'quickshell', 'qs', 'xwayland', 'pipewire', 'wireplumber',
         'wine', '(sd-pam)', 'sddm', 'gdm', 'gnome-shell', 'kwin', 'sway')
 
@@ -266,7 +262,6 @@ def end_process(key):
         os.close(fd)
 
 
-# ------------------------------------------------------------------ updates
 RESTART = re.compile(r'(linux(-(cachyos|lts|zen|hardened|rt)\S*)?|linux-firmware\S*|\S*nvidia\S*|(lib32-)?mesa|(lib32-)?glibc|'
                      r'systemd\S*|wine\S*|hyprland|wayland|xorg-xwayland|pipewire\S*|\S+-dkms)$')
 
@@ -289,7 +284,7 @@ def updates():
         except (OSError, sp.TimeoutExpired):
             return None
     repo = ask('checkupdates')
-    if repo is None or repo.returncode not in (0, 2):  # 2 means nothing to update
+    if repo is None or repo.returncode not in (0, 2):
         return None
     rows = parse_updates(repo.stdout, 'repo')
     aur = next((r for r in (ask('yay', '-Qua'), ask('paru', '-Qua')) if r), None)
@@ -298,7 +293,6 @@ def updates():
     return sorted(rows, key=lambda r: (not RESTART.match(r[0]), r[0]))
 
 
-# ------------------------------------------------------------------ colours
 def palette(png, count=5):
     """The main colours of an image, most common first, without near duplicates."""
     import cairo
@@ -336,7 +330,6 @@ def colour_text(value, style):
     return FORMATS[style](*(int(value[i:i+2], 16) for i in (1, 3, 5)))
 
 
-# ------------------------------------------------------------------ watched commands
 def watch_file():
     return Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')/'awm'/'watch.json'
 

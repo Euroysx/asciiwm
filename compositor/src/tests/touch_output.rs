@@ -1,20 +1,3 @@
-//! Per-touchscreen output routing (`[[input.touch.devices]]`). A touchscreen
-//! is a display, so its touches must land on the output it overlays — and two
-//! touchscreens on two outputs must route independently, which the global
-//! `[input.touch] map_to_output` cannot express. The fake touchscreen's device
-//! name is what the entries match against; the real libinput tag and
-//! physical-size heuristics need no coverage here because a matched entry
-//! claims the device before any of them run.
-//!
-//! Per-finger identity: libinput numbers slots per device, so two panels'
-//! first fingers both arrive as slot 0. Each finger holds a seat-wide slot from
-//! its down to its up, so neither panel's finger can steer, end, or merge with
-//! the other's; a cancel naming a finger whose slot is already released still
-//! ends the sequence.
-//!
-//! `[input.touch] enable = false` refuses new fingers only: one already down
-//! when a reload disables touch still moves and lifts.
-
 use std::time::Duration;
 
 use smithay::output::Output;
@@ -31,8 +14,6 @@ use crate::state::{StageWindow, SuspendedId};
 
 const STAND_IN_AT: Point<i32, Logical> = Point::new(400, 300);
 
-/// Two touchscreens: [`left_panel`] routed to the first output, [`right_panel`]
-/// to the second.
 pub(super) fn two_panels() -> (Fixture, Output, Output) {
     let mut f = Fixture::with_config(config(
         r#"
@@ -58,7 +39,6 @@ pub(super) fn right_panel() -> FakeDevice {
     FakeDevice::touchscreen_named("right-panel")
 }
 
-/// Park `output`'s view at `camera`/`zoom` with nothing in flight.
 fn park(output: &Output, camera: (f64, f64), zoom: f64) {
     let mut os = crate::state::output_state(output);
     os.camera = Point::from(camera);
@@ -75,8 +55,6 @@ fn touch_grabbed(f: &mut Fixture) -> bool {
     f.state().seat.get_touch().unwrap().is_grabbed()
 }
 
-/// A stand-in on the first output, with the second looking at canvas far
-/// away: a finger mapped through the wrong output lands nowhere near it.
 fn stand_in_between_panels() -> (Fixture, SuspendedId) {
     let (mut f, out1, out2) = two_panels();
     let sid = f.state().insert_suspended_for_test(
@@ -86,7 +64,6 @@ fn stand_in_between_panels() -> (Fixture, SuspendedId) {
         "s",
         "S",
     );
-    // After the insert, so nothing re-centres out1 before the first touch.
     park(&out1, (0.0, 0.0), 1.0);
     park(&out2, (10000.0, 10000.0), 1.0);
     (f, sid)
@@ -116,8 +93,6 @@ fn a_device_entry_pins_touch_to_its_output() {
 
     touch_down(&mut f, Point::<f64, Logical>::from((0.0, 0.0)), 0);
 
-    // A device pinned to one output makes that output active, or every
-    // camera and layer read afterwards acts on the wrong monitor.
     assert_eq!(
         f.state().focused_output.as_ref(),
         Some(&out2),
@@ -125,11 +100,6 @@ fn a_device_entry_pins_touch_to_its_output() {
     );
 }
 
-/// An entry with `map_to_output = "none"` opts its device out of the global
-/// pin: the matched device runs the auto-detect chain (here: first output),
-/// while an unmatched device would still get the global. This is what lets a
-/// multi-touchscreen setup keep auto-detection for one panel and a manual
-/// route for the other.
 #[test]
 fn a_matched_device_with_none_ignores_the_global_pin() {
     let mut f = Fixture::with_config(config(
@@ -144,7 +114,6 @@ fn a_matched_device_with_none_ignores_the_global_pin() {
     ));
     let out1 = f.add_output(1, (1920, 1080));
     let out2 = f.add_output(2, (1920, 1080));
-    // A dropped touch must not pass as landing on the first output.
     f.state().focused_output = Some(out2.clone());
 
     touch_down(&mut f, Point::<f64, Logical>::from((0.0, 0.0)), 0);
@@ -186,11 +155,6 @@ fn an_unmatched_device_still_gets_the_global_pin() {
     assert_ne!(*out1.name(), *out2.name(), "or this scenario tests nothing");
 }
 
-/// A finger's motion keeps mapping through its own touchscreen's output after
-/// a finger lands on another touchscreen. A cache shared by every device would
-/// map the drag through the other screen's camera, so the stand-in would land
-/// wherever that camera looks. Starting on the title bar drives the real
-/// `on_touch_down` decoration walk.
 #[test]
 fn a_touch_down_on_another_touchscreen_does_not_reroute_a_drag() {
     let mut f = Fixture::with_config(config(
@@ -213,7 +177,6 @@ fn a_touch_down_on_another_touchscreen_does_not_reroute_a_drag() {
         "s",
         "S",
     );
-    // After the insert, so nothing re-centres out1 before the first touch.
     for (out, camera) in [(&out1, (0.0, 0.0)), (&out2, (10000.0, 10000.0))] {
         let mut os = crate::state::output_state(out);
         os.camera = Point::from(camera);
@@ -223,7 +186,6 @@ fn a_touch_down_on_another_touchscreen_does_not_reroute_a_drag() {
     let right = FakeDevice::touchscreen_named("right-panel");
     let pt = |x, y| Point::<f64, Logical>::from((x, y));
 
-    // The bar band sits directly above the stand-in's content rect.
     touch_down_screen_from(&mut f, &left, pt(450.0, 296.0), 0, 1000);
     assert!(
         f.state().seat.get_touch().unwrap().is_grabbed(),
@@ -245,15 +207,11 @@ fn a_touch_down_on_another_touchscreen_does_not_reroute_a_drag() {
     f.state().dismiss_suspended(sid);
 }
 
-/// The other panel's first finger arrives on the same device slot as the one
-/// dragging. It lands, moves and lifts there without the drag ever following
-/// it, and the drag's own finger is still the one that ends it.
 #[test]
 fn a_drag_follows_only_its_own_finger_through_a_touch_on_the_other_touchscreen() {
     let (mut f, sid) = stand_in_between_panels();
     let (left, right) = (left_panel(), right_panel());
 
-    // The bar band sits directly above the stand-in's content rect.
     touch_down_screen_from(&mut f, &left, pt(450.0, 296.0), 0, 1000);
     assert!(
         touch_grabbed(&mut f),
@@ -284,15 +242,12 @@ fn a_drag_follows_only_its_own_finger_through_a_touch_on_the_other_touchscreen()
     f.state().dismiss_suspended(sid);
 }
 
-/// A close armed on one panel fires on its own finger's lift only, though the
-/// other panel's first finger lifts from the same device slot.
 #[test]
 fn a_lift_on_the_other_touchscreen_does_not_fire_an_armed_close() {
     let (mut f, out1, out2) = two_panels();
     let id = f.add_client();
     let surface = map_window(&mut f, id, "a", (400, 300));
     let window = window_by_app_id(&mut f, "a").unwrap();
-    // y = 30 leaves room above the window for its title bar to land on-screen.
     f.state()
         .map_window(StageWindow::Client(window.clone()), (0, 30), false);
     give_ssd(&mut f, &window);
@@ -300,7 +255,6 @@ fn a_lift_on_the_other_touchscreen_does_not_fire_an_armed_close() {
     park(&out2, (10000.0, 10000.0), 1.0);
     let (left, right) = (left_panel(), right_panel());
 
-    // Close button, bar 25px tall: x in [400-25-8, 400-8), y in [30-25, 30).
     touch_down_screen_from(&mut f, &left, pt(380.0, 18.0), 0, 1000);
     assert!(
         f.state().touch_state.pending_close.is_some(),
@@ -323,15 +277,12 @@ fn a_lift_on_the_other_touchscreen_does_not_fire_an_armed_close() {
     );
 }
 
-/// A close armed on a pinned window fires on its lift even when the mouse has
-/// moved the active output to the other panel since the press.
 #[test]
 fn a_close_armed_on_a_pinned_window_fires_after_the_mouse_moves_to_the_other_output() {
     let (mut f, out1, out2) = two_panels();
     let id = f.add_client();
     let surface = map_window(&mut f, id, "a", (400, 300));
     let window = window_by_app_id(&mut f, "a").unwrap();
-    // y = 30 leaves room above the window for its title bar to land on-screen.
     f.state()
         .map_window(StageWindow::Client(window.clone()), (0, 30), false);
     give_ssd(&mut f, &window);
@@ -339,7 +290,6 @@ fn a_close_armed_on_a_pinned_window_fires_after_the_mouse_moves_to_the_other_out
     park(&out2, (10000.0, 10000.0), 1.0);
     f.state().pin_window(&window).unwrap();
 
-    // Close button, bar 25px tall: x in [400-25-8, 400-8), y in [30-25, 30).
     touch_down_screen_from(&mut f, &left_panel(), pt(380.0, 18.0), 0, 1000);
     assert!(
         f.state().touch_state.pending_close.is_some(),
@@ -361,9 +311,6 @@ fn a_close_armed_on_a_pinned_window_fires_after_the_mouse_moves_to_the_other_out
     );
 }
 
-/// A bar drag by the left panel's first finger, started after the right panel
-/// touched down and lifted once: the right panel's output is cached from then,
-/// so a stray event from it has an output to be mapped through.
 fn drag_after_the_other_panel_touched_once() -> (Fixture, SuspendedId) {
     let (mut f, sid) = stand_in_between_panels();
     touch_down_screen_from(&mut f, &right_panel(), pt(500.0, 500.0), 0, 1000);
@@ -407,8 +354,6 @@ fn an_up_from_a_finger_that_never_landed_does_not_end_a_drag() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A client under a finger from each touchscreen sees two touch points, though
-/// both fingers arrive on device slot 0.
 #[test]
 fn a_client_under_both_touchscreens_fingers_sees_each_with_its_own_id() {
     let (mut f, out1, out2) = two_panels();
@@ -417,15 +362,12 @@ fn a_client_under_both_touchscreens_fingers_sees_each_with_its_own_id() {
     let window = window_by_app_id(&mut f, "a").unwrap();
     f.state()
         .map_window(StageWindow::Client(window), (0, 0), false);
-    // The window spans screen x 0..400 on the first output, 500..900 on the
-    // second.
     park(&out1, (0.0, 0.0), 1.0);
     park(&out2, (-500.0, 0.0), 1.0);
     let (left, right) = (left_panel(), right_panel());
 
     touch_down_screen_from(&mut f, &left, pt(200.0, 150.0), 0, 1000);
     touch_down_screen_from(&mut f, &right, pt(700.0, 100.0), 0, 1010);
-    // Past the holdback: the downs are replayed to the app.
     std::thread::sleep(Duration::from_millis(80));
     f.pump(5);
     touch_motion_screen_from(&mut f, &right, pt(710.0, 110.0), 0, 1020);
@@ -461,10 +403,6 @@ fn a_client_under_both_touchscreens_fingers_sees_each_with_its_own_id() {
     );
 }
 
-/// A finger from another touchscreen carrying a canvas pan is mapped back to
-/// screen through its own output's camera. Through the pan's, its point would
-/// shift whenever that camera moves, so a resting finger would keep panning,
-/// and the two zooms' ratio would scale its stroke.
 #[test]
 fn a_finger_from_another_touchscreen_pans_by_its_own_travel_only() {
     let (mut f, out1, out2) = two_panels();
@@ -473,9 +411,6 @@ fn a_finger_from_another_touchscreen_pans_by_its_own_travel_only() {
     let (left, right) = (left_panel(), right_panel());
     let camera = || crate::state::output_state(&out1).camera;
 
-    // The left finger on empty canvas starts a pan of the first output; the
-    // right one joins and carries it alone. Its first motion only breaks the
-    // dead zone.
     touch_down_screen_from(&mut f, &left, pt(500.0, 500.0), 0, 1000);
     touch_down_screen_from(&mut f, &right, pt(800.0, 400.0), 0, 1010);
     touch_up_from(&mut f, &left, 0);
@@ -505,9 +440,6 @@ fn a_finger_from_another_touchscreen_pans_by_its_own_travel_only() {
     touch_up_from(&mut f, &right, 0);
 }
 
-/// The nested backend posts a cancel behind every lift, naming the finger
-/// whose up already released its seat slot. That cancel still ends the
-/// sequence the other finger keeps alive, as one naming a live finger does.
 #[test]
 fn a_cancel_naming_a_lifted_finger_still_ends_the_live_sequence() {
     let mut f = Fixture::new();
@@ -530,9 +462,6 @@ fn a_cancel_naming_a_lifted_finger_still_ends_the_live_sequence() {
 
 const TOUCH_OFF: &str = "[input.touch]\nenable = false\n";
 
-/// A drag whose finger is down when a reload disables touch still follows that
-/// finger and ends on its lift, so the next touch after re-enabling starts a
-/// sequence of its own instead of steering the old drag from the same slot.
 #[test]
 fn a_drag_ends_on_its_lift_after_a_reload_disables_touch() {
     let mut f = Fixture::new();
@@ -546,7 +475,6 @@ fn a_drag_ends_on_its_lift_after_a_reload_disables_touch() {
     );
     park(&out, (0.0, 0.0), 1.0);
 
-    // The bar band sits directly above the stand-in's content rect.
     touch_down_screen_at(&mut f, pt(450.0, 296.0), 0, 1000);
     assert!(
         touch_grabbed(&mut f),
@@ -577,12 +505,9 @@ fn a_drag_ends_on_its_lift_after_a_reload_disables_touch() {
     );
     touch_up(&mut f, 0);
     f.state().dismiss_suspended(sid);
-    // Reload queues a headless-output mode intent the fixture never drains.
     f.state().pending_mode_changes.clear();
 }
 
-/// A finger the app already holds still reaches it with its up after a reload
-/// disables touch, so the app is not left with a touch point that never ends.
 #[test]
 fn a_forwarded_finger_still_lifts_on_its_client_after_a_reload_disables_touch() {
     let mut f = Fixture::new();
@@ -595,7 +520,6 @@ fn a_forwarded_finger_still_lifts_on_its_client_after_a_reload_disables_touch() 
     park(&out, (0.0, 0.0), 1.0);
 
     touch_down_screen_at(&mut f, pt(200.0, 150.0), 0, 1000);
-    // Past the holdback: the down is replayed to the app.
     std::thread::sleep(Duration::from_millis(80));
     f.pump(5);
     f.roundtrip(id);
@@ -615,9 +539,6 @@ fn a_forwarded_finger_still_lifts_on_its_client_after_a_reload_disables_touch() 
     f.state().pending_mode_changes.clear();
 }
 
-/// A close button pressed before a reload disables touch closes the window on
-/// its lift, as it would with touch on, and leaves nothing armed for the next
-/// finger on the same slot.
 #[test]
 fn a_close_pressed_before_a_reload_disables_touch_still_fires_on_its_lift() {
     let mut f = Fixture::new();
@@ -625,13 +546,11 @@ fn a_close_pressed_before_a_reload_disables_touch_still_fires_on_its_lift() {
     let id = f.add_client();
     let surface = map_window(&mut f, id, "a", (400, 300));
     let window = window_by_app_id(&mut f, "a").unwrap();
-    // y = 30 leaves room above the window for its title bar to land on-screen.
     f.state()
         .map_window(StageWindow::Client(window.clone()), (0, 30), false);
     give_ssd(&mut f, &window);
     park(&out, (0.0, 0.0), 1.0);
 
-    // Close button, bar 25px tall: x in [400-25-8, 400-8), y in [30-25, 30).
     touch_down_screen_at(&mut f, pt(380.0, 18.0), 0, 1000);
     assert!(
         f.state().touch_state.pending_close.is_some(),
@@ -668,8 +587,6 @@ fn a_close_pressed_before_a_reload_disables_touch_still_fires_on_its_lift() {
     f.state().pending_mode_changes.clear();
 }
 
-/// Asserts the escalation cancelled the client's touches and that each of
-/// `touches` got a replayed motion, every one at that touch's down position.
 fn assert_replay_stays_at_the_down(f: &mut Fixture, client: ClientId, touches: &[i32]) {
     let state = &f.client(client).state;
     assert!(
@@ -710,10 +627,6 @@ fn downs_forwarded(f: &mut Fixture, client: ClientId) -> Vec<i32> {
         .collect()
 }
 
-/// When a third finger escalates the sequence from the app to a system
-/// gesture, the position replayed for a finger from the touchscreen that did
-/// not start it is still where that finger landed: it is mapped through its
-/// own output's camera and zoom.
 #[test]
 fn an_escalation_replays_a_finger_from_the_other_touchscreen_at_its_down() {
     let (mut f, out1, out2) = two_panels();
@@ -722,8 +635,6 @@ fn an_escalation_replays_a_finger_from_the_other_touchscreen_at_its_down() {
     let window = window_by_app_id(&mut f, "a").unwrap();
     f.state()
         .map_window(StageWindow::Client(window), (0, 0), false);
-    // The window spans screen x 600..800 on the second output. A finger there
-    // mapped through the first output's camera or zoom lands hundreds of px off.
     park(&out1, (0.0, 0.0), 1.0);
     park(&out2, (-1200.0, 0.0), 0.5);
     let (left, right) = (left_panel(), right_panel());
@@ -734,7 +645,6 @@ fn an_escalation_replays_a_finger_from_the_other_touchscreen_at_its_down() {
     f.pump(5);
     f.roundtrip(id);
     let forwarded = downs_forwarded(&mut f, id);
-    // Three fingers cross into the tier the default config binds.
     touch_down_screen_from(&mut f, &left, pt(100.0, 250.0), 1, 1100);
     f.roundtrip(id);
 
@@ -747,8 +657,6 @@ fn an_escalation_replays_a_finger_from_the_other_touchscreen_at_its_down() {
     touch_up_from(&mut f, &right, 0);
 }
 
-/// The same escalation on a single touchscreen replays each forwarded finger
-/// at its down position.
 #[test]
 fn an_escalation_replays_each_finger_of_one_touchscreen_at_its_down() {
     let (mut f, out1, _out2) = two_panels();
@@ -778,10 +686,6 @@ fn an_escalation_replays_each_finger_of_one_touchscreen_at_its_down() {
     }
 }
 
-/// A client asking to move its window off a finger gets a move on that
-/// finger's panel, even when the mouse has since taken the focused output to
-/// the other one. On the other output's camera the finger would read as far
-/// off screen, arming an edge pan there that drags the window with it.
 #[test]
 fn a_clients_touch_move_runs_on_the_fingers_output() {
     let (mut f, out1, out2) = two_panels();
@@ -795,7 +699,6 @@ fn a_clients_touch_move_runs_on_the_fingers_output() {
     let left = left_panel();
 
     touch_down_screen_from(&mut f, &left, pt(200.0, 150.0), 0, 1000);
-    // Past the holdback: the down is replayed to the app.
     std::thread::sleep(Duration::from_millis(80));
     f.pump(5);
     pointer_relative_motion(&mut f, &FakeDevice::mouse(), pt(2500.0, 0.0));
@@ -840,9 +743,6 @@ fn a_clients_touch_move_runs_on_the_fingers_output() {
     touch_up_from(&mut f, &left, 0);
 }
 
-/// A second move request for the finger already moving the window leaves that
-/// move running: restarted from the window's moved position, it would carry
-/// the window the finger's travel so far twice.
 #[test]
 fn a_repeated_touch_move_request_moves_the_window_by_the_finger_once() {
     let (mut f, out1, _out2) = two_panels();
@@ -863,7 +763,6 @@ fn a_repeated_touch_move_request_moves_the_window_by_the_finger_once() {
     };
 
     touch_down_screen_from(&mut f, &left, pt(200.0, 150.0), 0, 1000);
-    // Past the holdback: the down is replayed to the app.
     std::thread::sleep(Duration::from_millis(80));
     f.pump(5);
     f.client(id).window(&surface).move_(1);

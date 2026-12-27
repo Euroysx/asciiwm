@@ -1,4 +1,3 @@
-// Scene names and the pointer trail shared by the character-cell scenes.
 enum scene { EYE, SKULL, INK, MATRIX, TORII, PEAKS, KNOT,
              BLACKHOLE, WHALE, WHEAT, FOREST, SWARM, CITY,
              DRAGON, KRAKEN, SPIDER, DUNGEON, LIGHTHOUSE, GEARS, HARP, LETTERS,
@@ -59,8 +58,6 @@ static Point tail[20];
 static float energy;
 static bool started;
 static float W, H, S;
-// A chain of low-pass filters makes a short, bounded wake. No clock-driven
-// repaint once the last point has settled. Coordinates are relative to output.
 static bool track(float x, float y) {
     Point p = P(sat(x), sat(y));
     if (!started) {

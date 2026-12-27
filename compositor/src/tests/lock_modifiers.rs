@@ -1,7 +1,3 @@
-//! A bound key never reaches the client, so a lock it flips has to be
-//! advertised on its own, or the client keeps typing with the old lock state
-//! until the next forwarded modifier change.
-
 use smithay::input::keyboard::xkb;
 
 use super::client::{ClientId, KeyboardEvent};
@@ -9,19 +5,16 @@ use super::input_backend::{key_press, key_release};
 use super::virtual_keyboard::compile_keymap;
 use super::{Fixture, config, map_window};
 
-/// evdev codes, the space `key_press` reports in.
 const KEY_Z: u32 = 44;
 const KEY_CAPSLOCK: u32 = 58;
 const KEY_NUMLOCK: u32 = 69;
 const KEY_LEFTCTRL: u32 = 29;
 const KEY_LEFTSHIFT: u32 = 42;
 
-/// Bit positions in the standard pc keymap's modifier mask.
 pub(super) const LOCK: u32 = 1 << 1;
 const MOD2: u32 = 1 << 4;
 const SHIFT: u32 = 1;
 
-/// `wl_keyboard.key` states.
 const RELEASED: u32 = 0;
 const PRESSED: u32 = 1;
 
@@ -34,7 +27,6 @@ fn focused_client(toml: &str) -> (Fixture, ClientId) {
     (f, id)
 }
 
-/// `(mods_depressed, mods_locked)` of the last modifiers event the client heard.
 pub(super) fn last_modifiers(f: &mut Fixture, id: ClientId) -> Option<(u32, u32)> {
     f.roundtrip(id);
     f.client(id)
@@ -142,8 +134,6 @@ fn a_layout_reload_leaves_the_client_with_num_lock_on() {
         .reload_config_from_contents("[input.keyboard]\nlayout = \"de\"\n");
 
     assert_eq!(last_locked(&mut f, id).map(|m| m & MOD2), Some(MOD2));
-    // The reload queues a mode change for the headless output; nothing here
-    // applies it, and the teardown leak check counts it.
     f.state().pending_mode_changes.clear();
 }
 
@@ -213,8 +203,6 @@ fn a_virtual_key_after_an_identical_keymap_reload_still_decodes_under_its_own_ke
     );
 }
 
-/// smithay's order: a modifier key goes out first, then the `modifiers` it
-/// caused.
 #[test]
 fn a_modifier_press_reaches_the_client_as_a_key_and_then_the_modifiers_it_causes() {
     let (mut f, id) = focused_client("");

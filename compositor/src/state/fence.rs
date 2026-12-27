@@ -1,9 +1,3 @@
-//! The fence: under a fixed canvas size, a window's frame (content, border and
-//! server-side title bar) stays inside the canvas through every move a hand
-//! drives and every placement of a new window but a window rule's `position`
-//! and a dialog whose parent is not wholly inside. Something already outside
-//! may come in but never goes farther out, and nothing moves it by itself.
-
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
@@ -13,8 +7,6 @@ use asciiwm::layout::snap::SnapRect;
 
 use super::{AsciiWm, StageWindow, resize_constraints};
 
-/// The frame a window wearing `chrome` occupies, relative to its content
-/// top-left.
 pub(crate) fn frame_of(chrome: Chrome, size: Size<i32, Logical>) -> Rectangle<f64, Logical> {
     Rectangle::new(
         Point::<i32, Logical>::from((-chrome.border, -(chrome.bar + chrome.border))).to_f64(),
@@ -22,8 +14,6 @@ pub(crate) fn frame_of(chrome: Chrome, size: Size<i32, Logical>) -> Rectangle<f6
     )
 }
 
-/// The content top-left the inward rule gives `frame` going to `want`, from
-/// a frame top-left of `cur`. Every input is whole, so the result is exact.
 fn inward_loc(
     rect: CanvasBounds,
     cur: Point<f64, Logical>,
@@ -34,8 +24,6 @@ fn inward_loc(
 }
 
 impl AsciiWm {
-    /// The rect the fence holds frames to. Only a fixed size has one: the box
-    /// round the windows follows them instead.
     pub(crate) fn fence_bounds(&self) -> Option<CanvasBounds> {
         match self.config.canvas_size {
             CanvasSize::Fixed(rect) => Some(rect),
@@ -43,7 +31,6 @@ impl AsciiWm {
         }
     }
 
-    /// Where a window of `frame` moving from `cur` to `want` may go.
     pub(crate) fn fenced(
         &self,
         cur: CanvasLoc,
@@ -56,8 +43,6 @@ impl AsciiWm {
         }
     }
 
-    /// Where a new window of `frame` placed at `want` lands: held inside, and
-    /// the top-left kept when the frame is larger than the canvas.
     pub(crate) fn fenced_new(&self, want: CanvasLoc, frame: Rectangle<f64, Logical>) -> CanvasLoc {
         match self.fence_bounds() {
             Some(rect) => inward_loc(rect, Point::from((rect.left, rect.top)), want, frame),
@@ -65,17 +50,10 @@ impl AsciiWm {
         }
     }
 
-    /// Whether `frame` at content top-left `loc` lies inside the fence, or, on
-    /// an axis where it is larger than the canvas, starts at the canvas's edge;
-    /// always true with no fence.
     pub(crate) fn frame_fits(&self, loc: CanvasLoc, frame: Rectangle<f64, Logical>) -> bool {
         self.fenced_new(loc, frame) == loc
     }
 
-    /// Where a window of content `size` wearing `chrome`, sitting at `cur`, lands
-    /// when sent to the rule point `(x, y)`: as far toward it as the fence lets
-    /// it, or exactly there with no `cur` to fence from. Returns its content
-    /// top-left and that spot as a rule point.
     pub(crate) fn fenced_rule_point(
         &self,
         cur: Option<CanvasLoc>,
@@ -85,8 +63,6 @@ impl AsciiWm {
     ) -> (CanvasLoc, (i64, i64)) {
         let want = rule_to_content(x, y, size, chrome);
         let loc = cur.map_or(want, |cur| self.fenced(cur, want, frame_of(chrome, size)));
-        // An odd frame does not round-trip through the rule point, so a request
-        // the fence left alone answers with exactly what was asked.
         let point = if loc == want {
             (x, y)
         } else {
@@ -103,8 +79,6 @@ impl AsciiWm {
         frame_of(self.element_chrome(element), size)
     }
 
-    /// [`Self::fenced`] for `primary` dragged with its frozen cluster: the
-    /// members, at their offsets from the primary, stop with it as one frame.
     pub(crate) fn fenced_drag(
         &self,
         primary: &StageWindow,
@@ -128,9 +102,6 @@ impl AsciiWm {
         self.fenced(cur, want, frame)
     }
 
-    /// `element`, holding `previous` at its stage position, resized to `size` at
-    /// `loc` with each edge that moves stopped where the fence lets it go. An
-    /// axis the fence cuts below the minimum size takes the minimum back.
     pub(crate) fn fenced_resize(
         &self,
         element: &StageWindow,
@@ -180,10 +151,6 @@ impl AsciiWm {
         )
     }
 
-    /// Whether `window`'s snap cluster can follow its frame from `from` to `to`
-    /// with every member it moves ending where the fence lets it go. A push no
-    /// hand drives moves the whole cluster or none of it: cutting single
-    /// members at the fence would leave nothing to undo them by.
     pub(crate) fn cluster_push_fits(&self, window: &Window, from: SnapRect, to: SnapRect) -> bool {
         let Some(rect) = self.fence_bounds() else {
             return true;

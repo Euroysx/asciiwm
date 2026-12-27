@@ -1,7 +1,4 @@
 #!/bin/bash
-# A package from tools/package.sh on a system that has nothing else: install, start, use,
-# update, remove. Runs as root in a throwaway container.
-# Usage: ci-package.sh FOLDER_WITH_THE_PACKAGE
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 [[ $EUID == 0 && ( -n ${CI:-} || -n ${AWM_THROWAWAY:-} ) ]] || { echo 'For a throwaway container only' >&2; exit 1; }
@@ -12,7 +9,7 @@ found=(asciiwm*.deb asciiwm*.rpm asciiwm*.apk asciiwm*.xbps)
 [[ ${#found[@]} == 1 ]] || { echo "Expected one package, found: ${found[*]}" >&2; exit 1; }
 file=$PWD/${found[0]}
 manager=$("$here/../lib/deps.sh" command); manager=${manager%% *}
-get(){ # get PACKAGE...: a mirror can be half way through an update
+get(){
   local try
   for try in 1 2 3 4; do
     case $manager in
@@ -54,7 +51,7 @@ done
 ((bad == 0)) || exit 1
 
 get sway
-sway=$(command -v sway)  # a container may not hand out the priority some distributions give it: a copy has none
+sway=$(command -v sway)
 cp "$sway" "$sway.plain" && mv -f "$sway.plain" "$sway"
 if command -v useradd >/dev/null; then useradd -m you; else adduser -D you; fi
 install -d -o you -m700 /run/you
@@ -80,5 +77,5 @@ case $manager in
 esac >/dev/null
 left=(/usr/lib/asciiwm /usr/bin/asciiwm /usr/bin/awm* /usr/share/applications/asciiwm* /usr/share/wayland-sessions/asciiwm*)
 for f in "${left[@]}"; do if [[ -e $f || -L $f ]]; then echo "left behind: $f" >&2; exit 1; fi; done
-[[ -f /home/you/.local/share/asciiwm/config.toml ]]  # what belongs to the user stays
+[[ -f /home/you/.local/share/asciiwm/config.toml ]]
 echo "$(. /etc/os-release; echo "$PRETTY_NAME"): package OK"

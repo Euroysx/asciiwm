@@ -1,7 +1,3 @@
-//! What a view above 1 (and a zoom that leaves the camera in place) must keep
-//! right outside the renderer: pinned windows, flight landings, the screen
-//! region screenshot.
-
 use smithay::utils::Point;
 
 use asciiwm::canvas::{self, ScreenPos};
@@ -12,9 +8,6 @@ use crate::ipc::protocol::ScreenshotTarget;
 
 const PIN: &str = "[[window_rules]]\napp_id = \"p\"\npinned_to_screen = true\n";
 
-/// Zoom from `from` to `to` anchored at screen (0, 0), so the camera stays
-/// where it is, and check a window pinned at the far side of the screen is
-/// still where its screen position says on the canvas.
 fn pinned_window_follows_a_zoom_that_keeps_the_camera(toml: &str, from: f64, to: f64) {
     let mut f = Fixture::with_config(config(toml));
     f.add_output(1, (1920, 1080));
@@ -72,13 +65,10 @@ fn a_pinned_window_follows_a_zoom_in_anchored_at_the_origin() {
 
 type Camera = Point<f64, smithay::utils::Logical>;
 
-/// A camera flight to `target`.
 fn camera_flight(f: &mut Fixture, target: Camera) {
     f.state().set_camera_target(Some(target));
 }
 
-/// A flight that holds a canvas point at a screen point, as zoom keys and `msg
-/// zoom` fly, here one that keeps the zoom and moves the camera to `target`.
 fn anchored_flight(f: &mut Fixture, target: Camera) {
     let output = f.state().active_output().unwrap();
     let zoom = f.state().zoom();
@@ -86,9 +76,6 @@ fn anchored_flight(f: &mut Fixture, target: Camera) {
         .set_camera_anchor(&output, target, Point::from((0.0, 0.0)), zoom);
 }
 
-/// Flies the camera `distance` canvas px at `zoom` with `fly` and returns the
-/// screen px still to cover when the flight snapped onto its target, and where
-/// it ended.
 fn landing_jump(zoom: f64, distance: f64, fly: fn(&mut Fixture, Camera)) -> (f64, Camera) {
     let mut f = Fixture::with_config(config("[zoom]\nmax = 8\n"));
     f.add_output(1, (1920, 1080));

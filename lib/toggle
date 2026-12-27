@@ -22,7 +22,6 @@ def special(m): return m['specialWorkspace']['name']
 def client():
     cs=[c for c in info('clients') if c.get('class')==app and c.get('mapped')]
     if not cs: return None
-    # Prefer the managed compositor. A foreign session is not ours to close.
     main=cmd('systemctl','--user','show',unit,'-p','MainPID','--value')
     mine=[c for c in cs if str(c.get('pid'))==main]
     return (mine or cs)[0]
@@ -39,9 +38,6 @@ def toggle():
     if cmd('hyprctl','locked')!='false': return
     m=monitor(); previous=special(m); state=runtime/('awm-'+sig+'.json')
     def evict(base):
-        # A window that landed on the canvas workspace would vanish with it on
-        # hide; move everything but the compositor back to the host workspace.
-        # A second compositor may have unsaved client state. Never close it.
         main=cmd('systemctl','--user','show',unit,'-p','MainPID','--value')
         for c in info('clients'):
             addr=c['address']
@@ -70,8 +66,6 @@ def toggle():
     if not c:
         if any(w['name']==ws and w['windows'] for w in info('workspaces')): raise RuntimeError('Canvas workspace occupied')
         if sp.run(['systemctl','--user','is-active','--quiet',unit]).returncode:
-            # Only this cold-start path can promote a staged binary. Never
-            # replace the executable of a compositor with clients attached.
             if (root/'asciiwm.next.sha256').exists():
                 status=sp.run(['systemctl','--user','is-active',unit],capture_output=True,text=True)
                 if status.stdout.strip() not in ('inactive','failed') or client():
@@ -88,13 +82,11 @@ def toggle():
                 '--property=TimeoutStopSec=5s','--property=PartOf=graphical-session.target',
                 '--property=Restart=on-failure','--property=RestartSec=2s',
                 '--setenv=WAYLAND_DISPLAY='+os.environ['WAYLAND_DISPLAY'],'--working-directory='+str(home),
-                # our own mouse pointers first, then the usual places
                 '--setenv=XCURSOR_PATH='+str(root/'icons')+':'+(os.environ.get('XCURSOR_PATH') or ':'.join((
                     (os.environ.get('XDG_DATA_HOME') or str(home/'.local/share'))+'/icons',str(home/'.icons'),
                     '/usr/share/icons','/usr/share/pixmaps'))),
                 '--setenv=AWM_HOST_MHZ='+str(round(m['refreshRate']*1000)),
                 '/usr/bin/env','-u','DISPLAY','-u','WAYLAND_SOCKET','-u','HYPRLAND_INSTANCE_SIGNATURE','-u','XDG_ACTIVATION_TOKEN',
-                # ahead of the apps it draws; reset-on-fork keeps those at normal priority
                 'nice','-n','-8','chrt','--reset-on-fork','--other','0',
                 str(root/'asciiwm'),'--backend','winit','--config',str(root/'config.toml'))
         for _ in range(100):
@@ -115,8 +107,6 @@ def toggle():
     else: state.unlink(missing_ok=True)
     if special(monitor())!=ws: switch(name)
     if special(monitor())!=ws: raise RuntimeError('Hyprland did not show canvas')
-    # Showing a special workspace does not always move keyboard focus into it.
-    # Without this, typing would land in the app behind the canvas.
     dispatch('hl.dsp.focus({window="class:io.github.euroysx.AsciiWm"})')
     active=cmd('hyprctl','-j','activewindow')
     if json.loads(active).get('class')!=app: raise RuntimeError('Canvas shown but not focused')

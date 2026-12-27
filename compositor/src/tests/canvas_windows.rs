@@ -1,9 +1,3 @@
-//! `[canvas] size = "windows"`: the canvas is the box round the windows' frames,
-//! each grown by `[snap] gap`, and the navigation anchors, grown to the largest
-//! monitor's usable area.
-//! Nothing fences a window; the box follows them, and a view the box shrank
-//! away from flies back onto it.
-
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size};
@@ -28,11 +22,8 @@ use crate::state::{AdoptOrigin, DeferredAdopt, MapPending, StageWindow, output_s
 
 const WINDOWS: &str = "[canvas]\nsize = \"windows\"\n";
 
-/// evdev code for Alt: Alt+drag moves a window, Alt+right-drag resizes it.
 const KEY_LEFTALT: u32 = 56;
 
-/// One 1920x1080 output under `extra` config, the canvas the windows' box.
-/// `extra` goes first, so it may hold top-level keys.
 fn fixture(extra: &str) -> (Fixture, Output) {
     let mut f = Fixture::with_config(config(&format!("{extra}\n{WINDOWS}")));
     let output = f.add_output(1, (1920, 1080));
@@ -43,8 +34,6 @@ fn pt(x: f64, y: f64) -> Point<f64, Logical> {
     Point::from((x, y))
 }
 
-/// Map `app_id` at `size` on a client of its own, with its content top-left at
-/// `at`.
 fn window_at(
     f: &mut Fixture,
     app_id: &str,
@@ -56,7 +45,6 @@ fn window_at(
     let window = window_by_app_id(f, app_id).unwrap();
     f.state()
         .map_window(StageWindow::Client(window.clone()), at, true);
-    // A loop pass, as follows every placement outside the tests.
     f.pump(1);
     (id, surface, window)
 }
@@ -71,13 +59,11 @@ fn close(f: &mut Fixture, id: ClientId, surface: &WlSurface) {
     f.roundtrip(id);
 }
 
-/// The canvas rect's edges: left, top, right, bottom.
 fn canvas(f: &mut Fixture) -> [f64; 4] {
     let r = f.state().canvas_bounds().expect("the windows' box");
     [r.left, r.top, r.right, r.bottom]
 }
 
-/// `element`'s frame's edges: left, top, right, bottom.
 fn frame(f: &mut Fixture, element: &StageWindow) -> [f64; 4] {
     let loc = f.state().stage.position_of(element).unwrap();
     let size = asciiwm::stage::StageElement::size(element);
@@ -91,7 +77,6 @@ fn frame(f: &mut Fixture, element: &StageWindow) -> [f64; 4] {
     ]
 }
 
-/// Park `output`'s view with its usable centre on `at`, nothing in flight.
 fn centre_on(f: &mut Fixture, output: &Output, at: (f64, f64), zoom: f64) {
     let u = f.state().usable_center_screen_on(output);
     let mut os = output_state(output);
@@ -103,20 +88,17 @@ fn centre_on(f: &mut Fixture, output: &Output, at: (f64, f64), zoom: f64) {
     os.momentum.stop();
 }
 
-/// The canvas point `output`'s view lands its usable centre on.
 fn landing_centre(f: &mut Fixture, output: &Output) -> Point<f64, Logical> {
     let (camera, zoom) = f.state().landing_view_on(output);
     let u = f.state().usable_center_screen_on(output);
     camera + u.downscale(zoom)
 }
 
-/// Whether anything steers `output`'s view.
 fn in_flight(output: &Output) -> bool {
     let os = output_state(output);
     os.camera_target.is_some() || os.zoom_target.is_some() || os.zoom_animation_anchor.is_some()
 }
 
-/// Tick until nothing steers `output`'s view and no momentum coasts it.
 fn come_to_rest(f: &mut Fixture, output: &Output) {
     for _ in 0..MAX_TICKS {
         if !in_flight(output) && output_state(output).momentum.velocity == Point::default() {
@@ -134,7 +116,6 @@ fn assert_near(got: Point<f64, Logical>, want: (f64, f64), why: &str) {
     );
 }
 
-/// A 400x300 window at (-200, -150): its frame grown to 1920x1080.
 const ROUND_A: [f64; 4] = [-960.0, -540.0, 960.0, 540.0];
 
 #[test]
@@ -201,7 +182,6 @@ fn a_widget_does_not_count() {
 fn a_pinned_window_does_not_count() {
     let (mut f, _) = fixture("");
     window_at(&mut f, "a", (400, 300), (-200, -150));
-    // Partly on screen, so it can be pinned, and reaching past the box.
     let (_, _, p) = window_at(&mut f, "p", (1000, 300), (300, -150));
     assert_ne!(canvas(&mut f), ROUND_A, "test setup: it counts unpinned");
     let id = f.state().stage.id_of(&p).unwrap().0;
@@ -291,8 +271,6 @@ fn the_minimum_follows_the_largest_monitor_whichever_came_first() {
     }
 }
 
-/// A bar takes 30 px of the monitor; once it is unplugged the bar's client
-/// goes, and the placeholder kept for the monitor shows its whole height again.
 #[test]
 fn the_minimum_ignores_the_placeholder_and_survives_the_last_unplug() {
     let (mut f, output) = fixture("");
@@ -305,7 +283,6 @@ fn the_minimum_ignores_the_placeholder_and_survives_the_last_unplug() {
     f.pump(5);
 
     assert_eq!(canvas(&mut f), [-960.0, -525.0, 960.0, 525.0]);
-    // A monitor plugged back in retires the placeholder.
     f.add_output(2, (1920, 1080));
 }
 
@@ -320,7 +297,6 @@ fn a_bar_appearing_shrinks_the_minimum() {
     assert_eq!(canvas(&mut f), [-960.0, -525.0, 960.0, 525.0]);
 }
 
-/// 2560x1440 at scale 1.25 is 2048x1152 logical px.
 #[test]
 fn the_minimum_of_a_scaled_monitor_is_its_logical_area() {
     let mut f = Fixture::with_config(config(WINDOWS));
@@ -338,7 +314,6 @@ fn a_monitor_turned_by_the_config_turns_the_minimum() {
     ));
 
     assert_eq!(canvas(&mut f), [-540.0, -960.0, 540.0, 960.0]);
-    // The reload queues the backend's mode pick, which the fixture has none for.
     f.state().pending_mode_changes.clear();
 }
 
@@ -358,7 +333,6 @@ fn a_swipe_stops_with_the_centre_on_the_box() {
     );
 }
 
-/// Alt+drag from screen `from` through `path`, keys and button held.
 fn drag_by(f: &mut Fixture, mouse: &FakeDevice, from: (f64, f64), path: &[(f64, f64)]) {
     key_press(f, KEY_LEFTALT);
     pointer_to_screen(f, mouse, from.into());
@@ -392,8 +366,6 @@ fn a_drag_outward_goes_where_the_cursor_takes_it_and_the_box_follows() {
     assert_eq!(canvas(&mut f)[0], -2452.0, "the box follows it");
 }
 
-/// `w` dragged by Alt into the left edge zone and held there while the view
-/// pans after it.
 fn carry_out_left(f: &mut Fixture, mouse: &FakeDevice, ticks: usize) {
     drag_by(f, mouse, (960.0, 540.0), &[(50.0, 540.0)]);
     for _ in 0..ticks {
@@ -420,7 +392,6 @@ fn edge_pan_follows_a_window_dragged_out_and_the_window_leads() {
     let_go(&mut f, &mouse);
 }
 
-/// `a` in the middle, `b` far right, the view on `b`'s right half.
 fn a_and_b_far_right(f: &mut Fixture, output: &Output) -> (Window, ClientId, WlSurface) {
     let (_, _, a) = window_at(f, "a", (400, 300), (-200, -150));
     let (id, surface, _) = window_at(f, "b", (400, 300), (3000, -150));
@@ -507,9 +478,6 @@ fn a_view_already_outside_is_left_alone() {
     );
 }
 
-/// `b` dragged 560 px inward from under the view's centre: nothing flies while
-/// the button is down, and at the release the view, inside the box from
-/// before the drag, flies onto the box the drag left.
 #[test]
 fn at_a_drag_release_the_view_is_judged_against_the_box_before_the_drag() {
     let (mut f, output) = fixture("");
@@ -536,8 +504,6 @@ fn at_a_drag_release_the_view_is_judged_against_the_box_before_the_drag() {
     );
 }
 
-/// Edge-pan carries the view out after `w`; `w` is then dragged back to the
-/// right of the screen, leaving the view outside the box, and let go.
 #[test]
 fn a_view_edge_pan_carried_out_flies_back_when_the_window_is_dragged_home() {
     let (mut f, output) = fixture("");
@@ -564,8 +530,6 @@ fn a_view_edge_pan_carried_out_flies_back_when_the_window_is_dragged_home() {
     );
 }
 
-/// A stand-in on the right, its right edge 50 px right of the view's centre,
-/// resized 200 px narrower by Alt+right-drag from its right edge.
 #[test]
 fn nothing_flies_during_a_stand_ins_resize() {
     let (mut f, output) = fixture("");
@@ -614,8 +578,6 @@ fn a_fullscreen_output_does_not_fly() {
     assert_eq!(f.state().camera(), camera);
 }
 
-/// The placeholder kept for an unplugged monitor holds the view it comes back
-/// with: a close while it is unplugged flies nothing.
 #[test]
 fn the_placeholder_of_an_unplugged_monitor_does_not_fly() {
     let (mut f, output) = fixture("");
@@ -632,8 +594,6 @@ fn the_placeholder_of_an_unplugged_monitor_does_not_fly() {
     f.add_output(2, (1920, 1080));
 }
 
-/// A border of 100 makes `b`'s frame reach 3500, the view's centre at 3450; a
-/// reload taking the border away shrinks the box past the centre.
 #[test]
 fn a_reload_flies_nothing() {
     let (mut f, output) = fixture("[decorations]\nborder_width = 100\n");
@@ -643,7 +603,6 @@ fn a_reload_flies_nothing() {
     assert_eq!(canvas(&mut f)[2], 3512.0, "test setup");
 
     f.state().reload_config_from_contents(WINDOWS);
-    // The headless fixture has no backend to drain a queued mode intent.
     f.state().pending_mode_changes.clear();
     f.pump(1);
 
@@ -656,10 +615,6 @@ fn a_reload_flies_nothing() {
     );
 }
 
-/// A stand-in far out where no output shows it; the second output's view
-/// between it and `a`. The stand-in is moved to the far left with nothing
-/// marking a redraw, as a client shrinking off the view leaves it: no output
-/// showed it before or after, yet the border moved on both.
 #[test]
 fn a_box_change_no_output_shows_dirties_every_output_and_flies() {
     let (mut f, first) = fixture("");
@@ -695,8 +650,6 @@ fn a_box_change_no_output_shows_dirties_every_output_and_flies() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Home lies far right of the only window; a monitor plugged in starts on the
-/// box's nearest point, the box grown by the monitor's own size.
 #[test]
 fn a_new_output_starts_on_the_box_when_home_is_outside_it() {
     let mut f = Fixture::with_config(config(&format!(
@@ -725,14 +678,11 @@ fn at_boot_the_first_output_starts_on_the_box_when_home_is_outside_it() {
     f.state().dismiss_suspended(sid);
 }
 
-/// `surface`'s client reads what the compositor sent and draws the last size
-/// asked for.
 fn answer(f: &mut Fixture, id: ClientId, surface: &WlSurface) {
     f.double_roundtrip(id);
     adopt_last_configure(f, id, surface);
 }
 
-/// `a` in the middle, `b` far right with the view centred on it, focused.
 fn a_and_b_on_b(f: &mut Fixture, output: &Output) -> (ClientId, WlSurface, Window) {
     window_at(f, "a", (400, 300), (-200, -150));
     let (id, surface, b) = window_at(f, "b", (400, 300), (3000, -150));
@@ -742,8 +692,6 @@ fn a_and_b_on_b(f: &mut Fixture, output: &Output) -> (ClientId, WlSurface, Windo
     (id, surface, b)
 }
 
-/// Before `b`'s client answers, the loop passes over the fit; then it draws
-/// the fitted size and the view settles on it.
 fn assert_lands_on_fitted_b(f: &mut Fixture, output: &Output, id: ClientId, surface: &WlSurface) {
     f.pump(2);
     assert_near(
@@ -792,8 +740,6 @@ fn a_maximize_request_from_the_outermost_window_lands_the_view_on_it() {
     assert_lands_on_fitted_b(&mut f, &output, id, &surface);
 }
 
-/// The client acks the fit in one pass and draws it in a later one, as a
-/// toolkit that acks on receipt and repaints on its next frame does.
 #[test]
 fn a_fit_acked_but_not_yet_drawn_still_counts_at_the_fitted_size() {
     let (mut f, output) = fixture("");
@@ -824,7 +770,6 @@ fn a_fit_acked_but_not_yet_drawn_still_counts_at_the_fitted_size() {
     assert_near(f.state().viewport_center_canvas(), (3200.0, 0.0), "drawn");
 }
 
-/// The box's right edge, 3412, the gap past `b`'s, under the view's centre.
 fn at_bs_wall(f: &mut Fixture, output: &Output) -> (ClientId, WlSurface, Window) {
     let (id, surface, b) = a_and_b_on_b(f, output);
     centre_on(f, output, (3412.0, 0.0), 1.0);
@@ -871,7 +816,6 @@ fn msg_resize_of_the_outermost_window_flies_no_view_at_its_wall() {
     assert_eq!(canvas(&mut f)[2], 3512.0);
 }
 
-/// A terminal rounding the size asked for down to a whole cell.
 #[test]
 fn a_client_drawing_less_than_asked_gets_the_box_on_what_it_drew() {
     let (mut f, output) = fixture("");
@@ -892,8 +836,6 @@ fn a_client_drawing_less_than_asked_gets_the_box_on_what_it_drew() {
     assert_eq!(canvas(&mut f)[2], 3462.0);
 }
 
-/// `b` fitted with its client's answer drawn, the second output's view resting
-/// right of the fitted frame, outside the box.
 fn fitted_b_and_a_view_outside(
     f: &mut Fixture,
     first: &Output,
@@ -974,16 +916,12 @@ fn an_unfill_leaves_a_view_that_was_outside() {
     assert_left_alone(&mut f, &second, id, &surface);
 }
 
-/// A swipe by `dx` from `from` at `zoom`, until the view rests at the wall.
 fn swipe_to_the_wall(f: &mut Fixture, output: &Output, from: f64, dx: f64, zoom: f64) {
     centre_on(f, output, (from, 0.0), zoom);
     trackpad_swipe(f, 3, pt(dx, 0.0), 60);
     come_to_rest(f, output);
 }
 
-/// At these zooms the centre read back off a camera at the wall lands a
-/// fraction of a pixel outside the edge it was held on: -2012 on the left at
-/// 0.9, -948 on the right at 1.1.
 #[test]
 fn a_view_resting_at_the_wall_flies_when_the_window_there_closes() {
     for (zoom, left, right, from, dx, wall, landed) in [
@@ -1029,8 +967,6 @@ fn a_view_resting_at_the_wall_flies_when_the_window_there_closes() {
     }
 }
 
-/// The first close flies the view onto the right edge at -988, where its
-/// centre reads back a hair outside; the second shrinks the box past it.
 #[test]
 fn a_view_flown_onto_an_edge_flies_again_at_the_next_shrink() {
     let (mut f, output) = fixture("");
@@ -1055,9 +991,6 @@ fn a_view_flown_onto_an_edge_flies_again_at_the_next_shrink() {
     );
 }
 
-/// `b` closes halfway through a pinch over empty canvas above it: nothing flies
-/// while the fingers are down; once they lift, the view, left outside the box,
-/// flies onto it at the zoom the pinch ended at.
 fn assert_flies_after_the_pinch(
     f: &mut Fixture,
     output: &Output,
@@ -1082,7 +1015,6 @@ fn a_box_shrinking_during_a_trackpad_pinch_flies_the_view_only_after_it() {
     let (mut f, output) = fixture("");
     let (id, surface, _) = a_and_b_on_b(&mut f, &output);
     let a = window_by_app_id(&mut f, "a").unwrap();
-    // A close of the focused window would navigate.
     focus(&mut f, &a);
     pointer_to_screen(&mut f, &FakeDevice::mouse(), pt(960.0, 100.0));
 
@@ -1125,9 +1057,6 @@ fn a_box_shrinking_during_a_touchscreen_pinch_flies_the_view_only_after_it() {
     });
 }
 
-/// `a` in the middle, `b` 400x300 at (3000, 1500), right of and below every
-/// other window, the view centred on it: `b` spans screen x 760 to 1160 and y
-/// 390 to 690, and the box's right and bottom edges are its own.
 fn b_far_right_and_below(f: &mut Fixture, output: &Output) -> (ClientId, WlSurface, StageWindow) {
     window_at(f, "a", (400, 300), (-200, -150));
     let (id, surface, b) = window_at(f, "b", (400, 300), (3000, 1500));
@@ -1137,8 +1066,6 @@ fn b_far_right_and_below(f: &mut Fixture, output: &Output) -> (ClientId, WlSurfa
     (id, surface, StageWindow::Client(b))
 }
 
-/// Run `op` and let a loop pass go by before `b`'s client answers what it was
-/// sent, then one after: the box's edge `edge` beside `b`'s frame's on each.
 fn step_answered_late(
     f: &mut Fixture,
     (id, surface): (ClientId, &WlSurface),
@@ -1163,8 +1090,6 @@ fn step_answered_late(
     [before, (canvas(f)[edge], frame(f, b)[edge])]
 }
 
-/// Alt+right-drag `b` from screen `from` through `path` and let go, its client
-/// answering every step a loop pass late.
 fn resize_answered_late(
     f: &mut Fixture,
     client: (ClientId, &WlSurface),
@@ -1225,8 +1150,6 @@ fn a_top_edge_drag_keeps_the_boxs_bottom_edge_the_gap_past_the_windows_fixed_one
     assert_eq!(canvas(&mut f)[3], 1812.0, "the gap past the final frame");
 }
 
-/// The box's right edge is the gap past the frame last drawn on every pass: a
-/// size asked for and not yet drawn does not reach it.
 #[test]
 fn a_right_edge_drag_keeps_the_boxs_right_edge_the_gap_past_the_frame_last_drawn() {
     let (mut f, output) = fixture("");
@@ -1247,9 +1170,6 @@ fn a_right_edge_drag_keeps_the_boxs_right_edge_the_gap_past_the_frame_last_drawn
     assert_eq!(canvas(&mut f)[2], 3502.0, "the gap past the final frame");
 }
 
-/// A 3000x1000 window centred on the origin, the view's centre at x 1200,
-/// fitted and then unfitted under `toml`, its client answering a loop pass
-/// late each time: the view's centre and the window's frame after each.
 fn wide_window_fitted_then_unfitted(toml: &str) -> [([f64; 2], [f64; 4]); 2] {
     let mut f = Fixture::with_config(config(toml));
     let output = f.add_output(1, (1920, 1080));
@@ -1273,7 +1193,6 @@ fn wide_window_fitted_then_unfitted(toml: &str) -> [([f64; 2], [f64; 4]); 2] {
         }
         f.pump(2);
         answer(&mut f, id, &surface);
-        // A window-animation tick hands the parked pan back.
         super::tick_until_settled(&mut f);
         come_to_rest(&mut f, &output);
         let centre = f.state().viewport_center_canvas();
@@ -1298,11 +1217,6 @@ fn a_fit_that_shrinks_the_box_lands_the_view_on_the_window_and_unfits_as_with_no
     assert_eq!(unfitted, free_unfitted, "the unfit as with no size");
 }
 
-/// `b` on the right, the view on it, Alt+right-dragged 20 px out at its right
-/// edge, its client answering; then a fit and the release in the order
-/// `fit_first` says, with nothing drawn for either until two loop passes have
-/// gone by, after which the client draws the fit. Returns the view's centre
-/// and `b`'s fitted frame.
 fn fit_around_a_resize_release(fit_first: bool) -> ([f64; 2], [f64; 4]) {
     let (mut f, output) = fixture("");
     let (id, surface, b) = a_and_b_on_b(&mut f, &output);
@@ -1360,9 +1274,6 @@ fn a_fit_before_the_resizes_last_commit_lands_the_view_on_the_fitted_window() {
     assert_on_the_fitted_window(fit_around_a_resize_release(false));
 }
 
-/// A fit parks its pan; inside the freeze a swipe takes the view out to x 3000,
-/// and a window out there closes. The swipe dropped the parked pan, so the
-/// view is the one the shrunken box left outside, and flies back to its edge.
 #[test]
 fn a_view_panned_off_a_parked_fit_flies_back_when_the_box_shrinks() {
     let (mut f, output) = fixture("[navigation]\ndrift = 0\ntrackpad_speed = 1.0");
@@ -1396,8 +1307,6 @@ fn a_view_panned_off_a_parked_fit_flies_back_when_the_box_shrinks() {
     );
 }
 
-/// Written Y-up, so stored at (3000, 2000): beyond a window at the origin on
-/// both axes.
 const FAR_ANCHOR: &str = "[navigation]\nanchors = [[3000, -2000]]\n";
 
 #[test]
@@ -1491,8 +1400,6 @@ fn an_output_added_with_a_far_anchor_and_no_window_starts_at_home() {
     assert_eq!(output_state(&second).camera, pt(-660.0, -740.0));
 }
 
-/// The first window opens at the view's centre, away from home; the last one
-/// closing puts home back into the box.
 #[test]
 fn the_first_window_takes_home_out_of_the_box_and_the_last_one_puts_it_back() {
     let (mut f, output) = fixture("[navigation]\nhome = [3000, 500]\nanchors = [[-2000, -1500]]\n");
@@ -1532,7 +1439,6 @@ fn the_first_window_takes_home_out_of_the_box_and_the_last_one_puts_it_back() {
     );
 }
 
-/// `config(toml)` fails the test on a config warning, which the reload would only log.
 fn reload(f: &mut Fixture, toml: &str) {
     config(toml);
     f.state().reload_config_from_contents(toml);
@@ -1553,8 +1459,6 @@ fn a_reload_adding_an_anchor_moves_the_box_off_the_view_and_flies_nothing() {
         &format!("[navigation]\nanchors = [[1500, 0]]\n{WINDOWS}"),
     );
 
-    // The union on x is 1712 wide, grown evenly to 1920: the left edge moves
-    // from -960 to -316, past the view's centre.
     assert_eq!(canvas(&mut f), [-316.0, -540.0, 1604.0, 540.0]);
     assert!(!in_flight(&output));
     assert_near(
@@ -1583,8 +1487,6 @@ fn a_reload_removing_an_anchor_shrinks_the_box_and_flies_nothing() {
     );
 }
 
-/// Half a pixel of slack: a camera stored as anchor minus screen over zoom reads
-/// a rounding step off the outermost point.
 fn assert_centre_on_the_canvas(f: &mut Fixture) {
     let centre = f.state().viewport_center_canvas();
     let [left, top, right, bottom] = canvas(f);
@@ -1597,7 +1499,6 @@ fn assert_centre_on_the_canvas(f: &mut Fixture) {
 
 #[test]
 fn landing_on_an_anchor_with_no_window_there_leaves_the_centre_on_the_canvas() {
-    // Y-up (3000, -800): the box's right edge is the anchor itself.
     let (mut f, output) = fixture("[navigation]\nanchors = [[3000, -800]]\n");
     let (_, _, a) = window_at(&mut f, "a", (400, 300), (-200, -150));
     focus(&mut f, &a);
@@ -1634,8 +1535,6 @@ fn zoom_to_fit_with_a_far_anchor_lands_with_the_centre_on_the_canvas() {
     assert_centre_on_the_canvas(&mut f);
 }
 
-/// A 2400x1400 window at (100, 200), over the minimum on both axes, alone on a
-/// canvas whose `[snap] gap` is `gap`.
 fn box_of_a_big_window_under_gap(gap: &str) -> [f64; 4] {
     let (mut f, _) = fixture(&format!("[snap]\ngap = {gap}\n"));
     window_at(&mut f, "w", (2400, 1400), (100, 200));
@@ -1687,8 +1586,6 @@ fn a_window_a_little_narrower_than_the_minimum_gives_a_box_of_its_padded_frame()
     let (mut f, _) = fixture("");
     window_at(&mut f, "w", (1900, 1400), (0, 0));
 
-    // The frame, [0, 0, 1900, 1400], is 20 narrower than the 1920 minimum, but
-    // 12 more on every side makes 1924 x 1424, past it, so nothing grows.
     assert_eq!(canvas(&mut f), [-12.0, -12.0, 1912.0, 1412.0]);
 }
 
@@ -1705,8 +1602,6 @@ fn on_an_axis_under_the_minimum_the_box_shifts_half_the_gap_toward_the_window() 
     let (mut f, _) = fixture("[navigation]\nanchors = [[-1000, 0]]\n");
     window_at(&mut f, "w", (400, 300), (-200, -150));
 
-    // x: the anchor -1000 to the padded edge 212 is 1212, short of 1920 by 708,
-    // 354 a side. Without the padding the box would start at -1360.
     assert_eq!(canvas(&mut f), [-1354.0, -540.0, 566.0, 540.0]);
 }
 
@@ -1732,7 +1627,6 @@ fn a_stand_in_gets_the_gap_beyond_its_frame_like_a_window() {
 fn a_reload_shrinking_the_gap_moves_the_box_off_the_view_and_flies_nothing() {
     let (mut f, output) = fixture("[snap]\ngap = 40\n");
     window_at(&mut f, "w", (2400, 1400), (100, 200));
-    // Between the new right edge, 2512, and the old one, 2540.
     centre_on(&mut f, &output, (2530.0, 900.0), 1.0);
     f.pump(1);
     assert_eq!(canvas(&mut f), [60.0, 160.0, 2540.0, 1640.0], "test setup");

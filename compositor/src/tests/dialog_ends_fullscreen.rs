@@ -1,7 +1,3 @@
-//! A dialog that would open hidden behind its own fullscreen app ends that
-//! fullscreen, shows on its parent and takes the keyboard. A dialog holding the
-//! keyboard frees the pointer its window has locked.
-
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
@@ -51,7 +47,6 @@ fn toplevel(f: &mut Fixture, id: ClientId, surface: &ClientSurface) -> XdgToplev
     f.client(id).window(surface).xdg_toplevel.clone()
 }
 
-/// Map a [`DIALOG`]-sized window, a child of `parent` from its first commit.
 fn open_dialog(
     f: &mut Fixture,
     id: ClientId,
@@ -84,7 +79,6 @@ fn stacked_above(f: &mut Fixture, upper: &Window, lower: &Window) -> bool {
     z(upper) > z(lower)
 }
 
-/// The canvas centre of `window`'s rect at `size`.
 fn centre(f: &mut Fixture, window: &Window, size: (i32, i32)) -> Point<f64, Logical> {
     let at = f.state().stage.position_of(window).unwrap();
     Point::from((
@@ -193,8 +187,6 @@ fn with_focus_follows_mouse_a_dialog_that_ended_the_fullscreen_keeps_the_keyboar
     let id = f.add_client();
     let surface = map_window(&mut f, id, "app", (800, 600));
     let app = window_by_app_id(&mut f, "app").unwrap();
-    // Fullscreen from a zoomed-out view, so the exit moves the view. The cursor
-    // rests on the corner the app is restored to, clear of the dialog.
     let at = f.state().stage.position_of(&app).unwrap().to_f64();
     park_view(&mut f, at - Point::from((200.0, 200.0)), 0.8);
     f.state().user_moved_camera();
@@ -225,7 +217,6 @@ fn with_focus_follows_mouse_a_dialog_that_ended_the_fullscreen_keeps_the_keyboar
 
 #[test]
 fn a_dialog_that_ended_the_fullscreen_out_of_the_restored_view_is_brought_into_it() {
-    // Far off, and with 20 px of it in view.
     for from_app in [(6000.0, 4000.0), (1700.0, 0.0)] {
         let mut f = Fixture::new();
         let output = f.add_output(1, OUTPUT);
@@ -253,8 +244,6 @@ fn a_dialog_that_ended_the_fullscreen_out_of_the_restored_view_is_brought_into_i
     }
 }
 
-/// An app fullscreen on the first monitor, and a dialog of it, the tool, on
-/// the canvas the second monitor shows from `camera` at `zoom`.
 fn app_with_tool_on_the_second(
     f: &mut Fixture,
     camera: (f64, f64),
@@ -318,8 +307,6 @@ fn a_dialog_of_a_tool_pinned_on_the_other_monitor_leaves_the_fullscreen_alone() 
     assert_eq!(f.state().fullscreen_window_on(&first), Some(app));
 }
 
-/// A game holding a persistent pointer lock, the pointer on it away from
-/// where its dialogs and popups open.
 fn locked_game(f: &mut Fixture) -> (ClientId, ClientSurface) {
     let id = f.add_client();
     let surface = map_window(f, id, "game", (800, 600));

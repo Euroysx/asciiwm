@@ -33,7 +33,6 @@ if 'libgtk4-layer-shell' not in os.environ.get('LD_PRELOAD', ''):
     _env = dict(os.environ)
     _env['LD_PRELOAD'] = LIB + (':' + _env['LD_PRELOAD'] if _env.get('LD_PRELOAD') else '')
     os.execve(sys.executable, [sys.executable] + sys.argv, _env)
-# Only the bar needs layer-shell: do not preload it in anything started from here.
 _rest = ':'.join(p for p in os.environ.pop('LD_PRELOAD', '').split(':') if p and 'libgtk4-layer-shell' not in p)
 if _rest:
     os.environ['LD_PRELOAD'] = _rest
@@ -52,9 +51,9 @@ lock.flush()
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
 
-CHILD_ENV = dict(os.environ)  # apps started from the bar do not inherit the lines below
+CHILD_ENV = dict(os.environ)
 os.environ.setdefault('GTK_A11Y', 'none')
-os.environ.setdefault('GSK_RENDERER', 'cairo')  # half the memory of a GPU context, and a faster start
+os.environ.setdefault('GSK_RENDERER', 'cairo')
 
 import gi  # noqa: E402
 gi.require_version('Gtk4LayerShell', '1.0')
@@ -81,16 +80,14 @@ STILL = ('still', dl.STILL_ACCENT)
 SHELL_COLORS = dl.shell_colors()
 SIDE = dl.bar_side()
 TALL = SIDE in ('left', 'right')
-MARGIN = 8  # between the bar and the edge of the screen
-ICONS = 6 if TALL else 9  # windows that get an icon before other parts make room
-MOST_ICONS = 40  # where the screen has the room
+MARGIN = 8
+ICONS = 6 if TALL else 9
+MOST_ICONS = 40
 ZEN_MARK = 'awm-zen.json'
 CAN_UPDATE = bool(shutil.which('checkupdates'))
-# On a narrow screen the first of these go first. 'wide date' is the date in characters: after it comes the plain one.
 DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'brightness', 'media', 'notes', 'zen', 'weather', 'stats',
               'gpu', 'mic', 'background', 'updates', 'clipboard', 'wide date', 'date', 'radar', 'record', 'awake', 'bluetooth',
               'picker')
-# Only on tiny screens. The zoom ring, apps, clock, settings and power always stay.
 LAST_RESORT = ('battery', 'volume', 'wifi', 'snip')
 
 
@@ -341,9 +338,9 @@ class Bar:
         LS.init_for_window(win)
         LS.set_namespace(win, NAME.replace('.', '-'))
         LS.set_layer(win, LS.Layer.TOP)
-        LS.set_exclusive_zone(win, -1)  # float over the canvas, reserve no space
+        LS.set_exclusive_zone(win, -1)
         edge = getattr(LS.Edge, SIDE.upper())
-        LS.set_anchor(win, edge, True)  # one edge only: the rest stays clickable
+        LS.set_anchor(win, edge, True)
         LS.set_margin(win, edge, MARGIN)
         LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
         win.connect('close-request', lambda *_: self.loop.quit())
@@ -354,7 +351,7 @@ class Bar:
         self.icons_shown, self.wide_date = ICONS, True
         self.monitor = self.monitor_watch = None
         win.connect('realize', self.shown_on)
-        self.idle = ()  # shown, but with nothing to tell: these step aside first
+        self.idle = ()
         row = self.row = line(8)
         lib = skin.load(ROOT / 'bar-strip.so')
         self.ascii = bool(lib) and dl.bar_ascii()
@@ -386,7 +383,6 @@ class Bar:
         self.want(power=True, **dict.fromkeys(self.kit, True))
         self.dress()
 
-    # ------------------------------------------------------------ layout
     def corner(self):
         """Where the bar starts on the screen."""
         (wide, high), w, h = self.screen(), self.skin.get_width(), self.skin.get_height()
@@ -552,7 +548,6 @@ class Bar:
         return self.island(self.media, self.stats, self.gpu, self.volume, self.mic, self.light, self.battery, self.swatch,
                            day, gear, self.power, spacing=2)
 
-    # ------------------------------------------------------------ actions
     def go(self, wid):
         win = next((w for w in self.windows if w['id'] == wid), None)
         if win and win.get('suspended'):
@@ -587,7 +582,6 @@ class Bar:
                 dd.change('speaker', not now[1])
         self.act(flip)
 
-    # ------------------------------------------------------------ looks
     @staticmethod
     def mtime():
         try:
@@ -645,7 +639,7 @@ class Bar:
                 found.append(Item(skin.FRAME, 0, b[0]+frame[0], b[1]+frame[1], *frame[2:]))
         b = bounds(self.time)
         if b:
-            lines = self.time.get_text().split('\n')  # hours over minutes where the bar stands
+            lines = self.time.get_text().split('\n')
             for n, text in enumerate(lines):
                 high = b[3] / len(lines)
                 left = b[0] + (max(0, (b[2] - self.skin.lib.strip_clock_width(text.encode())) / 2 - 1) if TALL else 0)
@@ -674,7 +668,6 @@ class Bar:
             self.icons[key] = found or Gio.ThemedIcon.new_from_names([key, 'application-x-executable'])
         return self.icons[key]
 
-    # ------------------------------------------------------------ canvas state
     def follow(self):
         """Read pushed snapshots. Only the newest one waiting gets drawn."""
         env = dict(os.environ, ASCIIWM_SOCKET=SOCK)
@@ -710,7 +703,6 @@ class Bar:
         self.windows = sorted((w for w in st.get('windows', []) if not w.get('is_widget') and w.get('size')
                                and not (w.get('app_id') or '').startswith('awm-')), key=lambda w: w['id'])
         zoom = dl.zoom(st)
-        # Log scale: each scroll step turns the ring by the same amount.
         self.zoom_ring.update(math.log(max(zoom, .03)/.03) / math.log(1/.03))
         self.zoom_ring.number(f'{zoom*100:.0f}')
         self.radar.queue_draw()
@@ -723,7 +715,7 @@ class Bar:
         open_now = {w.get('app_id') for w in st.get('windows', [])} | set(st.get('layers', []))
         for card, b in self.cards.items():
             lit(b, 'awm-' + card in open_now)
-        lit(self.gpu, 'awm-thermal' in open_now)  # the battery opens the same card
+        lit(self.gpu, 'awm-thermal' in open_now)
         self.want(radar=True, title=not TALL, stats=True, apps=True, background=True, date=True)
         focused = next((w for w in self.windows if w.get('is_focused')), None)
         name = (focused.get('app_id') or 'Window') if focused else 'AsciiWm'
@@ -746,7 +738,6 @@ class Bar:
         self.touch()
         self.fit()
 
-    # ------------------------------------------------------------ what fits
     def want(self, **parts):
         self.wanted.update((name, bool(on)) for name, on in parts.items())
 
@@ -791,7 +782,7 @@ class Bar:
                self.idle)
         self.touch()
         fits = lambda: self.row.measure(self.row.get_orientation(), -1)[1] <= room  # noqa: E731
-        if key == self.fitted and fits():  # a longer title or speed can outgrow it too
+        if key == self.fitted and fits():
             return
         self.fitted = key
         gone, most = [], min(len(self.apps), MOST_ICONS)
@@ -803,7 +794,7 @@ class Bar:
                 gone.append(step)
                 self.arrange(wanted, gone)
         if gone and fits():
-            for step in gone[-2::-1]:  # without the last one it did not fit
+            for step in gone[-2::-1]:
                 trial = [g for g in gone if g != step]
                 self.arrange(wanted, trial)
                 if fits():
@@ -828,7 +819,6 @@ class Bar:
         self.tools.set_visible(any(w.get_visible() for w in self.kit.values()))
         self.centre.set_visible(any(w.get_visible() for w in (self.focus_button, self.strip, self.more)))
 
-    # ------------------------------------------------------------ connections
     def refresh_stores(self):
         """Keep weather and the update count current, but only once their card has been used."""
         folder, now = dl.awm_state(), time.time()
@@ -928,7 +918,6 @@ class Bar:
         self.fit()
         return False
 
-    # ------------------------------------------------------------ system
     def poll(self):
         media, light, turn, card = None, None, 0, dd.Graphics()
         while True:
@@ -962,7 +951,7 @@ class Bar:
         self.cpu = cpu
         self.ram_ring.update(ram or 0, (ram or 0) > .9)
         self.want(gpu=gpu)
-        if gpu:  # the ring is the busiest card; the words tell about every one
+        if gpu:
             self.gpu_ring.update(max(card['busy'] or 0 for card in gpu), any((card['heat'] or 0) >= 87 for card in gpu))
             self.gpu.set_tooltip_text('\n'.join(map(dd.gpu_text, gpu)))
         self.want(volume=audio)
@@ -993,7 +982,6 @@ class Bar:
             self.restyle()
         return False
 
-    # ------------------------------------------------------------ remembered session
     def move(self):
         """Another edge needs another shape. Same process, so whoever started the bar still knows it."""
         if self.stream and self.stream.poll() is None:
@@ -1044,7 +1032,6 @@ class Bar:
             marks = ((dl.canvas_json('bookmark') or {}).get('Ok') or {}).get('Bookmarks')
             if marks is not None:
                 now = {'widgets': dl.session_widgets(self.st), 'places': marks}
-                # Written only once it has settled, so a shutdown closing cards one by one is not recorded.
                 if now == last and now != saved:
                     dl.write_json(dl.session_path(), now)
                     saved = now
@@ -1073,8 +1060,7 @@ class Bar:
         if TALL:
             now = now.replace(':', '\n').replace(' ', '\n')
         self.time.set_text(now)
-        # Drawn from characters, the clock is bigger than the words it stands in for.
-        lines = now.split('\n')  # hours over minutes, and AM or PM, where the bar stands
+        lines = now.split('\n')
         wide = max(self.skin.lib.strip_clock_width(part.encode()) for part in lines) if self.ascii else 0
         self.time.set_size_request(round(wide) + 3 if wide else -1, 29*len(lines) if self.ascii and TALL else -1)
         self.date.set_text(lang.strftime('%a\n%d\n%b' if TALL else '%a %d %b'))
@@ -1093,7 +1079,7 @@ class Bar:
 
     def tick(self):
         self.tell_time()
-        self.fit()  # another day or minute can be wider
+        self.fit()
         GLib.timeout_add(int((60 - time.time() % 60) * 1000) + 40, self.tick)
         return False
 

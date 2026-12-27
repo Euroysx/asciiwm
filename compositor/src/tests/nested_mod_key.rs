@@ -1,7 +1,3 @@
-//! Nested in a window of another desktop, an unset `mod_key` is Alt, because
-//! the host takes most Super combos itself. A `mod_key` in the config wins on
-//! either backend, and a live reload keeps the same default.
-
 use asciiwm::config::{BTN_LEFT, BTN_MIDDLE, Config};
 use smithay::desktop::Window;
 use smithay::utils::{Logical, Point};
@@ -12,7 +8,6 @@ use crate::state::{AsciiWm, capture_spawns, take_captured_spawns};
 use super::input_backend::{FakeDevice, key_press, key_release, pointer_to, press, release};
 use super::{Fixture, PositionOfI32, map_window, window_by_app_id};
 
-/// evdev codes, the space `key_press` reports in.
 const KEY_MINUS: u32 = 12;
 const KEY_Q: u32 = 16;
 const KEY_LEFTSHIFT: u32 = 42;
@@ -38,7 +33,6 @@ fn center_of(f: &mut Fixture, window: &Window) -> Point<f64, Logical> {
     ))
 }
 
-/// The viewport at rest, so a zoom target can only come from a binding.
 fn window_under_pointer(f: &mut Fixture) -> Window {
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
@@ -62,8 +56,6 @@ fn pointer_on_empty_canvas(f: &mut Fixture) {
     pointer_to(f, &FakeDevice::mouse(), Point::from((600.0, 450.0)));
 }
 
-/// `mod+minus` is zoom-out, and the fixture rests at maximum zoom, so only a
-/// zoom out moves the target.
 fn zooms_out_with(f: &mut Fixture, modifier: u32) -> bool {
     let resting = f.state().zoom_target();
     key_press(f, modifier);
@@ -140,8 +132,6 @@ fn a_reload_in_a_nested_session_keeps_alt() {
 
     f.state()
         .reload_config_from_contents("[navigation]\ndrift = 0.5\n");
-    // Every reload queues a mode intent for the output, and only the udev
-    // render loop drains it.
     f.state().pending_mode_changes.clear();
 
     assert!(zooms_out_with(&mut f, KEY_LEFTALT));
@@ -203,7 +193,6 @@ fn with_alt_as_mod_alt_left_on_a_window_still_moves_it() {
     key_release(&mut f, KEY_LEFTALT);
 }
 
-/// Suspending a window with nothing to relaunch it asks it to close.
 #[test]
 fn nested_a_mod_alt_shift_q_binding_leaves_alt_shift_q_to_suspend_window() {
     let _capture = capture_spawns();

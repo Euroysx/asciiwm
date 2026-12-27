@@ -81,7 +81,6 @@ class RenderCarryOver(unittest.TestCase):
         self.src.write_text(self.template.read_text())
 
     def tuned_install(self):
-        # A live config is the template after path rendering, then tuned.
         text = self.template.read_text().replace('__AWM_ROOT__', str(self.root))
         text = text.replace('camera_speed = 0.42', 'camera_speed = 0.25')
         text = text.replace('animation_speed = 0.60', 'animation_speed = 0.35')
@@ -168,7 +167,6 @@ class RenderCarryOver(unittest.TestCase):
         self.assertEqual(shipped, set(dl.BACKDROPS))
 
     def test_scenes_have_one_order_everywhere(self):
-        # web/ picks a scene by its number in scenes.h and its picture by its number in BACKDROPS
         source = (ROOT / 'lib/eye/scenes.h').read_text()
         names = source.split('names[] = {')[1].split('}')[0]
         self.assertEqual(re.findall(r'"(\w+)"', names), list(dl.BACKDROPS))
@@ -186,7 +184,6 @@ class RenderCarryOver(unittest.TestCase):
         self.assertIn('animation_speed = 0.60', out)
 
     def test_a_fresh_install_passes_its_own_check(self):
-        # verify.sh renders the template again and compares it with the installed file.
         first = load_render().render(self.src, self.root)
         (self.root / 'config.toml').write_text(first)
         self.assertEqual(load_render().render(self.src, self.root), first)

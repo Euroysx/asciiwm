@@ -1,13 +1,10 @@
 #!/bin/bash
-# gtk4-layer-shell for Ubuntu 24.04 and what is based on it: the one library they do not have.
-# Usage: layer-shell.sh build DESTDIR   the library and its introspection, below DESTDIR/usr
-#        layer-shell.sh deb FOLDER      the same as a small package; prints its path
 set -euo pipefail
 version=1.3.0 sum=1ebb01ab14e98afd1727f68f64981c37bd23305b1f131f5667c02b94cf593192
 what=${1:?build or deb} out=$(realpath -m "${2:?folder}")
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-build(){ # build DESTDIR
+build(){
   local lib
   lib=lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)
   curl -fsSL --retry 4 --proto '=https' -o "$tmp/source.tar.gz" "https://github.com/wmww/gtk4-layer-shell/archive/refs/tags/v$version.tar.gz"

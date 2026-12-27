@@ -1,39 +1,34 @@
-// ---- scorpion: a black scorpion on moonlit sand, hunting the light on your pointer.
-// It lives on a ground plane (x right, y towards you, z up) seen from above at a slight
-// tilt. All lengths are in carapace lengths; every part is a lofted solid that goes into
-// a buffer with 2x3 samples per glyph cell and into a shadow map, and is lit afterwards.
-#define CT .91f // cosine and sine of the camera tilt
+#define CT .91f
 #define TILT .41f
-#define LX .72f // shadow offset per unit of height: the moon stands low, upper left
+#define LX .72f
 #define LY .50f
 #define SX 2
 #define SY 3
-#define REST 3.10f // pivot to pointer when the claws are at it
+#define REST 3.10f
 typedef struct {
-    float t, a, b, s; // place along the axis, half width, half height, sideways shift
+    float t, a, b, s;
 } scorpion_R;
 typedef struct {
-    float x, y, z, h, r, g, b, gl; // normal, height, colour, gloss
+    float x, y, z, h, r, g, b, gl;
 } scorpion_S;
 typedef struct {
     Point at, from, to;
-    float g; // 1 = planted, below that on its way
+    float g;
 } scorpion_Foot;
 #define M(x) scorpion_mat_##x
 enum { M(SHELL), M(HEAD), M(SKIN), M(TAIL), M(HAND), M(FINGER), M(LIMB), M(TOE), M(BULB), M(STING), M(GLASS), M(TOOTH) };
 
-// Real proportions. Tergites I-VII, then half width and half height along the back.
 static const float scorpion_plate[8] = {0, .19f, .42f, .70f, 1.02f, 1.37f, 1.76f, 2.20f};
 static const float scorpion_wide[8] = {.54f, .60f, .655f, .69f, .69f, .645f, .54f, .27f};
 static const float scorpion_high[8] = {.25f, .26f, .275f, .285f, .285f, .27f, .235f, .19f};
-static const float scorpion_ring[6] = {.61f, .68f, .75f, .83f, 1.0f, .97f}; // tail I-V, bulb with sting
+static const float scorpion_ring[6] = {.61f, .68f, .75f, .83f, 1.0f, .97f};
 static const float scorpion_fat[6] = {.245f, .240f, .235f, .230f, .215f, .205f};
 static const float scorpion_hip[4][2] = {{.64f, .40f}, {.42f, .46f}, {.18f, .48f}, {-.06f, .46f}};
 static const float scorpion_home[4][2] = {{1.48f, 1.58f}, {.40f, 2.20f}, {-.92f, 2.22f}, {-2.05f, 1.80f}};
 static const float scorpion_leg[4] = {2.15f, 2.38f, 2.68f, 3.22f};
 
-static float scorpion_grit[128][128]; // grain of the armour
-static float scorpion_u, *scorpion_z, *scorpion_sh, *scorpion_bl, scorpion_q; // unit in px, depth, shadow map
+static float scorpion_grit[128][128];
+static float scorpion_u, *scorpion_z, *scorpion_sh, *scorpion_bl, scorpion_q;
 static scorpion_S *scorpion_s;
 static int scorpion_w, scorpion_h, scorpion_box[4];
 static Point scorpion_p, scorpion_spine[24];
@@ -57,12 +52,10 @@ static V3 scorpion_mix(V3 a, V3 b, float t) { return (V3){mixf(a.x, b.x, t), mix
 #define MIX3 scorpion_mix
 #define U scorpion_u
 
-// One surface point: into the shadow map always, into the picture if it faces us and
-// nothing is in front. Returns its sample, still without colour, or null.
 static scorpion_S *scorpion_put(V3 p, V3 n) {
     bool seen = n.y * TILT + n.z * CT > -.03f * (fabsf(n.x) + fabsf(n.y) + fabsf(n.z));
     if (!seen && n.z < n.x * LX + n.y * LY)
-        return NULL; // turned away from the moon as well
+        return NULL;
     float per = 1 / scorpion_q;
     int i = (int)((p.x + p.z * LX) * per) + 8, j = (int)((p.y + p.z * LY) * per) + 8;
     if (i >= 0 && j >= 0 && i < scorpion_w && j < scorpion_h && scorpion_sh[j * scorpion_w + i] < p.z)
@@ -79,7 +72,6 @@ static scorpion_S *scorpion_put(V3 p, V3 n) {
     scorpion_box[2] = MAX(scorpion_box[2], i / SX), scorpion_box[3] = MAX(scorpion_box[3], j / SY);
     return &scorpion_s[k];
 }
-// Colour and relief of the armour at t (0..1 along), x (units along), and angle w.
 static void scorpion_skin(scorpion_S *hit, int mat, float t, float x, float cu, float su, float seed, V3 m, V3 along0, V3 across, float z) {
     static const float amber[] = {.56f, .29f, .085f};
     static const float base[][4] = {
@@ -92,15 +84,15 @@ static void scorpion_skin(scorpion_S *hit, int mat, float t, float x, float cu, 
     bx = grit * .22f, by = scorpion_grit[(gu + 61) & 127][(gv + 17) & 127] * .22f;
     if (mat == M(SHELL)) {
         edge = step3(.93f, 1, t) * .45f, lit *= (.62f + .75f * step3(.25f, .90f, t)) * (1 - .65f * step3(.12f, .0f, t));
-        by += .30f * (cu > 0 ? 1 : -1) * expf(-sq(cu / .10f)); // low keel down the middle
+        by += .30f * (cu > 0 ? 1 : -1) * expf(-sq(cu / .10f));
     } else if (mat == M(HEAD)) {
         float in = t < .36f || t > .62f;
-        by -= .55f * (cu > 0 ? 1 : -1) * expf(-sq((fabsf(cu) - .07f) / .07f)) * in; // furrow
+        by -= .55f * (cu > 0 ? 1 : -1) * expf(-sq((fabsf(cu) - .07f) / .07f)) * in;
         lit *= 1 - .45f * expf(-sq(cu / .05f)) * in, edge = step3(.95f, 1, t) * .7f, lit *= 1.15f;
     } else if (mat == M(TAIL)) {
-        float w = atan2f(su, cu) / .7854f, d = (w - floorf(w) - .5f) * .7854f, keel = expf(-sq(d / .10f)); // eight of them
+        float w = atan2f(su, cu) / .7854f, d = (w - floorf(w) - .5f) * .7854f, keel = expf(-sq(d / .10f));
         by -= d / .10f * expf(-sq(d / .13f)) * .42f;
-        lit *= .85f + .75f * keel * (.55f + .45f * sinf(x * 62)); // beaded keels
+        lit *= .85f + .75f * keel * (.55f + .45f * sinf(x * 62));
         edge = step3(.10f, .02f, t) + step3(.92f, .99f, t);
     } else if (mat == M(HAND))
         lit *= 1 + grit * .9f, bx *= 1.8f, by *= 1.8f, edge = step3(.10f, 0, t);
@@ -115,7 +107,6 @@ static void scorpion_skin(scorpion_S *hit, int mat, float t, float x, float cu, 
     m = UNIT(add3(add3(m, along0, bx), across, by));
     *hit = (scorpion_S){m.x, m.y, m.z, z, c[0], c[1], c[2], base[mat][3]};
 }
-// Solid along `x` from `o`: elliptic sections from a table, smooth in between.
 static void scorpion_loft(V3 o, V3 x, V3 n, V3 u, const scorpion_R *r, int m, float len, float fat, int mat, float seed) {
     float t0 = r[0].t, span = r[m - 1].t - t0, l = span * len * U;
     if (o.x < -4 * U || o.x > PW + 4 * U || o.y < -4 * U || o.y > PH / CT + 4 * U)
@@ -128,7 +119,7 @@ static void scorpion_loft(V3 o, V3 x, V3 n, V3 u, const scorpion_R *r, int m, fl
         const scorpion_R *p = r + k, *q = p + 1, *e = k ? p - 1 : p, *f = k < m - 2 ? q + 1 : q;
         const float P0[] = {p->a, p->b, p->s}, Q0[] = {q->a, q->b, q->s}, E0[] = {e->a, e->b, e->s}, F0[] = {f->a, f->b, f->s};
         float h = q->t - p->t, v = sat((t - p->t) / h), v2 = v * v, v3 = v2 * v, g[3], d[3];
-        for (int z = 0; z < 3; z++) { // Hermite through the stations
+        for (int z = 0; z < 3; z++) {
             float a = P0[z], b = Q0[z], ta = (b - E0[z]) / (q->t - e->t) * h, tb = (F0[z] - a) / (f->t - p->t) * h;
             g[z] = (a * (2 * v3 - 3 * v2 + 1) + ta * (v3 - 2 * v2 + v) + b * (3 * v2 - 2 * v3) + tb * (v3 - v2)) * fat;
             d[z] = (a * (6 * v2 - 6 * v) + ta * (3 * v2 - 4 * v + 1) + b * (6 * v - 6 * v2) + tb * (3 * v2 - 2 * v)) / h / len * fat;
@@ -145,7 +136,6 @@ static void scorpion_loft(V3 o, V3 x, V3 n, V3 u, const scorpion_R *r, int m, fl
         }
     }
 }
-// Frame around an axis with `up` as the wanted upper side.
 static void scorpion_frame(V3 x, V3 up, V3 *n, V3 *u) { *n = UNIT(CROSS(up, x)), *u = CROSS(x, *n); }
 #define LOFT(o, x, n, u, r, len, fat, mat, seed) scorpion_loft(o, x, n, u, r, sizeof(r) / sizeof *(r), len, fat, mat, seed)
 static void scorpion_ball(V3 o, float r, int mat) {
@@ -183,7 +173,6 @@ static void scorpion_hair(V3 a, V3 d, float len) {
             *hit = (scorpion_S){0, 0, 1, p.z, .17f, .095f, .05f, .1f};
     }
 }
-// Two bones from a to b; the joint goes towards `hint`.
 static V3 scorpion_knee(V3 a, V3 *b, float l1, float l2, V3 hint) {
     V3 d = add3(*b, a, -1), x = UNIT(d);
     float l = sqrtf(DOT(d, d)), most = (l1 + l2) * .995f, least = fabsf(l1 - l2) * 1.05f;
@@ -192,7 +181,6 @@ static V3 scorpion_knee(V3 a, V3 *b, float l1, float l2, V3 hint) {
     float s = (l * l + l1 * l1 - l2 * l2) / (2 * l), h = sqrtf(fmaxf(0, l1 * l1 - s * s));
     return add3(add3(a, x, s), UNIT(add3(hint, x, -DOT(hint, x))), h);
 }
-// Point of the trunk: s units ahead of the pivot, y to its right, z up. The back bends.
 static V3 scorpion_at(float s, float y, float z, V3 *ahead) {
     float a = scorpion_a, f = fminf(fmaxf(-s, 0) * 10, 22.99f);
     int k = f;
@@ -206,7 +194,7 @@ static V3 scorpion_at(float s, float y, float z, V3 *ahead) {
     return (V3){p.x - n * y * U, p.y + c * y * U, z * U};
 }
 
-static void scorpion_stamp(Point p, float deep) { // footprint: a dent with a lit far rim
+static void scorpion_stamp(Point p, float deep) {
     int i = (int)floorf(p.x / CW), j = (int)floorf(p.y * CT / CH);
     static const float dent[3][4] = {{-.25f, -.5f, -.2f, 0}, {-.6f, -1, -.3f, .35f}, {0, .15f, .45f, .25f}};
     for (int b = 0; b < 3; b++)
@@ -216,13 +204,12 @@ static void scorpion_stamp(Point p, float deep) { // footprint: a dent with a li
                 *f = fabsf(v) > fabsf(*f) ? v : *f;
             }
 }
-static Point scorpion_goal(int n, float ahead) { // where foot n belongs, `ahead` seconds from now
+static Point scorpion_goal(int n, float ahead) {
     int q = n % 4, side = n < 4 ? -1 : 1;
     float a = scorpion_a + scorpion_turn * ahead, c = cosf(a), s = sinf(a), m = scorpion_a + scorpion_turn * ahead * .5f;
     float x = scorpion_home[q][0] * U, y = side * scorpion_home[q][1] * U, vx = scorpion_v * ahead, vy = scorpion_vy * ahead;
     return P(scorpion_p.x + cosf(m) * vx - sinf(m) * vy + c * x - s * y, scorpion_p.y + sinf(m) * vx + cosf(m) * vy + s * x + c * y);
 }
-// Tetrapod gait: 1,3 of one side swing with 2,4 of the other, the rear ones a touch earlier.
 static int scorpion_group(int n) { return (n % 4 + n / 4) & 1; }
 static void scorpion_feet(float dt) {
     float speed = (hypotf(scorpion_v, scorpion_vy) + fabsf(scorpion_turn) * 1.7f * U) / U, take = mixf(.26f, .076f, sat(speed / 9.5f)), worst[2] = {0, 0};
@@ -242,7 +229,7 @@ static void scorpion_feet(float dt) {
         if (f->g >= 1)
             continue;
         f->g = fminf(1, f->g + dt / take);
-        if (f->g < .75f) // aim for the middle of the coming stance, then commit
+        if (f->g < .75f)
             f->to = scorpion_goal(n, (1 - f->g) * take + take * .62f);
         f->at = lerp(f->from, f->to, step3(0, 1, f->g));
         if (f->g >= 1)
@@ -264,19 +251,18 @@ static void scorpion_step(float dt) {
     if (scorpion_go && !sting) {
         turn = scorpion_clamp(err * 7.5f, 5.0f) * sat(far * 1.2f);
         want = off > 0 ? fminf(off * 4.2f, top) * step3(-.10f, .80f, cosf(err)) : fmaxf(off * 3, -3.2f);
-    } else if (sting) { // the last stretch of a rush goes on into the sting
+    } else if (sting) {
         turn = scorpion_clamp(err * 5, 3.0f), want = off > .1f ? off * 4.2f : 0;
-    } else { // at rest: now and then a few slow steps round the prey
+    } else {
         float beat = fmodf(scorpion_calm, 7.5f);
         side = scorpion_calm > 5 && beat < 1.5f ? .42f * sinf(beat / 1.5f * LG_PI) * ((int)(scorpion_calm / 7.5f) & 1 ? 1 : -1) : 0;
         turn = err * 2.5f, want = off * .8f;
     }
-    // keep the body on the screen: circle round the pointer, away from an edge
     float ca = cosf(scorpion_a), sa = sinf(scorpion_a), x = scorpion_p.x - ca * U, y = scorpion_p.y - sa * U, m = 2.7f * U;
     float ex = fmaxf(0, m - x) - fmaxf(0, x - PW + m), ey = fmaxf(0, m - y) - fmaxf(0, y - PH / CT + m);
     if (far < REST + 2 && !sting)
         side += scorpion_clamp((ca * ey - sa * ex) / U * 2.2f, 3.0f);
-    if (want < 0 && !sting) // never backs out of the picture
+    if (want < 0 && !sting)
         want = fminf(want + fmaxf(0, ca * ex + sa * ey) / U * 4, 1.5f);
     scorpion_turn += (turn - scorpion_turn) * (1 - expf(-dt * 15));
     scorpion_v += (want * U - scorpion_v) * (1 - expf(-dt * (want * U > scorpion_v ? 9 : 13)));
@@ -288,7 +274,6 @@ static void scorpion_step(float dt) {
     scorpion_walk += (sat((fabsf(scorpion_v) + fabsf(scorpion_vy)) / U / 5) - scorpion_walk) * (1 - expf(-dt * 6));
     scorpion_feet(dt);
 
-    // The sting: draw back, whip over the head, hold, relax.
     if (h >= 0 && (scorpion_hit += dt) > 1.6f)
         scorpion_hit = -1;
     float grab = h < 0 ? 0 : step3(.20f, .32f, h) * step3(1.15f, .70f, h);
@@ -304,7 +289,7 @@ static void scorpion_step(float dt) {
         q[2] += (aim0 - q[2]) * rate, q[3] += (open - q[3]) * rate;
     }
     scorpion_aim += (scorpion_clamp(err, 1.35f) - scorpion_aim) * (1 - expf(-dt * 11));
-    if (fabsf(ca) > .25f) // the tail leans to the far side of the body, where its arch shows best
+    if (fabsf(ca) > .25f)
         scorpion_side = ca > 0 ? -1 : 1;
     scorpion_lean += (scorpion_side - scorpion_lean) * (1 - expf(-dt * 2.6f));
     scorpion_t += dt;
@@ -316,13 +301,13 @@ static void scorpion_trunk(void) {
     float breath = 1 + .035f * sinf(scorpion_t * 1.9f), z0 = .40f + .012f * sinf(scorpion_t * 1.9f);
     V3 f, o = scorpion_at(1.0f, 0, z0, &f), n = {-f.y, f.x, 0}, up = {0, 0, 1};
     LOFT(o, add3((V3){0}, f, -1), n, up, shield, 1, 1, M(HEAD), 1);
-    for (int k = -1; k <= 1; k += 2) { // jaws in front of the brow, working slowly
+    for (int k = -1; k <= 1; k += 2) {
         float w = .03f * sinf(scorpion_t * 2.3f + k);
         V3 a = scorpion_at(.90f, k * .14f, z0 - .02f, 0), b = scorpion_at(1.19f + w, k * .135f, z0 - .07f, 0);
         scorpion_bone(a, b, up, jaw, 4, 1, M(TOE), 5 + k);
         scorpion_tube(b, scorpion_at(1.27f + w, k * .19f, z0 - .08f, 0), scorpion_at(1.33f + w, k * .10f, z0 - .1f, 0), .040f, .012f, M(FINGER));
         scorpion_tube(b, scorpion_at(1.26f + w, k * .08f, z0 - .08f, 0), scorpion_at(1.32f + w, k * .06f, z0 - .1f, 0), .036f, .012f, M(FINGER));
-        scorpion_ball(scorpion_at(.54f, k * .090f, z0 + .275f, 0), .050f, M(TOOTH)); // median eyes
+        scorpion_ball(scorpion_at(.54f, k * .090f, z0 + .275f, 0), .050f, M(TOOTH));
         for (int e = 0; e < 3; e++)
             scorpion_ball(scorpion_at(.90f - .055f * e, k * (.335f + .022f * e), z0 + .085f, 0), .028f, M(GLASS));
     }
@@ -333,7 +318,6 @@ static void scorpion_trunk(void) {
         u = u.z < 0 ? add3((V3){0}, u, -1) : u;
         scorpion_R r[] = {{0, w0 * .90f, h0 * .90f, 0}, {.25f, mixf(w0, w1, .2f) * .955f, mixf(h0, h1, .25f) * .97f, 0}, {.75f, mixf(w0, w1, .75f) * .97f, mixf(h0, h1, .75f), 0}, {.97f, w1 * in, h1 * 1.02f, 0}, {1.04f, w1 * .84f, h1 * .86f, 0}};
         LOFT(a, x, side, u, r, l, 1, M(SHELL), k + 2);
-        // soft skin along the flank and in the folds
         scorpion_R s[] = {{0, w0 * .99f, h0 * .72f, 0}, {.5f, (w0 + w1) * .505f, (h0 + h1) * .36f, 0}, {1.02f, w1, h1 * .72f, 0}};
         LOFT(add3(a, up, -.045f * U), x, side, u, s, l, breath, M(SKIN), k + 20);
     }
@@ -353,7 +337,7 @@ static void scorpion_tail(void) {
         way[k] = UNIT(MIX3(way[k], UNIT(add3(prey, j[k], -1)), see[k]));
         j[k + 1] = add3(j[k], way[k], scorpion_ring[k] * U);
     }
-    if (whip > 0) { // bend the chain until the sting is on the prey
+    if (whip > 0) {
         V3 g[7] = {base};
         for (int k = 0; k < 6; k++)
             g[k + 1] = add3(g[k], add3(add3((V3){0}, f, -cosf(reach[k])), rise, sinf(reach[k])), scorpion_ring[k] * U);
@@ -372,13 +356,12 @@ static void scorpion_tail(void) {
     }
     for (int k = 0; k < 6; k++) {
         V3 n = UNIT(add3(axis, way[k], -DOT(axis, way[k]))), u = CROSS(way[k], n);
-        float fat = scorpion_fat[k] * (1 + .10f * sat(j[k].z / U)); // nearer to the eye when raised
+        float fat = scorpion_fat[k] * (1 + .10f * sat(j[k].z / U));
         scorpion_ball(j[k], fat * .62f, M(SKIN));
         if (k < 5)
             LOFT(j[k], way[k], n, u, bead, scorpion_ring[k], fat, M(TAIL), k + 9);
         else {
             LOFT(j[k], way[k], n, u, bulb, .54f, fat, M(BULB), 4);
-            // the sting hooks to the inner side of the arch
             V3 in = UNIT(add3(add3((V3){0}, up, -1), way[k], way[k].z)), hook = UNIT(add3(add3((V3){0}, in, .75f), right, -.55f * scorpion_lean)), o = add3(j[k], way[k], .50f * U);
             scorpion_tube(o, add3(add3(o, way[k], .26f * U), hook, -.10f * U), add3(add3(o, way[k], .45f * U), hook, .12f * U), .082f, .012f, M(STING));
         }
@@ -413,7 +396,7 @@ static void scorpion_arms(void) {
         V3 x1 = add3(add3((V3){0}, x, cosf(o)), n, sinf(o)), n1 = add3(add3((V3){0}, n, cosf(o)), x, -sinf(o));
         scorpion_ball(hinge0, .085f, M(SKIN));
         LOFT(hinge0, x1, n1, u, moving, 1, 1, M(FINGER), 42 + k);
-        for (int t = 0; t < 7; t++) { // teeth on the inner edges
+        for (int t = 0; t < 7; t++) {
             float v = .22f + .095f * t, fat = .024f - .0015f * t;
             scorpion_ball(add3(add3(r, x, v * U), n, (-.060f + .20f * sq(fmaxf(0, v - .42f))) * U), fat, M(TOOTH));
             scorpion_ball(add3(add3(hinge0, x1, v * U), n1, (-.052f + .02f * v - .28f * sq(fmaxf(0, v - .45f))) * U), fat, M(TOOTH));
@@ -441,7 +424,7 @@ static void scorpion_legs(void) {
         scorpion_bone(a, b, up, shin, 5, .82f, M(LIMB), 70 + n);
         scorpion_bone(b, e, up, toe, 5, 1, M(TOE), 80 + n);
         V3 x = UNIT(add3(e, a, -1)), y = UNIT(CROSS(up, x));
-        for (int t = 0; t < 8; t++) { // bristles that brush the sand
+        for (int t = 0; t < 8; t++) {
             float v = .15f + .1f * t, o = t & 1 ? 1 : -1;
             V3 root = v < .5f ? MIX3(a, b, v * 2) : MIX3(b, e, v * 2 - 1);
             scorpion_hair(add3(root, y, o * .045f * U), UNIT(add3(add3((V3){0}, y, o), x, .8f)), .13f);
@@ -449,7 +432,6 @@ static void scorpion_legs(void) {
     }
 }
 
-// Sand, baked once: field 1 light, field 2 how much of a stone it is.
 static void scorpion_sand(void) {
     float wave0 = PH * .040f, sx[9], sy[9], sr[9];
     for (int n = 0; n < 9; n++)
@@ -476,7 +458,7 @@ static void scorpion_sand(void) {
             field[1][k] = l, field[2][k] = stone, field[7][k] = 0;
         }
 }
-static void scorpion_blur(float *f, int r) { // box, both ways, row by row for the cache
+static void scorpion_blur(float *f, int r) {
     const int w = scorpion_w, h = scorpion_h;
     float *t = scorpion_bl + (size_t)2 * w * h, *sum = scorpion_bl + (size_t)3 * w * h, k = 1.f / (2 * r + 1);
     for (int j = 0; j < h; j++) {
@@ -499,7 +481,6 @@ static void scorpion_blur(float *f, int r) { // box, both ways, row by row for t
             f[j * w + i] = sum[i] * k;
     }
 }
-// Light on one sample of the animal.
 static void scorpion_light(const scorpion_S *s, float x, float y, float *out) {
     static const V3 eye = {0, TILT, CT}, moon = {-.5414f, -.3760f, .7520f}, half = {-.3097f, .0194f, .9506f};
     V3 n = {s->x, s->y, s->z};
@@ -520,7 +501,6 @@ static void scorpion_light(const scorpion_S *s, float x, float y, float *out) {
     ph *= ph, ph *= ph, ph *= ph;
     float glint = near * s->gl * (.18f * ph + .60f * sq(sq(ph)));
     float m = nl * sun * 1.55f, g = s->gl * (sun * (.34f * sheen + .62f * spark) + .015f), e = rim * s->gl * .17f;
-    // the pale quarter of the sky, mirrored in the armour
     float nv = 2 * DOT(n, eye), up = -.50f * nv * n.x - .58f * (nv * n.y - TILT) + .64f * (nv * n.z - CT);
     g += s->gl * .13f * step3(.45f, .95f, up) * (.45f + .55f * sun);
     out[0] += s->r * (sky + m + near * pl * 1.8f) + g * .74f + e * .55f + glint * 1.0f;
@@ -541,7 +521,6 @@ static void scorpion(bool first) {
         scorpion_sand();
         for (int k = 0; k < 128 * 128; k++)
             scorpion_grit[k / 128][k % 128] = noise(k % 128 * .25f, k / 128 * .25f) - .5f;
-        // It has just walked in: the first picture already has a real stance and tracks.
         float dx = mx - PW * .47f, dy = (my - PH * .56f) / CT, a = hypotf(dx, dy) > .5f * U ? atan2f(dy, dx) : -.5f;
         scorpion_p = P(mx - cosf(a) * U * 11, my / CT - sinf(a) * U * 11), scorpion_a = a;
         scorpion_v = scorpion_vy = scorpion_turn = scorpion_rear = scorpion_calm = scorpion_t = scorpion_lunge = scorpion_aim = scorpion_walk = scorpion_wish = 0;
@@ -554,7 +533,7 @@ static void scorpion(bool first) {
             scorpion_step(.018f);
     }
     if (lg_flick(40, 1.5f) && scorpion_hit < 0)
-        scorpion_wish = 2.5f; // stings as soon as the prey is in reach
+        scorpion_wish = 2.5f;
     for (float left = dt; left > 1e-5f; left -= .0167f)
         scorpion_step(fminf(left, .0167f));
 
@@ -574,9 +553,8 @@ static void scorpion(bool first) {
         float b = a0 + scorpion_rear * step3(0, 2.3f, k * .1f - .05f);
         scorpion_spine[k] = P(scorpion_spine[k - 1].x - cosf(b) * .1f * U, scorpion_spine[k - 1].y - sinf(b) * .1f * U);
     }
-    scorpion_tail(), scorpion_arms(), scorpion_trunk(), scorpion_legs(); // top first: hidden points are cheap
+    scorpion_tail(), scorpion_arms(), scorpion_trunk(), scorpion_legs();
 
-    // Shadow on the sand: crisp under low parts, soft under the raised tail.
     float *low = scorpion_bl, *high = scorpion_bl + count;
     for (size_t k = 0; k < count; k++)
         high[k] = scorpion_sh[k] > .85f * U, low[k] = (scorpion_sh[k] > .01f * U) - high[k];
@@ -606,7 +584,7 @@ static void scorpion(bool first) {
                     if (i > 0 && i < GW - 1 && j > 0 && j < GH - 1)
                         over = fmaxf(fmaxf(scorpion_z[z - 1], scorpion_z[z + 1]), fmaxf(scorpion_z[z - wide], scorpion_z[z + wide]));
                     scorpion_light(s, px, py, o);
-                    float cut = over > scorpion_z[z] + .16f * U ? .45f : 1; // parts stand off from what lies below
+                    float cut = over > scorpion_z[z] + .16f * U ? .45f : 1;
                     c[0] += o[0] * cut, c[1] += o[1] * cut, c[2] += o[2] * cut, n++;
                 }
                 if (n > 0) {

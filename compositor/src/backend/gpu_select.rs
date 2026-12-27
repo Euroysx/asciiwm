@@ -1,5 +1,3 @@
-//! Choosing which GPU composites frames, from the `[backend]` config.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -14,11 +12,6 @@ pub enum GpuKind {
 const VENDOR_NVIDIA: u32 = 0x10de;
 const VENDOR_INTEL: u32 = 0x8086;
 
-/// Heuristic: Intel iGPUs sit on the root PCI bus (00:02.0) while Arc cards sit
-/// behind a bridge; NVIDIA GPUs in laptops and desktops are discrete; for AMD
-/// (APU and dGPU look alike on the bus) the boot GPU is taken as the integrated
-/// one, which is what hybrid laptops do. Anything else — platform devices on
-/// ARM — counts as integrated.
 pub fn classify_pci(vendor: u32, on_root_bus: bool, boot_vga: bool) -> GpuKind {
     match vendor {
         VENDOR_NVIDIA => GpuKind::Discrete,
@@ -29,7 +22,6 @@ pub fn classify_pci(vendor: u32, on_root_bus: bool, boot_vga: bool) -> GpuKind {
     }
 }
 
-/// Read sysfs (no device open, so it never wakes a suspended GPU).
 pub fn classify(path: &Path) -> GpuKind {
     let Some(name) = path.file_name() else {
         return GpuKind::Integrated;
@@ -50,9 +42,6 @@ pub fn classify(path: &Path) -> GpuKind {
     classify_pci(vendor, on_root_bus, boot_vga)
 }
 
-/// Reorder `candidates` (system boot GPU first) so the configured render GPU
-/// is tried first. Returns the new order and, when the setting matched no
-/// device, a message for the log; the order is then left as is (auto).
 pub fn order_candidates(
     candidates: Vec<PathBuf>,
     setting: &RenderGpu,
@@ -63,7 +52,6 @@ pub fn order_candidates(
         RenderGpu::Integrated => Box::new(|p| kind_of(p) == GpuKind::Integrated),
         RenderGpu::Discrete => Box::new(|p| kind_of(p) == GpuKind::Discrete),
         RenderGpu::Path(want) => Box::new(move |p| {
-            // by-path/by-id symlinks resolve to the same card node.
             p == Path::new(want)
                 || matches!(
                     (fs::canonicalize(p), fs::canonicalize(want)),

@@ -12,7 +12,7 @@ import tempfile
 import time
 
 HERE = Path(__file__).resolve()
-FREE = 16  # the margins at both ends
+FREE = 16
 
 
 def probe(out):
@@ -39,7 +39,6 @@ def probe(out):
         os.replace(out + '.new', out)
         return True
     GLib.timeout_add(200, note)
-    # The clock's minute step, more often than once a minute.
     GLib.timeout_add(500, lambda: bar.tell_time() or bar.fit() or True)
     bar.run()
 

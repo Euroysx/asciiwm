@@ -1,19 +1,3 @@
-//! xwayland-satellite integration.
-//!
-//! Spawns `xwayland-satellite` eagerly at compositor startup so X11 apps
-//! can connect immediately.
-//!
-//! Background: the on-demand `-listenfd` pattern (compositor pre-binds the
-//! X11 socket and hands the FD to satellite on first X11 connection) has an
-//! interop bug with Xwayland 24.x and multi-layout XKB configs (e.g.
-//! `layout = "us,ru"` + `options = "grp:win_space_toggle"`): the queued X11
-//! connection on the pre-bound socket triggers Xwayland's keyboard
-//! initialization before the `wl_keyboard.keymap` event arrives, causing
-//! `XKB: Failed to compile keymap` and a satellite panic. Vanilla mode
-//! (satellite binds its own X11 socket on startup) avoids the race entirely.
-//! Trade-off: ~30MB resident even if no X11 client ever runs. Acceptable;
-//! if upstream fixes the listenfd path we can revisit.
-
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
@@ -28,23 +12,15 @@ use crate::state::AsciiWm;
 const MAX_DISPLAY: u32 = 50;
 
 pub struct Satellite {
-    /// Held for the satellite's lifetime; satellite exits when its Wayland
-    /// connection closes on drop. SIGCHLD is SIG_IGN so the kernel auto-reaps.
     child: Child,
 }
 
 impl Satellite {
-    /// Whether `stream`, a Wayland connection just accepted, was opened by
-    /// the satellite: every X11 window arrives through it.
     pub fn opened(&self, stream: &UnixStream) -> bool {
         socket_peercred(stream).is_ok_and(|peer| peer.pid == Pid::from_child(&self.child))
     }
 }
 
-/// Spawn `xwayland-satellite :N` eagerly and hand `DISPLAY=:N` to children;
-/// `export_to_session` also exports it to systemd and D-Bus. Fails soft: any
-/// error leaves `state.satellite = None` so X11 apps don't work but the
-/// compositor runs.
 pub fn setup(state: &mut AsciiWm, export_to_session: bool) {
     if state.satellite.is_some() {
         return;
@@ -76,9 +52,7 @@ pub fn setup(state: &mut AsciiWm, export_to_session: bool) {
         .env_remove("RUST_LIB_BACKTRACE")
         .stdin(Stdio::null())
         .stdout(Stdio::null());
-    // stderr inherits so satellite startup messages surface alongside our log.
 
-    // SAFETY: `prepare_child` makes only async-signal-safe calls.
     unsafe {
         process.pre_exec(crate::state::prepare_child);
     }
@@ -96,7 +70,6 @@ pub fn setup(state: &mut AsciiWm, export_to_session: bool) {
         child.id()
     );
 
-    // Make DISPLAY visible to children via child_env (process env untouched).
     state
         .config
         .child_env
@@ -109,10 +82,6 @@ pub fn setup(state: &mut AsciiWm, export_to_session: bool) {
     state.satellite = Some(Satellite { child });
 }
 
-/// Probe whether the binary at `path` is launchable and supports our
-/// expected protocol. Uses `--test-listenfd-support` because it's a cheap
-/// "binary exists and responds to argv" check that all satellites since 0.7
-/// implement and exit zero on. We don't actually use listenfd downstream.
 fn probe_satellite(path: &str) -> bool {
     let mut process = Command::new(path);
     process
@@ -149,12 +118,7 @@ fn probe_satellite(path: &str) -> bool {
     }
 }
 
-/// Display number with both lock file AND unix socket absent — either
-/// artifact present means another X server (SDDM Xorg greeter, etc.) holds
-/// it. Non-ENOENT stat errors count as occupied (so a root-owned lock file
-/// with no read permission doesn't look free).
 fn find_free_display() -> Option<u32> {
-    // Keep low display numbers available for the host and its desktop tools.
     (30..MAX_DISPLAY).find(|&n| !display_in_use(n))
 }
 
@@ -180,10 +144,6 @@ fn export_display(display_name: &str) {
         .spawn()
     {
         Ok(mut child) => {
-            // Deliberately synchronous, like the session import in `main`:
-            // autostart, and whatever it starts through the user manager, must
-            // find DISPLAY already exported. Startup-only, and bounded by
-            // systemctl's own bus timeout.
             if let Err(e) = child.wait() {
                 tracing::warn!("Error waiting for DISPLAY import: {e}");
             }

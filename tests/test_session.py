@@ -37,7 +37,7 @@ def live(mod):
 class Shortcuts(unittest.TestCase):
     def test_no_shortcut_is_tied_to_alt(self):
         config = tomllib.loads((REPO/'config/asciiwm.toml').read_text())
-        self.assertNotIn('mod_key', config)  # the compositor picks it: Alt in a window, Super otherwise
+        self.assertNotIn('mod_key', config)
         keys = [*config['keybindings'], *config['mouse']['anywhere']]
         self.assertEqual([k for k in keys if 'alt' in k], [])
         self.assertGreater(sum(k.startswith('mod+') for k in keys), 50)
@@ -54,7 +54,7 @@ class Shortcuts(unittest.TestCase):
         for backend, want in (('udev', True), ('winit', False)):
             with sp.Popen([sys.executable, '-c', 'print(flush=True); input()', '--backend', backend, '--config', 'x'],
                           stdin=sp.PIPE, stdout=sp.PIPE) as p:
-                p.stdout.readline()  # it runs, so its command line is there
+                p.stdout.readline()
                 self.assertEqual(dl.is_session(p.pid), want)
                 p.communicate(b'\n')
         with patch.object(dl, 'ipc_socket', return_value=None):

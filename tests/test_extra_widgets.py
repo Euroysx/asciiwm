@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 import awmlib as dl
 from widgets.desktop_data import duration, matches
 from widgets.extra_models import Watch, calculate, city_times, elapsed_text
-from widget_tools import WIDGET_TITLES  # last: it puts an installed copy first on the path
+from widget_tools import WIDGET_TITLES
 
 
 class ExtraWidgets(unittest.TestCase):

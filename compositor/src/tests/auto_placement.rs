@@ -1,9 +1,3 @@
-//! `placement = "auto"` anchor selection: which element a new window docks
-//! against when the focused window can't serve as the anchor, and when it stays
-//! centered instead. Every scenario runs at zoom 1 with the camera at the canvas
-//! origin, so a 1920×1080 output puts the viewport center at canvas (960, 540)
-//! and canvas coordinates read straight off the screen.
-
 use asciiwm::canvas::CanvasLoc;
 use asciiwm::layout::cluster::adjacent_side;
 use smithay::desktop::Window;
@@ -14,8 +8,6 @@ use crate::state::{MapPending, StageWindow, SuspendedId};
 use super::client::ClientId;
 use super::{Fixture, config, map_window, window_by_app_id};
 
-/// Park the camera at `(x, y)` with zoom 1 — the compositor camera and the
-/// active output's viewport in step, the way a settled navigation leaves them.
 fn view_at(f: &mut Fixture, x: f64, y: f64) {
     f.state().set_camera(Point::from((x, y)));
     f.state().with_output_state(|os| {
@@ -28,16 +20,11 @@ fn origin_view(f: &mut Fixture) {
     view_at(f, 0.0, 0.0);
 }
 
-/// The 200×200 client whose placement every scenario asks about, mapped like a
-/// freshly opened app.
 fn map_placing(f: &mut Fixture, id: ClientId) -> Window {
     map_window(f, id, "placing", (200, 200));
     window_by_app_id(f, "placing").unwrap()
 }
 
-/// Where auto placement spawns `placing`, given the focus `snapshot` production
-/// captures when the toplevel appears. `None` means the caller falls back to
-/// the viewport center.
 fn auto_pos(f: &mut Fixture, placing: &Window, snapshot: Option<StageWindow>) -> Option<CanvasLoc> {
     let chrome = f
         .state()
@@ -46,9 +33,6 @@ fn auto_pos(f: &mut Fixture, placing: &Window, snapshot: Option<StageWindow>) ->
         .auto_placement_pos(placing, snapshot.as_ref(), Size::from((200, 200)), chrome)
 }
 
-/// Seat `placing` at `pos` and report whether it lands docked gap-adjacent to
-/// `other` without overlapping it — what "auto-placed beside that element"
-/// looks like on the canvas.
 fn docks_against(f: &mut Fixture, placing: &Window, pos: CanvasLoc, other: &StageWindow) -> bool {
     f.state()
         .map_window(StageWindow::Client(placing.clone()), pos, true);
@@ -65,8 +49,6 @@ fn docks_against(f: &mut Fixture, placing: &Window, pos: CanvasLoc, other: &Stag
     adjacent_side(&new, &other, gap).is_some() && !overlaps
 }
 
-/// A stand-in — the element a restored session leaves on screen before its app
-/// is relaunched.
 fn stand_in(f: &mut Fixture, id: u64, pos: (i32, i32), size: (i32, i32)) -> SuspendedId {
     f.state()
         .insert_suspended_for_test(id, pos, Size::from(size), "s", "S")
@@ -76,9 +58,6 @@ fn element(f: &mut Fixture, sid: SuspendedId) -> StageWindow {
     StageWindow::Suspended(f.state().find_suspended(sid).unwrap())
 }
 
-/// Restore-shaped: stand-ins are on screen and nothing holds focus. The new
-/// window joins the cluster the user is looking at instead of landing on the
-/// bare viewport center.
 #[test]
 fn elements_in_view_anchor_a_new_window_with_no_focus() {
     let mut f = Fixture::new();
@@ -107,9 +86,6 @@ fn elements_in_view_anchor_a_new_window_with_no_focus() {
     f.state().dismiss_suspended(far);
 }
 
-/// The window being placed is already on the stage at the viewport center, so
-/// it out-scores every real candidate by distance. Anchoring it against itself
-/// finds no slot, silently reverting the whole fallback to centered placement.
 #[test]
 fn the_window_being_placed_is_never_its_own_anchor() {
     let mut f = Fixture::new();
@@ -118,9 +94,7 @@ fn the_window_being_placed_is_never_its_own_anchor() {
     let placing = map_placing(&mut f, id);
     origin_view(&mut f);
 
-    // The only real candidate sits well off to the side…
     let side = stand_in(&mut f, 1, (300, 200), (200, 200));
-    // …while the window being placed straddles the viewport center.
     f.state()
         .map_window(StageWindow::Client(placing.clone()), (860, 440), true);
 
@@ -135,10 +109,6 @@ fn the_window_being_placed_is_never_its_own_anchor() {
     f.state().dismiss_suspended(side);
 }
 
-/// A window rule with `size` re-defers a fresh toplevel's positioning by a
-/// client roundtrip, leaving it parked on the viewport-center seed with real,
-/// fully-visible geometry — a rect it is about to leave, at distance 0 from the
-/// center. Two apps launched together must not dock against that phantom.
 #[test]
 fn a_window_still_awaiting_placement_is_never_an_anchor() {
     let mut f = Fixture::new();
@@ -149,8 +119,6 @@ fn a_window_still_awaiting_placement_is_never_an_anchor() {
     let placing = map_placing(&mut f, id);
     origin_view(&mut f);
 
-    // Exactly where `new_toplevel` seeds a toplevel, and still awaiting the
-    // commit that will move it to its real spot.
     f.state()
         .map_window(StageWindow::Client(seeded.clone()), (960, 540), true);
     f.state()
@@ -169,8 +137,6 @@ fn a_window_still_awaiting_placement_is_never_an_anchor() {
     f.state().dismiss_suspended(side);
 }
 
-/// Clicking bare canvas is a deliberate blank slate: the next window opens
-/// centered even though an element is in view and would otherwise anchor it.
 #[test]
 fn clearing_focus_on_empty_canvas_keeps_the_new_window_centered() {
     let mut f = Fixture::new();
@@ -191,8 +157,6 @@ fn clearing_focus_on_empty_canvas_keeps_the_new_window_centered() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Panned onto genuinely empty canvas: an element is still technically on
-/// screen, but too little of it to count as the cluster being worked on.
 #[test]
 fn elements_panned_nearly_out_of_view_keep_the_new_window_centered() {
     let mut f = Fixture::new();
@@ -201,8 +165,6 @@ fn elements_panned_nearly_out_of_view_keep_the_new_window_centered() {
     let placing = map_placing(&mut f, id);
 
     let sid = stand_in(&mut f, 1, (600, 400), (200, 200));
-    // Only a 20px strip of the 200px-wide stand-in is left on screen — 10%,
-    // under the third the anchor fallback demands.
     view_at(&mut f, 780.0, 400.0);
     let elem = element(&mut f, sid);
     assert!(
@@ -219,8 +181,6 @@ fn elements_panned_nearly_out_of_view_keep_the_new_window_centered() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A bookmark jump leaves the focused window far off screen. Focus never
-/// changed, but the anchor is unusable, so the placement follows the view.
 #[test]
 fn an_off_screen_anchor_hands_off_to_the_element_in_view() {
     let mut f = Fixture::new();
@@ -254,9 +214,6 @@ fn an_off_screen_anchor_hands_off_to_the_element_in_view() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Proximity is measured to the nearest point of an element, not its center: a
-/// large element the viewport center sits inside beats a small one off to the
-/// side whose center is nearer.
 #[test]
 fn an_element_under_the_viewport_center_beats_a_nearer_center_off_to_the_side() {
     let mut f = Fixture::new();
@@ -265,9 +222,7 @@ fn an_element_under_the_viewport_center_beats_a_nearer_center_off_to_the_side() 
     let placing = map_placing(&mut f, id);
     origin_view(&mut f);
 
-    // Spans the viewport center, but its own center is ~649px away.
     let under = stand_in(&mut f, 1, (900, 500), (1200, 800));
-    // Sits clear of the center, but its center is only ~269px away.
     let beside = stand_in(&mut f, 2, (1100, 300), (100, 100));
 
     let pos = auto_pos(&mut f, &placing, None).expect("an element in view anchors the placement");
@@ -286,9 +241,6 @@ fn an_element_under_the_viewport_center_beats_a_nearer_center_off_to_the_side() 
     f.state().dismiss_suspended(beside);
 }
 
-/// Two overlapping windows both contain the viewport center, so proximity
-/// can't separate them. The one on top — what the user is actually looking at —
-/// anchors the placement, and raising the other one moves the anchor with it.
 #[test]
 fn the_top_most_of_two_overlapping_elements_anchors_the_placement() {
     let mut f = Fixture::new();
@@ -301,7 +253,6 @@ fn the_top_most_of_two_overlapping_elements_anchors_the_placement() {
     let placing = map_placing(&mut f, id);
     origin_view(&mut f);
 
-    // Both straddle the viewport center; `upper` is mapped over `lower`.
     f.state()
         .map_window(StageWindow::Client(lower.clone()), (160, 440), true);
     f.state()
@@ -329,8 +280,6 @@ fn the_top_most_of_two_overlapping_elements_anchors_the_placement() {
     );
 }
 
-/// Visibility is judged on the output the camera and viewport center belong to:
-/// an element on screen elsewhere is not the cluster being worked in.
 #[test]
 fn an_element_visible_only_on_another_output_is_not_an_anchor() {
     let mut f = Fixture::new();
@@ -338,7 +287,6 @@ fn an_element_visible_only_on_another_output_is_not_an_anchor() {
     let out2 = f.add_output(2, (1920, 1080));
     let id = f.add_client();
     let placing = map_placing(&mut f, id);
-    // The first output is the active one; park the second's camera to its right.
     origin_view(&mut f);
     {
         let mut os = crate::state::output_state(&out2);
@@ -361,9 +309,6 @@ fn an_element_visible_only_on_another_output_is_not_an_anchor() {
     f.state().dismiss_suspended(sid);
 }
 
-/// Widgets, screen-pinned windows, and fullscreen windows are not canvas
-/// windows: none of them anchors a placement, even sitting under the viewport
-/// center, so the eligible element off to the side wins.
 #[test]
 fn widget_pinned_and_fullscreen_elements_are_never_anchors() {
     let mut f = Fixture::with_config(config(
@@ -392,7 +337,6 @@ pinned_to_screen = true
     assert!(f.state().is_window_fullscreen(&fs));
     assert!(f.state().is_pinned(&pinned));
 
-    // Fullscreen owns the camera while it lasts; settle the view afterwards.
     origin_view(&mut f);
     f.state()
         .map_window(StageWindow::Client(widget.clone()), (860, 440), true);
@@ -409,9 +353,6 @@ pinned_to_screen = true
     f.state().dismiss_suspended(eligible);
 }
 
-/// The blank slate is set by the empty-canvas click alone and lifted by the
-/// next focus write, so incidental focus loss never disables the fallback and a
-/// deliberate one never outlives the user's next move.
 #[test]
 fn focus_writes_clear_the_empty_canvas_suppression() {
     let mut f = Fixture::new();
@@ -425,7 +366,6 @@ fn focus_writes_clear_the_empty_canvas_suppression() {
         .map_window(StageWindow::Client(away.clone()), (6000, 6000), true);
     let sid = stand_in(&mut f, 1, (600, 400), (200, 200));
 
-    // Losing focus incidentally — a window closed, say — is not a blank slate.
     let serial = SERIAL_COUNTER.next_serial();
     f.state().set_window_focus(None, serial);
     assert!(
@@ -440,7 +380,6 @@ fn focus_writes_clear_the_empty_canvas_suppression() {
         "the empty-canvas click centers the next window"
     );
 
-    // Focusing anything lifts it, even a window that can't anchor on its own.
     let serial = SERIAL_COUNTER.next_serial();
     f.state().raise_and_focus(&away, serial);
     let snapshot = f.state().focused_anchor_element();
@@ -452,8 +391,6 @@ fn focus_writes_clear_the_empty_canvas_suppression() {
     f.state().dismiss_suspended(sid);
 }
 
-/// The unchanged path: a focused window on screen still anchors the placement
-/// itself, docked on the edge facing the viewport center.
 #[test]
 fn a_visible_focused_anchor_keeps_the_new_window_beside_itself() {
     let mut f = Fixture::new();
@@ -470,10 +407,6 @@ fn a_visible_focused_anchor_keeps_the_new_window_beside_itself() {
     f.state().raise_and_focus(&anchor, serial);
     let snapshot = f.state().focused_anchor_element();
 
-    // CSD, so frame == content: the anchor spans x[100,500], y[200,500]. The
-    // viewport center (960, 540) lies to its right, so the newcomer takes that
-    // edge across the 12px snap gap (x = 500 + 12), centered on the anchor's
-    // 300px height (y = 350 - 200/2).
     assert_eq!(
         auto_pos(&mut f, &placing, snapshot),
         Some(CanvasLoc::from((512, 250)))

@@ -1,5 +1,4 @@
 #!/bin/bash
-# Unwire only the chosen install. Keep profiles and configuration recoverable.
 set -euo pipefail
 die(){ printf '%s\n' "$*" >&2; exit 1; }
 base=${XDG_DATA_HOME:-$HOME/.local/share}
@@ -44,7 +43,6 @@ if ((hypr)); then
   link=$HOME/.local/bin/awmfetch
   if [[ -L $link && $(readlink "$link") == "$root/awmfetch" ]]; then rm -- "$link"; fi
 fi
-# First what needs root: when that is refused, everything stays as it is.
 if ((!hypr)); then "$(dirname "${BASH_SOURCE[0]}")/lib/login.sh" remove "$root" || die 'The entry on the login screen is still there, so nothing was removed.'; fi
 backup=$(mktemp -d "$root.removed.XXXXXXXX")
 mv -T -- "$root" "$backup/install"

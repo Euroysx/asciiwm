@@ -17,7 +17,7 @@ in {
     fonts.packages = cfg.package.fonts;
     hardware.graphics.enable = lib.mkDefault true;
     security.polkit.enable = lib.mkDefault true;
-    security.pam.services.awm-lock = { };  # without it no password opens the lock screen
+    security.pam.services.awm-lock = { };
     xdg.portal = {
       enable = lib.mkDefault true;
       extraPortals = [ pkgs.xdg-desktop-portal-gtk pkgs.xdg-desktop-portal-wlr ];

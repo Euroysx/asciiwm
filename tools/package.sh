@@ -1,7 +1,4 @@
 #!/bin/bash
-# Build the package of the distribution this runs on: .deb, .rpm, .apk or .xbps.
-# Runs as root in a throwaway container:
-#   docker run --rm -e CI=1 -v "$PWD:/src:ro" -v "$PWD/out:/out" debian:trixie bash /src/tools/package.sh /out
 set -euo pipefail
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 out=${1:?folder for the package}
@@ -12,7 +9,6 @@ url=https://github.com/Euroysx/asciiwm
 about='Infinite canvas Wayland compositor drawn in characters'
 longer='AsciiWm runs in a window of the desktop you have, or as the window manager itself. Its scenes, bar, cards and title bars are drawn with characters.'
 
-# What it needs to run, beyond the libraries that the package tools find by themselves.
 manager=$("$src/lib/deps.sh" command); manager=${manager%% *}
 case $manager in
   apt-get)
@@ -21,7 +17,6 @@ case $manager in
       libgtk4-layer-shell0 libegl1 libgles2 libgl1-mesa-dri libwayland-egl1 libwayland-cursor0 libxkbcommon0 dbus-daemon dbus-bin wl-clipboard fuzzel foot
       libnotify-bin fonts-dejavu-core grim tzdata)
     extra=(swayidle ffmpeg wireplumber brightnessctl playerctl)
-    # Ubuntu 24.04 has no gtk4-layer-shell: the package brings it along, under the names of the real ones.
     ours=''
     if [[ $(. /etc/os-release; echo "${UBUNTU_CODENAME:-}") == noble ]]; then
       ours='libgtk4-layer-shell0, gir1.2-gtk4layershell-1.0'
@@ -53,7 +48,7 @@ case $manager in
   *) echo "No package format for $manager here. Arch has the AUR." >&2; exit 1 ;;
 esac
 
-for try in 1 2 3 4; do  # a mirror can be half way through an update
+for try in 1 2 3 4; do
   if "$src/lib/deps.sh" install </dev/null; then break; fi
   [[ $try != 4 ]] || exit 1
   sleep $((try * 30))
@@ -61,12 +56,11 @@ done
 case $manager in
   apt-get) apt-get install -y --no-install-recommends "${tools[@]}" ;;
   dnf) dnf install -y "${tools[@]}" ;;
-  zypper) zypper --non-interactive install --no-recommends --force-resolution "${tools[@]}" ;;  # its container has another awk
+  zypper) zypper --non-interactive install --no-recommends --force-resolution "${tools[@]}" ;;
   apk) apk add "${tools[@]}" ;;
   xbps-install) xbps-install -y "${tools[@]}" ;;
 esac
 
-# The build itself never runs as root.
 if command -v useradd >/dev/null; then useradd -m you; else adduser -D you; fi
 work=/home/you
 cp -R "$src" $work/src
@@ -84,7 +78,7 @@ dest=$work/dest
 chown -R root:root $dest
 chmod -R u=rwX,go=rX $dest
 programs=("$dest"/usr/lib/asciiwm/prebuilt/{asciiwm,eye-render,awm-lock,awm-login,bar-strip.so})
-docs(){ # docs FOLDER
+docs(){
   install -Dm644 -t "$dest$1" "$src/README.md" "$src/CHANGELOG.md" "$src/docs/GUIDE.md" "$src/NOTICE" "$src/LICENSE"
 }
 . /etc/os-release

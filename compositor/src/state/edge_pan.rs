@@ -1,12 +1,3 @@
-//! Edge-pan arming: which output edges the pointer is pushing against and how
-//! fast the camera should follow. Only the request is recorded here; the
-//! animation tick in `viewport_animation.rs` applies it.
-//!
-//! An edge that physically touches another monitor is held back by
-//! `edge_pan_latency_ms`, so a pointer heading for the next screen crosses to
-//! it instead of dragging the canvas along. Components not facing a monitor
-//! stay immediate, including at a mixed inner/outer corner.
-
 use std::time::{Duration, Instant};
 
 use smithay::output::Output;
@@ -20,9 +11,6 @@ pub(crate) struct EdgePanDelay {
     pub(crate) entered_at: Instant,
 }
 
-/// The edge-pan curve window drags and the bare cursor share: eases in from 0
-/// at the zone's inner boundary to `speed_max` at the edge of `area`. `None`
-/// outside the zone, and for a zone that is not positive and finite.
 pub(crate) fn edge_pan_velocity(
     screen_pos: Point<f64, Logical>,
     area: Rectangle<f64, Logical>,
@@ -30,8 +18,6 @@ pub(crate) fn edge_pan_velocity(
     speed_min: f64,
     speed_max: f64,
 ) -> Option<Point<f64, Logical>> {
-    // Depths divide by the zone: 0 or infinite yields NaN, which nothing
-    // downstream filters.
     if zone <= 0.0 || !zone.is_finite() {
         return None;
     }
@@ -64,8 +50,6 @@ pub(crate) fn edge_pan_velocity(
         vy += speed * ((zone - dist_bottom) / zone);
     }
 
-    // Caps a deep corner at `speed`; below ~0.71 depth on both axes the pushes
-    // stay under the cap, so a shallow corner runs up to √2 faster than an edge.
     let len = (vx * vx + vy * vy).sqrt();
     if len > speed {
         vx = vx / len * speed;
@@ -75,11 +59,6 @@ pub(crate) fn edge_pan_velocity(
     Some(Point::from((vx, vy)))
 }
 
-/// Edge-pan velocity for the bare cursor across `zone` px of the *usable* area,
-/// which keeps the zone reachable below a bar taller than `zone`. A side shared
-/// with `output` takes the window drag's ramp; a side with a bar pans at flat
-/// `speed_max`, since the cursor cannot push against a bar. `None` outside the
-/// usable area or the zone.
 pub(crate) fn cursor_edge_pan_velocity(
     screen_pos: Point<f64, Logical>,
     output: Size<i32, Logical>,
@@ -88,8 +67,6 @@ pub(crate) fn cursor_edge_pan_velocity(
     speed_min: f64,
     speed_max: f64,
 ) -> Option<Point<f64, Logical>> {
-    // The bar bands compare against the zone directly: an infinite one would
-    // pan everywhere.
     if zone <= 0.0 || !zone.is_finite() {
         return None;
     }
@@ -103,9 +80,6 @@ pub(crate) fn cursor_edge_pan_velocity(
     let usable_right = usable.loc.x + usable.size.w;
     let usable_bottom = usable.loc.y + usable.size.h;
 
-    // Over a bar's reserved space the distances go negative and would read as
-    // "even deeper in the zone". A far bar's space starts on the usable edge
-    // itself.
     let past_right = if bar_right {
         screen_pos.x >= usable_right
     } else {
@@ -120,10 +94,6 @@ pub(crate) fn cursor_edge_pan_velocity(
         return None;
     }
 
-    // The pointer stops on the output's last pixel, one short of the far edge,
-    // so measure a bare right or bottom edge to that pixel or a cursor pushed
-    // against it never reaches the ramp's top. On a bar's side the ramp's edge
-    // sits a zone further out, so only the flat band below acts there.
     let ramp_area = Rectangle::from_extremities(
         (
             if bar_left {
@@ -150,9 +120,6 @@ pub(crate) fn cursor_edge_pan_velocity(
             },
         ),
     );
-    // At a fractional scale the pointer can rest a column past the last pixel
-    // the layer map counts; measured from there, a tiny zone would push the
-    // ramp's depth to infinity.
     let ramp_pos = Point::from((
         screen_pos
             .x
@@ -180,7 +147,6 @@ pub(crate) fn cursor_edge_pan_velocity(
         return ramp;
     }
 
-    // Where a bar's band meets another band the two add up past the cap.
     let v = ramp.unwrap_or_default() + flat;
     let len = v.x.hypot(v.y);
     if len > speed_max {
@@ -189,9 +155,6 @@ pub(crate) fn cursor_edge_pan_velocity(
     Some(v)
 }
 
-/// The output size the layer map arranges bars in: it rounds the logical size
-/// where `output_logical_size` rounds up, so at a fractional scale a bare edge
-/// would look 1 px inset against the latter.
 pub(crate) fn layer_map_output_size(output: &Output) -> Size<i32, Logical> {
     output
         .current_mode()
@@ -212,8 +175,6 @@ impl AsciiWm {
     const EDGE_TOP: u8 = 1 << 2;
     const EDGE_BOTTOM: u8 = 1 << 3;
 
-    /// Arm edge-pan from a screen-local pointer position. The animation tick
-    /// applies monitor-boundary latency; callers only describe pointer intent.
     pub(crate) fn update_edge_pan_request(
         &self,
         output: &Output,
@@ -235,9 +196,6 @@ impl AsciiWm {
         os.edge_pan_delay = None;
     }
 
-    /// Edges of `output` that physically touch another output in layout space.
-    /// A positive overlap is required, so monitors meeting only at a corner do
-    /// not delay either edge.
     fn monitor_facing_edges_at(&self, output: &Output, screen_pos: Point<f64, Logical>) -> u8 {
         let os = output_state(output);
         let loc = os.layout_position;
@@ -255,9 +213,6 @@ impl AsciiWm {
         edges
     }
 
-    /// Shared sides at one point on `loc`/`size`. Half-open spans match the
-    /// layout's rectangle containment rule and make a point where two monitor
-    /// segments meet belong to exactly one of them.
     fn shared_edges_at(
         loc: Point<i32, Logical>,
         size: Size<i32, Logical>,
@@ -265,8 +220,6 @@ impl AsciiWm {
         other_loc: Point<i32, Logical>,
         other_size: Size<i32, Logical>,
     ) -> u8 {
-        // Promote before adding sizes: fixed output positions are user input,
-        // and a valid i32 position near either extreme must not overflow.
         let left = i64::from(loc.x);
         let right = left + i64::from(size.w);
         let top = i64::from(loc.y);
@@ -298,13 +251,6 @@ impl AsciiWm {
         edges
     }
 
-    /// Resolve monitor-boundary latency on the frame tick. Non-monitor-facing
-    /// components remain immediate, including at mixed inner/outer corners.
-    ///
-    /// A fullscreen output has no effective velocity: its camera is locked
-    /// (see `set_camera_on`), and the caller's compensating pointer warp
-    /// would otherwise walk the cursor off the parked window. The request
-    /// stays armed and resumes once fullscreen exits.
     pub(super) fn effective_edge_pan_velocity(
         &self,
         output: &Output,
@@ -315,12 +261,6 @@ impl AsciiWm {
         let requested = os.edge_pan_velocity?;
         let screen_pos = os.edge_pan_screen_pos?;
         drop(os);
-        // Below the arming check, which is the common case and free: the
-        // fullscreen lookup allocates the output name, and every output would pay
-        // it every frame if it ran first. `edge_pan_delay` is left as it stands —
-        // an armed delay keeps its `entered_at` frozen across the whole
-        // fullscreen session, so a monitor-facing edge held throughout is already
-        // past its latency when the exit lets the pan resume.
         if self.is_output_fullscreen(output) {
             return None;
         }
@@ -402,7 +342,6 @@ mod tests {
         );
     }
 
-    /// Closed form for a single edge at depth `t` into the zone.
     fn single_edge(t: f64) -> f64 {
         t * (MIN + (MAX - MIN) * t * t)
     }
@@ -454,12 +393,8 @@ mod tests {
         }
     }
 
-    /// Usable area, cursor position, pan direction.
     type BesideBar = (Rectangle<i32, Logical>, (f64, f64), (f64, f64));
 
-    /// A bar on the top, left, right and bottom in turn: the usable area beside
-    /// it, the cursor `dist` px from the bar halfway along it (negative is over
-    /// the bar), and the direction the camera pans there.
     fn beside_each_bar(dist: f64) -> [BesideBar; 4] {
         [
             (
@@ -527,7 +462,6 @@ mod tests {
         let half = single_edge(0.5);
         for (usable, _, bar_direction) in beside_each_bar(0.0) {
             let (left, top) = (usable.loc.x as f64, usable.loc.y as f64);
-            // Bare far edges measure to the last pixel.
             let right = left + usable.size.w as f64 - 1.0;
             let bottom = top + usable.size.h as f64 - 1.0;
             let (mid_x, mid_y) = ((left + right) / 2.0, (top + bottom) / 2.0);
@@ -550,22 +484,17 @@ mod tests {
         }
     }
 
-    /// A top bar beside a bare left edge: the bar's axis is flat, the bare one
-    /// ramps, and the sum is held to `speed_max`.
     #[test]
     fn cursor_pan_in_a_corner_between_a_bar_and_a_bare_edge() {
         let usable = Rectangle::new((0, 40).into(), (1000, 760).into());
         let diagonal = MAX / 2f64.sqrt();
 
-        // Against the bare edge both axes ask for full speed; the cap leaves the
-        // same diagonal as a corner between two bars.
         assert_velocity(
             velocity_at(usable, 0.0, 90.0),
             (-diagonal, -diagonal),
             "pushed against the bare edge",
         );
 
-        // Halfway into the bare zone the bar's axis leads.
         let half = single_edge(0.5);
         let scale = MAX / half.hypot(MAX);
         assert_velocity(
@@ -574,7 +503,6 @@ mod tests {
             "halfway into the bare zone",
         );
 
-        // Just outside the bare zone only the bar's band pans.
         assert_velocity(
             velocity_at(usable, ZONE + 0.01, 90.0),
             (0.0, -MAX),
@@ -628,7 +556,6 @@ mod tests {
         assert_eq!(v, None);
     }
 
-    /// No bar, then a bar on the top, left, right and bottom in turn.
     fn usable_areas() -> [Rectangle<i32, Logical>; 5] {
         [
             usable(),
@@ -669,8 +596,6 @@ mod tests {
 
     #[test]
     fn cursor_pan_with_a_zero_zone_never_pans() {
-        // Inside the usable area by the rejection's count, yet 1 px past the
-        // last pixel the ramp measures to.
         let v = cursor_edge_pan_velocity(
             Point::from((1000.0, 400.0)),
             output(),
@@ -682,9 +607,6 @@ mod tests {
         assert_eq!(v, None);
     }
 
-    /// 1 px past the last pixel the ramp measures to, where a fractional scale
-    /// lets the pointer rest: the depth there must not divide by a subnormal
-    /// zone into infinity.
     #[test]
     fn cursor_pan_with_a_tiny_zone_past_the_last_pixel_is_speed_max_not_nan() {
         let v = cursor_edge_pan_velocity(
@@ -698,8 +620,6 @@ mod tests {
         assert_velocity(v, (MAX, 0.0), "tiny zone");
     }
 
-    /// With no bar the bare cursor is the window drag's curve measured to the
-    /// last pixel, even with a `speed_min` above `speed_max`.
     #[test]
     fn cursor_pan_without_a_bar_is_the_drags_curve() {
         let reachable = Rectangle::from_size((999.0, 799.0).into());

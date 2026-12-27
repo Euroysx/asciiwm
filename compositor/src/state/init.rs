@@ -1,6 +1,3 @@
-//! Compositor state constructor. Wires every smithay protocol state,
-//! creates the seat, and initializes all runtime bookkeeping fields.
-
 mod system_keyboard;
 
 use crate::input::PointerDevices;
@@ -58,10 +55,6 @@ use super::{
     TapTracker, client_is_unrestricted,
 };
 
-/// Asks systemd-localed for the keyboard layout. Private to start-up: it blocks
-/// for up to two seconds, and must run before SIGCHLD is ignored, after which
-/// the child could not be waited on. A late or broken answer is a warning only
-/// for a config that leaves the layout to the system.
 fn ask_system(config: &asciiwm::config::Config) -> Option<asciiwm::config::KeyboardLayout> {
     let args = [
         "--system",
@@ -82,8 +75,6 @@ fn ask_system(config: &asciiwm::config::Config) -> Option<asciiwm::config::Keybo
     )
 }
 
-/// `layout` as the seat keyboard takes it; a bad keymap for a NUL in a field,
-/// on which xkbcommon's wrapper panics.
 pub(super) fn xkb_config(
     layout: &asciiwm::config::KeyboardLayout,
 ) -> Result<XkbConfig<'_>, smithay::input::keyboard::Error> {
@@ -107,7 +98,6 @@ impl AsciiWm {
         nested: bool,
     ) -> Self {
         let config = asciiwm::config::Config::load_collect(nested);
-        // Asked even for a config with its own layout: a reload may drop it.
         let system_keyboard = ask_system(&config.0);
         Self::new_with_config(
             dh,
@@ -119,10 +109,6 @@ impl AsciiWm {
         )
     }
 
-    /// Construct with an explicit config tuple instead of reading the user's
-    /// `config.toml`, and the system's keyboard layout instead of asking for it.
-    /// The seam the in-process test harness builds on: it feeds a parsed config
-    /// so a live session's real config file never touches a test.
     pub fn new_with_config(
         dh: DisplayHandle,
         loop_handle: LoopHandle<'static, AsciiWm>,
@@ -131,11 +117,6 @@ impl AsciiWm {
         system_keyboard: Option<asciiwm::config::KeyboardLayout>,
         nested: bool,
     ) -> Self {
-        // Scan system fonts off-thread so the first SSD title bar doesn't block
-        // the event loop on a cold ~1s `FontSystem::new()`. The scan pings the
-        // loop on completion to mark outputs dirty: udev renders are VBlank-gated,
-        // so a bar drawn textless during the scan would otherwise stay blank
-        // until some unrelated frame.
         let (font_ping, font_ping_source) = make_ping().expect("create font-ready ping");
         loop_handle
             .insert_source(font_ping_source, |_, _, data: &mut AsciiWm| {
@@ -152,9 +133,6 @@ impl AsciiWm {
                 xdg_toplevel::WmCapabilities::Maximize,
             ],
         );
-        // wl_shm advertises Argb8888 + Xrgb8888 unconditionally; extra formats
-        // here are needed by smithay-client-toolkit-based clients (xdph-cosmic,
-        // sctk apps) that allocate buffers in renderer-native layouts.
         let shm_state = ShmState::new::<Self>(
             &dh,
             vec![
@@ -194,7 +172,7 @@ impl AsciiWm {
             VirtualKeyboardManagerState::new::<Self, _>(&dh, client_is_unrestricted);
         let idle_inhibit_state = IdleInhibitManagerState::new::<Self>(&dh);
         let idle_notifier_state = IdleNotifierState::new(&dh, loop_handle.clone());
-        let presentation_state = PresentationState::new::<Self>(&dh, 1); // CLOCK_MONOTONIC
+        let presentation_state = PresentationState::new::<Self>(&dh, 1);
         let decoration_state = XdgDecorationState::new::<Self>(&dh);
         let layer_shell_state =
             WlrLayerShellState::new_with_filter::<Self, _>(&dh, client_is_unrestricted);
@@ -283,7 +261,6 @@ impl AsciiWm {
             .and_then(|xkb| seat.add_keyboard(xkb, config.repeat_delay, config.repeat_rate));
         let keyboard = match added {
             Ok(keyboard) => {
-                // Only once xkb took the layout: a rejected one drops its taps.
                 if let Some((system, adopted)) = system_keyboard.as_ref().zip(adopted.as_ref()) {
                     system_keyboard::log_adopted(system, adopted);
                 }
@@ -304,13 +281,7 @@ impl AsciiWm {
                     "keyboard: invalid layout config — using default (us)".into()
                 };
                 init_errors.insert(ErrorSource::Keyboard, message);
-                // Pin the stored config to the keymap we actually loaded, so
-                // index-by-group readers (`layout --short`) can't report a
-                // rejected code the keymap never compiled.
                 config.use_default_keyboard();
-                // Explicit "us" rather than XkbConfig::default(): an empty layout
-                // defers to XKB_DEFAULT_LAYOUT, which could be the same garbage we
-                // just rejected.
                 let fallback = XkbConfig {
                     layout: "us",
                     ..Default::default()

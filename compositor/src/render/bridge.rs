@@ -11,21 +11,9 @@ use crate::backend::udev::{MultiGpuFrame, MultiGpuRenderer, MultiGpuRendererErro
 use crate::render::renderer::AsGlesFrame;
 
 thread_local! {
-    /// Whether the frame being drawn renders on one GPU and scans out on
-    /// another. A `MultiFrame` cannot tell, so the udev render loop sets this
-    /// together with `frame_is_cross_gpu`.
     pub(crate) static CROSS_GPU_FRAME: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Record damage on a cross-GPU MultiFrame for pixels drawn behind its back.
-///
-/// The MultiFrame's cross-GPU `finish()` only PRIME-copies regions drawn
-/// through its own methods; anything painted via `as_gles_frame()` bypasses
-/// that tracking, so on a secondary-GPU output those pixels would never reach
-/// the scanout buffer (stale trails wherever only bridged elements repaint).
-/// A fully transparent `draw_solid` records the damage without visual effect
-/// (blending stays enabled for non-opaque colors). A frame that renders and
-/// scans out on one GPU copies nothing, so it gets no such draw.
 pub fn record_bridged_damage<'render>(
     frame: &mut MultiGpuFrame<'render, '_, '_>,
     dst: Rectangle<i32, Physical>,
@@ -37,11 +25,6 @@ pub fn record_bridged_damage<'render>(
     frame.draw_solid(dst, damage, Color32F::TRANSPARENT)
 }
 
-// Adapts a Gles-only element (custom shaders, blur texture) to the multi-GPU
-// renderer. These elements are pure effects that always render on the primary
-// GPU, so the multi-GPU draw just bridges to the underlying GlesFrame; the
-// MultiRenderer copies the result to the scanout GPU. Content elements that can
-// be promoted to scanout planes stay generic over the renderer instead.
 #[derive(Debug, Clone)]
 pub struct GlesBridge<E>(pub E);
 
@@ -144,7 +127,6 @@ where
         &self,
         _renderer: &mut MultiGpuRenderer<'render>,
     ) -> Option<UnderlyingStorage<'_>> {
-        // Gles-only effects are not scanout candidates across GPUs.
         None
     }
 }

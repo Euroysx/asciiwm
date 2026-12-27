@@ -61,12 +61,11 @@ class Todo:
             return 0.0
 
     def _save(self):
-        # Keep what was added from outside since the last look, instead of writing over it.
         fresh = [i for i in dl.load_todo() if key(i) not in self.seen | {key(o) for o in self.items}]
         self.items += fresh
         self.seen |= {key(i) for i in self.items}
         dl.save_todo(self.items)
-        self.mtime = 0 if fresh else self._mtime()  # 0: external_check shows them
+        self.mtime = 0 if fresh else self._mtime()
 
     def rebuild(self):
         while True:

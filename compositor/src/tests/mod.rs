@@ -1,15 +1,3 @@
-//! In-process compositor test harness.
-//!
-//! A real [`AsciiWm`](crate::state::AsciiWm) runs on its own headless calloop
-//! loop with no backend (no renderer, no DRM, no sockets). Real wayland test
-//! clients connect over socket pairs, and an outer calloop loop nests both the
-//! server loop and every client loop by their epoll fds, so one
-//! [`Fixture::dispatch`] pumps the whole graph deterministically.
-//!
-//! Every scenario is leak-checked at teardown: [`Fixture`]'s `Drop` tears down
-//! all clients and asserts `debug_counters` return to the construction-time
-//! baseline (opt out with `Fixture::skip_baseline_check`).
-
 mod back_pan;
 mod capture_client;
 mod client;
@@ -195,9 +183,6 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 const TICK: Duration = Duration::from_millis(16);
 const MAX_TICKS: usize = 600;
 
-/// Tick the viewports at a fixed `TICK` until the active output's camera and
-/// zoom flights land. On a fullscreen output they never arrive, so this
-/// settles only because the tick's fullscreen disarm drops them.
 fn settle(f: &mut Fixture) {
     for _ in 0..MAX_TICKS {
         if f.state().camera_target().is_none() && f.state().zoom_target().is_none() {
@@ -208,8 +193,6 @@ fn settle(f: &mut Fixture) {
     panic!("viewport animation did not converge within {MAX_TICKS} ticks");
 }
 
-/// Park the viewport at `camera`/`zoom` with nothing in flight; mapping arms a
-/// navigation that would otherwise make a later settle land elsewhere.
 fn park_view(f: &mut Fixture, camera: Point<f64, Logical>, zoom: f64) {
     f.state().with_output_state(|os| {
         os.camera = camera;
@@ -220,8 +203,6 @@ fn park_view(f: &mut Fixture, camera: Point<f64, Logical>, zoom: f64) {
     });
 }
 
-/// Fails on any warning: a warning means the loader dropped, clamped or ignored
-/// a value, so the test would not run on the config it wrote.
 fn config(toml: &str) -> Config {
     let (config, warnings) = Config::from_toml_collect(toml).unwrap();
     assert!(warnings.is_empty(), "test config warns: {warnings:#?}");
@@ -234,9 +215,6 @@ fn config_helper_panics_on_a_warning() {
     config(r#"mod_key = "hyper""#);
 }
 
-/// A stage position as the integer point most scenarios compare against. They
-/// place windows at whole i32 positions; one that is not panics here rather
-/// than comparing a narrowed value.
 trait PositionOfI32 {
     fn position_of_i32<Q>(&self, window: &Q) -> Option<Point<i32, Logical>>
     where
@@ -261,15 +239,10 @@ impl PositionOfI32 for asciiwm::stage::Stage<crate::state::StageWindow> {
     }
 }
 
-/// Drive real-time ticks until every window animation prunes, panicking on
-/// non-convergence. Only valid for entries that actually settle (position-only,
-/// resolved requests, open) — an entry holding an outstanding request would spin
-/// to the panic, which is the point of `PAST_HOLD` elsewhere.
 fn tick_until_settled(f: &mut Fixture) {
     ticks_to_settle(f);
 }
 
-/// As [`tick_until_settled`], returning how many ticks convergence took.
 fn ticks_to_settle(f: &mut Fixture) -> usize {
     for n in 0..MAX_TICKS {
         if !f.state().window_animations.is_active() {
@@ -280,8 +253,6 @@ fn ticks_to_settle(f: &mut Fixture) -> usize {
     panic!("window animations did not converge within {MAX_TICKS} ticks");
 }
 
-/// Deliver one pointer motion at canvas-space `loc`, routed through whatever
-/// grab is live.
 fn motion(f: &mut Fixture, loc: Point<f64, Logical>) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let event = MotionEvent {
@@ -292,16 +263,12 @@ fn motion(f: &mut Fixture, loc: Point<f64, Logical>) {
     pointer.motion(f.state(), None, &event);
 }
 
-/// Tear the live grab down through its real `unset`, whether or not a physical
-/// button installed it — a gesture drag has no button to release.
 fn end_grab(f: &mut Fixture) {
     let pointer = f.state().seat.get_pointer().unwrap();
     let serial = SERIAL_COUNTER.next_serial();
     pointer.unset_grab(f.state(), serial, InputTime::from_millis(0));
 }
 
-/// Map a toplevel with `app_id`, attach a buffer at `size`, and settle.
-/// Returns the client-side surface for later lookups.
 fn map_window(
     f: &mut Fixture,
     id: client::ClientId,
@@ -322,10 +289,6 @@ fn map_window(
     surface
 }
 
-/// [`map_window`] with a real `wl_shm` texture instead of the 1x1 single-pixel
-/// buffer: `logical_size` is the viewport destination (what the window measures
-/// on the canvas), `texels` the buffer's own grid, and `pixels` its
-/// premultiplied little-endian BGRA bytes.
 fn map_window_shm(
     f: &mut Fixture,
     id: client::ClientId,
@@ -348,9 +311,6 @@ fn map_window_shm(
     surface
 }
 
-/// [`map_window`] for a toplevel that declares size limits, so the compositor
-/// has real client-side bounds to clamp a request against. A zero on either axis
-/// of `min`/`max` means unconstrained, smithay's own convention.
 fn map_window_with_limits(
     f: &mut Fixture,
     id: client::ClientId,
@@ -379,14 +339,10 @@ fn window_position(f: &mut Fixture, window: &Window) -> Point<i32, Logical> {
     f.state().stage.position_of_i32(window).expect("staged")
 }
 
-/// A canvas location from an integer point the test already holds.
 fn canvas_loc(p: Point<i32, Logical>) -> asciiwm::canvas::CanvasLoc {
     asciiwm::canvas::CanvasLoc::from((p.x, p.y))
 }
 
-/// `widget` stacks below `window`, and where the two overlap the hit-test finds
-/// `window`: a widget paints beneath the windows, so it must not take their
-/// input either. `when` names the step in the failure message.
 fn assert_widget_below(f: &mut Fixture, widget: &Window, window: &Window, when: &str) {
     let z = |f: &mut Fixture, w: &Window| {
         f.state()
@@ -427,8 +383,6 @@ fn configure_count(
     f.client(id).window(surface).configures_received.len()
 }
 
-/// The size the client was last asked for. Round-trips first, since the
-/// configure is only queued when the compositor call returns.
 fn last_configured(
     f: &mut Fixture,
     id: client::ClientId,
@@ -444,9 +398,6 @@ fn last_configured(
         .size
 }
 
-/// Adopt the size the compositor most recently configured: set it client-side,
-/// attach a buffer, ack, and settle — the buffer-commit ritual a real client
-/// runs to acknowledge a configure.
 fn adopt_last_configure(
     f: &mut Fixture,
     id: client::ClientId,
@@ -467,8 +418,6 @@ fn adopt_last_configure(
     f.double_roundtrip(id);
 }
 
-/// Ack the configure and commit `size` instead of the one asked for — a
-/// cell-snapping terminal rounding to a whole character cell.
 fn ack_with_size(
     f: &mut Fixture,
     id: client::ClientId,
@@ -483,10 +432,6 @@ fn ack_with_size(
     f.double_roundtrip(id);
 }
 
-/// Ack the configure and commit without taking the size that came with it — a
-/// fixed-size dialog's answer. smithay drops the pending configure at *ack*, so
-/// afterwards the compositor sees no outstanding configure and a committed
-/// geometry that never moved.
 fn ack_but_keep_size(
     f: &mut Fixture,
     id: client::ClientId,
@@ -499,8 +444,6 @@ fn ack_but_keep_size(
     f.double_roundtrip(id);
 }
 
-/// Create an xdg popup on the toplevel backing `parent`, map it (attach a
-/// buffer and ack), and settle. Returns the client-side popup surface.
 fn map_popup(
     f: &mut Fixture,
     id: client::ClientId,
@@ -509,7 +452,6 @@ fn map_popup(
     map_popup_with(f, id, parent, client::PopupProps::default())
 }
 
-/// [`map_popup`] with a custom positioner (see [`client::PopupProps`]).
 fn map_popup_with(
     f: &mut Fixture,
     id: client::ClientId,
@@ -524,8 +466,6 @@ fn map_popup_with(
     settle_popup(f, id, surface)
 }
 
-/// [`map_popup_with`] for a popup parented to a layer surface rather than a
-/// toplevel (`zwlr_layer_surface_v1.get_popup`).
 fn map_layer_popup_with(
     f: &mut Fixture,
     id: client::ClientId,
@@ -540,8 +480,6 @@ fn map_layer_popup_with(
     settle_popup(f, id, surface)
 }
 
-/// Drive a freshly created popup through its map ritual: initial commit,
-/// buffer, ack, settle.
 fn settle_popup(
     f: &mut Fixture,
     id: client::ClientId,
@@ -557,23 +495,16 @@ fn settle_popup(
     surface
 }
 
-/// Number of popups the compositor tracks against `root` (a server-side
-/// toplevel surface).
 fn popups_tracked_on(root: &WlSurface) -> usize {
     smithay::desktop::PopupManager::popups_for_surface(root).count()
 }
 
-/// Server-side surface of the first popup tracked against `root`, captured
-/// while the parent is still alive so it can be looked up after teardown.
 fn first_popup_surface(root: &WlSurface) -> Option<WlSurface> {
     smithay::desktop::PopupManager::popups_for_surface(root)
         .next()
         .map(|(kind, _)| kind.wl_surface().clone())
 }
 
-/// Run `scenario` with every `warn`-or-louder log line captured, and return
-/// them. A spurious warning is a defect in its own right, and some fixes have
-/// no other observable.
 fn warnings_during(scenario: impl FnOnce()) -> String {
     use std::io::Write;
     use std::sync::{Arc, Mutex};
@@ -603,7 +534,6 @@ fn warnings_during(scenario: impl FnOnce()) -> String {
     String::from_utf8_lossy(&captured).into_owned()
 }
 
-/// Server-side surface that currently holds keyboard focus, if any.
 fn keyboard_focus(f: &mut Fixture) -> Option<WlSurface> {
     f.state()
         .seat
@@ -613,7 +543,6 @@ fn keyboard_focus(f: &mut Fixture) -> Option<WlSurface> {
         .map(|t| t.0)
 }
 
-/// Server-side surface that currently holds pointer focus, if any.
 fn pointer_focus(f: &mut Fixture) -> Option<WlSurface> {
     f.state()
         .seat
@@ -623,7 +552,6 @@ fn pointer_focus(f: &mut Fixture) -> Option<WlSurface> {
         .map(|t| t.0)
 }
 
-/// Server-side window matching `app_id` (set client-side before first commit).
 fn window_by_app_id(f: &mut Fixture, app_id: &str) -> Option<Window> {
     f.state()
         .stage
@@ -633,20 +561,15 @@ fn window_by_app_id(f: &mut Fixture, app_id: &str) -> Option<Window> {
         .cloned()
 }
 
-/// The server-side `WlSurface` backing a stage window.
 fn server_surface(window: &Window) -> WlSurface {
     window.wl_surface().unwrap().into_owned()
 }
 
-/// Canvas-space point that maps to output-relative screen position `screen`.
 fn to_canvas(f: &mut Fixture, screen: Point<f64, Logical>) -> Point<f64, Logical> {
     let (camera, zoom) = (f.state().camera(), f.state().zoom());
     asciiwm::canvas::screen_to_canvas(asciiwm::canvas::ScreenPos(screen), camera, zoom).0
 }
 
-/// Register an SSD title bar for `window` alone, as the compositor does on the
-/// first sized commit of a window a `decoration = "server"` rule matches, so the
-/// hit-tests report the window's chrome bands.
 fn give_ssd(f: &mut Fixture, window: &Window) {
     use smithay::reexports::wayland_server::Resource;
     let width = window.geometry().size.w;
@@ -658,9 +581,6 @@ fn give_ssd(f: &mut Fixture, window: &Window) {
         .insert(crate::decorations::DecorationKey::Surface(id), deco);
 }
 
-/// Whether the client's most recent configure carried `Maximized` — what a
-/// client's own restore button keys off. Shared by every resize arm's test, so
-/// the check that keeps the arms in sync isn't itself duplicated.
 fn client_sees_maximized(
     f: &mut Fixture,
     id: client::ClientId,
@@ -676,11 +596,6 @@ fn client_sees_maximized(
         .contains(&wayland_protocols::xdg::shell::client::xdg_toplevel::State::Maximized)
 }
 
-/// Fit `window`, then snap the viewport onto it: the fit only *animates* the
-/// camera, while a resize grab clamps the pointer to the output, so an
-/// un-settled camera would swallow the drag. Returns a grab point 10px inside
-/// the window's right edge — the client hasn't acked the fit size yet, so the
-/// rect to aim at is still the pre-fit one.
 fn fit_and_frame(
     f: &mut Fixture,
     window: &Window,
@@ -709,10 +624,6 @@ fn fit_and_frame(
     ))
 }
 
-/// Put `window` into the fit membership a resize entry has to clear, plus the
-/// client-visible `Maximized` a fit sets — directly, without the camera move and
-/// reposition a real fit action makes, which would shift the very anchors
-/// [`assert_resize_entered`] checks.
 fn seed_fit(f: &mut Fixture, window: &Window) {
     use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 
@@ -724,7 +635,6 @@ fn seed_fit(f: &mut Fixture, window: &Window) {
         .with_pending_state(|s| s.states.set(xdg_toplevel::State::Maximized));
 }
 
-/// [`seed_fit`] for the fill membership, which sets no `Maximized`.
 fn seed_fill(f: &mut Fixture, window: &Window) {
     use asciiwm::canvas::CanvasLoc;
     use asciiwm::layout::snap::SnapRect;
@@ -732,9 +642,6 @@ fn seed_fill(f: &mut Fixture, window: &Window) {
 
     let loc = f.state().stage.position_of_i32(window).expect("staged");
     let size = window.geometry().size;
-    // The viewport rect and its output only matter to the fill-view restore,
-    // which no resize entry point reads — a non-degenerate stand-in, with the
-    // window seeded where it already is.
     let bounds = SnapRect {
         x_low: 0.0,
         x_high: 1920.0,
@@ -755,9 +662,6 @@ fn seed_fill(f: &mut Fixture, window: &Window) {
     );
 }
 
-/// A rect's edges, left/top/right/bottom, compared by bits: plain `==` takes
-/// `-0.0` for `0.0`, and a zero-length translate can flip one, so only the bits
-/// show an unmoved record came back untouched.
 #[derive(Clone, Copy, Debug)]
 struct Edges([f64; 4]);
 
@@ -779,8 +683,6 @@ impl Edges {
     }
 }
 
-/// `window`'s fill record as plain data: `FillSaved` is neither `Clone` nor
-/// `PartialEq`.
 #[derive(Debug, PartialEq)]
 struct FillRecord {
     pre_fill_position: asciiwm::canvas::CanvasLoc,
@@ -803,8 +705,6 @@ impl FillRecord {
         })
     }
 
-    /// The record after a neighbour pushes the window by `d`: the size and
-    /// output stay.
     fn moved_by(&self, d: Point<i32, Logical>) -> Self {
         Self {
             pre_fill_position: self.pre_fill_position + d,
@@ -816,7 +716,6 @@ impl FillRecord {
     }
 }
 
-/// `window`'s fit push as plain data, for the same reason as [`FillRecord`].
 #[derive(Debug, PartialEq)]
 struct FitPushRecord {
     fitted: Edges,
@@ -840,11 +739,6 @@ impl FitPushRecord {
     }
 }
 
-/// Assert the whole invariant a resize entry point establishes: fit and fill
-/// membership gone, the `ResizeState` `handle_resize_commit` repositions from
-/// seeded field for field, and the toplevel told it is resizing and no longer
-/// maximized. Shared by all four entry points, so none can quietly drop a piece
-/// of it. `screen_pos` is `Some` exactly for a screen-pinned resize.
 fn assert_resize_entered(
     f: &mut Fixture,
     window: &Window,
@@ -903,7 +797,6 @@ fn assert_resize_entered(
     );
 }
 
-/// The edge `window` is being resized by, if a resize entry seeded one.
 fn resizing_edge(
     window: &Window,
 ) -> Option<smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge> {
@@ -919,10 +812,6 @@ fn resizing_edge(
     })
 }
 
-/// Install a live client [`ResizeGrab`] over `window`, entering the resize
-/// through the same `begin_client_resize` the real entry points run so
-/// `handle_resize_commit` runs its reposition/settle logic. `start` is the
-/// canvas-space grab origin; the size delta is measured from there.
 fn install_client_resize_grab(
     f: &mut Fixture,
     window: &Window,
@@ -968,8 +857,6 @@ fn install_client_resize_grab(
     pointer.set_grab(f.state(), grab, serial, Focus::Clear);
 }
 
-/// Whether `window`'s toplevel currently carries the xdg `Activated` state
-/// (the "focused window" chrome hint the compositor sets exclusively).
 fn is_activated(window: &Window) -> bool {
     use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
     window
@@ -978,10 +865,6 @@ fn is_activated(window: &Window) -> bool {
         .with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated))
 }
 
-/// Map a top-anchored panel claiming an exclusive zone, shrinking the output's
-/// usable area for real — the layer commit arranges the map, so
-/// `non_exclusive_zone` actually changes (an output mode change alone leaves it
-/// stale).
 fn map_top_panel(f: &mut Fixture, id: client::ClientId, height: u32) {
     let created = f
         .client(id)
@@ -1007,8 +890,6 @@ fn map_top_panel(f: &mut Fixture, id: client::ClientId, height: u32) {
     f.double_roundtrip(id);
 }
 
-/// Map a Top layer with `namespace` at `size` and settle. A `None` anchor
-/// centers it on the output. Returns the client-side surface.
 fn map_top_layer(
     f: &mut Fixture,
     id: client::ClientId,
@@ -1037,8 +918,6 @@ fn map_top_layer(
     surface
 }
 
-/// A layer press delivers a `ScreenSpaceClickGrab`; a `PanGrab` means the
-/// press fell through to the canvas. Pressed, not yet released.
 fn assert_click_grab(f: &mut Fixture, why: &str) {
     let (pan_grab, click_grab) = f
         .state()

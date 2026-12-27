@@ -40,7 +40,6 @@ parser.add_argument("app_id")
 parser.add_argument("command", nargs=argparse.REMAINDER)
 args = parser.parse_args()
 
-# What to restore next time: the focused window, the view, the spot on screen.
 memo_path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), f"asciiwm-summon-{args.app_id}.json")
 try:
     with open(memo_path) as f:
@@ -60,18 +59,14 @@ if here:
     wid = str(here["id"])
     msg("pin", "off", "--id", wid)
     msg("move", str(args.home[0]), str(args.home[1]), "--id", wid)
-    # A pixel of rounding is not a move; only a real one changes the spot.
     spot = memo.get("spot")
     if spot is None or max(abs(a - b) for a, b in zip(spot, here["position"])) > 1:
         memo["spot"] = here["position"]
-    # Focusing a window out of view pans to it, so hand focus back only
-    # while the view is where the window was brought.
     if memo.get("focus") is not None and memo.get("camera") == camera:
         subprocess.run(["asciiwm", "msg", "focus", "--id", str(memo["focus"])], capture_output=True)
 elif away:
     wid = str(away["id"])
     spot = memo.get("spot", [0, 0])
-    # `msg move` takes whole canvas points.
     x, y = round(camera[0] + spot[0] / zoom), round(camera[1] + spot[1] / zoom)
     msg("move", str(x), str(y), "--id", wid)
     msg("pin", "on", "--id", wid)
@@ -80,8 +75,6 @@ elif away:
         memo["focus"] = focused
     memo["camera"] = camera
 elif args.command:
-    # `state` lists a window only once it is placed, so a press while the last
-    # start is still opening would start a second copy.
     started, now = memo.get("started"), time.monotonic()
     if isinstance(started, (int, float)) and 0 <= now - started < 2:
         sys.exit(0)

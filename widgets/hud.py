@@ -48,10 +48,8 @@ lang.follow()
 win = Gtk.Window(title='AsciiWm HUD', decorated=False, resizable=False)
 win.connect('close-request', lambda *_: sys.exit(0))
 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=['card'])
-card.set_size_request(236, -1)  # full width from the start: it is only kept on the screen as it opens
+card.set_size_request(236, -1)
 shown = chars.dressed(card) if ASCII else card
-# In its corner, but clear of a status bar at the right or bottom. The window has to have its size
-# as it opens, so another place for the bar starts this again.
 SIDE, (_, _, right, bottom) = awmlib.bar_side(), awmlib.bar_room()
 shown.set_margin_end(right)
 shown.set_margin_bottom(bottom)

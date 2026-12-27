@@ -39,7 +39,7 @@ def first_run(tmp, binary, log):
         until(lambda: any(n in ('awm-torii',) for n in stage.state()['layers']), 'moving background on first run', 15)
         until(lambda: 'asciiwm-dock' in stage.state()['layers'], 'dock on first run', 15)
         until(lambda: any(w['app_id'] == 'awm-guide' for w in stage.state()['windows']), 'guide on first run', 15)
-        time.sleep(1)  # let them finish drawing before the canvas closes
+        time.sleep(1)
     print('First run: bar, dock, guide and moving background OK')
 
 
@@ -55,14 +55,12 @@ def features(tmp, binary, log):
         stage.msg('zoom', '1')
         home = stage.settle()
 
-        # the canvas runs ahead of its apps, and they do not inherit that
         if resource.getrlimit(resource.RLIMIT_NICE)[0] >= 28:
             app = next(w['pid'] for w in home['windows'] if w['app_id'] == 'demo')
             until(lambda: os.getpriority(os.PRIO_PROCESS, awm.pid) == -8, 'the canvas gets its head start')
             assert os.getpriority(os.PRIO_PROCESS, app) > -8, 'an app inherited the head start'
             print('Priority: canvas ahead, apps normal OK')
 
-        # a tour visits every window and comes home without touching them
         before = {w['id']: (w['position'], w['size'], w['is_focused']) for w in home['windows']}
         tour = sp.Popen([stage.root/'awm', 'tour', '--hold', '.3', '--speed', '1.6'], env=stage.env,
                         stdout=log, stderr=log)
@@ -82,7 +80,6 @@ def features(tmp, binary, log):
         assert before == after, ('the tour changed a window', before, after)
         print('Tour: every window visited, home again, windows untouched OK')
 
-        # moving the view yourself ends it, and running it twice stops it
         for end in ('hand', 'again', 'stop'):
             tour = sp.Popen([stage.root/'awm', 'tour', '--loop'], env=stage.env, stdout=log, stderr=log)
             until(lambda: abs(stage.state()['zoom']-1) > .1, 'tour takes off')
@@ -99,7 +96,6 @@ def features(tmp, binary, log):
             stage.settle()
         print('Tour: your hand, a second press and stop all end it OK')
 
-        # signs
         def signs():
             return {w['title'].removeprefix('AsciiWm sign · '): w for w in stage.state()['windows'] if w['app_id'] == 'awm-sign'}
         stage.awm('sign', 'HOME BASE')
@@ -132,7 +128,6 @@ def features(tmp, binary, log):
         until(lambda: not signs(), 'all signs removed')
         print('Signs: place, drag, restore, fly to, tour stops and remove OK')
 
-        # recorder
         for name in ('film.mp4', 'film.gif'):
             film = tmp/name
             job = sp.Popen([stage.root/'awm', 'record', film, '--fps', '12', '--width', '480'], env=stage.env,

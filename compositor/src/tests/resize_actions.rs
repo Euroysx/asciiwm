@@ -1,8 +1,3 @@
-//! Keyboard resize steps: `grow-window` / `shrink-window` walk the edge their
-//! direction names and hold the opposite one still, on clients and stand-ins
-//! alike — and keep holding it across a held key, whatever the client does with
-//! the sizes it is handed.
-
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Point, SERIAL_COUNTER, Size};
@@ -39,9 +34,6 @@ fn growing_right_holds_the_left_edge() {
     );
 }
 
-/// Stage positions and `to_unit_vec` are both Y-down, so `up` must lift the top
-/// edge — a sign slip here would grow the bottom instead and look identical in
-/// size assertions alone.
 #[test]
 fn growing_up_holds_the_bottom_edge() {
     let mut f = Fixture::new();
@@ -131,9 +123,6 @@ fn a_diagonal_shrink_pulls_both_named_edges_in() {
     );
 }
 
-/// The anchor shift comes off the delta the clamp granted, not the one asked
-/// for: measured against the request, the left edge would run 10px past a size
-/// the client refused to take.
 #[test]
 fn a_partly_granted_grow_shifts_by_the_granted_delta() {
     let mut f = Fixture::new();
@@ -175,7 +164,6 @@ fn a_fully_clamped_grow_is_a_clean_no_op() {
         "a zero-delta step sends no configure at all"
     );
 
-    // The clamp is what silenced the step, not the action being unreachable.
     let client_window = f.client(id).window(&surface);
     client_window.set_max_size(500, 900);
     client_window.commit();
@@ -184,9 +172,6 @@ fn a_fully_clamped_grow_is_a_clean_no_op() {
     assert_eq!(last_configured(&mut f, id, &surface), (420, 300));
 }
 
-/// A client is free to declare a `max_size` its current size already violates —
-/// `fit_window` does not clamp, and clients tighten their limits after mapping.
-/// A step must not answer by resizing the axis it never named.
 #[test]
 fn a_step_leaves_the_axis_it_does_not_name_alone() {
     let mut f = Fixture::new();
@@ -230,14 +215,11 @@ resize_step = 0
     assert_eq!(window_position(&mut f, &window), before);
     assert_eq!(configure_count(&mut f, id, &surface), configures);
 
-    // The step is zero, not the action unreachable.
     f.state().config.resize_step = 20;
     step(&mut f, Action::GrowWindow(Direction::Left));
     assert_eq!(last_configured(&mut f, id, &surface), (420, 300));
 }
 
-/// `non_negative` accepts any non-negative `i32`, so the target size has to
-/// saturate rather than wrap into a negative width.
 #[test]
 fn a_pathological_resize_step_does_not_overflow() {
     let mut f = Fixture::with_config(config(
@@ -255,9 +237,6 @@ resize_step = 2147483647
     assert!(last_configured(&mut f, id, &surface).0 > 400);
 }
 
-/// `left` is the arm that also moves the window: the anchor shift is nearly the
-/// whole `i32` range, and it comes off a canvas coordinate that is already
-/// negative for any window left of the origin.
 #[test]
 fn a_pathological_resize_step_does_not_overflow_the_anchor_shift() {
     let mut f = Fixture::with_config(config(
@@ -282,11 +261,6 @@ resize_step = 2147483647
     );
 }
 
-/// The rects built around a step are the one place the requested size — which is
-/// unbounded — meets a canvas coordinate, which can sit anywhere in the `i32`
-/// range. Both have to be widened before they are added, not added and then
-/// widened. The window sits at a positive `x` and a negative `y` because that is
-/// the corner where each sum runs out of room.
 #[test]
 fn a_pathological_resize_step_does_not_overflow_the_snap_rect() {
     let mut f = Fixture::with_config(config(
@@ -304,9 +278,6 @@ resize_step = 2147483647
 
     step(&mut f, Action::GrowWindow(Direction::Right));
 
-    // `up` walks the low edge instead, so the position lands past `i32::MIN` —
-    // and every snap rect built for the window from then on pairs that with the
-    // size the client is still committing.
     step(&mut f, Action::GrowWindow(Direction::Up));
 
     assert!(f.state().snap_rect_for(&element).is_some());
@@ -338,7 +309,6 @@ size = [320, 240]
     assert_eq!(f.state().stage.position_of_i32(&window), before);
     assert_eq!(configure_count(&mut f, id, &surface), configures);
 
-    // The pin is what silenced the step: the same window on the canvas takes it.
     step(&mut f, Action::TogglePinToScreen);
     step(&mut f, Action::GrowWindow(Direction::Right));
     assert_eq!(last_configured(&mut f, id, &surface), (340, 240));
@@ -364,9 +334,6 @@ fn a_step_is_ignored_under_an_interactive_move_grab() {
     assert_eq!(last_configured(&mut f, id, &surface), (420, 300));
 }
 
-/// The client-resize half is a separate witness: a `ResizeGrab` over a client
-/// arms no `interactive_move` entry, only the surface's `ResizeState`. Guarding
-/// on grab membership alone would let this one through.
 #[test]
 fn a_step_is_ignored_under_a_client_resize_grab() {
     let mut f = Fixture::new();
@@ -392,20 +359,12 @@ fn a_step_is_ignored_under_a_client_resize_grab() {
     assert_eq!(configure_count(&mut f, id, &surface), configures);
 
     end_grab(&mut f);
-    // The settling tail counts as a grab too, so let the client commit out of it.
     ack_but_keep_size(&mut f, id, &surface);
 
-    // The grab is what silenced the step, not the action being unreachable.
     step(&mut f, Action::GrowWindow(Direction::Left));
     assert_eq!(last_configured(&mut f, id, &surface), (420, 300));
 }
 
-/// A client that acks and then commits the size it already had — a fixed-size
-/// dialog — is the case committed geometry cannot report, since smithay drops
-/// the pending configure at ack rather than at commit. Without reconciliation
-/// every repeat re-derives from the same stale size, shifts the anchor edge
-/// another step, and the window slides away at the key-repeat rate while never
-/// changing size at all.
 #[test]
 fn repeated_grows_do_not_walk_a_client_that_keeps_its_size() {
     let mut f = Fixture::new();
@@ -432,9 +391,6 @@ fn repeated_grows_do_not_walk_a_client_that_keeps_its_size() {
     );
 }
 
-/// The correction rides out with the next step's own placement instead of being
-/// written on its own, so the frame it lands in is a whole one — even when that
-/// step turns out to have nothing left to grant and would otherwise be a no-op.
 #[test]
 fn a_correction_carried_by_a_fully_clamped_step_still_lands_whole() {
     let mut f = Fixture::new();
@@ -447,9 +403,6 @@ fn a_correction_carried_by_a_fully_clamped_step_still_lands_whole() {
     step(&mut f, Action::GrowWindow(Direction::Left));
     assert_eq!(last_configured(&mut f, id, &surface), (410, 300));
 
-    // The client refuses the 10px it was granted and tightens its maximum to the
-    // size it kept, leaving the next step a correction to take back and nothing
-    // to grant.
     let client_window = f.client(id).window(&surface);
     client_window.set_max_size(400, 900);
     client_window.attach_new_buffer();
@@ -481,10 +434,6 @@ fn a_correction_carried_by_a_fully_clamped_step_still_lands_whole() {
     );
 }
 
-/// The counterpart, pinning both axes at once: a step on the far edges never
-/// writes a position, so nothing the client does with the size may move one.
-/// Taking the correction back on an axis the step never anchored would push the
-/// window the opposite way instead.
 #[test]
 fn repeated_grows_of_the_far_edges_never_move_the_window() {
     let mut f = Fixture::new();
@@ -507,11 +456,6 @@ fn repeated_grows_of_the_far_edges_never_move_the_window() {
     }
 }
 
-/// The mirror of the walk, on the footprint the reflow watches: a shrink asks
-/// for a rect *smaller* than the one a refusing client keeps committing, so a
-/// cache taken from the request alone leaves every later commit reading as "grew
-/// past settled". Beside a snapped neighbour that misread is a relocation — the
-/// window teleports out of the cluster the step was tidying.
 #[test]
 fn a_refused_shrink_beside_a_neighbour_leaves_the_window_put() {
     let mut f = Fixture::new();
@@ -522,8 +466,6 @@ fn a_refused_shrink_beside_a_neighbour_leaves_the_window_put() {
     map_window(&mut f, id, "n", (400, 300));
     let n = window_by_app_id(&mut f, "n").unwrap();
 
-    // Park W settled, with N gap-adjacent to its right edge and y-overlapping —
-    // the reflow's "was snapped" anchor precondition.
     f.state().set_camera(Point::from((0.0, 0.0)));
     f.state()
         .map_window(StageWindow::Client(w.clone()), (400, 300), true);
@@ -570,11 +512,6 @@ fn a_refused_shrink_beside_a_neighbour_leaves_the_window_put() {
     );
 }
 
-/// A cell-snapping terminal grants less than it was handed on every step, so the
-/// residual repeats. The placement is optimistic by design, so the edge does sit
-/// one step's ungranted remainder off until the next step takes it back — what
-/// must never happen is the remainders summing, which is what an uncorrected
-/// step does: 4px, 8px, 12px, walking away for as long as the key is held.
 #[test]
 fn repeated_grows_do_not_creep_on_a_client_that_snaps_its_size() {
     let mut f = Fixture::new();
@@ -596,9 +533,6 @@ fn repeated_grows_do_not_creep_on_a_client_that_snaps_its_size() {
     }
 }
 
-/// The promise only covers the rect the step itself placed. A nudge in between
-/// moves the window, and the next step has to measure from where it now is
-/// rather than dragging it back onto a stale placement.
 #[test]
 fn a_move_between_steps_voids_the_previous_promise() {
     let mut f = Fixture::new();
@@ -621,9 +555,6 @@ fn a_move_between_steps_voids_the_previous_promise() {
     );
 }
 
-/// The promise belongs to one window. Focus moving to another that happens to
-/// sit where the first was left — windows do stack — must not hand the second
-/// one the first's outstanding correction.
 #[test]
 fn the_promise_does_not_transfer_to_another_window() {
     let mut f = Fixture::new();
@@ -654,10 +585,6 @@ fn the_promise_does_not_transfer_to_another_window() {
     );
 }
 
-/// A client that resizes itself between steps (a font change, a GTK `resize()`)
-/// has not answered the configure, it has replaced it — the size lands outside
-/// what was on offer, and correcting toward the promised rect would teleport the
-/// window by the whole difference.
 #[test]
 fn a_self_resize_between_steps_voids_the_previous_promise() {
     let mut f = Fixture::new();
@@ -685,11 +612,6 @@ fn a_self_resize_between_steps_voids_the_previous_promise() {
     );
 }
 
-/// Neither action is in `runs_during_fullscreen`, so the guard exits first and
-/// the step lands on the restored rect — visible, unlike the silent no-op a
-/// fullscreen window's failed canvas guard would produce. The exit's owed
-/// recenter has to go with it, or it fires on the very commit this configure
-/// provokes and drags the window back to a center recorded before the exit.
 #[test]
 fn a_step_during_fullscreen_exits_first_and_resizes_the_restored_window() {
     let mut f = Fixture::new();
@@ -724,8 +646,6 @@ fn a_step_during_fullscreen_exits_first_and_resizes_the_restored_window() {
     );
 }
 
-/// A stand-in has no client to declare a minimum, so the chrome floor is the
-/// bound — and the anchor shift again follows what the floor granted.
 #[test]
 fn a_stand_in_shrink_stops_at_the_chrome_floor() {
     let tmp = TempDir::new();
@@ -762,9 +682,6 @@ fn a_stand_in_shrink_stops_at_the_chrome_floor() {
         "a stand-in's canvas rect is durable session state"
     );
 
-    // The dismiss clears the stand-in; the flush cancels the debounce timer the
-    // mark armed, and `debug_counters` has no entry for event-loop timers, so
-    // the teardown baseline would not catch one.
     f.state().dismiss_suspended(sid);
     f.state().session_store_write_now();
 }

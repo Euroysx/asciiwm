@@ -1,7 +1,3 @@
-//! The `[zoom]` range: `max` lets the view magnify, `min` replaces the dynamic
-//! floor, and every limit the view is held to (wheel, `msg zoom`, zoom-to-fit,
-//! restore, the fullscreen and fill returns) follows them.
-
 use std::collections::HashMap;
 
 use smithay::backend::input::AxisSource;
@@ -25,8 +21,6 @@ fn map_at(f: &mut Fixture, app_id: &str, size: (u16, u16), at: (i32, i32)) {
     f.state().map_window(StageWindow::Client(window), at, false);
 }
 
-/// Wheel notches over bare canvas with no pause worth the name, upward
-/// (`up`: zoom in) or downward.
 fn wheel_run(f: &mut Fixture, up: bool, notches: u32) {
     let mouse = FakeDevice::mouse();
     pointer_to(f, &mouse, Point::from((1000.0, 700.0)));
@@ -43,7 +37,6 @@ fn wheel_run(f: &mut Fixture, up: bool, notches: u32) {
     }
 }
 
-/// Two 400 x 300 windows 1800 px apart: the dynamic floor is 0.4.
 fn floor_scene(toml: &str) -> Fixture {
     let mut f = Fixture::with_config(config(toml));
     f.add_output(1, (1920, 1080));
@@ -130,7 +123,6 @@ fn zoom_to_fit_never_magnifies_even_when_max_allows_it() {
     assert_eq!(f.state().zoom(), 1.0);
 }
 
-/// Windows spread so that showing both takes zoom 0.3.
 fn spread_fit(toml: &str) -> (f64, Point<f64, smithay::utils::Logical>) {
     let mut f = Fixture::with_config(config(toml));
     f.add_output(1, (1920, 1080));
@@ -174,8 +166,6 @@ fn restored(toml: &str, seed: CameraSeed, zoom: f64) -> (f64, (f64, f64)) {
     )
 }
 
-/// The same view as a runtime-file seed (centre, Y-up) and a session-file seed
-/// (top-left camera, Y-down), both centred on (500, -300) at zoom 3.
 fn seeds_centred_on_500_300_at_3() -> [CameraSeed; 2] {
     let (x, y) = (500.0, -300.0);
     [
@@ -292,8 +282,6 @@ fn zoom_to_fit_stays_at_native_when_min_is_native() {
     assert_eq!(zoom, 1.0);
 }
 
-/// The fit lands on the floor, above the zoom that shows both windows; the
-/// toggle back must still return to the view it left.
 #[test]
 fn the_fit_toggle_returns_from_a_fixed_min_above_the_fit_level() {
     let mut f = Fixture::with_config(config("[zoom]\nmin = 0.5\n"));
@@ -321,8 +309,6 @@ fn the_fit_toggle_returns_from_a_fixed_min_above_the_fit_level() {
     );
 }
 
-/// The toggle back is a saved view, not a gesture: from a fit below 1 it goes
-/// past 1 to the magnified zoom it left, in one go.
 #[test]
 fn the_fit_toggle_returns_to_a_magnified_view_in_one_go() {
     let mut f = Fixture::with_config(config("[zoom]\nmax = 4\n"));
@@ -374,8 +360,6 @@ fn a_window_mapped_into_a_magnified_view_resets_it_to_native() {
     assert_eq!(f.state().zoom(), 1.0);
 }
 
-/// "Centre window" on a filled window replays the view the fill ran in, which
-/// at a magnified zoom needs the restore to accept a zoom above native.
 #[test]
 fn centre_window_on_a_window_filled_while_magnified_restores_the_magnified_view() {
     let mut f = Fixture::with_config(config("[zoom]\nmax = 4\n"));

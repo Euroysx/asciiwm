@@ -21,7 +21,6 @@ fn capture_path(request: &str) -> Option<PathBuf> {
     Some(PathBuf::from(request["Screenshot"]["path"].as_str()?))
 }
 
-/// The child's exit status, or `None` once it has been killed at the deadline.
 fn exit_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
     let deadline = Instant::now() + limit;
     while Instant::now() < deadline {
@@ -35,7 +34,6 @@ fn exit_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
     None
 }
 
-/// Removed on every exit path, so a failed run leaves no socket behind.
 struct TempDir(PathBuf);
 
 impl Drop for TempDir {
@@ -62,16 +60,12 @@ fn a_json_error_reply_to_screenshot_to_stdout_leaves_no_capture_file() {
         let (stream, _) = listener.accept().unwrap();
         let mut request = String::new();
         BufReader::new(&stream).read_line(&mut request).unwrap();
-        // The client removes its capture file on the reply, so whether it
-        // reserved one can only be seen before replying.
         let reserved = capture_path(&request).is_some_and(|path| path.is_file());
         tx.send((request, reserved)).unwrap();
         let mut stream = &stream;
         stream.write_all(b"{\"Err\":\"no such window\"}\n").unwrap();
     });
 
-    // stderr goes to a file, not a pipe: nothing drains a pipe while the exit
-    // is polled, so a full one would stall the client into a false timeout.
     let stderr_path = runtime.0.join("client.stderr");
     let mut client = Command::new(env!("CARGO_BIN_EXE_asciiwm"))
         .args(["msg", "--json", "screenshot", "-o", "-", "window"])
@@ -82,8 +76,6 @@ fn a_json_error_reply_to_screenshot_to_stdout_leaves_no_capture_file() {
         .spawn()
         .unwrap();
 
-    // A client that exits without connecting leaves the server blocked in
-    // `accept`, so wait on the channel, never on the thread.
     let received = rx.recv_timeout(Duration::from_secs(10));
     if received.is_err() {
         let _ = client.kill();

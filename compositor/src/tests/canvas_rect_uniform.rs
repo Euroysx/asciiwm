@@ -1,9 +1,3 @@
-//! `u_canvas_rect`, the `[canvas]` rect a background shader may read: what it
-//! draws on each kind of canvas, on every path that draws the background, and
-//! under a still view when the windows' box moves.
-//!
-//! `#[ignore]`d like the other GL scenarios; each takes [`gl::lock`] first.
-
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -27,9 +21,6 @@ use super::{Fixture, config, gl, map_window_shm, park_view, tick_until_settled, 
 
 const OUTPUT: (u16, u16) = (320, 200);
 
-/// The rect in four bands across the output, left to right: left, top, width
-/// and height, each a 16-bit two's complement number, its low byte in red and
-/// its high byte in green.
 const RECT_BANDS: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -45,7 +36,6 @@ void main() {
 }
 "#;
 
-/// [`RECT_BANDS`] as a texture shader, the image's blue in blue.
 const TEXTURED_RECT_BANDS: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -63,8 +53,6 @@ void main() {
 }
 "#;
 
-/// Stripes 64 canvas px apart, counted from the rect's top-left corner, and
-/// the rect's width in blue: a rect that moves under a still view moves them.
 const RECT_STRIPES: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -78,7 +66,6 @@ void main() {
 }
 "#;
 
-/// [`RECT_STRIPES`] as a texture shader.
 const TEXTURED_RECT_STRIPES: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -93,7 +80,6 @@ void main() {
 }
 "#;
 
-/// Stripes fixed to the canvas, the rect unread.
 const STRIPES: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -105,7 +91,6 @@ void main() {
 }
 "#;
 
-/// [`STRIPES`] as a texture shader.
 const TEXTURED_STRIPES: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -118,7 +103,6 @@ void main() {
 }
 "#;
 
-/// One colour from the rect's left, top and width.
 const RECT_FILL: &str = r#"
 precision highp float;
 uniform vec4 u_canvas_rect;
@@ -132,14 +116,10 @@ const PARALLAX: &str = concat!(
     "/extras/wallpapers/textured/parallax.glsl"
 );
 
-/// A `[canvas]` of `size` with nothing drawn at its border, so the background
-/// shows everywhere.
 fn canvas(size: &str) -> String {
     format!("[canvas]\nsize = {size}\nvoid = false\n\n[canvas.outline]\nopacity = 0.0\n")
 }
 
-/// `source` written to `dir`, as a `type = "shader"` table sampling `texture`
-/// when there is one.
 fn shader_table(dir: &Path, source: &str, texture: Option<&Path>) -> String {
     let path = dir.join("background.glsl");
     std::fs::write(&path, source).unwrap();
@@ -150,7 +130,6 @@ fn shader_table(dir: &Path, source: &str, texture: Option<&Path>) -> String {
     table
 }
 
-/// A `w`x`h` opaque image in `dir`, each texel `colour(x, y)`.
 fn write_image(
     dir: &Path,
     name: &str,
@@ -167,9 +146,6 @@ fn write_image(
     path
 }
 
-/// A fixture with a renderer and one output, `background` as its
-/// `[background]` table and `extra` after it. `None` when this machine has no
-/// EGL.
 fn scene(background: &str, extra: &str) -> Option<(Fixture, Output)> {
     let renderer = gl::surfaceless_renderer("canvas rect uniform")?;
     let mut f = Fixture::with_config(config(&format!(
@@ -199,7 +175,6 @@ fn view(f: &mut Fixture, camera: (f64, f64)) {
     f.state().update_output_from_camera();
 }
 
-/// A window `size` on its own client, its top-left at `at`.
 fn window_at(f: &mut Fixture, app_id: &str, size: (u16, u16), at: (i32, i32)) {
     let client = f.add_client();
     super::map_window(f, client, app_id, size);
@@ -208,7 +183,6 @@ fn window_at(f: &mut Fixture, app_id: &str, size: (u16, u16), at: (i32, i32)) {
     tick_until_settled(f);
 }
 
-/// `msg move` of the window `app_id`, its centre to the rule point `to`.
 fn msg_move(f: &mut Fixture, app_id: &str, to: (i64, i64)) {
     let window = window_by_app_id(f, app_id).unwrap();
     let id = f.state().stage.id_of(&window).unwrap().0;
@@ -222,9 +196,6 @@ fn msg_move(f: &mut Fixture, app_id: &str, to: (i64, i64)) {
     .unwrap();
 }
 
-/// One frame of `output` the way a backend draws it: the background prepared,
-/// the frame composed and read back, and the view it drew recorded. Returns
-/// the picture and the commit of the frame's shader background.
 fn draw(f: &mut Fixture, output: &Output) -> (RgbaImage, Option<CommitCounter>) {
     crate::render::prepare_background_frame(f.state(), output, Instant::now());
     let size = output.current_mode().unwrap().size;
@@ -261,8 +232,6 @@ fn draw(f: &mut Fixture, output: &Output) -> (RgbaImage, Option<CommitCounter>) 
     (img.unwrap(), commit)
 }
 
-/// A canvas screenshot of the output-sized region at `at`, in tiles of at most
-/// `tile` px a side.
 fn screenshot(f: &mut Fixture, at: (i32, i32), tile: i32) -> RgbaImage {
     let region = CanvasRect::new(at.into(), (i32::from(OUTPUT.0), i32::from(OUTPUT.1)).into());
     let mut backend = f.state().backend.take().expect("renderer installed");
@@ -272,7 +241,6 @@ fn screenshot(f: &mut Fixture, at: (i32, i32), tile: i32) -> RgbaImage {
     img.expect("render the screenshot")
 }
 
-/// The rect a frame of [`RECT_BANDS`] shows: left, top, width, height.
 fn drawn_rect(img: &RgbaImage) -> [i32; 4] {
     std::array::from_fn(|band| {
         let x = img.width() * (2 * band as u32 + 1) / 8;
@@ -281,14 +249,11 @@ fn drawn_rect(img: &RgbaImage) -> [i32; 4] {
     })
 }
 
-/// `f`'s canvas rect at the time of the call, as [`drawn_rect`] reads it.
 fn current_rect(f: &mut Fixture) -> [i32; 4] {
     let b = f.state().canvas_bounds().expect("a sized canvas");
     [b.left, b.top, b.right - b.left, b.bottom - b.top].map(|v| v as i32)
 }
 
-/// `source` draws the rect of a fixed size, of the windows' box, and zero on
-/// an infinite canvas.
 fn assert_draws_the_rect(source: &str, textured: bool) {
     let temp = TempDir::new();
     let texture =
@@ -335,9 +300,6 @@ fn a_texture_shader_draws_the_canvas_rect() {
     assert_draws_the_rect(TEXTURED_RECT_BANDS, true);
 }
 
-/// Under the windows' box, `msg move` of a window off the view moves the box
-/// under a still camera: the next frame draws the new rect, and a background
-/// that does not read the rect is not redrawn by it.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_box_moved_under_a_still_view_redraws_only_a_background_that_reads_it() {
@@ -386,9 +348,6 @@ fn a_box_moved_under_a_still_view_redraws_only_a_background_that_reads_it() {
     }
 }
 
-/// The rect moves under a still view, and a screenshot in tiles taken before
-/// the next live frame draws what that frame draws. Taken before it, the
-/// program the capture shares with the live frame still holds the old rect.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_screenshot_in_tiles_draws_the_rect_the_next_frame_draws() {
@@ -428,9 +387,6 @@ fn a_screenshot_in_tiles_draws_the_rect_the_next_frame_draws() {
     }
 }
 
-/// A bake pans one picture 1:1, which a rect moving without the camera cannot
-/// live in, so a shader reading the rect renders live. The same stripes
-/// without it are baked.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_shader_reading_the_rect_is_never_baked() {
@@ -445,9 +401,6 @@ fn a_shader_reading_the_rect_is_never_baked() {
     assert!(control_baked, "the camera-only shader is baked");
 }
 
-/// A frosted window on an 800x600 output, canvas x 0 to 300, and a plain one
-/// far off at `far_x`, under the windows' box and a background coloured by
-/// the rect.
 fn frost_scene(dir: &Path, far_x: i32) -> Option<(Fixture, Output)> {
     let renderer = gl::surfaceless_renderer("canvas rect frost")?;
     let toml = format!(
@@ -484,9 +437,6 @@ fn frost_scene(dir: &Path, far_x: i32) -> Option<(Fixture, Output)> {
     Some((f, output))
 }
 
-/// With `animate_blur_fps = 0` a background drawing new content does not
-/// re-sample the frost; a rect that moves under a still camera must, as a
-/// scene that started with that rect draws it.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn the_frost_follows_a_rect_the_background_reads_under_a_still_camera() {
@@ -501,7 +451,6 @@ fn the_frost_follows_a_rect_the_background_reads_under_a_still_camera() {
     let Some((mut f, output)) = frost_scene(temp.path(), 3000) else {
         return;
     };
-    // Past the frost's first frames, which re-sample it whatever changed.
     for _ in 0..3 {
         draw(&mut f, &output);
     }
@@ -519,10 +468,6 @@ fn the_frost_follows_a_rect_the_background_reads_under_a_still_camera() {
     uninstall_with_blur(&mut f, &output);
 }
 
-/// Every path that draws a background program draws a whole picture, from a
-/// shader that reads the rect and from one that does not: the live frame on
-/// two outputs, a canvas screenshot in tiles, and a baked shader's live
-/// element far out.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn every_path_draws_a_shader_with_or_without_the_rect() {
@@ -597,14 +542,6 @@ fn is_blue(p: Rgba<u8>) -> bool {
     p[0] < 55 && p[1] < 55 && p[2] > 200
 }
 
-/// The shipped parallax wallpaper slides one picture, red on its left half and
-/// blue on its right, across a canvas 2000 wide. The camera rule keeps the
-/// view's centre on the canvas, so the slide ends with the centre on an edge:
-/// there the view's centre shows red at the left edge and blue at the right,
-/// half a viewport short of an edge the picture is still sliding, the canvas's
-/// middle shows the picture's middle, and past the edge the view shows what the
-/// edge shows. With no canvas the picture sits centred, and stays put as the
-/// view pans.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn the_parallax_example_slides_one_picture_across_the_canvas() {
@@ -629,7 +566,6 @@ fn the_parallax_example_slides_one_picture_across_the_canvas() {
     let Some((mut f, output)) = scene(&background, &canvas("[2000, 400]")) else {
         return;
     };
-    // The view's centre at canvas x, its top-left half the 320 x 200 view back.
     let centred_on = |f: &mut Fixture, x: f64| {
         view(f, (x - 160.0, -100.0));
         draw(f, &output).0
@@ -673,12 +609,6 @@ fn the_parallax_example_slides_one_picture_across_the_canvas() {
     teardown(f, &[&output]);
 }
 
-/// The shipped parallax wallpaper follows the zoom a little: with the view's
-/// centre on the canvas's left edge the picture's left edge is at the screen's
-/// left edge, so where its red half ends on screen measures the picture's size.
-/// The 64 x 32 picture is drawn 1.3 times the covering size, 520 px wide on
-/// the 320 x 200 screen at zoom 1, so red ends at 260; zoomed out to half it is
-/// 1.3 * 0.5^0.2 times, 453 px wide, and red ends at 226.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn the_parallax_example_is_drawn_smaller_zoomed_out() {

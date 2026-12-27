@@ -1,5 +1,4 @@
 #!/bin/bash
-# Battery notification daemon — polls every 60s, notifies at threshold crossings.
 
 BATTERY_LOW=15
 BATTERY_CRITICAL=5

@@ -1,21 +1,3 @@
-//! Virtual keyboard (`zwp_virtual_keyboard_v1`) with compositor keybindings.
-//!
-//! smithay's implementation delivers virtual key events straight to the
-//! focused client, so an on-screen keyboard could never trigger compositor
-//! bindings, and its dispatch is a blanket impl a compositor cannot wrap. This
-//! module is smithay's `wayland::virtual_keyboard` vendored (rev `4cf0b620`,
-//! MIT; notice at the end of the file) with one addition: each key press
-//! first runs through [`VirtualKeyboardBindingHandler::virtual_key_binding`]
-//! — resolved against the virtual keyboard's *own* uploaded keymap and
-//! modifier state, which need not match the physical layout — and a bound
-//! combo executes instead of reaching the focused client (the paired release
-//! is swallowed too).
-//!
-//! smithay tracks which keymap each client holds in a crate-private field and
-//! re-sends the seat's before the next physical key, so the copy keeps its own
-//! record of the `wl_keyboard`s holding a virtual keymap and the input path
-//! calls [`restore_seat_keymap`] before forwarding a physical key.
-
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::os::fd::OwnedFd;
@@ -44,9 +26,6 @@ const MANAGER_VERSION: u32 = 1;
 pub trait VirtualKeyboardBindingHandler {
     fn virtual_keyboard_bindings(&mut self) -> &mut VirtualKeyboardBindings;
 
-    /// Execute the compositor binding for `modifiers` + `sym`, if any.
-    /// Returns `true` when a binding consumed the key press (it must not
-    /// reach the focused client).
     fn virtual_key_binding(&mut self, modifiers: &ModifiersState, sym: Keysym) -> bool;
 }
 
@@ -62,9 +41,6 @@ pub struct VirtualKeyboardManagerGlobalData {
 #[derive(Debug)]
 pub struct VirtualKeyboardManagerUserData;
 
-/// Holds only the seat: the keymap and modifier state live in
-/// [`VirtualKeyboardBindings`], keyed by the resource, so the xkb state never
-/// has to cross threads.
 #[derive(Debug)]
 pub struct VirtualKeyboardUserData<D: SeatHandler> {
     seat: Seat<D>,
@@ -92,22 +68,10 @@ impl VirtualKeyboardManagerState {
     }
 }
 
-/// Per-virtual-keyboard xkb state mirrored from the client's `keymap` and
-/// `modifiers` requests, keyed by resource so multiple virtual keyboards don't
-/// mix layouts, plus which `wl_keyboard`s currently hold a keymap other than
-/// the seat's.
-///
-/// Keymaps are compared by text so an on-screen keyboard that uploads the
-/// seat's own layout costs the client nothing: no keymap event, no recompile,
-/// no modifiers event resetting what the physical keyboard holds.
 #[derive(Default)]
 pub struct VirtualKeyboardBindings {
     keyboards: HashMap<ObjectId, VirtualKeyboard>,
     foreign_keymaps: Vec<(Weak<WlKeyboard>, Rc<str>)>,
-    /// The focused client holds a modifier mask a virtual keyboard set. The
-    /// keymap records cannot stand in for this: a virtual keymap that reads the
-    /// same as the seat's records nothing, while its modifiers reach the client
-    /// all the same.
     virtual_mods_sent: bool,
     seat_keymap: Option<SeatKeymap>,
 }
@@ -120,11 +84,7 @@ struct SeatKeymap {
 #[derive(Default)]
 struct VirtualKeyboard {
     keymap: Option<VirtualKeymap>,
-    /// Keycodes whose press a binding consumed; their release must be
-    /// swallowed too, or the client sees a release without a press.
     swallowed: HashSet<u32>,
-    /// Keycodes forwarded to the focused client as pressed and not yet
-    /// released, for [`release_forwarded`] to lift on destroy.
     forwarded: HashSet<u32>,
 }
 
@@ -135,18 +95,13 @@ struct VirtualKeymap {
     mods: ModifiersState,
 }
 
-/// Far above any real xkb keymap (~100 KB), far below an allocation a hostile
-/// `size` could weaponize — the wire value goes straight into a buffer.
 const MAX_KEYMAP_SIZE: usize = 8 * 1024 * 1024;
 
 impl VirtualKeyboardBindings {
-    /// Number of live virtual keyboards (for leak diagnostics).
     pub fn keyboard_count(&self) -> usize {
         self.keyboards.len()
     }
 
-    /// Number of live `wl_keyboard`s holding a virtual keymap (for leak
-    /// diagnostics).
     pub fn held_keymap_count(&self) -> usize {
         self.foreign_keymaps
             .iter()
@@ -194,11 +149,6 @@ impl VirtualKeyboardBindings {
         let Some(kb) = self.keyboards.get_mut(&id) else {
             return;
         };
-        // A keymap re-upload (e.g. a layout switch) replaces the xkb state but
-        // keeps the modifiers and the swallowed set: a key pressed under the old
-        // keymap still owes its release a swallow. The modifier mask goes onto
-        // the new state as well — the client applies the mask it is sent to the
-        // keymap it is sent, and the sym a binding is resolved from must agree.
         let mut mods = kb.keymap.take().map(|k| k.mods).unwrap_or_default();
         let mut state = xkb::State::new(&keymap);
         let mask = mods.serialized;
@@ -211,9 +161,6 @@ impl VirtualKeyboardBindings {
             mask.layout_effective,
         );
         mods.update_with(&state);
-        // The canonical serialization, not the upload's bytes: `seat_keymap`
-        // records `get_as_string` too, and the two are compared verbatim to
-        // decide whether a restore is owed.
         let text: Rc<str> = keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1).into();
         kb.keymap = Some(VirtualKeymap {
             file: KeymapFile::new(&keymap),
@@ -255,9 +202,6 @@ impl VirtualKeyboardBindings {
     }
 }
 
-/// Resolve a virtual `key` event against the keyboard's mirrored xkb state and
-/// hand it to the handler's binding lookup. Returns `true` when the event was
-/// consumed (a bound press, or the release paired with one).
 fn handle_key<D: VirtualKeyboardBindingHandler>(
     state: &mut D,
     id: ObjectId,
@@ -274,10 +218,7 @@ fn handle_key<D: VirtualKeyboardBindingHandler>(
     let Some(keymap) = kb.keymap.as_ref() else {
         return false;
     };
-    // Raw evdev keycode (wl_keyboard coding) → xkb keycode space.
     let sym = keymap.state.key_get_one_sym(xkb::Keycode::new(key + 8));
-    // The modifiers the client would be told, so a combo the compositor
-    // consumes and one that reaches the client never disagree.
     let modifiers = keymap.mods;
     if !state.virtual_key_binding(&modifiers, sym) {
         return false;
@@ -298,10 +239,6 @@ where
     Some((focus, client))
 }
 
-/// Mark the focused client as carrying a virtual modifier mask, so
-/// [`restore_seat_keymap`] puts the seat's back even with no keymap to restore
-/// alongside. A mask equal to the seat's own is an input method echoing what
-/// the seat told it; the client already matches, so it is skipped.
 fn record_virtual_mods<D>(state: &mut D, keyboard: &KeyboardHandle<D>, mods: ModifiersState)
 where
     D: SeatHandler + VirtualKeyboardBindingHandler + 'static,
@@ -320,8 +257,6 @@ where
     }
     let (text, file) = keyboard.with_xkb_state(state, |context| {
         let xkb = context.xkb().lock().unwrap();
-        // SAFETY: both calls copy the keymap out — the text into its own
-        // string, `KeymapFile::new` into a sealed file — and keep no reference.
         let keymap = unsafe { xkb.keymap() };
         (
             keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1),
@@ -336,9 +271,6 @@ where
     text
 }
 
-/// Send the virtual keyboard's keymap to the focused client's `wl_keyboard`s
-/// that don't hold it yet, then its modifiers, which a keymap change must
-/// carry. Returns whether any keymap went out.
 fn send_keymap<D>(
     state: &mut D,
     seat: &Seat<D>,
@@ -378,7 +310,6 @@ where
         bindings
             .foreign_keymaps
             .retain(|(held, _)| held.upgrade().is_ok_and(|h| h != kbd));
-        // A keymap that reads the same as the seat's leaves nothing to restore.
         if *keymap.text != *seat_text {
             bindings
                 .foreign_keymaps
@@ -406,7 +337,6 @@ where
         return;
     };
     send_keymap(state, seat, &keyboard, id.clone(), &focus, &client);
-    // The protocol does not declare the argument as an enum.
     let key_state = if key_state == 1 {
         wl_keyboard::KeyState::Pressed
     } else {
@@ -424,9 +354,6 @@ where
     }
 }
 
-/// Release whatever a departing virtual keyboard left pressed in the focused
-/// client: `wl_keyboard` has no event for a vanished source, so the key would
-/// stay down — and repeating, client-side — until the window lost focus.
 fn release_forwarded<D>(seat: &Seat<D>, forwarded: &HashSet<u32>)
 where
     D: SeatHandler + 'static,
@@ -467,7 +394,6 @@ where
     let Some((focus, client)) = focused_client(&keyboard) else {
         return;
     };
-    // A keymap change carries the modifiers with it.
     if send_keymap(state, seat, &keyboard, id.clone(), &focus, &client) {
         return;
     }
@@ -478,10 +404,6 @@ where
     record_virtual_mods(state, &keyboard, mods);
 }
 
-/// Put the seat's keymap and modifiers back on every `wl_keyboard` a virtual
-/// keyboard moved off them. Call before forwarding a physical key: smithay only
-/// re-sends a keymap it knows it changed, and it does not know about these.
-/// The modifiers go back even when no keymap does (see `virtual_mods_sent`).
 pub fn restore_seat_keymap<D>(state: &mut D, seat: &Seat<D>)
 where
     D: SeatHandler + VirtualKeyboardBindingHandler + 'static,
@@ -520,10 +442,6 @@ where
     }
 }
 
-/// Call after the seat's keymap may have changed. smithay broadcasts a changed
-/// keymap to every `wl_keyboard`, which overwrites whatever virtual keymap any
-/// of them held, so the records go with it; one that compiles to the same text
-/// reaches nobody and leaves them true.
 pub fn seat_keymap_changed<D>(state: &mut D, keyboard: &KeyboardHandle<D>)
 where
     D: SeatHandler + VirtualKeyboardBindingHandler + 'static,
@@ -658,8 +576,6 @@ where
             return;
         };
         release_forwarded(&self.seat, &kb.forwarded);
-        // Here rather than at the next physical key, which on a touch-only
-        // device may never come.
         restore_seat_keymap(state, &self.seat);
     }
 }

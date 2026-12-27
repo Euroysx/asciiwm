@@ -1,19 +1,3 @@
-//! A scene a long way past where an i32 saturates is drawn, culled, faded and
-//! screenshot exactly as the same scene near the origin. Each scenario builds
-//! its scene twice, with the camera and everything on the canvas shifted by
-//! `FAR` the second time, and compares the pixels. The `past_the_i32_range`
-//! scenarios instead put a window's destination, its picture or a stand-in
-//! further from the view than an i32 reaches, and compare with the frame
-//! that distance would make if it were short. One does the same with a
-//! destination inside that range, past where f32 holds every whole pixel.
-//!
-//! Every scene runs with `[background] type = "none"`, or a wallpaper fixed to
-//! the output where frost needs something behind it, so nothing in a frame
-//! depends on the camera except what sits on the canvas, and whole frames are
-//! compared.
-//!
-//! `#[ignore]`d like the other GL scenarios; each takes [`gl::lock`] first.
-
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -58,23 +42,18 @@ const TOML: &str = "[background]\n\
     app_id = \"ssd\"\n\
     decoration = \"server\"\n";
 
-/// `(x, y)` past `origin` on the x axis.
 fn at(origin: f64, x: f64, y: f64) -> CanvasLoc {
     CanvasLoc::rounded(Point::from((origin + x, y)))
 }
 
-/// A fixture with a renderer, its one output's camera at `origin` on x.
-/// `None` when this machine has no EGL.
 fn scene(origin: f64) -> Option<(Fixture, Output)> {
     scene_under(TOML, origin)
 }
 
-/// [`scene`] under `toml`.
 fn scene_under(toml: &str, origin: f64) -> Option<(Fixture, Output)> {
     scene_installed(toml, origin, gl::install)
 }
 
-/// [`scene_under`], its renderer put in place by `install`.
 fn scene_installed(
     toml: &str,
     origin: f64,
@@ -91,7 +70,6 @@ fn scene_installed(
     Some((f, output))
 }
 
-/// Title bars and stand-in labels rasterize empty until the font scan lands.
 pub(super) fn wait_for_fonts() {
     let (fonts_loaded, loaded) = std::sync::mpsc::channel();
     asciiwm::text::warm_fonts(move || {
@@ -102,7 +80,6 @@ pub(super) fn wait_for_fonts() {
         .expect("the font scan finishes");
 }
 
-/// A server-decorated window at `(200, 150)` past `origin`.
 fn map_ssd_window(
     f: &mut Fixture,
     origin: f64,
@@ -110,7 +87,6 @@ fn map_ssd_window(
     map_ssd_window_painted(f, origin, [0x30, 0x60, 0xC0, 0xFF])
 }
 
-/// [`map_ssd_window`], its content filled with premultiplied BGRA `paint`.
 fn map_ssd_window_painted(
     f: &mut Fixture,
     origin: f64,
@@ -121,7 +97,6 @@ fn map_ssd_window_painted(
     let pixels = solid_bgra(texels.0, texels.1, paint, false);
     let surface = map_window_shm(f, id, "ssd", WINDOW, texels, &pixels);
     let window = window_by_app_id(f, "ssd").unwrap();
-    // Mapping may have armed a flight toward the window.
     park_view(f, Point::from((origin, 0.0)), 1.0);
     f.state()
         .map_window(window, at(origin, 200.0, 150.0), false);
@@ -130,8 +105,6 @@ fn map_ssd_window_painted(
     (id, surface)
 }
 
-/// A live frame read back, and where the frost elements it was composed with
-/// sit, in output pixels.
 struct Frame {
     pixels: RgbaImage,
     frost: Vec<Rectangle<i32, Physical>>,
@@ -166,7 +139,6 @@ fn render_frame(f: &mut Fixture, output: &Output) -> RgbaImage {
     frame(f, output).pixels
 }
 
-/// How many elements `output`'s live frame is built from.
 fn element_count(f: &mut Fixture, output: &Output) -> usize {
     let mut backend = f.state().backend.take().expect("renderer installed");
     let count =
@@ -288,7 +260,6 @@ fn a_far_stand_in_is_drawn_culled_and_faded_as_near_the_origin() {
             "shown",
             "Shown",
         );
-        // Two viewports to the right: culled.
         let away = f.state().insert_suspended_for_test(
             2,
             at(origin, 100.0 + 1600.0, 120.0),
@@ -352,9 +323,6 @@ fn a_far_closing_window_fades_as_near_the_origin() {
     assert_same_pixels(&near, &far, "closing window");
 }
 
-/// Everything at once over the dot grid: a decorated window, a stand-in and
-/// the grid between them, the whole scene moved out by a whole number of the
-/// grid's 80 px periods.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_far_frame_of_chrome_a_stand_in_and_the_dot_grid_is_drawn_as_near_the_origin() {
@@ -388,10 +356,6 @@ fn a_far_frame_of_chrome_a_stand_in_and_the_dot_grid_is_drawn_as_near_the_origin
     assert_same_pixels(&near, &far, "frame");
 }
 
-/// Where the grid is 16 px, a fitted window's title bar can only land a few
-/// px off flush with the top of the output. Its frame still counts as
-/// covering the output, so it sheds its shadow and rounded corners as it does
-/// near the origin, and no pixel is left half drawn.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_window_fitted_where_the_grid_is_coarse_sheds_its_chrome_as_near_the_origin() {
@@ -400,7 +364,6 @@ fn a_window_fitted_where_the_grid_is_coarse_sheds_its_chrome_as_near_the_origin(
         let (mut f, output) = scene(origin)?;
         let (id, surface) = map_ssd_window(&mut f, origin);
         let window = window_by_app_id(&mut f, "ssd").unwrap();
-        // Far on both axes, so the bar's offset from the content rounds too.
         let corner: Point<f64, Logical> = Point::from((origin, origin));
         park_view(&mut f, corner, 1.0);
         f.state().update_output_from_camera();
@@ -429,7 +392,6 @@ fn a_window_fitted_where_the_grid_is_coarse_sheds_its_chrome_as_near_the_origin(
         client_window.attach_shm_buffer((1, 1), &pixels);
         client_window.ack_last_and_commit();
         f.double_roundtrip(id);
-        // The resize holds the fit's pan until it settles.
         tick_until_settled(&mut f);
         settle(&mut f);
         let fitted = render_frame(&mut f, &output);
@@ -457,20 +419,10 @@ fn a_window_fitted_where_the_grid_is_coarse_sheds_its_chrome_as_near_the_origin(
     assert_eq!(half_drawn(&far), 0);
 }
 
-/// Each way off the view, far enough that a physical pixel's offset from it
-/// no longer fits an i32.
 const PAST_I32: [(f64, f64); 4] = [(3e9, 0.0), (-3e9, 0.0), (0.0, 3e9), (0.0, -3e9)];
 
-/// What the frosted window paints: [`map_ssd_window`]'s colour at half alpha,
-/// premultiplied BGRA, so the frost behind it shows in every pixel of its
-/// content.
 const HALF_CLEAR: [u8; 4] = [0x18, 0x30, 0x60, 0x80];
 
-/// [`scene`] with the server-decorated window frosted, over a wallpaper. The
-/// wallpaper is fixed to the output, so it is the same behind every frame
-/// wherever the camera is, and it changes every few pixels, so frost moved by
-/// a pixel blurs a different part of it. Without something behind the window
-/// the frost would be of nothing and change no pixel.
 fn frosted_scene(dir: &Path) -> Option<(Fixture, Output)> {
     let wallpaper = dir.join("wallpaper.png");
     RgbaImage::from_fn(u32::from(OUTPUT.0), u32::from(OUTPUT.1), |x, y| {
@@ -490,8 +442,6 @@ fn frosted_scene(dir: &Path) -> Option<(Fixture, Output)> {
     scene_installed(&toml, 0.0, install_with_blur)
 }
 
-/// Where the frost of the server-decorated window goes with its picture at
-/// `picture`: under its bar and body.
 fn frost_under(f: &mut Fixture, picture: Point<f64, Logical>) -> Rectangle<i32, Physical> {
     let bar = f.state().config.decorations.title_bar_height;
     let at = picture - f.state().camera();
@@ -507,7 +457,6 @@ fn on_output(r: Rectangle<i32, Physical>) -> bool {
     ))
 }
 
-/// The frost in `frame` that reaches onto the output.
 fn frost_on_output(frame: &Frame) -> Vec<Rectangle<i32, Physical>> {
     frame
         .frost
@@ -521,7 +470,6 @@ fn moved(loc: CanvasLoc, by: (f64, f64)) -> CanvasLoc {
     CanvasLoc::rounded(loc.to_f64() + Point::from(by))
 }
 
-/// Where `element`'s picture is.
 fn picture_of(f: &mut Fixture, element: &StageWindow) -> Point<f64, Logical> {
     let id = f.state().stage.id_of(element).unwrap();
     let loc = f.state().stage.position_of(element).unwrap();
@@ -530,7 +478,6 @@ fn picture_of(f: &mut Fixture, element: &StageWindow) -> Point<f64, Logical> {
         .loc
 }
 
-/// Put `element` back where it rests, nothing in flight.
 fn back_to_rest(f: &mut Fixture, element: &StageWindow, rest: CanvasLoc) {
     park_view(f, Point::from((0.0, 0.0)), 1.0);
     f.state().update_output_from_camera();
@@ -538,16 +485,12 @@ fn back_to_rest(f: &mut Fixture, element: &StageWindow, rest: CanvasLoc) {
     tick_until_settled(f);
 }
 
-/// Two frames of one picture, headed far and headed near.
 struct Slide {
     far: Frame,
     near: Frame,
     picture: Point<f64, Logical>,
 }
 
-/// The frame with `element` a first tick into a slide from where it rests
-/// toward `leg` away, then the frame with that same picture headed somewhere
-/// a ten-millionth of the way instead.
 fn far_and_near_slide(
     f: &mut Fixture,
     output: &Output,
@@ -558,7 +501,6 @@ fn far_and_near_slide(
     f.state()
         .map_window(element.clone(), moved(rest, leg), false);
     f.state().animate_element_move_from(element, rest, None);
-    // A nanosecond's tick per 3e9 px of the leg carries the picture a few dozen px.
     let tick = (3e9 / leg.0.abs().max(leg.1.abs())).round().max(1.0);
     f.state()
         .tick_window_animations_at(Duration::from_nanos(tick as u64), Instant::now());
@@ -575,7 +517,6 @@ fn far_and_near_slide(
         moved(rest, (leg.0 / 1e7, leg.1 / 1e7)),
         false,
     );
-    // Seeded on the picture in flight, not on `rest`.
     f.state().animate_element_move_from(element, rest, None);
     assert_eq!(
         picture_of(f, element),
@@ -588,10 +529,6 @@ fn far_and_near_slide(
     Slide { far, near, picture }
 }
 
-/// A half-transparent window sliding toward a destination past the i32 range
-/// draws its title bar, border, shadow, clipped corners and frost where its
-/// picture is, pixel for pixel as the same picture headed somewhere near. The
-/// frost is under the picture in both frames, and shows through the content.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_window_sliding_past_the_i32_range_is_drawn_as_one_sliding_nearby() {
@@ -654,13 +591,8 @@ fn a_stand_in_sliding_past_the_i32_range_is_drawn_as_one_sliding_nearby() {
     teardown(f, &output);
 }
 
-/// How far a client drawing its own shadow reaches past its geometry at the
-/// top-left. Not a multiple of 8, so 1e8 px out, where f32 steps by 8, the
-/// offset between the two can't survive rounding each position to f32.
 const SHADOW_MARGIN: i32 = 20;
 
-/// A client-decorated window at `(200, 150)`, its surface reaching
-/// [`SHADOW_MARGIN`] past its geometry.
 fn map_window_with_margin(f: &mut Fixture) -> StageWindow {
     let id = f.add_client();
     let margin = SHADOW_MARGIN as u16;
@@ -692,11 +624,6 @@ fn map_window_with_margin(f: &mut Fixture) -> StageWindow {
     StageWindow::Client(window)
 }
 
-/// A window sliding toward a destination 1e8 or 2e9 px away, inside the i32
-/// range and so drawn from there, clips its content to its rounded geometry
-/// where its picture is, pixel for pixel as the same picture headed somewhere
-/// near. Its surface reaches past its geometry, and that far out f32 holds
-/// neither position to the pixel.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_window_sliding_far_inside_the_i32_range_is_clipped_as_one_sliding_nearby() {
@@ -746,10 +673,6 @@ fn a_window_sliding_far_inside_the_i32_range_is_clipped_as_one_sliding_nearby() 
     teardown(f, &output);
 }
 
-/// The other way round: the view has jumped to the window's destination and
-/// left its picture behind, past the i32 range or just off screen. Nothing of
-/// it is drawn at the view, frost included, so the frame is the wallpaper
-/// alone. With the view left on the picture, the same scene draws its frost.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_window_whose_picture_is_left_past_the_i32_range_is_drawn_as_one_left_nearby() {
@@ -809,8 +732,6 @@ fn a_window_whose_picture_is_left_past_the_i32_range_is_drawn_as_one_left_nearby
     uninstall_with_blur(&mut f, &output);
 }
 
-/// A half-transparent window setting off toward a destination 1e12 or 1e17 px
-/// away is drawn where it sets off from, frost included, as it was at rest.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_window_setting_off_far_past_the_i32_range_is_drawn_where_it_starts() {
@@ -853,8 +774,6 @@ fn a_window_setting_off_far_past_the_i32_range_is_drawn_where_it_starts() {
 const MAGNIFIED_SCALE: f64 = 2.0;
 const MAGNIFIED_ZOOM: f64 = 8.0;
 
-/// [`scene`] on an output at [`MAGNIFIED_SCALE`] that may zoom to
-/// [`MAGNIFIED_ZOOM`], [`OUTPUT`] its logical size.
 fn magnified_scene() -> Option<(Fixture, Output)> {
     let renderer = gl::surfaceless_renderer("far pixels, magnified")?;
     let mut f = Fixture::with_config(config(&format!("{TOML}\n[zoom]\nmax = 8\n")));
@@ -866,7 +785,6 @@ fn magnified_scene() -> Option<(Fixture, Output)> {
     Some((f, output))
 }
 
-/// [`frame`]'s pixels on a [`magnified_scene`] output.
 fn magnified_frame(f: &mut Fixture, output: &Output) -> RgbaImage {
     let mut backend = f.state().backend.take().expect("renderer installed");
     let elements = crate::render::compose_frame(f.state(), backend.renderer(), output, Vec::new());
@@ -882,11 +800,6 @@ fn magnified_frame(f: &mut Fixture, output: &Output) -> RgbaImage {
     RgbaImage::from_raw(size.0 as u32, size.1 as u32, bytes.unwrap()).unwrap()
 }
 
-/// Magnified, the zoom multiplies a window's position only after it was
-/// narrowed to an i32 at the output scale. A window sliding toward a
-/// destination that fits that narrowing but not the zoom after it is drawn
-/// where its picture is, pixel for pixel as the same picture headed somewhere
-/// near.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_magnified_window_sliding_past_the_zoomed_i32_range_is_drawn_as_one_sliding_nearby() {
@@ -917,7 +830,6 @@ fn a_magnified_window_sliding_past_the_zoomed_i32_range_is_drawn_as_one_sliding_
             rest.to_f64(),
             "test setup bug: the picture is into the slide"
         );
-        // The window's top-left corner, its border, shadow and title bar.
         let view = Point::from((picture.x.round() - 20.0, picture.y.round() - 40.0));
         park_view(&mut f, view, MAGNIFIED_ZOOM);
         f.state().update_output_from_camera();
@@ -945,8 +857,6 @@ fn a_magnified_window_sliding_past_the_zoomed_i32_range_is_drawn_as_one_sliding_
     teardown(f, &output);
 }
 
-/// A screenshot leaves out stand-ins past the i32 range of the viewport, and
-/// draws the same stand-in where it is on screen.
 #[test]
 #[ignore = "needs Mesa surfaceless EGL; run with --include-ignored"]
 fn a_screenshot_leaves_out_stand_ins_past_the_i32_range() {
@@ -990,7 +900,6 @@ fn a_screenshot_leaves_out_stand_ins_past_the_i32_range() {
         .zip(with_near.pixels())
         .filter(|(a, n)| a != n)
         .count();
-    // Its 220x160 body, less what the window drawn over it hides.
     assert!(
         changed > 220 * 160 / 2,
         "the stand-in on screen is captured: {changed} pixels changed"

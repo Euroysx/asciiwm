@@ -1,11 +1,3 @@
-//! A layer surface hidden by a null-buffer commit, the way a drop-down
-//! terminal hides while keeping its layer-shell role. smithay resets the role
-//! on that commit, and the client sends its whole state again in a bufferless
-//! commit before it shows. Until a buffer is back, the layer holds no keyboard,
-//! and it is owed no configure until that fresh initial commit. A layer that
-//! has never mapped differs: an exclusive one holds the keyboard from its first
-//! commit.
-
 use asciiwm::config::BTN_LEFT;
 use smithay::utils::{Point, SERIAL_COUNTER};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -22,8 +14,6 @@ use super::{
     Fixture, config, keyboard_focus, map_window, pointer_focus, server_surface, window_by_app_id,
 };
 
-/// A drop-down: full width, 400 px tall, against the top edge of a 1920×1080
-/// output, so a window centred on it stays clickable below it.
 pub(super) fn drop_down(layer: Layer, interactivity: KeyboardInteractivity) -> LayerConfigureProps {
     LayerConfigureProps {
         size: Some((0, 400)),
@@ -34,15 +24,12 @@ pub(super) fn drop_down(layer: Layer, interactivity: KeyboardInteractivity) -> L
     }
 }
 
-/// Places a layer with the `drop-down` namespace on the canvas.
 const DROP_DOWN_ON_CANVAS: &str = r#"
 [[window_rules]]
 app_id = "drop-down"
 position = [0, 0]
 "#;
 
-/// A 200×150 unanchored `Top` layer asking for `OnDemand`: centred on a
-/// 1920×1080 output at screen (860,465)-(1060,615).
 pub(super) fn on_demand_panel() -> LayerConfigureProps {
     LayerConfigureProps {
         size: Some((200, 150)),
@@ -52,8 +39,6 @@ pub(super) fn on_demand_panel() -> LayerConfigureProps {
     }
 }
 
-/// Create a layer with `namespace` and make its initial commit with `props`,
-/// without a buffer yet. Returns the client surface.
 pub(super) fn create_layer(
     f: &mut Fixture,
     id: ClientId,
@@ -70,7 +55,6 @@ pub(super) fn create_layer(
     surface
 }
 
-/// Ack the newest configure and commit a buffer of its size.
 pub(super) fn show(
     f: &mut Fixture,
     id: ClientId,
@@ -84,7 +68,6 @@ pub(super) fn show(
     f.double_roundtrip(id);
 }
 
-/// Hide the layer by committing a null buffer, keeping its role.
 pub(super) fn hide(
     f: &mut Fixture,
     id: ClientId,
@@ -96,8 +79,6 @@ pub(super) fn hide(
     f.double_roundtrip(id);
 }
 
-/// The fresh initial commit a hidden layer makes before it shows again: its
-/// whole state, no buffer. Does not wait for a configure to answer it.
 fn recommit_hidden(
     f: &mut Fixture,
     id: ClientId,
@@ -110,7 +91,6 @@ fn recommit_hidden(
     f.double_roundtrip(id);
 }
 
-/// The server surface of the one screen-space layer on the first output.
 fn screen_layer_root(
     f: &mut Fixture,
 ) -> smithay::reexports::wayland_server::protocol::wl_surface::WlSurface {
@@ -124,7 +104,6 @@ fn screen_layer_root(
     map.layers().next().unwrap().wl_surface().clone()
 }
 
-/// A window "a" holding the keyboard. Returns its server surface.
 pub(super) fn focused_window(
     f: &mut Fixture,
     id: ClientId,
@@ -458,8 +437,6 @@ fn a_never_mapped_exclusive_layers_client_disconnecting_gives_the_keyboard_back_
     );
 }
 
-/// On every layer, since an exclusive layer takes the keyboard on any of the
-/// four and smithay's reset moves a hidden one to `Background`.
 #[test]
 fn a_hidden_exclusive_layer_leaves_the_keyboard_until_it_shows_again() {
     for layer in [Layer::Overlay, Layer::Top, Layer::Bottom, Layer::Background] {
@@ -550,10 +527,6 @@ fn a_hidden_exclusive_canvas_layer_leaves_the_keyboard_until_it_shows_again() {
     );
 }
 
-/// Click the shown on-demand canvas layer `root` with the pointer resting on
-/// it, then hide it and show it again. A canvas layer takes no keyboard as it
-/// maps, so the click before the hide does not carry over: shown again, the
-/// layer waits for a new click, as it did when it first mapped.
 fn hide_and_show_a_clicked_on_demand_layer(
     f: &mut Fixture,
     id: ClientId,
@@ -605,8 +578,6 @@ fn hide_and_show_a_clicked_on_demand_layer(
     );
 }
 
-/// A screen layer drawn over the windows takes the keyboard every time it
-/// shows, with no click: as it first maps and again after each hide.
 #[test]
 fn a_hidden_on_demand_layer_takes_the_keyboard_again_once_shown() {
     for layer in [Layer::Top, Layer::Overlay] {
@@ -653,8 +624,6 @@ fn a_hidden_on_demand_layer_takes_the_keyboard_again_once_shown() {
 
 #[test]
 fn a_hidden_on_demand_canvas_layer_needs_a_new_click_once_shown_again() {
-    // Off to the right of the window, which would take the click where the
-    // two overlap.
     let mut f = Fixture::with_config(config(
         r#"
 [[window_rules]]
@@ -677,9 +646,6 @@ position = [600, 0]
     hide_and_show_a_clicked_on_demand_layer(&mut f, id, &device, &surface, root, a);
 }
 
-/// Asked directly, the on-demand grant gives a hidden layer nothing: an
-/// unmapped layer counts as asking for no keyboard. A press gets there when
-/// one held on the layer as it hid keeps the pointer on it.
 #[test]
 fn a_hidden_on_demand_layer_is_not_granted_the_keyboard() {
     let mut f = Fixture::new();
@@ -737,9 +703,6 @@ fn a_click_on_a_window_while_an_exclusive_layer_is_hidden_focuses_the_window() {
     );
 }
 
-/// Hide the shown layer `surface` and show it again: the hide is owed no
-/// configure, and the fresh initial commit gets exactly one, of `expected`
-/// size, whether or not it changed anything.
 fn hide_and_show_counting_configures(
     f: &mut Fixture,
     id: ClientId,
@@ -773,8 +736,6 @@ fn hide_and_show_counting_configures(
     show(f, id, surface);
 }
 
-/// smithay's unmap reset keeps the layer and clears the rest of the pending
-/// state, so a client that does not repeat it is still on the layer it had.
 #[test]
 fn a_layer_shown_again_without_resending_its_layer_is_back_on_the_same_layer() {
     use smithay::wayland::shell::wlr_layer::Layer as ServerLayer;
@@ -829,9 +790,6 @@ fn a_hidden_layer_is_configured_only_after_its_fresh_initial_commit() {
     );
 }
 
-/// A canvas layer filling the output asks for the size it was configured
-/// with before the hide, and still gets a configure for its fresh initial
-/// commit.
 #[test]
 fn a_hidden_canvas_layer_filling_the_output_is_configured_again_when_it_shows() {
     let mut f = Fixture::with_config(config(DROP_DOWN_ON_CANVAS));

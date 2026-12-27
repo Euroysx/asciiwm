@@ -1,10 +1,3 @@
-//! What marks the compositor dirty and what lets it sleep: surface damage
-//! routed to the outputs that actually show it, and the liveness checks the
-//! idle path consults before skipping a frame.
-//!
-//! Damage resolves against each output's zoom-aware visible canvas rect rather
-//! than `Space`'s cached mode-sized geometry, which undercounts at zoom < 1.
-
 use smithay::desktop::Window;
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -17,10 +10,6 @@ impl AsciiWm {
         self.redraws_needed.clone_from(&self.active_outputs);
     }
 
-    /// Mark every output displaying `surface` (or its root toplevel / hosting
-    /// layer / lock output) as needing a redraw. Falls back to
-    /// [`Self::mark_all_dirty`] when the surface can't be resolved — covers
-    /// DnD icons, orphan popups, and pre-mapping toplevels.
     pub fn mark_dirty_for_surface(&mut self, surface: &WlSurface) {
         use smithay::desktop::{WindowSurfaceType, layer_map_for_output};
         use smithay::wayland::compositor::get_parent;
@@ -33,16 +22,6 @@ impl AsciiWm {
         if let Some(window) = self.window_for_surface(&root)
             && let Some(win_bbox) = self.window_bbox_with_popups(&window)
         {
-            // Use zoom-aware visible canvas rect rather than
-            // `Space::outputs_for_element`: the latter is built on the cached
-            // mode-sized output geometry, which undercounts at zoom < 1.
-            // bbox (not geometry) ensures popups extending past the toplevel
-            // still damage the right outputs — matches smithay's refresh semantics.
-            // Inflate by SSD chrome (shadow + title bar) so a window whose body
-            // is off-screen but whose shadow/title-bar sliver still shows marks
-            // that output. A resolved window always returns: when visible on no
-            // output it marks nothing, rather than falling through to the
-            // `mark_all_dirty` path and redrawing every output for it.
             let margin = f64::from(
                 self.config.decorations.title_bar_height
                     + asciiwm::config::DecorationConfig::SHADOW_RADIUS.ceil() as i32,
@@ -66,9 +45,6 @@ impl AsciiWm {
             return;
         }
 
-        // Canvas-positioned layer widgets aren't in any LayerMap; resolve them
-        // against each output's visible canvas rect like windows, so a widget
-        // commit redraws only the outputs showing it, not every output.
         let widget_bbox = self
             .canvas_layers
             .iter()
@@ -118,17 +94,12 @@ impl AsciiWm {
     }
 
     pub fn output_has_active_animations(&self, output: &Output) -> bool {
-        // Read camera/zoom and drop the guard before any rect math: the window
-        // animation scoping below re-reads no output_state, but the guard would
-        // otherwise deadlock if it did (output_state panics on re-entrant lock).
         let (camera_active, view_moving, camera, zoom) = {
             let os = output_state(output);
             (
                 os.camera_target.is_some()
                     || os.zoom_target.is_some()
                     || os.edge_pan_velocity.is_some()
-                    // Mirrors what ticks: a coast no pan grab holds back. Any
-                    // other velocity is stale and would never decay.
                     || (os.momentum.coasting
                         && !os.panning
                         && os.momentum.velocity != Point::from((0.0, 0.0))),
@@ -137,29 +108,16 @@ impl AsciiWm {
                 os.zoom,
             )
         };
-        // A velocity-reading background owes the frame that draws its reading
-        // settled to zero, and only a composed frame can settle it. A dark
-        // output, or the placeholder kept when the last monitor unplugs,
-        // composes nothing, so it would never settle and would hold the loop
-        // off its idle path.
         let velocity_settling = view_moving
             && self.render.background_uses_velocity
             && !self.dpms_off_outputs.contains(output)
             && !self.disconnected_outputs.contains(&output.name());
-        // No cutoff: a frozen entry draws nothing new, but its deadline can only
-        // fire from a tick, so it has to keep the loop awake.
         camera_active
             || velocity_settling
             || self.output_shows_window_animations(output, camera, zoom, None)
             || (self.title_glow.alive && self.active_output().as_ref() == Some(output))
     }
 
-    /// True when `output_name`'s animated background is due for its next tick
-    /// under `[background] animate_fps` (0 = every frame). The timestamp is
-    /// stamped where the uniforms are actually pushed, in
-    /// `update_background_element`. Keyed per output: outputs render on their
-    /// own vblanks, and a global stamp would let whichever renders first
-    /// satisfy the interval and starve the rest.
     pub fn background_animation_due(&self, output_name: &str) -> bool {
         if !self.render.background_is_animated {
             return false;
@@ -174,20 +132,6 @@ impl AsciiWm {
             .is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs_f64(1.0 / fps as f64))
     }
 
-    /// Outputs whose animated background can actually render: active, canvas not
-    /// concealed by a fullscreen window, not DPMS-off, and no lock frame painted
-    /// in place of the desktop. Concealed and DPMS-off outputs stop rendering the
-    /// background, so their `background_last_animate` stamps go stale and would
-    /// otherwise read as permanently due; a lock frame composes no background,
-    /// so a tick under it would redraw the lock at the refresh rate. A
-    /// fullscreen-entry transition keeps its canvas visible until the window
-    /// covers it, so its background stays eligible for that short interval —
-    /// unless the fullscreen it is growing into is being handed over by a window
-    /// whose exit freeze is still hiding the output, in which case nothing was
-    /// uncovered. A translucent fullscreen window never conceals, so its output
-    /// stays eligible throughout, or the wallpaper it shows through would be
-    /// drawn frozen. Shared by the idle due-check, the tick-timer arming wait,
-    /// and the per-frame dirty-marking so all three agree on which outputs count.
     pub(crate) fn background_render_eligible_outputs(&self) -> impl Iterator<Item = &Output> {
         self.active_outputs.iter().filter(|o| {
             !self.fullscreen_conceals_canvas(o)
@@ -196,19 +140,10 @@ impl AsciiWm {
         })
     }
 
-    /// Owned-name variant of [`Self::background_render_eligible_outputs`] for
-    /// callers outside this module that need to filter a name-keyed map
-    /// (e.g. `background_last_animate`) without holding a borrow of `self`.
     pub fn background_render_eligible_output_names(&self) -> impl Iterator<Item = String> + '_ {
         self.background_render_eligible_outputs().map(|o| o.name())
     }
 
-    /// True when any eligible output's animated background is due (idle
-    /// wake-up check). Restricted to outputs that actually render the
-    /// background — an output that is DPMS-off, or whose fullscreen window
-    /// conceals the canvas, stops stamping `background_last_animate`, so
-    /// including it here would read as permanently due and defeat the idle fast
-    /// path (see `background_render_eligible_outputs`).
     pub fn background_animation_due_any(&self) -> bool {
         self.background_render_eligible_outputs()
             .any(|o| self.background_animation_due(&o.name()))
@@ -228,9 +163,6 @@ impl AsciiWm {
             || !self.resize_crossfades.is_empty()
     }
 
-    /// Bounding box of a mapped window in canvas coordinates: `window.bbox_with_popups()`
-    /// (which includes popup/subsurface overhang) placed at the stage position.
-    /// Mirrors `Space::element_bbox`.
     pub(crate) fn window_bbox_with_popups(
         &self,
         window: &Window,

@@ -18,26 +18,13 @@ use super::headless;
 use super::server::Server;
 use crate::state::{ClientState, AsciiWm};
 
-/// Drives the whole graph: an outer calloop loop that nests the server's loop
-/// and every client's loop by their epoll fds. Reading a nested loop's fd means
-/// "it has work", so its callback pumps it once — a single [`Fixture::dispatch`]
-/// therefore fans out to whichever side has pending events.
 pub struct Fixture {
     pub event_loop: EventLoop<'static, FixtureState>,
     pub handle: LoopHandle<'static, FixtureState>,
     pub state: FixtureState,
-    /// Outer-loop source token per client, so `kill_client` can unregister the
-    /// nested client loop before dropping the client (whose callback would
-    /// otherwise fire against a missing client).
     client_tokens: HashMap<ClientId, RegistrationToken>,
-    /// `wl_output` global per output name, stashed by `add_output` so
-    /// `remove_output` can disable then remove it like the udev backend does.
     output_globals: HashMap<String, GlobalId>,
-    /// Counter snapshot taken at construction; `Drop` asserts every counter
-    /// returns here once the clients are torn down.
     baseline: BTreeMap<String, usize>,
-    /// Opt out of the drop-time baseline check for a scenario that legitimately
-    /// ends in a non-baseline state.
     skip_baseline: bool,
 }
 
@@ -55,12 +42,10 @@ impl Fixture {
         Self::with_config_for(config, false)
     }
 
-    /// For a compositor that runs `nested` in a window of another desktop.
     pub fn with_config_for(config: Config, nested: bool) -> Self {
         Self::with_server(Server::new((config, Vec::new()), nested))
     }
 
-    /// With `system` as the keyboard layout systemd-localed would give.
     pub fn with_system_keyboard(config: Config, system: KeyboardLayout) -> Self {
         Self::with_server(Server::with_system_keyboard(
             (config, Vec::new()),
@@ -73,8 +58,6 @@ impl Fixture {
         let event_loop = EventLoop::try_new().unwrap();
         let handle = event_loop.handle();
 
-        // Level-triggered so any events still queued after one pump keep the fd
-        // readable and get drained on the next outer dispatch.
         let fd = server.event_loop.as_fd().try_clone_to_owned().unwrap();
         let source = Generic::new(fd, Interest::READ, Mode::Level);
         handle
@@ -112,20 +95,10 @@ impl Fixture {
         &mut self.state.server.state
     }
 
-    /// Current counter snapshot — for a scenario that wants to assert its own
-    /// intermediate baseline.
     pub fn counters(&mut self) -> BTreeMap<String, usize> {
         self.state().debug_counters()
     }
 
-    /// Pump until the counters return to `target`, bounded so a genuine leak
-    /// leaves the caller's following assertion to fail instead of spinning
-    /// forever. The disconnect cascade settles over several dispatch rounds,
-    /// so pump one round at a time and re-check. A burst of zero-timeout pumps
-    /// completes in microseconds, which is useless against work that lands a
-    /// moment later from another thread (a fixture shares its process with
-    /// detached threads and 190+ sibling tests) — so after the burst, fall
-    /// back to sleep-then-pump until a wall-clock deadline.
     pub fn settle_to(&mut self, target: &BTreeMap<String, usize>) {
         for _ in 0..200 {
             if self.state().debug_counters() == *target {
@@ -143,15 +116,10 @@ impl Fixture {
         }
     }
 
-    /// Opt this fixture out of the drop-time baseline assertion, for a scenario
-    /// that legitimately ends off-baseline.
     pub fn skip_baseline_check(&mut self) {
         self.skip_baseline = true;
     }
 
-    /// Count every window on the stage as one the user has worked in, so that
-    /// none going away reads as a splash screen: it gives no stand-in slot
-    /// back, and leaves its stand-in under `suspend_on_close`.
     pub fn touch_all_windows(&mut self) {
         let windows: Vec<_> = self
             .state()
@@ -171,9 +139,6 @@ impl Fixture {
         output
     }
 
-    /// [`Fixture::add_output`] seeded the way the udev hotplug arm connects a
-    /// monitor, from [`AsciiWm::saved_camera_state`] with no runtime state
-    /// file: the real one belongs to the session running the tests.
     pub fn hotplug_output(&mut self, n: u8, size: (u16, u16)) -> Output {
         let saved = self.state().saved_camera_state_over(HashMap::new());
         let (output, global) = headless::add_output_with_saved(self.state(), n, size, &saved);
@@ -181,27 +146,18 @@ impl Fixture {
         output
     }
 
-    /// [`Fixture::add_output`] at a fractional output scale — `size` stays the
-    /// mode in physical pixels, so the logical viewport shrinks by `scale`.
     pub fn add_output_scaled(&mut self, n: u8, size: (u16, u16), scale: f64) -> Output {
         let (output, global) = headless::add_output_scaled(self.state(), n, size, scale);
         self.output_globals.insert(output.name(), global);
         output
     }
 
-    /// [`Fixture::add_output`] on a panel `size_mm` large, at the scale the udev
-    /// backend connects it at.
     pub fn add_output_sized(&mut self, n: u8, size: (u16, u16), size_mm: (i32, i32)) -> Output {
         let (output, global) = headless::add_output_sized(self.state(), n, size, size_mm);
         self.output_globals.insert(output.name(), global);
         output
     }
 
-    /// Disconnect an output the way the udev backend does: run the backend-
-    /// independent disconnect policy, then disable and remove its `wl_output`
-    /// global. udev delays the removal 10s for in-flight binds; the fixture pumps
-    /// a few rounds between disable and remove so clients observe the disable
-    /// deterministically.
     pub fn remove_output(&mut self, output: &Output) {
         let is_last = self.state().space.outputs().count() == 1;
         let dh = self.state().display_handle.clone();
@@ -218,8 +174,6 @@ impl Fixture {
         self.connect_client(ClientState::default())
     }
 
-    /// A client connected through a security-context listener — a sandboxed
-    /// app, denied the privileged globals.
     pub fn add_restricted_client(&mut self) -> ClientId {
         self.connect_client(ClientState {
             is_restricted: true,
@@ -227,8 +181,6 @@ impl Fixture {
         })
     }
 
-    /// A client taken for the X bridge asciiwm spawned, which production
-    /// recognises by its process id: every fixture client shares the test's.
     pub fn add_x_bridge_client(&mut self) -> ClientId {
         self.connect_client(ClientState {
             is_x_bridge: true,
@@ -259,9 +211,6 @@ impl Fixture {
         id
     }
 
-    /// Simulate abrupt client death: unregister the client's nested loop from
-    /// the outer loop, then drop the client so its socket closes and the server
-    /// observes the disconnect. Does not settle — the caller pumps and asserts.
     pub fn kill_client(&mut self, id: ClientId) {
         if let Some(token) = self.client_tokens.remove(&id) {
             self.handle.remove(token);
@@ -269,9 +218,6 @@ impl Fixture {
         self.state.clients.retain(|c| c.id != id);
     }
 
-    /// Dispatch the server loop `rounds` times with no client to roundtrip
-    /// against. Used after `kill_client` to let the server process the socket
-    /// close (destroy handlers, `retain_alive`, invariant check) to completion.
     pub fn pump(&mut self, rounds: usize) {
         for _ in 0..rounds {
             self.state.server.dispatch();
@@ -287,17 +233,11 @@ impl Fixture {
         let data = client.send_sync();
         while !data.done.load(Ordering::Relaxed) {
             self.dispatch();
-            // Also pump both endpoints directly: progress must never depend on
-            // readiness propagating through the nested epoll chain, which can
-            // (rarely) miss an edge.
             self.state.server.dispatch();
             self.state.client(id).dispatch();
         }
     }
 
-    /// Roundtrip twice in a row. Configures are emitted from the server loop's
-    /// commit callback, so they can trail the sync `done` and miss the client
-    /// dispatch that observed `done`; a second roundtrip picks them up.
     pub fn double_roundtrip(&mut self, id: ClientId) {
         self.roundtrip(id);
         self.roundtrip(id);
@@ -306,23 +246,15 @@ impl Fixture {
 
 impl Drop for Fixture {
     fn drop(&mut self) {
-        // A panicking unwind is already failing the test; asserting here would
-        // bury the real cause under a double-panic abort.
         if std::thread::panicking() || self.skip_baseline {
             return;
         }
 
-        // Tear down whatever the scenario left connected before checking for
-        // drainage. The disconnects are the teardown, not an app going away.
         self.touch_all_windows();
         for id in self.client_tokens.keys().copied().collect::<Vec<_>>() {
             self.kill_client(id);
         }
 
-        // A scenario may leave outputs connected at teardown, so retire the
-        // globals of the still-mapped ones. An entry for an unmapped output is
-        // a leak: leave it for the comparison below. Go by the state's map, as
-        // some scenarios add outputs through headless::add_output directly.
         let active = self
             .state()
             .space

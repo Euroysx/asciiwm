@@ -30,13 +30,11 @@ def exercise(tmp, binary, log):
             stage.run(tmp/'drag', sock.fileno(), where, pass_fds=(sock.fileno(),))
 
     with stage.up() as awm:
-        # The clipboard changes all the time, so some change meets the moment the
-        # pointer goes away.
         busy = [sp.Popen(['sh', '-c', 'while :; do timeout .02 wl-copy --foreground x; done'], env=stage.env,
                          stderr=sp.DEVNULL, start_new_session=True) for _ in range(6)]
         try:
             for i in range(40):
-                hover('hover-left' if i % 2 else 'hover-right')  # each one arrives and leaves
+                hover('hover-left' if i % 2 else 'hover-right')
                 time.sleep(.05)
                 assert awm.poll() is None, f'the canvas ended in round {i}'
                 with open(log.name, errors='replace') as seen:

@@ -1,6 +1,3 @@
-// The login screen: what lock.c needs besides when it is built with -DLOGIN. It runs before anybody
-// is logged in, as a user without rights. greetd checks the password and starts the desktop; this
-// only asks. Everything it reads belongs to root, but for the word that names the scene.
 #include <dirent.h>
 #include <json-c/json.h>
 #include <sys/socket.h>
@@ -9,7 +6,7 @@
 #define MANY 64
 struct person {
     char name[64];
-    int session; // the desktop of last time
+    int session;
 };
 struct desktop {
     char id[96], name[64], run[400], names[96];
@@ -23,7 +20,6 @@ static const char *state_dir(void) {
     return d ? d : "/var/lib/awm-login/state";
 }
 
-// ---------------------------------------------------------------- who and where to
 static void add_person(const char *name) {
     if (persons < MANY && *name && strlen(name) < sizeof people->name)
         snprintf(people[persons++].name, sizeof people->name, "%s", name);
@@ -50,13 +46,13 @@ static void read_desktop(const char *dir, const char *file, bool x11) {
     snprintf(d.id, sizeof d.id, "%s%s", x11 ? "x11/" : "", file);
     for (int k = 0; k < desks; k++)
         if (!strcmp(desktops[k].id, d.id))
-            return; // an earlier folder has it
+            return;
     snprintf(path, sizeof path, "%s/%s", dir, file);
     FILE *f = fopen(path, "r");
     bool inside = false, skip = false;
     while (f && fgets(line, sizeof line, f)) {
         if (!strchr(line, '\n') && !feof(f))
-            skip = true; // longer than any command here should be: not cut in half and run
+            skip = true;
         line[strcspn(line, "\r\n")] = 0;
         if (*line == '[')
             inside = !strcmp(line, "[Desktop Entry]");
@@ -77,7 +73,7 @@ static void read_desktop(const char *dir, const char *file, bool x11) {
             skip |= strlen(v) >= sizeof d.run;
             for (; *v && to < end; v++)
                 if (*v == '%' && v[1])
-                    v += v[1] == '%' ? (*to++ = '%', 1) : 1; // %f and the like have no meaning here
+                    v += v[1] == '%' ? (*to++ = '%', 1) : 1;
                 else
                     *to++ = *v;
             *to = 0;
@@ -87,7 +83,7 @@ static void read_desktop(const char *dir, const char *file, bool x11) {
         fclose(f);
     if (skip || !*d.run || !*d.name)
         return;
-    for (char *p = d.name; *p; p++) // drawn with the letters of ASCII only
+    for (char *p = d.name; *p; p++)
         if ((unsigned char)*p < 32 || (unsigned char)*p > 126)
             *p = '?';
     if (x11 && strlen(d.name) < 44)
@@ -99,7 +95,7 @@ static void read_desktop(const char *dir, const char *file, bool x11) {
             *p = ':';
     desktops[desks++] = d;
 }
-static void look_around(void) { // before anything is drawn
+static void look_around(void) {
 #ifdef LOCK_TEST_PASSWORD
     char list[200];
     snprintf(list, sizeof list, "%s", getenv("AWM_LOGIN_USERS") ? getenv("AWM_LOGIN_USERS") : "you");
@@ -129,7 +125,7 @@ static void look_around(void) { // before anything is drawn
             if (all)
                 closedir(all);
         }
-    if (!desks) // still better than nothing to log in to
+    if (!desks)
         desktops[desks++] = (struct desktop){.id = "shell", .name = "Terminal", .run = "/bin/sh -l"};
     qsort(desktops, desks, sizeof *desktops, by_name);
     int first = 0;
@@ -138,7 +134,6 @@ static void look_around(void) { // before anything is drawn
             first = k;
     for (int k = 0; k < persons; k++)
         people[k].session = first;
-    // Lines of "name desktop", the last login first.
     char path[300], line[300];
     snprintf(path, sizeof path, "%s/last", state_dir());
     FILE *f = fopen(path, "r");
@@ -175,9 +170,8 @@ static void remember(void) {
         rename(part, path);
 }
 
-// ---------------------------------------------------------------- greetd
 static bool all(int fd, void *data, size_t n, bool out);
-static json_object *ask_greetd(int fd, json_object *what) { // takes `what`; NULL when greetd is gone
+static json_object *ask_greetd(int fd, json_object *what) {
     const char *text = json_object_to_json_string_ext(what, JSON_C_TO_STRING_PLAIN);
     uint32_t n = strlen(text);
     bool sent = all(fd, &n, sizeof n, true) && all(fd, (void *)text, n, true);
@@ -202,7 +196,7 @@ static json_object *request(const char *type, const char *key, const char *value
         json_object_object_add(o, key, json_object_new_string(value));
     return o;
 }
-static void quoted(char *to, size_t n, const char *from) { // for sh
+static void quoted(char *to, size_t n, const char *from) {
     size_t k = 0;
     to[k++] = '\'';
     for (; *from && k + 6 < n; from++)
@@ -213,7 +207,6 @@ static void quoted(char *to, size_t n, const char *from) { // for sh
     to[k++] = '\'';
     to[k] = 0;
 }
-// Says whether the desktop will start as soon as this program is gone. `say` passes on a message.
 static bool sign_in(const char *user, const char *password, int session, void (*say)(const char *, int), int tell) {
     struct sockaddr_un at = {.sun_family = AF_UNIX};
     const char *path = getenv("GREETD_SOCK");
@@ -228,7 +221,7 @@ static bool sign_in(const char *user, const char *password, int session, void (*
         close(fd);
         return false;
     }
-    json_object_put(ask_greetd(fd, request("cancel_session", NULL, NULL))); // left by a screen that crashed
+    json_object_put(ask_greetd(fd, request("cancel_session", NULL, NULL)));
     json_object *got = ask_greetd(fd, request("create_session", "username", user));
     bool given = false, good = false;
     for (int round = 0; got && round < 32; round++) {
@@ -237,7 +230,7 @@ static bool sign_in(const char *user, const char *password, int session, void (*
             good = true;
             break;
         }
-        if (strcmp(type, "auth_message")) { // an error; a plain wrong password needs no words
+        if (strcmp(type, "auth_message")) {
             if (strcmp(word(got, "error_type"), "auth_error"))
                 say(word(got, "description"), tell);
             break;
@@ -251,7 +244,7 @@ static bool sign_in(const char *user, const char *password, int session, void (*
             }
             given = true;
             next = request("post_auth_message_response", "response", password);
-        } else { // "account locked", "touch the reader"
+        } else {
             say(word(got, "auth_message"), tell);
             next = request("post_auth_message_response", NULL, NULL);
         }
@@ -268,7 +261,7 @@ static bool sign_in(const char *user, const char *password, int session, void (*
         json_object_array_add(run, json_object_new_string(AWM_LOGIN_RUN));
         json_object_array_add(run, json_object_new_string(d->x11 ? "x11" : "wayland"));
         quoted(text, sizeof text, d->run);
-        json_object_array_add(run, json_object_new_string(text)); // greetd joins the words for sh
+        json_object_array_add(run, json_object_new_string(text));
         json_object_object_add(start, "cmd", run);
         snprintf(id, sizeof id, "%s", d->x11 ? d->id + 4 : d->id);
         if (strstr(id, ".desktop"))
@@ -295,7 +288,6 @@ static bool sign_in(const char *user, const char *password, int session, void (*
     return good;
 }
 
-// ---------------------------------------------------------------- sleep, restart, shut down
 static const struct power {
     const char *text, *word;
 } powers[] = {{"F1 Sleep", "suspend"}, {"F2 Restart", "reboot"}, {"F3 Shut down", "poweroff"}};
@@ -313,7 +305,7 @@ static void power(int k) {
     fprintf(stderr, "power %s\n", powers[k].word);
 #else
     execlp("systemctl", "systemctl", powers[k].word, NULL);
-    execlp("loginctl", "loginctl", powers[k].word, NULL); // elogind
+    execlp("loginctl", "loginctl", powers[k].word, NULL);
 #endif
     _exit(1);
 }

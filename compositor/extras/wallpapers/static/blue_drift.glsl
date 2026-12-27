@@ -1,4 +1,3 @@
-// Procedural marble/fluid background
 precision highp float;
 
 varying vec2 v_coords;

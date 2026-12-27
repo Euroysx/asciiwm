@@ -1,32 +1,11 @@
-//! Durable session store: the versioned `session.json` envelope plus its
-//! robustness rules (atomic write, corrupt-file quarantine, origin filtering,
-//! carry-forward).
-//!
-//! This is the smithay-free half of session restore: pure serde types and file
-//! IO over a path. The compositor-side glue that builds an envelope from live
-//! state and materializes it back into suspended windows lives in the bin crate
-//! (`state/session_store.rs`).
-//!
-//! Path: `$XDG_STATE_HOME/asciiwm/session.json` (`~/.local/state/asciiwm/`).
-//! Distinct from the runtime tmpfs state file, which is wiped on logout.
-
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// The current on-disk schema version. A file from an *older* version is read
-/// and converted by the caller; anything else — a newer schema this build cannot
-/// know, or a garbled number — is quarantined, so a downgrade never misparses a
-/// file it would corrupt.
 pub const VERSION: u32 = 2;
 
-/// The oldest schema this build converts on read rather than quarantining.
 pub const MIN_READABLE_VERSION: u32 = 1;
 
-/// Why a durable entry exists, which decides whether it materializes on restore.
-/// `Explicit` (a live suspend) always comes back; `Quit` (a window that was
-/// still open at the last save) only when `restore_windows` resolves on for its
-/// app — the global default, or a window rule keyed on the record's `app_id`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Origin {
@@ -34,11 +13,6 @@ pub enum Origin {
     Quit,
 }
 
-/// One saved window. `position` and `size` describe the stand-in's **visual
-/// frame** — body plus the title bar every stand-in wears, plus borders — with
-/// `position` its center in Y-up rule coordinates, matching the window-rules and
-/// state-file convention. Schema v1 stored the bare body instead; those entries
-/// are converted on read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionEntry {
     pub id: u64,
@@ -48,58 +22,33 @@ pub struct SessionEntry {
     pub position: [i64; 2],
     pub size: [i32; 2],
     pub origin: Origin,
-    /// Whether the suspended window's origin was client-decorated. Every
-    /// stand-in is barred; a CSD origin shrank its body under the bar (this
-    /// entry frames that shrunken body) so adopt can reassemble the full
-    /// geometry. Additive: a file without this field defaults to `false`
-    /// (SSD-origin).
     #[serde(default)]
     pub csd: bool,
-    /// Whether this entry held the focus at write time — or was restored as
-    /// focused and never handed it over — so restore can hand the focus back and
-    /// a new window's auto placement anchors where the user left off. At most
-    /// one entry per file carries it: the write side clears it on
-    /// carried-forward entries, whose focus belongs to a boot that's over.
-    /// Additive: a file without this field defaults to unfocused.
     #[serde(default)]
     pub focused: bool,
-    /// Command that relaunches this window in place of its `.desktop` entry's
-    /// `Exec=`, set over IPC by the app (or a hook in it) so a relaunch can
-    /// reopen what the window held, not just the bare app. Additive: a file
-    /// without this field relaunches from the `.desktop` entry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relaunch_command: Option<Vec<String>>,
-    /// A short name set with `relaunch_command`, meaningless without it.
-    /// Additive: a file without this field has no label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relaunch_label: Option<String>,
 }
 
-/// A per-output camera/zoom, mirroring the runtime state file's shape.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SessionOutput {
     pub camera: [f64; 2],
     pub zoom: f64,
 }
 
-/// The whole durable session: entries bottom→top (z-order restores in file
-/// order), plus per-output cameras keyed by output name.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionEnvelope {
     pub version: u32,
-    /// Unix seconds at write time. Informational (for humans inspecting the
-    /// file); nothing reads it back.
     pub saved_at: u64,
     pub entries: Vec<SessionEntry>,
     pub outputs: std::collections::BTreeMap<String, SessionOutput>,
-    /// The bookmark registry, name → [x, y] (Y-up rule coords). Additive: a
-    /// file predating this field defaults to empty.
     #[serde(default)]
     pub bookmarks: std::collections::BTreeMap<String, [f64; 2]>,
 }
 
 impl SessionEnvelope {
-    /// A fresh, empty envelope at the current version.
     pub fn empty() -> Self {
         Self {
             version: VERSION,
@@ -111,8 +60,6 @@ impl SessionEnvelope {
     }
 }
 
-/// `$XDG_STATE_HOME/asciiwm/session.json`, falling back to
-/// `$HOME/.local/state/asciiwm/session.json`. `None` when neither is set.
 pub fn default_session_path() -> Option<PathBuf> {
     default_session_path_in(
         std::env::var_os("XDG_STATE_HOME")
@@ -122,8 +69,6 @@ pub fn default_session_path() -> Option<PathBuf> {
     )
 }
 
-/// [`default_session_path`] from the values of `XDG_STATE_HOME` and `HOME`. A
-/// relative `XDG_STATE_HOME` is ignored.
 pub fn default_session_path_in(
     xdg_state_home: Option<&std::path::Path>,
     home: Option<&std::path::Path>,
@@ -135,25 +80,12 @@ pub fn default_session_path_in(
     Some(state_home.join("asciiwm").join("session.json"))
 }
 
-/// Read and parse the session file. An unparseable file (or a version outside
-/// `MIN_READABLE_VERSION..=VERSION`) is quarantined to
-/// `session.json.corrupt.<unix-ts>`, an unreadable one to
-/// `session.json.unreadable.<unix-ts>`; both return an empty envelope — a bad
-/// file never crashes startup and never silently overwrites a file a human might
-/// want to recover. A missing file is the normal fresh start.
-///
-/// An older-but-readable envelope comes back with its own `version` intact, so
-/// the caller can convert its entries before using them; quarantining those
-/// instead would silently drop every suspended window on upgrade.
 pub fn read(path: &Path) -> SessionEnvelope {
     let content = match std::fs::read_to_string(path) {
         Ok(content) => content,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             return SessionEnvelope::empty();
         }
-        // Permissions, is-a-directory, IO — anything but "missing" must not
-        // read as an empty session, or the next durable write renames a fresh
-        // envelope over data that was never read.
         Err(err) => {
             tracing::warn!("session store unreadable ({err}); quarantining");
             quarantine(path, "unreadable");
@@ -169,10 +101,6 @@ pub fn read(path: &Path) -> SessionEnvelope {
     }
 }
 
-/// Atomically write the envelope: serialize to a sibling temp file named for
-/// this process, so two instances sharing the path never write through each
-/// other's, then rename over the target. `fsync` flushes the file before the
-/// rename, at the cost of blocking the caller.
 pub fn write(path: &Path, envelope: &SessionEnvelope, fsync: bool) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -184,9 +112,6 @@ pub fn write(path: &Path, envelope: &SessionEnvelope, fsync: bool) -> std::io::R
     write_private(Path::new(&tmp), path, json.as_bytes(), fsync)
 }
 
-/// Write `bytes` to `tmp`, then rename it over `path`, so a reader only ever
-/// sees a whole file. The file is the owner's alone: `tmp` is created afresh,
-/// mode 0600, even where an older one was left behind.
 pub fn write_private(tmp: &Path, path: &Path, bytes: &[u8], fsync: bool) -> std::io::Result<()> {
     use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt as _;
@@ -208,11 +133,6 @@ pub fn write_private(tmp: &Path, path: &Path, bytes: &[u8], fsync: bool) -> std:
     std::fs::rename(tmp, path)
 }
 
-/// Split entries into those to materialize now and those to carry forward
-/// unchanged (re-emitted on the next write), so a flag-off session never
-/// destroys the saved session. `restore` answers per entry, since a window rule
-/// can override the global flag for one app; `Explicit` entries always
-/// materialize, bypassing it.
 pub fn partition_for_restore(
     entries: Vec<SessionEntry>,
     restore: impl Fn(&SessionEntry) -> bool,
@@ -222,9 +142,6 @@ pub fn partition_for_restore(
         .partition(|e| e.origin == Origin::Explicit || restore(e))
 }
 
-/// Rename a bad file aside (`.<label>.<unix-ts>`) so startup can continue from
-/// empty. Best-effort: a failed rename just means the directory isn't writable,
-/// so the next write's tmp+rename can't clobber anything either.
 fn quarantine(path: &Path, label: &str) {
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -241,8 +158,6 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
-    /// Self-cleaning unique temp directory (the bin-crate fixture's is
-    /// unreachable from a lib-crate test — mirror `desktop_entry`'s pattern).
     struct TempDir {
         path: PathBuf,
     }
@@ -302,7 +217,6 @@ mod tests {
         };
 
         write(&path, &envelope, false).unwrap();
-        // The serialized file carries the version field.
         let raw = std::fs::read_to_string(&path).unwrap();
         assert!(raw.contains("\"version\""));
 
@@ -311,9 +225,6 @@ mod tests {
         assert_eq!(read_back.version, VERSION);
     }
 
-    /// A position past the i32 range, and its negative, survive the file
-    /// exactly; an entry with small numbers keeps its exact text, and that
-    /// text reads back as the same entry.
     #[test]
     fn positions_round_trip_far_past_i32_and_small_ones_keep_their_text() {
         let tmp = TempDir::new();
@@ -410,7 +321,6 @@ mod tests {
         assert!(read_back.entries[0].csd, "csd flag survives the write");
         assert!(!read_back.entries[1].csd);
 
-        // A file predating the field omits it entirely and defaults to SSD.
         std::fs::write(
             &path,
             r#"{"version":1,"saved_at":0,"outputs":{},"entries":[
@@ -455,7 +365,6 @@ mod tests {
         assert!(envelope.entries.is_empty());
         assert_eq!(envelope.version, VERSION);
 
-        // The bad file was renamed aside, not left in place or deleted.
         assert!(!path.exists());
         let quarantined: Vec<_> = std::fs::read_dir(&tmp.path)
             .unwrap()
@@ -473,7 +382,6 @@ mod tests {
     fn version_mismatch_is_quarantined() {
         let tmp = TempDir::new();
         let path = tmp.path.join("session.json");
-        // Well-formed JSON, but a schema version this build can't trust.
         std::fs::write(
             &path,
             r#"{"version":999,"saved_at":0,"entries":[],"outputs":{}}"#,
@@ -497,15 +405,11 @@ mod tests {
     fn unreadable_file_is_quarantined_and_reads_empty() {
         let tmp = TempDir::new();
         let path = tmp.path.join("session.json");
-        // A directory where the file should be makes `read_to_string` fail
-        // with a non-`NotFound` error on every platform.
         std::fs::create_dir(&path).unwrap();
 
         let envelope = read(&path);
         assert!(envelope.entries.is_empty());
 
-        // The unreadable path was renamed aside, not left in place — so the
-        // next durable write can't clobber it.
         assert!(!path.exists());
         let quarantined: Vec<_> = std::fs::read_dir(&tmp.path)
             .unwrap()
@@ -552,7 +456,6 @@ mod tests {
         let tmp = TempDir::new();
         let path = tmp.path.join("session.json");
 
-        // A prior session saved one explicit + one quit entry.
         let original = SessionEnvelope {
             version: VERSION,
             saved_at: 1,
@@ -562,11 +465,9 @@ mod tests {
         };
         write(&path, &original, false).unwrap();
 
-        // Restore is off: the quit entry is carried, not materialized.
         let loaded = read(&path);
         let (_materialize, carried) = partition_for_restore(loaded.entries, |_| false);
 
-        // The next rewrite re-emits the carried entry, so it isn't destroyed.
         let rewritten = SessionEnvelope {
             version: VERSION,
             saved_at: 2,

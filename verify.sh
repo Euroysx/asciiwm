@@ -1,15 +1,10 @@
 #!/bin/bash
-# verify.sh - prove the install is exactly what this repo says, and healthy.
 set -uo pipefail
-# Running from a tty, ssh or cron has no compositor environment: discover the
-# live Hyprland instance instead of reporting it missing.
 if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   inst=$(find "${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr" -maxdepth 1 -name '*_*_*' -printf '%T@ %f\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2)
   [[ -n $inst ]] && export HYPRLAND_INSTANCE_SIGNATURE=$inst
 fi
 if [[ -z ${WAYLAND_DISPLAY:-} ]]; then
-  # the host compositor is the oldest socket still alive (wayland-1 in practice);
-  # the canvas and other nested sessions come later
   wl=$(find "${XDG_RUNTIME_DIR:-/run/user/$UID}" -maxdepth 1 -name 'wayland-[0-9]*' -type s -printf '%T@ %f\n' 2>/dev/null | sort -n | head -1 | cut -d' ' -f2)
   [[ -n $wl ]] && export WAYLAND_DISPLAY=$wl
 fi
@@ -22,7 +17,6 @@ ok(){ printf '[%s] %-24s %s\n' "$GREEN" "$1" "$2"; }
 no(){ printf '[%s] %-24s %s\n' "$RED" "$1" "$2"; fail=$((fail + 1)); }
 pass(){ if [[ $2 == 0 ]]; then ok "$1" "$3"; else no "$1" "$3"; fi; }
 
-# 1 - every deployed file matches this repo (templates substituted)
 subst(){ local t; t=$(mktemp)
   python3 "$here/lib/render_config.py" "$1" "$root" >"$t" || { rm -f "$t"; return 1; }
   printf '%s' "$t"; }
@@ -44,7 +38,6 @@ for f in "$here"/config/backgrounds/*.{glsl,jpg}; do
   cmp -s "$f" "$root/backgrounds/$name"; pass "backgrounds/$name" $? "matches repo"
 done
 
-# 1b - every canvas widget script, and the two entry points in ~/.local/bin
 for f in "$here"/lib/widgets/*.py; do
   name=$(basename "$f")
   cmp -s "$f" "$root/widgets/$name"; pass "widgets/$name" $? "matches repo"
@@ -59,19 +52,16 @@ fi
 
 [[ -f $root/icons/asciiwm-arrow/cursors/default ]]; pass "mouse pointers" $? "written"
 
-# 2 - binaries
 if [[ -x $root/asciiwm ]]; then ok asciiwm "$("$root/asciiwm" --version 2>&1)"; else no asciiwm "missing"; fi
 if [[ -x $root/xwayland-satellite ]]; then ok xwayland-satellite "present (X11 apps)"
 else ok xwayland-satellite "not installed: Wayland only"; fi
 
-# 2b - the deployed config must not contain a path glued to its directory
 if grep -qE 'asciiwm-hypr[a-zA-Z]' "$root/config.toml"; then
   no "config paths" "a __AWM_ROOT__ substitution lost its slash"
 else
   ok "config paths" "every templated path has its slash"
 fi
 
-# 3 - config and Hyprland
 "$root/asciiwm" --config "$root/config.toml" --check-config >/dev/null 2>&1
 pass "asciiwm config" $? "--check-config"
 if ((prefix)); then
@@ -88,7 +78,6 @@ if ((prefix)) || [[ ${1:-} == --no-hypr ]]; then
 fi
 grep -q 'BEGIN asciiwm'  "$HOME/.config/hypr/custom/keybinds.lua" 2>/dev/null
 pass "hyprland block" $? "installed in custom/keybinds.lua"
-# A busy compositor can drop one call; retry before declaring Hyprland absent.
 hypr_ok=0
 for _ in 1 2 3 4; do
   if hyprctl version >/dev/null 2>&1; then hypr_ok=1; break; fi
@@ -104,7 +93,6 @@ else
   no hyprland "hyprctl not answering"
 fi
 
-# 4 - runtime, only when the canvas is up
 if systemctl --user is-active --quiet asciiwm.service 2>/dev/null; then
   ok "canvas unit" "running"
   sock=$(PYTHONPATH="$root" python3 -c 'import awmlib; print(awmlib.ipc_socket() or "")')
@@ -115,7 +103,6 @@ else
   ok "canvas unit" "stopped (Ctrl + Super + D starts it)"
 fi
 
-# 5 - the way out
 "$root/rollback" --check >/dev/null 2>&1
 pass "revert path" $? "rollback --check passes"
 

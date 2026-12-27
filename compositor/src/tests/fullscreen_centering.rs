@@ -1,19 +1,3 @@
-//! A client that commits smaller than its fullscreen output is centred in it
-//! rather than left pinned to the top-left corner the park mapped it at.
-//! Centring moves the *mapped* stage position, so hit-testing follows it for
-//! free, and the settled fullscreen-cull predicate has to keep reading the
-//! output as covered even though the window no longer sits exactly on the camera
-//! origin.
-//!
-//! The two answer shapes behave differently on the way in. A client answering at
-//! a size it was not already at resolves the fullscreen-entry chase immediately;
-//! one answering by re-committing the size it already had does not, because
-//! `WindowAnimations::on_window_commit` reads a size-for-size identical commit as
-//! "nothing new happened". Both are centred at once, but only the first reads as
-//! covering the output straight away — the second waits out the entry
-//! animation's real-time endpoint hold, which is why the scenarios asserting
-//! coverage for it drive the clock rather than `tick_until_settled`.
-
 use std::time::{Duration, Instant};
 
 use smithay::desktop::Window;
@@ -28,8 +12,6 @@ use super::{
 
 const TICK: Duration = Duration::from_millis(16);
 
-/// A window mapped at `map_size` on a fresh `1920x1080` output, then made
-/// fullscreen on it. The client has not yet answered the fullscreen configure.
 fn fullscreen_window(
     f: &mut Fixture,
     map_size: (u16, u16),
@@ -48,9 +30,6 @@ fn fullscreen_window(
     (id, surface, output, window)
 }
 
-/// Ack the fullscreen configure but commit at `size` instead of the offered
-/// one — the client-chosen size a fixed-aspect-ratio game or dialog answers
-/// with.
 fn ack_fullscreen_at(
     f: &mut Fixture,
     id: ClientId,
@@ -65,8 +44,6 @@ fn ack_fullscreen_at(
     f.double_roundtrip(id);
 }
 
-/// A plain redraw at a new size, with no configure to ack — a client resizing
-/// itself after it has already answered the fullscreen offer.
 fn commit_at(
     f: &mut Fixture,
     id: ClientId,
@@ -80,10 +57,6 @@ fn commit_at(
     f.double_roundtrip(id);
 }
 
-/// A client that acks the fullscreen configure but takes a size smaller than the
-/// output is moved off the parked corner by half the shortfall on each axis — and
-/// the settled predicate the render cull gates on must still read the output as
-/// covered, because it backs that offset out to recover the park.
 #[test]
 fn a_smaller_fullscreen_commit_is_centred_and_still_reads_as_covering_the_output() {
     let mut f = Fixture::new();
@@ -107,9 +80,6 @@ fn a_smaller_fullscreen_commit_is_centred_and_still_reads_as_covering_the_output
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The centring moves the mapped stage position, so a pointer at the visual
-/// centre of the output resolves to the centred window, and a pointer in the
-/// black band it left uncovered resolves to no window at all.
 #[test]
 fn a_pointer_at_the_output_centre_hits_the_centred_window_and_the_band_hits_nothing() {
     let mut f = Fixture::new();
@@ -136,9 +106,6 @@ fn a_pointer_at_the_output_centre_hits_the_centred_window_and_the_band_hits_noth
     f.state().exit_fullscreen_on(&output);
 }
 
-/// A client that commits at exactly the offered size is untouched: it keeps
-/// sitting on the plain camera-origin park and records no centring offset —
-/// the ordinary case must see no behaviour change.
 #[test]
 fn a_compliant_fullscreen_commit_keeps_the_plain_park_with_a_zero_offset() {
     let mut f = Fixture::new();
@@ -165,18 +132,12 @@ fn a_compliant_fullscreen_commit_keeps_the_plain_park_with_a_zero_offset() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// A commit that answers with a size smaller than the output but never acks the
-/// fullscreen configure must not centre the window: acting on geometry that
-/// still owes an answer to a live configure would fling the window to the middle
-/// and slide it back once the real ack lands.
 #[test]
 fn an_unacked_fullscreen_commit_does_not_centre_the_window() {
     let mut f = Fixture::new();
     let (id, surface, output, window) = fullscreen_window(&mut f, (700, 500));
     let camera = f.state().camera().to_i32_round();
 
-    // A differently-sized commit with no ack: registers as an answer to the
-    // *chase*, but the fullscreen configure itself is still outstanding.
     f.double_roundtrip(id);
     commit_at(&mut f, id, &surface, (800, 600));
 
@@ -203,10 +164,6 @@ fn an_unacked_fullscreen_commit_does_not_centre_the_window() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The fixed-size client — the whole reason this exists. It answers the
-/// fullscreen offer by re-committing the size it already had, which the
-/// fullscreen-entry chase reads as no answer at all. Centring must not be gated
-/// on that chase, or the clients it is for are the ones it never reaches.
 #[test]
 fn a_fixed_size_client_that_re_commits_its_own_size_is_still_centred() {
     let mut f = Fixture::new();
@@ -231,10 +188,6 @@ fn a_fixed_size_client_that_re_commits_its_own_size_is_still_centred() {
         "and the move is recorded, without which the cull gate loses the output"
     );
 
-    // Its entry chase never saw an answer, so it sits on the start hold and then
-    // the endpoint hold, both of which release on wall-clock deadlines rather
-    // than on ticks. `tick_until_settled` cannot outrun them; injecting a `now`
-    // that walks past both can.
     let base = Instant::now();
     for step in 0..200 {
         f.state()
@@ -248,16 +201,6 @@ fn a_fixed_size_client_that_re_commits_its_own_size_is_still_centred() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// Centring moves the window out from under a frozen cursor. A locked cursor
-/// cannot follow on its own, and one left in the vacated band re-picks onto no
-/// surface at all — the `leave` that carries tears the lock down. So the cursor
-/// travels the same distance the window did, and the re-seat then finds it over
-/// the surface it was already on.
-///
-/// The cursor has to start where the centred rect does *not* reach it, which the
-/// test asserts rather than assumes: a cursor the move happens to leave inside
-/// the rect is already spared by `refresh_pointer_focus`'s own unchanged-focus
-/// guard, and would pass whether or not it was carried.
 #[test]
 fn centring_a_locked_game_carries_the_cursor_and_keeps_its_lock() {
     let mut f = Fixture::new();
@@ -312,8 +255,6 @@ fn centring_a_locked_game_carries_the_cursor_and_keeps_its_lock() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The same carry for a lock set on the window while the cursor is over one of
-/// its subsurfaces, where the surface under the cursor is not the window's own.
 #[test]
 fn centring_a_game_locked_over_a_subsurface_carries_the_cursor() {
     use smithay::reexports::wayland_server::Resource as _;
@@ -373,9 +314,6 @@ fn centring_a_game_locked_over_a_subsurface_carries_the_cursor() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// A confined client takes the same carry. Its cursor really moves, so unlike
-/// the locked one it is told where to — but it has to arrive *inside* the
-/// window, or the re-pick drops the confine exactly as it would a lock.
 #[test]
 fn centring_a_confined_game_carries_the_cursor_and_keeps_its_confine() {
     let mut f = Fixture::new();
@@ -438,26 +376,8 @@ fn centring_a_confined_game_carries_the_cursor_and_keeps_its_confine() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The point on the window the cursor sits on in the two scenarios below, near
-/// enough the middle of the shrunk 700x500 rect that the carry lands it well
-/// inside and the clamp never fires.
 const CURSOR_LOCAL: Point<f64, smithay::utils::Logical> = Point::new(200.0, 150.0);
 
-/// Put a locked cursor at [`CURSOR_LOCAL`] on the *parked* fullscreen window and
-/// shrink it gently, so the shifted cursor lands inside the new rect on its own.
-///
-/// The two scenarios above assert *membership*, which the clamp alone
-/// guarantees: it bounds the cursor to `[origin, origin + size - 1]`, which
-/// `Rectangle::contains` reads as inside for every input, so they hold for a
-/// carry that was dropped as much as one that ran. What the carry is for is the
-/// point on the window, and only a shift the clamp does not touch can show it.
-///
-/// 800x600 -> 700x500 on a 1920x1080 output moves the window by
-/// `((1920 - 700) / 2, (1080 - 500) / 2)` = (610, 290), so a cursor at
-/// surface-local (200, 150) travels to (810, 440) from the park — (200, 150) of
-/// the new rect, clear of all four edges. Drop the carry and the clamp drags the
-/// unshifted cursor to the rect's origin instead: surface-local (0, 0), which is
-/// still inside it, still over the same surface, and still locked.
 #[test]
 fn centring_a_gently_shrinking_game_holds_the_locked_cursor_on_the_same_point() {
     let mut f = Fixture::new();
@@ -466,8 +386,6 @@ fn centring_a_gently_shrinking_game_holds_the_locked_cursor_on_the_same_point() 
     let surface = map_window(&mut f, id, "fs", (800, 600));
     let window = window_by_app_id(&mut f, "fs").unwrap();
 
-    // Park first, then aim: the position a window is mapped at says nothing
-    // about where on it the cursor sits, and this scenario needs that exact.
     f.state().enter_fullscreen(&window, Some(output.clone()));
     f.double_roundtrip(id);
     let parked = f.state().stage.position_of_i32(&window).unwrap().to_f64();
@@ -500,9 +418,6 @@ fn centring_a_gently_shrinking_game_holds_the_locked_cursor_on_the_same_point() 
     f.state().exit_fullscreen_on(&output);
 }
 
-/// The same gentle shrink under a confine, where the preserved point is
-/// observable from the client: a confined cursor really moved, so it is handed
-/// the surface-local position it arrived at — which must be the one it left.
 #[test]
 fn centring_a_gently_shrinking_game_tells_a_confined_client_the_same_point() {
     let mut f = Fixture::new();
@@ -543,16 +458,12 @@ fn centring_a_gently_shrinking_game_tells_a_confined_client_the_same_point() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// Where the window ended up, in canvas coordinates.
 fn centred_rect(f: &mut Fixture, window: &Window) -> Rectangle<f64, smithay::utils::Logical> {
     let origin = f.state().stage.position_of_i32(window).unwrap().to_f64();
     let size = window.geometry().size;
     Rectangle::new(origin, (size.w as f64, size.h as f64).into())
 }
 
-/// A second answer at a different size re-centres from the position the first
-/// one already moved: the write backs the stored offset out before adding the
-/// new one, so the offsets telescope rather than accumulating.
 #[test]
 fn a_second_smaller_commit_re_centres_rather_than_stacking_offsets() {
     let mut f = Fixture::new();
@@ -577,10 +488,6 @@ fn a_second_smaller_commit_re_centres_rather_than_stacking_offsets() {
     f.state().exit_fullscreen_on(&output);
 }
 
-/// Exiting fullscreen from a centred window restores the exact pre-fullscreen
-/// position, not the centred one — `saved_location` was captured before the
-/// centring ever ran, from the same pre-fullscreen geometry every plain exit
-/// restores from.
 #[test]
 fn exiting_fullscreen_from_a_centred_window_restores_the_pre_fullscreen_position() {
     let mut f = Fixture::new();
@@ -612,8 +519,6 @@ fn exiting_fullscreen_from_a_centred_window_restores_the_pre_fullscreen_position
     );
 }
 
-/// A commit larger than the output clamps to a zero offset rather than a
-/// negative one: `max(0)` on each axis, not a window pushed past the origin.
 #[test]
 fn an_oversized_fullscreen_commit_yields_a_zero_offset() {
     let mut f = Fixture::new();

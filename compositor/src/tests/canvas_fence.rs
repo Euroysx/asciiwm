@@ -1,8 +1,3 @@
-//! The fence under a canvas with a fixed size: a window's frame cannot be
-//! carried out of the canvas by a move or a placement, what already lies
-//! outside is never moved by itself and goes no farther out, and the writers
-//! the fence leaves alone keep doing what they did.
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -32,23 +27,17 @@ use crate::ipc::dispatch;
 use crate::ipc::protocol::{Request, Response, WindowSelector};
 use crate::state::{StageWindow, output_state};
 
-/// A canvas reaching x ±2000 and y ±1500 (internal, Y-down).
 const CANVAS: &str = "[canvas]\nsize = [4000, 3000]\n";
 const LEFT: f64 = -2000.0;
 const RIGHT: f64 = 2000.0;
 const TOP: f64 = -1500.0;
 const BOTTOM: f64 = 1500.0;
 
-/// evdev codes for Alt and Shift: Alt+drag moves a window, Alt+Shift+drag its
-/// snap cluster.
 const KEY_LEFTALT: u32 = 56;
 const KEY_LEFTSHIFT: u32 = 42;
 
-/// A 5 px border on every window, and a server title bar on `ssd`.
 const CHROME: &str = "[decorations]\nborder_width = 5\n\n[[window_rules]]\napp_id = \"ssd\"\ndecoration = \"server\"\n";
 
-/// One 1920x1080 output under `extra` config and a canvas of 4000x3000.
-/// `extra` goes first, so it may hold top-level keys.
 fn fixture(extra: &str) -> Fixture {
     let mut f = Fixture::with_config(config(&format!("{extra}\n{CANVAS}")));
     f.add_output(1, (1920, 1080));
@@ -59,8 +48,6 @@ fn pt(x: f64, y: f64) -> Point<f64, Logical> {
     Point::from((x, y))
 }
 
-/// Map `app_id` at `size` on a client of its own, with its content top-left at
-/// `at`.
 fn window_at(f: &mut Fixture, app_id: &str, size: (u16, u16), at: (i32, i32)) -> Window {
     let id = f.add_client();
     map_window(f, id, app_id, size);
@@ -80,7 +67,6 @@ fn position(f: &mut Fixture, window: &Window) -> (f64, f64) {
     (loc.x(), loc.y())
 }
 
-/// `element`'s frame on the canvas: content, border and title bar.
 fn frame(f: &mut Fixture, element: &StageWindow) -> SnapRect {
     let loc = f.state().stage.position_of(element).unwrap();
     let size = asciiwm::stage::StageElement::size(element);
@@ -102,21 +88,16 @@ fn inside(r: &SnapRect) -> bool {
     r.x_low >= LEFT && r.x_high <= RIGHT && r.y_low >= TOP && r.y_high <= BOTTOM
 }
 
-/// Zoomed out to a quarter around the canvas's middle: the whole canvas is on
-/// screen, and a drag from the middle can carry a window past any edge.
 fn whole_canvas_in_view(f: &mut Fixture) {
     park_view(f, pt(-3840.0, -2160.0), 0.25);
     f.state().update_output_from_camera();
 }
 
-/// Where canvas point `p` shows on the active output.
 fn screen_of(f: &mut Fixture, p: (f64, f64)) -> (f64, f64) {
     let (camera, zoom) = (f.state().camera(), f.state().zoom());
     ((p.0 - camera.x) * zoom, (p.1 - camera.y) * zoom)
 }
 
-/// Press the left button at screen `from` with `keys` held, move through
-/// `path`, and let go.
 pub(super) fn drag(f: &mut Fixture, keys: &[u32], from: (f64, f64), path: &[(f64, f64)]) {
     let mouse = FakeDevice::mouse();
     for &key in keys {
@@ -143,8 +124,6 @@ enum Edge {
 
 #[test]
 fn a_drag_stops_at_each_edge_with_the_frame_inside() {
-    // A 400x300 window: a title bar of 25 and a border of 5 on the first, the
-    // border alone on the second.
     for (app_id, frame_h) in [("ssd", 335.0), ("csd", 310.0)] {
         for (to, edge) in [
             ((0.0, 540.0), Edge::Left),
@@ -187,7 +166,6 @@ fn a_finger_dragging_a_title_bar_stops_at_the_fence() {
     let on_bar = screen_of(&mut f, (0.0, -160.0));
 
     touch_down_screen_at(&mut f, on_bar.into(), 0, 1000);
-    // Past the holdback, so the down has reached the title bar.
     std::thread::sleep(Duration::from_millis(80));
     f.pump(5);
     touch_motion_screen_at(&mut f, pt(0.0, on_bar.1), 0, 1100);
@@ -239,9 +217,6 @@ fn a_snapped_cluster_stops_as_one() {
     );
 }
 
-/// `b` lies outside, its right edge 22 px past the left edge, so the spot a
-/// snap to it gives `a` sits 10 px past the left edge. Dragged toward the
-/// edge, `a` snaps to `b` and the fence cuts the snap at the edge.
 #[test]
 fn a_snap_target_beyond_the_fence_ends_at_the_fence_and_the_snap_releases_as_always() {
     let mut f = fixture("");
@@ -254,15 +229,12 @@ fn a_snap_target_beyond_the_fence_ends_at_the_fence_and_the_snap_releases_as_alw
     pointer_to_screen(&mut f, &mouse, pt(710.0, 690.0));
     press(&mut f, &mouse, BTN_LEFT);
 
-    // 49 px left, still 1 px inside: within the snap distance of b.
     pointer_to_screen(&mut f, &mouse, pt(661.0, 690.0));
     assert_eq!(position(&mut f, &a).0, LEFT, "the snap ends at the fence");
 
-    // 19 px back: inside the break force, so the snap holds.
     pointer_to_screen(&mut f, &mouse, pt(680.0, 690.0));
     assert_eq!(position(&mut f, &a).0, LEFT, "the snap holds");
 
-    // 39 px back: past it, so the snap lets go and the window follows.
     pointer_to_screen(&mut f, &mouse, pt(700.0, 690.0));
     assert_eq!(position(&mut f, &a).0, -1960.0, "the snap released");
 
@@ -296,7 +268,6 @@ fn a_window_outside_comes_in_by_hand_and_goes_no_farther_out_and_nothing_else_mo
         "frames, a reload and another window's drag leave it where it is"
     );
 
-    // 400 px farther out and 100 down.
     drag(&mut f, &[KEY_LEFTALT], (335.0, 540.0), &[(235.0, 565.0)]);
     assert_eq!(
         position(&mut f, &w),
@@ -304,14 +275,10 @@ fn a_window_outside_comes_in_by_hand_and_goes_no_farther_out_and_nothing_else_mo
         "no farther out, and along the edge freely"
     );
 
-    // 1000 px in.
     drag(&mut f, &[KEY_LEFTALT], (335.0, 565.0), &[(585.0, 565.0)]);
     assert_eq!(position(&mut f, &w), (-1700.0, -50.0), "in freely");
 }
 
-/// The second output shows the canvas's right edge at its x 500. A drag onto
-/// it past the edge stops there; brought back inside, the window sits under
-/// the cursor where it was grabbed.
 #[test]
 fn a_drag_onto_another_output_stops_at_the_fence_and_comes_back_under_the_cursor() {
     let mut f = Fixture::with_config(config(CANVAS));
@@ -330,7 +297,6 @@ fn a_drag_onto_another_output_stops_at_the_fence_and_comes_back_under_the_cursor
     pointer_to_screen(&mut f, &mouse, pt(400.0, 400.0));
     press(&mut f, &mouse, BTN_LEFT);
 
-    // Onto the second output's x 1500: canvas x 3000.
     pointer_relative_motion(&mut f, &mouse, pt(3020.0, 0.0));
     assert_eq!(
         f.state().active_output().as_ref(),
@@ -343,7 +309,6 @@ fn a_drag_onto_another_output_stops_at_the_fence_and_comes_back_under_the_cursor
         "stopped at the edge"
     );
 
-    // Back to canvas x 1600, grabbed 100 px in from the window's left.
     pointer_relative_motion(&mut f, &mouse, pt(-1400.0, 0.0));
     assert_eq!(position(&mut f, &w), (1500.0, 300.0), "under the cursor");
 
@@ -369,8 +334,6 @@ fn nudges_and_move_to_snap_stop_at_the_fence() {
     }
 }
 
-/// The window's left edge rides `outer_gap` (12) from the screen's edge: the
-/// view follows where the fence stopped the window, not where the step aimed.
 #[test]
 fn move_to_snap_at_the_fence_takes_the_view_to_where_the_window_stopped() {
     let mut f = fixture("");
@@ -413,8 +376,6 @@ fn msg_move(f: &mut Fixture, element: &StageWindow, to: (i64, i64)) -> Response 
     .unwrap()
 }
 
-/// Where `element` reads as a window-rule point, the convention `msg move`
-/// replies in.
 fn rule_point(f: &mut Fixture, element: &StageWindow) -> Response {
     let loc = f.state().stage.position_of(element).unwrap();
     let size = asciiwm::stage::StageElement::size(element);
@@ -468,8 +429,6 @@ fn move_to_bookmark_stops_at_the_fence_for_a_window_and_a_stand_in() {
     f.state().dismiss_suspended(sid);
 }
 
-/// A move while the window still settles out of a fullscreen exit: the commit
-/// that settles it keeps it at the fence, not on the point typed.
 #[test]
 fn msg_move_mid_settle_stays_at_the_fence_once_the_client_commits() {
     let mut f = fixture("");
@@ -515,7 +474,6 @@ fn a_fixed_widget_goes_where_msg_move_tells_it_and_a_movable_one_stops_at_the_fe
     assert_eq!(frame(&mut f, &movable).x_low, LEFT, "the movable widget");
 }
 
-/// Each placement mode, with the view far beyond the left edge.
 #[test]
 fn a_new_window_lands_inside_when_the_view_is_outside() {
     for placement in ["center", "cursor", "auto"] {
@@ -533,8 +491,6 @@ fn a_new_window_lands_inside_when_the_view_is_outside() {
     }
 }
 
-/// The view's centre lies left of the focused window, flush with the left
-/// edge, so auto placement looks there first.
 #[test]
 fn auto_placement_offers_no_slot_outside() {
     let mut f = fixture("");
@@ -555,9 +511,6 @@ fn auto_placement_offers_no_slot_outside() {
     );
 }
 
-/// A window opened over a fullscreen one tucks in beside the place that window
-/// comes back to, on its right first when that place is taller than wide; here
-/// it is flush with the right edge, so on another side.
 #[test]
 fn a_window_opened_over_a_fullscreen_one_tucks_in_on_a_side_inside() {
     let mut f = fixture("");
@@ -598,9 +551,6 @@ fn open(f: &mut Fixture, n: usize, size: (u16, u16)) -> Vec<Window> {
         .collect()
 }
 
-/// Centred on a view beyond the bottom-right corner, and on one that puts
-/// the first window 60 px in from it: the cascade heads for the corner, turns
-/// at the edges, and walks back past the windows it opened on the way.
 #[test]
 fn identical_windows_opened_at_a_corner_spread_out_inside() {
     for camera in [pt(2500.0, 1500.0), pt(780.0, 750.0)] {
@@ -624,8 +574,6 @@ fn identical_windows_opened_at_a_corner_spread_out_inside() {
     }
 }
 
-/// Room for three spots a step apart on each axis: the cascade runs out of
-/// free spots and still opens every window, inside.
 #[test]
 fn identical_windows_on_a_canvas_with_no_free_spot_left_still_open_inside() {
     let mut f = Fixture::with_config(config(
@@ -654,7 +602,6 @@ fn a_rule_position_outside_is_honoured() {
     assert_eq!(f.state().stage.position_of(&r), Some(want));
 }
 
-/// Map a `size` dialog of `parent` (on client `id`) and return it.
 fn open_dialog(
     f: &mut Fixture,
     id: super::client::ClientId,
@@ -676,7 +623,6 @@ fn open_dialog(
     window_by_app_id(f, "dialog").unwrap()
 }
 
-/// Map the parent `p` at `size` with its content top-left at `at`; its client.
 fn parent_at(
     f: &mut Fixture,
     size: (u16, u16),
@@ -712,8 +658,6 @@ fn a_dialog_wider_than_its_parent_at_the_fence_opens_inside() {
     assert_eq!(position(&mut f, &dialog), (LEFT, -100.0));
 }
 
-/// `a` grows into `n`, snapped to its right. Re-placed beside `n`, the slot to
-/// its left, where it came from, now reaches past the left edge.
 #[test]
 fn a_grown_window_reflows_into_a_slot_inside() {
     let mut f = fixture("");
@@ -746,9 +690,6 @@ fn a_grown_window_reflows_into_a_slot_inside() {
     );
 }
 
-/// `a` grows into `n`, snapped to its right, in a cluster beyond the left
-/// edge: every slot beside it lies outside, and it reflows to where it goes
-/// with no size.
 #[test]
 fn a_grown_window_in_a_cluster_outside_reflows_as_with_no_size() {
     let reflowed = |toml: &str| {
@@ -815,7 +756,6 @@ fn with_no_size_or_a_box_round_the_windows_a_drag_goes_past_where_a_fence_would_
     }
 }
 
-/// A window `w` in a view far beyond the left edge, and its client.
 fn window_in_a_view_outside(
     f: &mut Fixture,
 ) -> (
@@ -853,7 +793,6 @@ fn a_pinned_window_is_left_alone_by_its_drag_its_sync_and_its_unpin() {
     assert_eq!(position(&mut f, &w), (-7900.0, -150.0), "unpinned");
 }
 
-/// Suspend `w` and let its client close; the stand-in's frame.
 fn suspend(
     f: &mut Fixture,
     (id, surface, w): (
@@ -1051,7 +990,6 @@ fn a_new_window_waits_for_its_first_commit_at_the_middle_of_a_view_outside() {
     assert_eq!(position(&mut f, &w), (-7040.0, 0.0));
 }
 
-/// A client window `app_id` of `size` with its content top-left at `at`.
 fn client_at(
     f: &mut Fixture,
     app_id: &str,
@@ -1066,8 +1004,6 @@ fn client_at(
     (id, surface, w)
 }
 
-/// Alt+right pressed at screen `at`: a resize of the window's nearest edge,
-/// carrying its snap cluster.
 fn resize_press(f: &mut Fixture, at: (f64, f64)) -> FakeDevice {
     let mouse = FakeDevice::mouse();
     key_press(f, KEY_LEFTALT);
@@ -1076,9 +1012,6 @@ fn resize_press(f: &mut Fixture, at: (f64, f64)) -> FakeDevice {
     mouse
 }
 
-/// Run `op`, and let the client answer a configure it sends, if it sends one:
-/// acking a configure twice is a protocol error. One with no size leaves the
-/// client the size it has.
 fn and_adopt(
     f: &mut Fixture,
     (id, surface): (ClientId, &WlSurface),
@@ -1097,7 +1030,6 @@ fn and_adopt(
     }
 }
 
-/// The resize's pointer moved to screen `to`.
 fn resize_to(f: &mut Fixture, mouse: &FakeDevice, client: (ClientId, &WlSurface), to: (f64, f64)) {
     and_adopt(f, client, |f| pointer_to_screen(f, mouse, to.into()));
 }
@@ -1122,8 +1054,6 @@ fn resize_drag(
     resize_release(f, &mouse, client);
 }
 
-/// The 400x300 window wears a title bar of 25 and a border of 5; each grab
-/// lands in the middle of the third of it nearest the edge.
 #[test]
 fn a_resize_stops_at_each_edge_and_the_opposite_edge_stays() {
     for (grab, to, edge) in [
@@ -1155,8 +1085,6 @@ fn a_resize_stops_at_each_edge_and_the_opposite_edge_stays() {
     }
 }
 
-/// Its left edge starts 100 px outside. Grabbed there, it goes no farther
-/// out, comes in, and from there goes no farther back out than the edge.
 #[test]
 fn a_window_outside_resized_from_its_outer_edge_comes_in_and_goes_no_farther_out() {
     let mut f = fixture("");
@@ -1185,9 +1113,6 @@ fn a_window_outside_resized_from_its_outer_edge_comes_in_and_goes_no_farther_out
     );
 }
 
-/// Dragged by its right edge, the window's width drives and its height
-/// follows the ratio downward: near the bottom edge the height stops first,
-/// near the right edge the width.
 #[test]
 fn a_locked_aspect_ratio_stops_on_both_axes() {
     for (at, grab, size) in [
@@ -1206,8 +1131,6 @@ fn a_locked_aspect_ratio_stops_on_both_axes() {
     }
 }
 
-/// A client asking for at least `min_w` px of width while it has 400, its
-/// content top-left at `at`.
 fn under_its_minimum(
     f: &mut Fixture,
     app_id: &str,
@@ -1222,8 +1145,6 @@ fn under_its_minimum(
     (id, surface, w)
 }
 
-/// The right edge has 100 px of room for a drag, and 50 for a `msg resize`
-/// to 600 px around the centre.
 #[test]
 fn a_minimum_size_wins_over_the_fence() {
     let mut f = fixture("");
@@ -1245,8 +1166,6 @@ fn a_minimum_size_wins_over_the_fence() {
     );
 }
 
-/// As below, with `a` asking for at least 450 px: every size it may take
-/// pushes `c` out, so it keeps the size it had.
 #[test]
 fn a_resize_with_no_size_its_push_fits_keeps_the_size_it_had() {
     let mut f = fixture("");
@@ -1264,9 +1183,6 @@ fn a_resize_with_no_size_its_push_fits_keeps_the_size_it_had() {
     assert_eq!(position(&mut f, &c), (1930.0, -150.0));
 }
 
-/// As above by the bottom-right corner, 100 px down as well: the width keeps
-/// what it had, and the height, which nothing blocks, follows the pointer and
-/// pushes `d` down.
 #[test]
 fn a_corner_resize_whose_width_has_no_room_still_follows_the_pointer_down() {
     let mut f = fixture("");
@@ -1285,9 +1201,6 @@ fn a_corner_resize_whose_width_has_no_room_still_follows_the_pointer_down() {
     assert_eq!(position(&mut f, &d), (1400.0, 262.0));
 }
 
-/// `n` is docked right of `a` in a cluster beyond the left edge. Shrinking
-/// `a` from the right would pull `n` farther out, so the width holds; by the
-/// bottom-right corner the height still follows the pointer.
 #[test]
 fn a_shrink_that_would_pull_a_neighbour_farther_out_holds_the_width_only() {
     let shrink = |toml: &str, from: (f64, f64), to: (f64, f64)| {
@@ -1318,11 +1231,6 @@ fn a_shrink_that_would_pull_a_neighbour_farther_out_holds_the_width_only() {
     }
 }
 
-/// `b` is docked right of `a`, 100 px from the right edge. `c`, 30 px past
-/// `b`, is too far to be docked to it and joins the cluster only through `d`
-/// beneath them all, so growing `a` moves `c` only once `b` comes within the
-/// gap of it, 18 px on. Asked to grow 300 px, `a` grows 18; shrunk back to 5
-/// px, it takes `b` along and leaves `c`.
 #[test]
 fn a_resize_whose_push_would_leave_the_canvas_stops_growing_and_leaves_no_bond() {
     let mut f = fixture("");
@@ -1357,7 +1265,6 @@ fn a_resize_whose_push_would_leave_the_canvas_stops_growing_and_leaves_no_bond()
     );
 }
 
-/// What the active output shows, as a canvas rect.
 fn view(f: &mut Fixture) -> SnapRect {
     let (camera, zoom) = (f.state().camera(), f.state().zoom());
     SnapRect {
@@ -1368,11 +1275,8 @@ fn view(f: &mut Fixture) -> SnapRect {
     }
 }
 
-/// Run `op` on `w`, let the client take what it is asked for and the view and
-/// the windows land.
 fn and_settle(f: &mut Fixture, client: (ClientId, &WlSurface), op: impl FnOnce(&mut Fixture)) {
     and_adopt(f, client, op);
-    // A fit holds its pan until the window's own animation lets it go.
     tick_until_settled(f);
     settle(f);
 }
@@ -1402,8 +1306,6 @@ fn size(w: &Window) -> (i32, i32) {
     (size.w, size.h)
 }
 
-/// 100 px from the left edge, a fit centred on the window would reach 660 px
-/// past it.
 #[test]
 fn a_fit_near_the_border_lies_inside_fills_the_view_and_unfits_to_its_place() {
     for snapped in [false, true] {
@@ -1449,7 +1351,6 @@ fn a_fit_near_the_border_unfits_to_its_place_through_a_fullscreen() {
     assert_eq!(position(&mut f, &w), (-1900.0, -150.0));
 }
 
-/// A maximize request on a window already fit, as an app may send.
 #[test]
 fn a_second_fit_near_the_border_keeps_the_first_ones_shift() {
     let mut f = fixture("");
@@ -1481,8 +1382,6 @@ fn a_fitted_window_moved_by_hand_unfits_moved_by_as_much() {
     assert_eq!(position(&mut f, &w), (-1800.0, -150.0));
 }
 
-/// Fill takes a fit window's pre-fit size: it has to take the fit's shift
-/// with it, or the unfill comes back 660 px off.
 #[test]
 fn a_fill_of_a_window_fitted_near_the_border_unfills_to_its_place_before_the_fit() {
     let mut f = fixture("");
@@ -1526,8 +1425,6 @@ fn on_a_canvas_the_size_of_the_screen_a_fit_covers_exactly_the_canvas() {
     assert_eq!(f.state().camera(), pt(-960.0, -540.0));
 }
 
-/// The view reaches 500 px past the left edge; the fill keeps `outer_gap` (12)
-/// from the view's other edges and goes flush to the canvas's.
 #[test]
 fn a_fill_of_a_window_outside_the_canvas_fills_the_view_as_always() {
     let mut f = fixture("");
@@ -1562,8 +1459,6 @@ fn fill_stops_at_the_border_and_unfills_inside() {
     assert_eq!(size(&w), (400, 300));
 }
 
-/// `n` docked right of `p`. Fitted at `p_at`, the fit reaches `n`'s far edge
-/// past the canvas's right edge (no room) or not (room).
 fn snapped_pair(f: &mut Fixture, p_at: (i32, i32)) -> (ClientId, WlSurface, Window, Window) {
     let (id, surface, p) = client_at(f, "p", (400, 300), p_at);
     let n = window_at(f, "n", (400, 300), (p_at.0 + 412, p_at.1));
@@ -1604,8 +1499,6 @@ fn a_snapped_fit_whose_neighbour_has_no_room_pushes_nobody_and_its_exit_moves_no
     assert_eq!(position(&mut f, &n), (1412.0, -150.0));
 }
 
-/// Near the left edge, so the fit is moved inside too, and the exit has to take
-/// that back before it measures how far `n` comes home.
 #[test]
 fn a_snapped_fit_with_room_pushes_and_its_exit_releases_as_always() {
     let mut f = fixture("");
@@ -1626,8 +1519,6 @@ fn a_snapped_fit_with_room_pushes_and_its_exit_releases_as_always() {
     assert_eq!(position(&mut f, &n), (-1488.0, -150.0));
 }
 
-/// `w` opened with no title bar, docked under `n`; toggled to a server-side
-/// bar, its frame grows 25 px upward into `n`.
 #[test]
 fn a_decoration_toggle_pushes_its_neighbour_only_when_it_has_room() {
     for (n_y, pushed_to) in [(-1500, -1500.0), (-1000, -1025.0)] {
@@ -1674,8 +1565,6 @@ fn msg_resize(f: &mut Fixture, element: &StageWindow, to: (i32, i32)) -> Respons
     .unwrap()
 }
 
-/// Each grown from 400 to 800 px wide around its centre, 100 px from the
-/// right edge: the left edge goes out 200 px, the right edge 100.
 #[test]
 fn msg_resize_stops_at_the_fence_for_a_window_and_a_stand_in_and_replies_with_the_size_given() {
     let mut f = fixture("");
@@ -1704,7 +1593,6 @@ fn msg_resize_stops_at_the_fence_for_a_window_and_a_stand_in_and_replies_with_th
     f.state().dismiss_suspended(sid);
 }
 
-/// Each window 10 px from the edge it grows toward.
 #[test]
 fn grow_keys_stop_at_the_fence_on_every_side() {
     for (dir, at, edge) in [
@@ -1758,8 +1646,6 @@ fn shrink_keys_at_the_fence_pull_the_edge_in_as_always() {
     assert_eq!(position(&mut f, &w), (1600.0, -150.0));
 }
 
-/// The view reaches past the right edge, so the next stop, `outer_gap` short
-/// of the view's edge, lies outside.
 #[test]
 fn resize_to_snap_stops_at_the_fence() {
     let mut f = fixture("");
@@ -1774,8 +1660,6 @@ fn resize_to_snap_stops_at_the_fence() {
     assert_eq!(last_configured(&mut f, id, &surface), (500, 300));
 }
 
-/// `n` is docked on `a`'s far side, 100 px from the edge: asked to grow 300
-/// px toward it, `a` grows 100 and `n` stops flush with the edge.
 #[test]
 fn a_resize_push_stops_at_the_left_and_at_the_top_edge() {
     for (edge, n_at, a_at, camera, from, to) in [
@@ -1818,9 +1702,6 @@ fn a_resize_push_stops_at_the_left_and_at_the_top_edge() {
     }
 }
 
-/// A navigation flies to a bookmark beyond the left edge while a bare cursor
-/// rests at the left edge of the screen: the edge-pan takes no step farther
-/// out, and the flight lands where it was going.
 #[test]
 fn edge_pan_during_a_navigation_landing_outside_leaves_its_landing() {
     let mut f = fixture(
@@ -1842,8 +1723,6 @@ fn edge_pan_during_a_navigation_landing_outside_leaves_its_landing() {
     assert_eq!(f.state().viewport_center_canvas(), pt(-3000.0, 0.0));
 }
 
-/// Its client grew it from 400 to 600 px wide 100 px from the right edge, so
-/// its right edge lies 200 px past it.
 fn grown_past_the_right_edge(f: &mut Fixture) -> (ClientId, WlSurface, Window) {
     let (id, surface, w) = client_at(f, "w", (400, 300), (1600, -150));
     let grown = f.client(id).window(&surface);
@@ -1889,9 +1768,6 @@ fn grow_keys_on_a_window_grown_past_the_edge_hold_its_outer_edge() {
     }
 }
 
-/// A reload shrinks the canvas to x ±1000 while a drag holds the window at
-/// x 1210: nothing moves at the reload, the drag goes no farther out, and
-/// comes back in freely.
 #[test]
 fn a_reload_that_shrinks_the_canvas_mid_drag_fences_the_next_motion() {
     let mut f = fixture("");
@@ -1920,7 +1796,6 @@ fn a_reload_that_shrinks_the_canvas_mid_drag_fences_the_next_motion() {
     key_release(&mut f, KEY_LEFTALT);
 }
 
-/// As above for a resize by the right edge, which the drag holds at x 1610.
 #[test]
 fn a_reload_that_shrinks_the_canvas_mid_resize_fences_the_next_motion() {
     let mut f = fixture("");
@@ -1946,12 +1821,8 @@ fn a_reload_that_shrinks_the_canvas_mid_resize_fences_the_next_motion() {
     resize_release(&mut f, &mouse, client);
 }
 
-/// A bookmark at rule point (500, 200).
 const BOOKMARK: &str = "[navigation.bookmarks]\n\"b\" = [500, 200]\n";
 
-/// Fitted 100 px from the left edge of the canvas under `toml`, put somewhere
-/// by `op`, and unfitted: where it comes back. A second output's view lies on
-/// the canvas.
 fn fitted_put_and_unfitted(toml: &str, op: impl FnOnce(&mut Fixture, &Window)) -> (f64, f64) {
     let mut f = Fixture::with_config(config(&format!("{toml}{BOOKMARK}")));
     f.add_output(1, (1920, 1080));
@@ -1969,8 +1840,6 @@ fn fitted_put_and_unfitted(toml: &str, op: impl FnOnce(&mut Fixture, &Window)) -
     position(&mut f, &w)
 }
 
-/// A place it is told to go voids the place the fit's shift would bring it
-/// back to: each unfits centred where it went, as with no size.
 fn unfits_where_it_was_put(op: fn(&mut Fixture, &Window), want: (f64, f64)) {
     assert_eq!(fitted_put_and_unfitted("", op), want, "no size");
     assert_eq!(fitted_put_and_unfitted(CANVAS, op), want, "a fixed size");
@@ -2008,8 +1877,6 @@ fn a_window_fitted_near_the_border_and_moved_to_a_bookmark_unfits_centred_on_it(
     );
 }
 
-/// Pinned, sent to the other output and unpinned there: a place it was told
-/// to go, as with no size.
 #[test]
 fn a_window_fitted_near_the_border_pinned_and_sent_to_another_output_unfits_as_with_no_size() {
     let op = |f: &mut Fixture, _: &Window| {
@@ -2025,8 +1892,6 @@ fn a_window_fitted_near_the_border_pinned_and_sent_to_another_output_unfits_as_w
     assert_eq!(fitted_put_and_unfitted(CANVAS, op), free);
 }
 
-/// The toggle's push on `n`, flush with the top, was refused; closing `w`
-/// then moves nobody.
 #[test]
 fn closing_a_window_whose_decoration_push_was_refused_moves_nobody() {
     let mut f = fixture("[[window_rules]]\napp_id = \"w\"\ndecoration = \"minimal\"\n");
@@ -2054,7 +1919,6 @@ fn closing_a_window_whose_decoration_push_was_refused_moves_nobody() {
 
 const WINDOWS: &str = "[canvas]\nsize = \"windows\"\n";
 
-/// `a` near the box's left border, with `b` far right holding the box open.
 fn near_the_box_border(f: &mut Fixture) -> (ClientId, WlSurface, Window) {
     let made = client_at(f, "a", (400, 300), (-1900, -150));
     window_at(f, "b", (400, 300), (3000, -150));
@@ -2063,8 +1927,6 @@ fn near_the_box_border(f: &mut Fixture) -> (ClientId, WlSurface, Window) {
     made
 }
 
-/// The frames a grow key, a fit and its unfit, a fill and a new window give
-/// under `toml`.
 fn writers_near_the_border(toml: &str) -> Vec<[f64; 4]> {
     let mut f = Fixture::with_config(config(toml));
     f.add_output(1, (1920, 1080));
@@ -2101,10 +1963,6 @@ fn under_the_windows_box_writers_near_its_border_do_what_they_do_with_no_size() 
     assert_eq!(writers_near_the_border(WINDOWS), free);
 }
 
-/// Five identical windows opened at the middle of the view, and a fit and
-/// unfit 100 px from where the canvas's left edge would be, with no
-/// `[canvas]` section: the cascade steps a title bar down and right, and the
-/// fit is centred on the window.
 #[test]
 fn with_no_size_the_cascade_and_a_fit_near_where_a_border_would_be_are_unchanged() {
     let mut f = Fixture::with_config(config("window_placement = \"center\"\n"));
@@ -2139,8 +1997,6 @@ fn with_no_size_the_cascade_and_a_fit_near_where_a_border_would_be_are_unchanged
     assert_eq!(size(&w), (400, 300));
 }
 
-/// The parent straddles the left edge: the dialog opens centred on it,
-/// reaching past the edge.
 #[test]
 fn a_dialog_of_a_window_straddling_the_edge_opens_centred_on_it() {
     let mut f = fixture("");
@@ -2151,8 +2007,6 @@ fn a_dialog_of_a_window_straddling_the_edge_opens_centred_on_it() {
     assert_eq!(position(&mut f, &dialog), (-2050.0, -100.0));
 }
 
-/// On a canvas with no room beside the fullscreen window's place, the window
-/// parked below that place is held inside, over most of it.
 #[test]
 fn a_window_opened_over_a_fullscreen_one_with_no_room_beside_it_is_held_inside() {
     let mut f = Fixture::with_config(config("[canvas]\nsize = [450, 350]\n"));
