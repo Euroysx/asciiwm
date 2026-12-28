@@ -21,6 +21,12 @@ Everything the [README](../README.md) leaves out. As the window manager, read **
 
 ## File and folder icons
 
+App icons stay in ASCII in the launcher, bar and tray, even on hover. Missing icons get initials.
+The installer asks whether to use ASCII file and folder icons in all supported file managers.
+Press Enter to keep your current theme. Choose yes to change the GTK and Qt icon theme for your account.
+Reopen file managers to see the change. Run `awm icons off` to undo it.
+Package installs and updates ask on the next AsciiWm launch. Unattended setup (`--yes`) also defers the question.
+
 In Settings → Look, switch on **ASCII files**. Or use `awm icons on`, `awm icons off`,
 `awm icons toggle` and `awm icons status`. This is independent of Settings → Bar → ASCII icons.
 

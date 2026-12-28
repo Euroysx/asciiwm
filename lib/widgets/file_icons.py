@@ -73,57 +73,9 @@ FILES = {
 
 
 def art(path, name, size):
-    """A cut corner, a raised tab and a little console, drawn on a 64-unit grid."""
-    import cairo
-    folder = name in PLACES
-    colour, word, _ = (PLACES if folder else FILES)[name]
-    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
-    c = cairo.Context(surface)
-    c.scale(size/64, size/64)
-    c.set_line_join(cairo.LINE_JOIN_ROUND)
-    c.select_font_face('DejaVu Sans Mono', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-
-    def ink(hexcode, opacity=1):
-        c.set_source_rgba(*(int(hexcode[i:i+2], 16)/255 for i in (0, 2, 4)), opacity)
-
-    def plate(points, fill, edge, width=1.8):
-        c.new_path()
-        for point in points:
-            c.line_to(*point)
-        c.close_path()
-        ink(fill)
-        c.fill_preserve()
-        ink(edge)
-        c.set_line_width(width if size >= 32 else 3)
-        c.stroke()
-
-    def type_at(x, y, text, height, opacity=1, center=False):
-        c.set_font_size(height)
-        left, top, w, h = c.text_extents(text)[:4]
-        if center:
-            x, y = x-left-w/2, y-top-h/2
-        ink(colour, opacity)
-        c.move_to(x, y)
-        c.show_text(text)
-
-    if folder:
-        plate([(4, 10), (24, 10), (30, 16), (58, 16), (58, 53), (4, 53)], '152435', colour)
-        if size >= 32:
-            type_at(7, 20, '///', 10)
-        plate([(3, 24), (55, 24), (61, 19), (58, 54), (54, 57), (6, 57)], '0b1422', colour, 2.3)
-        if size >= 48:
-            type_at(9, 33, '. : . . : .', 6, .68)
-            type_at(42, 54, '///', 7, .65)
-        type_at(31, 42 if size >= 48 else 40, word, 22 if len(word)<3 else 19, center=True)
-    else:
-        plate([(10, 4), (40, 4), (54, 18), (54, 60), (10, 60)], '0b1422', colour, 2.2)
-        plate([(40, 5), (53, 18), (40, 18)], '213449', colour, 1.6)
-        if size >= 40:
-            type_at(14, 17, '#!_', 10)
-            type_at(14, 25, '::..::::', 7, .65)
-            type_at(15, 55, '---  ++', 8, .72)
-        type_at(32, 38 if size >= 40 else 35, word, min(22, 58/len(word)), center=True)
-    surface.write_to_png(str(path))
+    from glyphs import file_grid
+    colour, word, _ = (PLACES if name in PLACES else FILES)[name]
+    file_grid(name, colour, word, name in PLACES, size).render(size).write_to_png(str(path))
 
 
 def names():
@@ -352,16 +304,19 @@ def switch(action):
             apply(json.loads(SAVE.read_text()), False)
             SAVE.unlink()
         if action == 'on':
-            saved = json.loads(SAVE.read_text()) if enabled() else snapshot()
+            existing = enabled()
+            saved = json.loads(SAVE.read_text()) if existing else snapshot()
             parents = [*saved['desktop'].values(), *((v['line'] or '').partition('=')[2].strip()
                                                      for v in saved['files'].values())]
             install(parents)
-            write(SAVE, json.dumps(saved))
+            if not existing:
+                write(SAVE, json.dumps(saved))
             try:
                 apply(saved, True)
             except Exception:
-                apply(saved, False)
-                SAVE.unlink()
+                if not existing:
+                    apply(saved, False)
+                    SAVE.unlink()
                 raise
         return enabled()
 
@@ -375,6 +330,7 @@ def main(args):
         sys.exit(str(exc))
     print('ASCII file icons:', 'on' if active else 'off')
     if args and args[0] != 'status':
+        (Path(__file__).resolve().parents[1]/'.file-icons-pending').unlink(missing_ok=True)
         print('Reopen file managers that cache their theme. Previews and custom icons take precedence.')
 
 

@@ -413,7 +413,7 @@ if ((do_deploy)); then
   step 'the desktop'
   args=()
   ((do_hypr)) || args+=(--no-hypr)
-  AWM_ROOT="$root" quietly 'bar, cards, scenes and tools' "$here/install.sh" "${args[@]}" || die 'The files could not be installed; see above'
+  AWM_SETUP_DEPLOY=1 AWM_ROOT="$root" quietly 'bar, cards, scenes and tools' "$here/install.sh" "${args[@]}" || die 'The files could not be installed; see above'
   AWM_ROOT="$root" quietly 'checking every file' "$here/verify.sh" "${args[@]}" || die 'verification failed; see above'
   [[ -x $root/eye-render && -f $root/bar-strip.so ]] || warn 'Still backgrounds and a plain bar: cc, wayland-scanner, wayland-protocols, cairo or json-c is missing'
   [[ -x $root/awm-lock ]] || warn 'No lock screen of its own: the PAM or xkbcommon headers are missing'
@@ -464,4 +464,10 @@ else
   "$here/lib/login.sh" remove "$root" || die 'Installed, but the entry on the login screen is still there. Run ./setup.sh --window again.'
   card 'AsciiWm is installed' '' ' Start it from your Wayland desktop:' "   $root/start" '' \
     '   Alt + D         open anything' '   Alt + Enter     terminal' '   Alt + /         every shortcut' ''
+fi
+
+if ((do_deploy)); then
+  offer=setup
+  if ((yes)); then offer=defer; fi
+  /usr/bin/python3 "$root/widgets/icon_offer.py" "$offer" || warn 'For ASCII files later, run awm icons on.'
 fi

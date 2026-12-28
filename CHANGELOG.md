@@ -1,5 +1,11 @@
 # Changelog
 
+1.8.4
+-----
+
+- App icons stay in ASCII on hover. Apps without artwork get a monogram.
+- Setup and updates offer a redesigned, optional file and folder theme. Packaged installs ask each user on first launch. Enter keeps the current theme; `awm icons off` restores the previous one.
+
 ## 1.8.3
 
 - Settings → Look → ASCII files turns on an original folder and file icon theme for your account. `awm icons off` restores your previous theme. File previews stay on.

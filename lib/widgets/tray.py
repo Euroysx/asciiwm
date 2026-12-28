@@ -213,7 +213,7 @@ class Item:
         if not (attention and icon(self.image, props, 'AttentionIcon') or icon(self.image, props, 'Icon')):
             self.image.set_from_gicon(self.tray.bar.icon(item_id or title))
         if self.icon_view:
-            self.icon_view.refresh()
+            self.icon_view.refresh(title)
         if not self.ready:
             self.ready = True
             self.tray.arrange()
