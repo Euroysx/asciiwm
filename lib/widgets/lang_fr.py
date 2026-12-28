@@ -7,6 +7,10 @@ DATES = {
     'order': {'%A, %e %B': '%A %e %B', '%b %d   ': '%d %b   '},
 }
 WORDS = {
+    'Shared': 'Par défaut',
+    'Live': 'Animé',
+    'Slow': 'Lent',
+    'Still': 'Fixe',
     'Keep your custom AsciiWm configuration?': 'Conserver votre configuration personnalisée d’AsciiWm ?',
     'Both choices update AsciiWm. Using the new defaults saves your current config as config.toml.previous.': 'AsciiWm sera mis à jour dans les deux cas. Les nouveaux réglages sauvegardent votre configuration dans config.toml.previous.',
     'Keep my config': 'Garder mes réglages',

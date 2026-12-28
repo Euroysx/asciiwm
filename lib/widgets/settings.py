@@ -200,6 +200,7 @@ class Settings:
         self.busy = 0
         self.waiting = {}
         self.controls = {}
+        self.outputs, self.output = [], None
         self.syncing = False
         self.wake = threading.Event()
         self.accent, self.colors = dl.STILL_ACCENT, dl.shell_palette()
@@ -227,7 +228,8 @@ class Settings:
                                     propagate_natural_height=True, min_content_width=WIDTH, css_classes=['panel'])
         scroll.set_overflow(Gtk.Overflow.HIDDEN)
         self.scroll = scroll
-        self.view, self.side, self.top = dl.viewport(dl.state() or {}), None, 0
+        initial = dl.state() or {}
+        self.view, self.side, self.top = dl.viewport(initial), None, 0
         self.left = dl.bar_side() == 'left'
         self.place()
         self.fancy = dl.cards_ascii()
@@ -249,6 +251,7 @@ class Settings:
         self.build()
         self.syncing = True
         self.read_config()
+        self.show_output(initial)
         self.show_music()
         self.syncing = False
         self.dress()
@@ -423,6 +426,7 @@ class Settings:
     def page_look(self):
         self.scene = label('', 'dim')
         self.section('Background', self.scene)
+        self.output_controls('look')
         thumbs = []
         self.pictures = {}
         for name in dl.BACKDROPS:
@@ -602,10 +606,11 @@ class Settings:
                         dl.keys('Show the status bar · Alt+`')),
             self.switch('bar-ascii', 'ASCII, follows mouse', lambda on: dl.set_pref('bar_ascii', on),
                         'Draw the bar from characters that follow the pointer')])
+        self.output_controls('bar')
         self.section('Position', Gtk.Box(hexpand=True),
                      self.switch('ascii-icons', 'ASCII icons', lambda on: dl.set_pref('ascii_icons', on),
                                  'ASCII only in the bar, tray and launcher.'))
-        self.even([self.button('side-' + key, text, lambda k=key: self.do(lambda: dl.set_pref('bar_side', k)),
+        self.even([self.button('side-' + key, text, lambda k=key: self.set_side(k),
                                tip=f'Put the bar at the {key} of the screen') for key, text in dl.BAR_SIDES.items()], 4)
         self.section('Clock')
         self.even([self.button('clock-24', '24 hours · 13:07', lambda: self.clock(False),
@@ -758,9 +763,67 @@ class Settings:
         child = self.controls['language'].get_child()
         (child.get_last_child() if isinstance(child, Gtk.Box) else child).set_text(lang.own(lang.SHORT[lang.now]))
 
+    def output_controls(self, page):
+        row = Gtk.Box(spacing=6, visible=False)
+        row.append(self.button('output-' + page, 'Shared', self.next_output, cls='quiet'))
+        if page == 'look':
+            row.append(self.button('output-motion', 'Live', self.next_motion, cls='quiet'))
+            row.append(self.button('output-reset', 'Reset', lambda: self.output_command('reset'), cls='quiet'))
+        self.body.append(row)
+
+    def next_output(self):
+        choices = [None, *self.outputs]
+        self.output = choices[(choices.index(self.output) + 1) % len(choices)]
+        self.show_output()
+
+    def output_command(self, *args):
+        target = self.output
+        if target:
+            self.do(lambda: run(AWM, 'bg', '--output', target, *args))
+
+    def next_motion(self):
+        current = dl.monitor_profiles().get(self.output, {}).get('motion', 'live')
+        self.output_command('motion', dl.MOTIONS[(dl.MOTIONS.index(current) + 1) % len(dl.MOTIONS)])
+
+    def set_side(self, side):
+        if self.output:
+            self.output_command('side', side)
+        else:
+            self.do(lambda: dl.set_pref('bar_side', side))
+
+    def show_output(self, st=None):
+        profiles = dl.monitor_profiles()
+        if st is not None and st.get('outputs'):
+            outputs = [o for o in st['outputs'] if dl.connector(o.get('name'))]
+            names = [o['name'] for o in outputs]
+            if names != self.outputs:
+                if self.output not in names and names:
+                    self.output = next((o['name'] for o in outputs if o.get('active')), names[0])
+                self.outputs = names
+        visible = len(self.outputs) > 1 or any(o in profiles for o in self.outputs)
+        if not visible:
+            self.output = None
+        for page in ('look', 'bar'):
+            button = self.controls['output-' + page]
+            button.get_parent().set_visible(visible)
+            button.get_child().set_text(self.output or lang.own('Shared'))
+        profile = profiles.get(self.output, {})
+        motion = self.controls['output-motion']
+        motion.set_sensitive(bool(self.output))
+        motion.get_child().set_text(lang.own(profile.get('motion', 'live').capitalize()))
+        self.controls['output-reset'].set_sensitive(bool(profile))
+        self.mark(profile.get('scene', self.shared_background))
+        side = dl.bar_side(self.output)
+        for key in dl.BAR_SIDES:
+            button = self.controls['side-' + key]
+            (button.add_css_class if key == side else button.remove_css_class)('lit')
+
     def background(self, name):
         self.mark(name)
-        self.do(lambda: run(AWM, 'bg', 'set', name))
+        if self.output:
+            self.output_command('set', name)
+        else:
+            self.do(lambda: run(AWM, 'bg', 'set', name))
 
     def set_glass(self, on):
         kept = dl.prefs().get('see_through')
@@ -945,7 +1008,7 @@ class Settings:
         mouse = data.get('cursor', {})
         self.mark_pointer(str(mouse.get('theme') or 'none'), int(mouse.get('size') or 24))
         back = data.get('background', {})
-        self.mark(Path(back['path']).stem if back.get('path') else back.get('type', 'default'))
+        self.shared_background = Path(back['path']).stem if back.get('path') else back.get('type', 'default')
 
     def show(self, st, audio, light):
         if self.busy:
@@ -984,9 +1047,7 @@ class Settings:
             dl.show_switch(self.controls['sleep-lock'], dl.prefs().get('sleep_lock') is True)
             if dl.bar_side() != self.side:
                 self.place()
-            for key in dl.BAR_SIDES:
-                b = self.controls['side-' + key]
-                (b.add_css_class if key == self.side else b.remove_css_class)('lit')
+            self.show_output(st)
             for key, on in (('clock-12', dl.clock_12()), ('clock-24', not dl.clock_12())):
                 (self.controls[key].add_css_class if on else self.controls[key].remove_css_class)('lit')
             hidden = dl.bar_hidden()

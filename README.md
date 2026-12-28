@@ -210,6 +210,24 @@ These are the shortcuts in a window. As the window manager, read **Super** for *
 | **Alt + Shift + B** | next scene |
 | **Alt + /** | every other shortcut |
 
+Multiple monitors
+-----------------
+
+Log into the AsciiWm session for separate physical displays. Each monitor has its own view and zoom on the same canvas. The nested desktop is one window; the host controls its monitors.
+
+With multiple outputs, open Settings → Look. Click the connector name to switch screens, choose a scene, and switch between Live, Slow and Still. Settings → Bar lets you choose a different edge on each screen. Shared changes the defaults. Reset on Look clears just that connector’s overrides, including its bar edge. Profiles live in `monitors.json` next to `config.toml` and survive unplugging. They follow the port, not the monitor serial number.
+
+    awm bg outputs
+    awm bg --output DP-1 set matrix
+    awm bg --output DP-1 motion slow
+    awm bg --output DP-1 side left
+    awm bg --output HDMI-A-1 set skull
+    awm bg --output DP-1 reset
+
+Use the names from `awm bg outputs`. The bar’s background button cycles its own screen. `awm bg cycle` follows the active screen when several are connected. `awm bg set` changes the shared default. Per-monitor scenes use the built-in ASCII backgrounds; custom images and shaders are shared.
+
+[Resolution, layout, scale and rotation](compositor/docs/monitors.md) are configured per connector in `[[outputs]]`.
+
 ## What is in it
 
 ### Places you can read from orbit
