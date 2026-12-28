@@ -1,5 +1,11 @@
 # Changelog
 
+1.8.6
+-----
+
+- Updates ask before replacing a custom config.toml. Keep it exactly as written or use the new defaults with a backup. Unmodified configurations update automatically.
+- Running desktops offer to log out later. In a nested window, only AsciiWm closes, never the host session.
+
 1.8.5
 -----
 

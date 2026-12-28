@@ -105,7 +105,7 @@ This repository contains templates, the compositor's source, scripts, widgets, t
 
 ## Updates and removal
 
-Close AsciiWm after saving work (as the window manager it can stay open). Re-run `./setup.sh` for updates (it builds the compositor again only if that changed), or `./setup.sh --rebuild` for a changed compositor. Setup retains the background section and saves the previous generated config as `config.toml.previous` when replaced. Back up custom edits first. `--prefix /absolute/empty/path` chooses a standalone install; use the same prefix with uninstall. Paths must be canonical and free of spaces. `--cache` must be a separate dedicated directory. Default cache: `${XDG_CACHE_HOME:-$HOME/.cache}/asciiwm-build`.
+Close AsciiWm after saving work (as the window manager it can stay open). Re-run `./setup.sh` for updates (it builds the compositor again only if that changed), or `./setup.sh --rebuild` for a changed compositor. Setup updates unmodified configurations automatically. For a custom `config.toml`, keep the entire file or use the new defaults and save the old file as `config.toml.previous`. The application updates either way. If you cannot answer in a terminal, the question waits for the next desktop launch. `--prefix /absolute/empty/path` chooses a standalone install; use the same prefix with uninstall. Paths must be canonical and free of spaces. `--cache` must be a separate dedicated directory. Default cache: `${XDG_CACHE_HOME:-$HOME/.cache}/asciiwm-build`.
 
 ```sh
 ./uninstall.sh --check

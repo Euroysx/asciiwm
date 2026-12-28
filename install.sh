@@ -20,7 +20,7 @@ for base in "${XDG_STATE_HOME:-$HOME/.local/state}" "${XDG_CONFIG_HOME:-$HOME/.c
   done
 done
 if [[ ${AWM_PACKAGE_DEPLOY:-} != 1 ]]; then
-  rm -f "$root/.package" "$root/.package-pending" "$root/.package-defaults"
+  rm -f "$root/.package" "$root/.package-pending"
 fi
 : > "$root/.asciiwm-install"
 chmod 700 "$root" "$root/profiles"
@@ -31,14 +31,14 @@ put(){
 }
 put_tpl(){
   local tmp; tmp=$(mktemp "$root/.template.XXXXXX")
-  local args=()
-  [[ $force == --force ]] && args+=(--reset)
-  python3 "$here/lib/render_config.py" "$1" "$root" "${args[@]}" > "$tmp" || { rm -f "$tmp"; exit 1; }
-  if [[ -f $2 ]] && cmp -s "$tmp" "$2" && [[ $force != --force ]]; then rm -f "$tmp"; say "same  ${2#$HOME/}"; return; fi
+  python3 "$here/lib/render_config.py" "$1" "$root" --reset > "$tmp" || { rm -f "$tmp"; exit 1; }
   if [[ $2 == "$root/config.toml" ]]; then
     "$root/asciiwm" --config "$tmp" --check-config || { rm -f "$tmp"; exit 1; }
-    if [[ -f $2 ]]; then cp -p -- "$2" "$2.previous"; fi
+    /usr/bin/python3 "$here/lib/widgets/config_offer.py" deploy "$root" "$tmp" "${AWM_CONFIG_BUILD:-}" "$force" || { rm -f "$tmp"; exit 1; }
+    rm -f "$tmp"
+    return
   fi
+  if [[ -f $2 ]] && cmp -s "$tmp" "$2" && [[ $force != --force ]]; then rm -f "$tmp"; return; fi
   chmod "$3" "$tmp"; mv -f "$tmp" "$2"; say "write ${2#$HOME/}"
 }
 put_tpl "$here/config/asciiwm.toml" "$root/config.toml" 644

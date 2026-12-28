@@ -1117,7 +1117,7 @@ class Bar:
         self.tick()
         self.win.present()
         self.pulse.start()
-        if (ROOT / '.file-icons-pending').is_file():
+        if (ROOT / '.config-pending').is_file() or (ROOT / '.file-icons-pending').is_file():
             start(sys.executable, ROOT / 'widgets/icon_offer.py', 'gui')
         self.prefs_file = Gio.File.new_for_path(str(dl.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.prefs_file.connect('changed', self.prefs_changed)
