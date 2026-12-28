@@ -1,4 +1,5 @@
 """Render dotfile paths and carry local tuning through an upgrade."""
+import json
 import os
 from pathlib import Path
 import re
@@ -61,6 +62,41 @@ def keep_values(text, old_text):
     return text
 
 
+def keep_shortcuts(text, old_text, root):
+    defaults = root / '.package-defaults'
+    fresh = tomllib.loads(text)
+    try:
+        old = tomllib.loads(old_text)
+        base = tomllib.loads(defaults.read_text()) if defaults.is_file() else fresh
+    except tomllib.TOMLDecodeError:
+        return text
+    sections = re.compile(r'(?ms)^\[(keybindings|(?:mouse|gestures)\.[\w-]+)\][ \t]*\n(.*?)(?=^\[|\Z)')
+
+    def group(data, name):
+        for key in name.split('.'):
+            data = data.get(key, {})
+        return data
+
+    def merge(match):
+        name, body = match.groups()
+        before, current = group(base, name), group(old, name)
+        changed = {k for k, v in current.items() if before.get(k) != v and isinstance(v, str)}
+        if defaults.is_file():
+            changed.update(before.keys() - current.keys())
+        if not changed:
+            return match.group()
+        result = [f'[{name}]\n']
+        for line in body.splitlines(keepends=True):
+            if not changed.intersection(tomllib.loads(line)):
+                result.append(line)
+        for key, value in current.items():
+            if key in changed:
+                result.append(f'{json.dumps(key, ensure_ascii=False)} = {json.dumps(value, ensure_ascii=False)}\n')
+        return ''.join(result) + '\n'
+
+    return sections.sub(merge, text)
+
+
 def render(source, root, keep=True):
     cache = Path(os.environ.get('XDG_CACHE_HOME', Path.home()/'.cache')) / 'awm'
     text = source.read_text().replace('__AWM_ROOT__', str(root)).replace('__AWM_CACHE__', str(cache))
@@ -75,6 +111,8 @@ def render(source, root, keep=True):
         if old_speed and CAMERA_SPEED.search(text):
             text = CAMERA_SPEED.sub(lambda _: old_speed.group(), text, count=1)
         text = keep_values(text, old_text)
+        if os.environ.get('AWM_PACKAGE_DEPLOY') == '1':
+            text = keep_shortcuts(text, old_text, root)
     if source.name == 'asciiwm.toml':
         text = tint_titles(text)
     if source.name == 'asciiwm.toml' and not (root / 'xwayland-satellite').is_file():

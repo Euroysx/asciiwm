@@ -13,6 +13,11 @@ for f in eye-render bar-strip.so awm-lock awm-login; do
   [[ -f $share/prebuilt/$f ]] || { echo "not built: $f" >&2; exit 1; }
 done
 chmod 755 "$share/lib/packaged.sh"
+(
+  cd "$share"
+  export LC_ALL=C
+  find . -type f ! -name package.id -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1 > package.id
+)
 for name in asciiwm awm awmw awmfetch; do ln -sfn ../lib/asciiwm/lib/packaged.sh "$dest/usr/bin/$name"; done
 install -Dm644 "$here/compositor/resources/asciiwm-portals.conf" "$dest/usr/share/xdg-desktop-portal/asciiwm-portals.conf"
 entry(){

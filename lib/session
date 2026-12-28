@@ -1,6 +1,11 @@
 #!/bin/bash
 set -uo pipefail
 self=$(readlink -f "$0")
+if [[ -z ${_AWM_LOGIN:-} && ${AWM_PACKAGE_ENTRY:-} != "$$" && -f ${self%/*}/.package && ${self%/*} == "${XDG_DATA_HOME:-$HOME/.local/share}/asciiwm" ]]; then
+  IFS= read -r share < "${self%/*}/.package"
+  if [[ $share == /usr/lib/asciiwm && -x /usr/bin/asciiwm ]]; then exec /usr/bin/asciiwm --session; fi
+fi
+unset AWM_PACKAGE_ENTRY
 if [[ -z ${_AWM_LOGIN:-} ]]; then
   export _AWM_LOGIN=1
   shell=${SHELL:-/bin/bash}

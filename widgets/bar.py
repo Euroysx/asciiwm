@@ -869,9 +869,12 @@ class Bar:
             time.sleep(300)
 
     def link_poll(self):
+        from package_notice import PackageNotice
+        updates = PackageNotice(ROOT)
         turn, last, wifi, bt, cable = 0, None, None, None, False
         while True:
             if turn % 4 == 0:
+                updates.poll()
                 wifi, bt, cable = dd.wifi(), dd.bluetooth(), dd.wired()
                 try:
                     dd.awake_again(self.canvas_pid())

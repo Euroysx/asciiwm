@@ -1,5 +1,12 @@
 # Changelog
 
+1.8.5
+-----
+
+- Package updates now track widgets, icons and configuration templates as well as the compositor. An open desktop stays on its current version until you log out or reopen the window.
+- The bar announces new package builds. The packaged version command reports the installed version and warns when a restart is pending.
+- Package refreshes keep custom shortcuts and save the previous configuration when it changes.
+
 1.8.4
 -----
 
