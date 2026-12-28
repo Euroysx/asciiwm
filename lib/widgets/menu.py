@@ -387,7 +387,7 @@ class Menu:
                     source = picture.original if self.ascii_icons else picture
                     source.set_from_gicon(gicon or Gio.ThemedIcon.new('application-x-executable'))
                     if self.ascii_icons:
-                        picture.refresh()
+                        picture.refresh(app['name'], missing=not gicon)
                 else:
                     icon.get_child_by_name('mark').set_text(app['mark'])
                 mine = 'info' in app or 'window' in app or self.name == 'WINDOWS'

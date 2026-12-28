@@ -33,15 +33,19 @@ refresh(){
   rm -f "$root/asciiwm.next" "$root/asciiwm.next.sha256"
   if command -v xwayland-satellite >/dev/null; then ln -sfn "$(command -v xwayland-satellite)" "$root/xwayland-satellite"; fi
   log=$root/.package.log
-  if ! AWM_ROOT="$root" "$share/install.sh" --no-hypr >"$log" 2>&1; then
+  if ! AWM_SETUP_DEPLOY=1 AWM_ROOT="$root" "$share/install.sh" --no-hypr >"$log" 2>&1; then
     tail -n 20 "$log" >&2
     die "could not prepare $root. All of it: $log"
   fi
+  /usr/bin/python3 "$root/widgets/icon_offer.py" defer
   printf '%s\n' "$stamp" > "$root/.package"
   exec 9>&-
 }
 
 refresh
+if [[ $name == asciiwm && -z ${1:-} && -t 0 && -t 1 && -f $root/.file-icons-pending ]]; then
+  /usr/bin/python3 "$root/widgets/icon_offer.py" terminal || echo 'Use awm icons on to try later.' >&2
+fi
 case $name in
   awm|awmw|awmfetch) exec "$root/$name" "$@" ;;
 esac

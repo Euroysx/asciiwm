@@ -44,16 +44,23 @@ class Packaged(unittest.TestCase):
         self.assertTrue((self.root/'.standalone').is_file())
         self.assertNotIn('__AWM_ROOT__', (self.root/'config.toml').read_text())
         self.assertFalse((self.home/'.local/bin').exists())
+        pending = self.root/'.file-icons-pending'
+        self.assertTrue(pending.is_file())
+        pending.unlink()
         self.assertNotIn('preparing', self.call('asciiwm', 'msg', 'zoom').stderr)
+        self.assertFalse(pending.exists())
 
     def test_an_update_arrives_and_keeps_the_choices(self):
         self.call('asciiwm', '--version')
+        pending = self.root/'.file-icons-pending'
+        pending.unlink()
         config = self.root/'config.toml'
         text = config.read_text()
         self.assertIn('\nfocus_follows_mouse = true\n', text)
         config.write_text(text.replace('\nfocus_follows_mouse = true\n', '\nfocus_follows_mouse = false\n'))
         (self.share/'prebuilt/asciiwm').write_text(FAKE + '# newer\n')
         self.assertIn('preparing', self.call('asciiwm', '--version').stderr)
+        self.assertTrue(pending.is_file())
         self.assertIn('# newer', (self.root/'asciiwm').read_text())
         self.assertIn('\nfocus_follows_mouse = false\n', config.read_text())
 

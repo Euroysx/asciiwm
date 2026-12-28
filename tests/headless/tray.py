@@ -87,6 +87,7 @@ def probe(out):
             view = item.icon_view
             if view and view.art.get_paintable():
                 data['ascii'] = view.get_visible_child() == view.art
+                data['hovered'] = bool(item.button.get_state_flags() & g['Gtk'].StateFlags.PRELIGHT)
             pop = item.popup
             if pop and pop.get_mapped() and pop.get_child():
                 surface = pop.get_surface()
@@ -140,9 +141,11 @@ def main(binary):
                         assert snapshot['count'] == 3 and snapshot['visible'] == ['/Test'] and snapshot['icon'], snapshot
                         assert snapshot.get('ascii'), snapshot
                         click('move', snapshot['at'])
-                        until(lambda: state().get('ascii') is False, 'native icon on hover')
+                        until(lambda: state().get('hovered'), 'tray hover')
+                        assert state().get('ascii'), state()
                         click('move', (650, 600))
-                        until(lambda: state().get('ascii'), 'ASCII icon on leave')
+                        until(lambda: state().get('hovered') is False, 'tray leave')
+                        assert state().get('ascii'), state()
                         click('click', state()['at'])
                         until((tmp/'activated').exists, 'Activate')
                         click('menu', state()['at'])

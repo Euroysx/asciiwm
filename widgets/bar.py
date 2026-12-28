@@ -313,7 +313,7 @@ class App(Gtk.Button):
         if bar.ascii_icons:
             image = app_icons.Icon(self, 20)
             image.original.set_from_gicon(gicon)
-            image.refresh()
+            image.refresh(app_id)
         else:
             image = Gtk.Image.new_from_gicon(gicon)
             image.set_pixel_size(20)
@@ -1114,6 +1114,8 @@ class Bar:
         self.tick()
         self.win.present()
         self.pulse.start()
+        if (ROOT / '.file-icons-pending').is_file():
+            start(sys.executable, ROOT / 'widgets/icon_offer.py', 'gui')
         self.prefs_file = Gio.File.new_for_path(str(dl.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.prefs_file.connect('changed', self.prefs_changed)
         for work in (self.follow, self.poll, self.remember, self.link_poll, self.outside):

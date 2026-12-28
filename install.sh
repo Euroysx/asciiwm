@@ -129,4 +129,7 @@ fi
 if ((globals)); then "$HOME/.local/bin/awm" doctor || true; fi
 say ""
 say "installed into $root"
+if [[ -z ${AWM_SETUP_DEPLOY:-} && -t 0 && -t 1 ]]; then
+  /usr/bin/python3 "$root/widgets/icon_offer.py" setup || say 'For ASCII files later, run awm icons on.'
+fi
 if ((globals)); then say "Ctrl + Super + D toggles the canvas; Alt + / opens the keyboard sheet"; fi

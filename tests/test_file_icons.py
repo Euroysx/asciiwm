@@ -2,6 +2,7 @@
 import importlib.util
 import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -15,6 +16,7 @@ class FileIcons(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.enterContext(patch.object(sys, 'path', [str(Path(icons.__file__).parent), *sys.path]))
         self.root = Path(tmp.name)
         self.config = self.root/'config'
         self.config.mkdir()

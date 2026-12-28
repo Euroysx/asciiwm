@@ -604,7 +604,7 @@ class Settings:
                         'Draw the bar from characters that follow the pointer')])
         self.section('Position', Gtk.Box(hexpand=True),
                      self.switch('ascii-icons', 'ASCII icons', lambda on: dl.set_pref('ascii_icons', on),
-                                 'Bar, tray and launcher. Hover to see the original icon.'))
+                                 'ASCII only in the bar, tray and launcher.'))
         self.even([self.button('side-' + key, text, lambda k=key: self.do(lambda: dl.set_pref('bar_side', k)),
                                tip=f'Put the bar at the {key} of the screen') for key, text in dl.BAR_SIDES.items()], 4)
         self.section('Clock')
