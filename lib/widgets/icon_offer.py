@@ -12,7 +12,7 @@ QUESTION = 'Use ASCII file and folder icons in all supported file managers?'
 DETAIL = 'This changes the GTK and Qt icon theme for your account. Reopen file managers to see it. Undo with awm icons off.'
 
 
-def dialog(question, detail, choices):
+def dialog(question, detail, choices, title='AsciiWm Files'):
     import gi
 
     gi.require_version('Gtk', '4.0')
@@ -24,7 +24,7 @@ def dialog(question, detail, choices):
     loop = GLib.MainLoop()
     selected = False
     box = Gtk.MessageDialog(text=question, secondary_text=detail, modal=True)
-    box.set_title('AsciiWm Files')
+    box.set_title(title)
     box.add_button(choices[0], Gtk.ResponseType.CANCEL)
     if len(choices) > 1:
         box.add_button(choices[1], Gtk.ResponseType.YES)
@@ -91,4 +91,9 @@ def ask(mode):
 
 
 if __name__ == '__main__':
-    ask(sys.argv[1])
+    import config_offer
+    mode = sys.argv[1]
+    changed = config_offer.run(mode)
+    ask(mode)
+    if changed and mode == 'gui':
+        config_offer.restart()

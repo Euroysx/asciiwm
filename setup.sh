@@ -469,5 +469,11 @@ fi
 if ((do_deploy)); then
   offer=setup
   if ((yes)); then offer=defer; fi
-  /usr/bin/python3 "$root/widgets/icon_offer.py" "$offer" || warn 'For ASCII files later, run awm icons on.'
+  /usr/bin/python3 "$root/widgets/icon_offer.py" "$offer" || warn 'Could not finish the update choices.'
+  if ((live && !yes)) && [[ -t 0 && -t 1 ]]; then
+    say 'Save your work first. Logging out closes all apps in AsciiWm.'
+    if read -r -p 'Log out of AsciiWm now to finish updating? [y/N] ' reply && [[ ${reply,,} =~ ^(y|yes)$ ]]; then
+      /usr/bin/python3 "$root/widgets/config_offer.py" logout || warn 'Log out manually to finish updating.'
+    fi
+  fi
 fi

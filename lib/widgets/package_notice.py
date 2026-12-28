@@ -1,5 +1,6 @@
 from pathlib import Path
 import subprocess
+import sys
 
 
 class PackageNotice:
@@ -21,10 +22,8 @@ class PackageNotice:
                 self.candidate = installed
                 return
             if installed != self.notified:
-                result = subprocess.run(['notify-send', '-a', 'AsciiWm', 'AsciiWm update ready',
-                                        'Log out and back in, or reopen the AsciiWm window to apply it.'],
-                                        timeout=4, stderr=subprocess.DEVNULL)
-                if result.returncode == 0:
-                    self.notified = installed
+                subprocess.Popen([sys.executable, self.receipt.parent / 'widgets/config_offer.py',
+                                  'update', folder, installed], close_fds=True)
+                self.notified = installed
         except (OSError, ValueError, subprocess.SubprocessError):
             return

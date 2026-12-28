@@ -7,6 +7,15 @@ DATES = {
     'order': {'%A, %e %B': '%B%e日 %A', '%A %d %B %Y': '%Y年%B%d日 %A', '%a, %d %b': '%b%d日 %a', '%a %d %b': '%b%d日 %a', '%B %Y': '%Y年%B', '%d %b': '%b%d日', '%b %d   ': '%b%d日   '},
 }
 WORDS = {
+    'Keep your custom AsciiWm configuration?': '保留自定义的 AsciiWm 配置吗？',
+    'Both choices update AsciiWm. Using the new defaults saves your current config as config.toml.previous.': '两种选择都会更新 AsciiWm。如果使用新默认配置，当前配置将备份到 config.toml.previous。',
+    'Keep my config': '保留我的配置',
+    'Use new defaults': '使用新默认配置',
+    'Log out to finish updating AsciiWm?': '注销以完成 AsciiWm 更新吗？',
+    'Close AsciiWm to finish updating?': '关闭 AsciiWm 以完成更新吗？',
+    'Save your work first. This closes all apps in AsciiWm.': '请先保存工作。此操作将关闭 AsciiWm 中的所有应用。',
+    'Later': '稍后',
+    'Close AsciiWm': '关闭 AsciiWm',
     'Go to a window': '转到窗口',
     'Run a command': '运行命令',
     'Arrow': '箭头',

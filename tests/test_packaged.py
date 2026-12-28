@@ -119,7 +119,7 @@ class Packaged(unittest.TestCase):
         self.assertFalse(pending.exists())
         self.assertNotEqual(current, receipt.read_bytes())
 
-    def test_template_and_widget_only_update_merges_local_shortcuts(self):
+    def test_template_and_widget_update_defers_custom_config_until_user_chooses(self):
         self.assertEqual(self.call('asciiwm', '--version').returncode, 0)
         cfg = self.root/'config.toml'
         old = cfg.read_text().replace('[keybindings]', '[keybindings]\n"mod+f12" = "exec foot"')
@@ -137,9 +137,11 @@ class Packaged(unittest.TestCase):
         keys = tomllib.loads(cfg.read_text())['keybindings']
         self.assertEqual(keys['mod+f12'], 'exec foot')
         self.assertTrue(keys['mod+d'].endswith('launch local'))
-        self.assertTrue(keys['mod+b'].endswith('launch shipped'))
+        self.assertEqual(cfg.read_text(), old)
+        self.assertTrue((self.root/'.config-pending').exists())
         self.assertNotIn('mod+e', keys)
-        self.assertEqual((self.root/'config.toml.previous').read_text(), old)
+        defaults = tomllib.loads((self.root/'.package-defaults').read_text())
+        self.assertTrue(defaults['keybindings']['mod+b'].endswith('launch shipped'))
 
     def test_failed_deploy_is_not_marked_current_and_can_retry(self):
         self.assertEqual(self.call('asciiwm', '--version').returncode, 0)
@@ -163,7 +165,7 @@ class Packaged(unittest.TestCase):
         (self.root/'.package').write_text(f'{self.share}\nold\nstat\n')
         lock = self.tmp/'db.lck'
         watcher = notice(self.root, lock)
-        with mock.patch.object(sp, 'run', return_value=sp.CompletedProcess([], 0)) as send:
+        with mock.patch.object(sp, 'Popen') as send:
             for build in ('old', 'transient', 'new'):
                 (self.share/'package.id').write_text(build)
                 watcher.poll()
@@ -174,7 +176,7 @@ class Packaged(unittest.TestCase):
             watcher.poll()
             watcher.poll()
             send.assert_called_once()
-            self.assertIn('Log out', send.call_args.args[0][-1])
+            self.assertEqual(send.call_args.args[0][-3:], ['update', str(self.share), 'new'])
 
     def test_a_folder_of_someone_else_is_refused(self):
         self.root.mkdir(parents=True)

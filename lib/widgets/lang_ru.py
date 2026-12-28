@@ -8,6 +8,15 @@ DATES = {
     'order': {'%A %d %B %Y': '%A, %d %B %Y', '%b %d   ': '%d %b   '},
 }
 WORDS = {
+    'Keep your custom AsciiWm configuration?': 'Сохранить ваши настройки AsciiWm?',
+    'Both choices update AsciiWm. Using the new defaults saves your current config as config.toml.previous.': 'AsciiWm обновится в любом случае. При выборе новых настроек текущие сохранятся в config.toml.previous.',
+    'Keep my config': 'Оставить мои настройки',
+    'Use new defaults': 'Новые настройки',
+    'Log out to finish updating AsciiWm?': 'Выйти из сеанса для завершения обновления AsciiWm?',
+    'Close AsciiWm to finish updating?': 'Закрыть AsciiWm для завершения обновления?',
+    'Save your work first. This closes all apps in AsciiWm.': 'Сохраните работу. Все приложения в AsciiWm будут закрыты.',
+    'Later': 'Позже',
+    'Close AsciiWm': 'Закрыть AsciiWm',
     'Go to a window': 'Перейти к окну',
     'Run a command': 'Выполнить команду',
     'Arrow': 'Стрелка',

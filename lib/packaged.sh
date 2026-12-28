@@ -34,7 +34,8 @@ refresh(){
   fi
   expected=$(stamp)
   if [[ -f $root/.package && $(<"$root/.package") == "$expected" && -x $root/asciiwm && -x $root/start &&
-        -x $root/session && -x $root/awm && -s $root/config.toml && -s $root/widgets/bar.py && -s $root/widgets/app_icons.py && ! -e $root/asciiwm.next ]] &&
+        -x $root/session && -x $root/awm && -s $root/config.toml && -s $root/widgets/bar.py && -s $root/widgets/app_icons.py &&
+        -s $root/widgets/config_offer.py && -s $root/.package-defaults && ! -e $root/asciiwm.next ]] &&
      { [[ $name != asciiwm || ${1:-} == msg ]] || cmp -s "$root/asciiwm" "$new"; }; then
     [[ ! -e $root/.package-pending ]] || rm -f "$root/.package-pending"
     return
@@ -66,15 +67,14 @@ refresh(){
   mv -f "$tmp" "$root/asciiwm"
   if command -v xwayland-satellite >/dev/null; then ln -sfn "$(command -v xwayland-satellite)" "$root/xwayland-satellite"; fi
   log=$root/.package.log
-  if ! AWM_PACKAGE_DEPLOY=1 AWM_SETUP_DEPLOY=1 AWM_ROOT="$root" "$share/install.sh" --no-hypr >"$log" 2>&1; then
+  local build=''
+  if [[ -s $share/package.id ]]; then build=$(<"$share/package.id"); fi
+  if ! AWM_CONFIG_BUILD="$build" AWM_PACKAGE_DEPLOY=1 AWM_SETUP_DEPLOY=1 AWM_ROOT="$root" "$share/install.sh" --no-hypr >"$log" 2>&1; then
     if [[ -f $root/.package-previous ]]; then mv -f "$root/.package-previous" "$root/asciiwm"; fi
     tail -n 20 "$log" >&2
     die "could not prepare $root. All of it: $log"
   fi
   /usr/bin/python3 "$root/widgets/icon_offer.py" defer
-  tmp=$(mktemp "$root/.defaults.XXXXXX")
-  /usr/bin/python3 "$share/lib/render_config.py" "$share/config/asciiwm.toml" "$root" --reset > "$tmp"
-  mv -f "$tmp" "$root/.package-defaults"
   [[ $(stamp) == "$expected" ]] || die 'package changed during setup, please launch again'
   rm -f "$root/.package-previous" "$root/asciiwm.next" "$root/asciiwm.next.sha256" "$root/.package-pending"
   tmp=$(mktemp "$root/.receipt.XXXXXX")
@@ -85,8 +85,8 @@ refresh(){
 
 refresh "$@"
 exec 8>&-
-if [[ $name == asciiwm && -z ${1:-} && -t 0 && -t 1 && -f $root/.file-icons-pending ]]; then
-  /usr/bin/python3 "$root/widgets/icon_offer.py" terminal || echo 'Use awm icons on to try later.' >&2
+if [[ $name == asciiwm && -z ${1:-} && -t 0 && -t 1 && ( -f $root/.config-pending || -f $root/.file-icons-pending ) ]]; then
+  /usr/bin/python3 "$root/widgets/icon_offer.py" terminal || echo 'AsciiWm: could not finish the update choices.' >&2
 fi
 case $name in
   awm|awmw|awmfetch) exec "$root/$name" "$@" ;;
