@@ -19,6 +19,9 @@ for base in "${XDG_STATE_HOME:-$HOME/.local/state}" "${XDG_CONFIG_HOME:-$HOME/.c
     if [[ -d $base/$old && ! -e $base/awm ]]; then cp -a -- "$base/$old" "$base/awm"; say "copy  ${base#"$HOME"/}/$old to awm"; fi
   done
 done
+if [[ ${AWM_PACKAGE_DEPLOY:-} != 1 ]]; then
+  rm -f "$root/.package" "$root/.package-pending" "$root/.package-defaults"
+fi
 : > "$root/.asciiwm-install"
 chmod 700 "$root" "$root/profiles"
 

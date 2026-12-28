@@ -1,5 +1,8 @@
 """The commands of a distribution package: each user gets a folder, and updates reach it."""
+import fcntl
 import os
+import tomllib
+from unittest import mock
 from pathlib import Path
 import shutil
 import subprocess as sp
@@ -91,6 +94,87 @@ class Packaged(unittest.TestCase):
                 holder.kill()
         self.assertEqual(got.returncode, 0, got.stderr)
         self.assertNotIn('# newer', (self.root/'asciiwm').read_text())
+
+    def test_live_update_switches_to_the_latest_complete_package_after_exit(self):
+        self.assertEqual(self.call('asciiwm', '--version').returncode, 0)
+        receipt = self.root/'.package'
+        pending = self.root/'.package-pending'
+        current = receipt.read_bytes()
+        binary = self.share/'prebuilt/asciiwm'
+        original = binary.stat()
+        with (self.root/'.running').open() as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for version in ('version123', 'version456'):
+                binary.write_text(FAKE.replace('compositor', version))
+                os.utime(binary, ns=(original.st_atime_ns, original.st_mtime_ns))
+                got = self.call('asciiwm', '--version')
+                self.assertIn(version, got.stdout)
+                self.assertIn('Log out', got.stderr)
+                self.assertTrue(pending.is_file())
+                self.assertEqual(receipt.read_bytes(), current)
+                self.assertIn('compositor msg zoom', self.call('asciiwm', 'msg', 'zoom').stdout)
+        got = self.call('asciiwm', '--version')
+        self.assertIn('version456', got.stdout)
+        self.assertNotIn('Log out', got.stderr)
+        self.assertFalse(pending.exists())
+        self.assertNotEqual(current, receipt.read_bytes())
+
+    def test_template_and_widget_only_update_merges_local_shortcuts(self):
+        self.assertEqual(self.call('asciiwm', '--version').returncode, 0)
+        cfg = self.root/'config.toml'
+        old = cfg.read_text().replace('[keybindings]', '[keybindings]\n"mod+f12" = "exec foot"')
+        old = old.replace('launch alt+d', 'launch local')
+        old = '\n'.join(line for line in old.splitlines() if not line.startswith('"mod+e"')) + '\n'
+        cfg.write_text(old)
+        template = self.share/'config/asciiwm.toml'
+        template.write_text(template.read_text().replace('launch alt+b', 'launch shipped'))
+        widget = self.share/'widgets/bar.py'
+        widget.write_text(widget.read_text() + '\n')
+        got = self.call('asciiwm', '--version')
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertIn('preparing', got.stderr)
+        self.assertEqual(widget.read_bytes(), (self.root/'widgets/bar.py').read_bytes())
+        keys = tomllib.loads(cfg.read_text())['keybindings']
+        self.assertEqual(keys['mod+f12'], 'exec foot')
+        self.assertTrue(keys['mod+d'].endswith('launch local'))
+        self.assertTrue(keys['mod+b'].endswith('launch shipped'))
+        self.assertNotIn('mod+e', keys)
+        self.assertEqual((self.root/'config.toml.previous').read_text(), old)
+
+    def test_failed_deploy_is_not_marked_current_and_can_retry(self):
+        self.assertEqual(self.call('asciiwm', '--version').returncode, 0)
+        installer = self.share/'install.sh'
+        saved = installer.read_bytes()
+        installer.write_bytes(saved.splitlines(keepends=True)[0] + b'exit 1\n')
+        (self.share/'prebuilt/asciiwm').write_text(FAKE.replace('compositor', 'updated'))
+        self.assertNotEqual(self.call('asciiwm', '--version').returncode, 0)
+        self.assertEqual((self.root/'asciiwm').read_text(), FAKE)
+        self.assertFalse((self.root/'.package').exists())
+        installer.write_bytes(saved)
+        self.assertIn('updated', self.call('asciiwm', '--version').stdout)
+        (self.root/'widgets/bar.py').unlink()
+        self.assertIn('preparing', self.call('asciiwm', '--version').stderr)
+        self.assertTrue((self.root/'widgets/bar.py').is_file())
+
+    def test_notice_waits_for_a_stable_build_and_does_not_repeat(self):
+        import runpy
+        notice = runpy.run_path(str(REPO/'lib/widgets/package_notice.py'))['PackageNotice']
+        self.root.mkdir(parents=True)
+        (self.root/'.package').write_text(f'{self.share}\nold\nstat\n')
+        lock = self.tmp/'db.lck'
+        watcher = notice(self.root, lock)
+        with mock.patch.object(sp, 'run', return_value=sp.CompletedProcess([], 0)) as send:
+            for build in ('old', 'transient', 'new'):
+                (self.share/'package.id').write_text(build)
+                watcher.poll()
+            lock.touch()
+            watcher.poll()
+            send.assert_not_called()
+            lock.unlink()
+            watcher.poll()
+            watcher.poll()
+            send.assert_called_once()
+            self.assertIn('Log out', send.call_args.args[0][-1])
 
     def test_a_folder_of_someone_else_is_refused(self):
         self.root.mkdir(parents=True)

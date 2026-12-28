@@ -1,6 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$(readlink -f "$0")")" && pwd)
+if [[ ${AWM_PACKAGE_ENTRY:-} != "$$" && -f $root/.package && $root == "${XDG_DATA_HOME:-$HOME/.local/share}/asciiwm" ]]; then
+  IFS= read -r share < "$root/.package"
+  if [[ $share == /usr/lib/asciiwm && -x /usr/bin/asciiwm ]]; then exec /usr/bin/asciiwm; fi
+fi
+unset AWM_PACKAGE_ENTRY
 : "${XDG_RUNTIME_DIR:?start inside your Wayland session}" "${WAYLAND_DISPLAY:?no parent Wayland display}"
 socket=$WAYLAND_DISPLAY
 [[ $socket == /* ]] || socket=$XDG_RUNTIME_DIR/$socket

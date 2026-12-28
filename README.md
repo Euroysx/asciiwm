@@ -140,6 +140,8 @@ The installer asks how you want it:
 
 Download the file for your distribution and processor from the [latest release](https://github.com/Euroysx/asciiwm/releases/latest), then run the command in that folder. `SHA256SUMS` there has the checksums. These files do not update themselves: for a new version, install the new file.
 
+On Arch, use `yay -Syu` for updates. If AsciiWm is running, save your work and log out and back in, or close and reopen the AsciiWm window. The package launcher refreshes the compositor, widgets, icons and config together on the next start. No setup script is needed. `asciiwm --version` reports the installed version and warns if a restart is pending. Changes to the generated config are backed up in `config.toml.previous`.
+
 Then `asciiwm` opens it in a window, and the login screen offers it as the window manager. The programs are in `/usr`; your config, profiles and notes are in `~/.local/share/asciiwm`, made on the first start and kept when you update. If you installed with `./setup.sh --session` before, run `./setup.sh --window` first: both want the same file for the login screen.
 
 On NixOS, in your flake:
