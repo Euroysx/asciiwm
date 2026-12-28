@@ -425,7 +425,9 @@ class Settings:
 
     def page_look(self):
         self.scene = label('', 'dim')
-        self.section('Background', self.scene)
+        self.section('Background', self.scene, Gtk.Box(hexpand=True),
+                     self.switch('animate-background', 'Animate', dl.set_background_animation,
+                                 'Turn off animation and mouse tracking on all screens without changing the scene'))
         self.output_controls('look')
         thumbs = []
         self.pictures = {}
@@ -809,8 +811,11 @@ class Settings:
             button.get_child().set_text(self.output or lang.own('Shared'))
         profile = profiles.get(self.output, {})
         motion = self.controls['output-motion']
-        motion.set_sensitive(bool(self.output))
-        motion.get_child().set_text(lang.own(profile.get('motion', 'live').capitalize()))
+        animate = dl.background_animation()
+        if self.syncing:
+            dl.show_switch(self.controls['animate-background'], animate)
+        motion.set_sensitive(bool(self.output) and animate)
+        motion.get_child().set_text(lang.own(dl.scene_motion(profile, animate).capitalize()))
         self.controls['output-reset'].set_sensitive(bool(profile))
         self.mark(profile.get('scene', self.shared_background))
         side = dl.bar_side(self.output)

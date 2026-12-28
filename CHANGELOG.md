@@ -1,5 +1,10 @@
 # Changelog
 
+1.9.1
+-----
+
+- Settings → Look → Background now lets you pause animation and mouse tracking on every screen without replacing your scenes or changing individual display settings.
+
 1.9.0
 -----
 

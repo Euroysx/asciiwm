@@ -901,6 +901,18 @@ def monitor_set(name, key, value=None):
         write_json(root() / 'monitors.json', profiles)
 
 
+def background_animation() -> bool:
+    return read_json(root() / 'background-motion', True) is not False
+
+
+def set_background_animation(on: bool) -> None:
+    write_json(root() / 'background-motion', bool(on))
+
+
+def scene_motion(profile, animate):
+    return profile.get('motion', 'live') if animate else 'still'
+
+
 def shared_scene():
     try:
         bg = tomllib.loads((root() / 'config.toml').read_text()).get('background', {})

@@ -58,6 +58,26 @@ class Monitors(unittest.TestCase):
         dl.write_json(path, {'DP-2': {'scene': [], 'side': 'bottom'}, 'eDP-1': None})
         self.assertEqual(dl.monitor_profiles(), {'DP-2': {'side': 'bottom'}})
 
+    def test_animation_switch(self):
+        bg = runpy.run_path(str(REPO / 'bin/awm'))['change_background']
+        dl.monitor_set('DP-2', 'scene', 'matrix')
+        dl.monitor_set('DP-2', 'motion', 'slow')
+        dl.monitor_set('DP-3', 'motion', 'still')
+        before = dl.monitor_profiles()
+        config = self.config.read_bytes()
+        self.assertTrue(dl.background_animation())
+        with patch.dict(bg.__globals__, state=lambda: self.state, _dl=lambda: dl):
+            for mode, speeds in [('off', ['still', 'still', 'still']), ('on', ['slow', 'still', 'live'])]:
+                self.assertEqual(bg(['awm', 'bg', 'motion', mode]), 0)
+                self.assertEqual(dl.background_animation(), mode == 'on')
+                with patch('builtins.print') as output:
+                    self.assertEqual(bg(['awm', 'bg', 'outputs']), 0)
+                self.assertEqual([call.args[3] for call in output.call_args_list], speeds)
+                self.assertEqual(dl.monitor_profiles(), before)
+                self.assertEqual(self.config.read_bytes(), config)
+        (self.root / 'background-motion').write_text('broken')
+        self.assertTrue(dl.background_animation())
+
     def test_commands(self):
         bg = runpy.run_path(str(REPO / 'bin/awm'))['change_background']
         before = self.config.read_bytes()

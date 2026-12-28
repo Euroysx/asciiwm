@@ -8,6 +8,8 @@ DATES = {
     'order': {'%A %d %B %Y': '%A, %d %B %Y', '%b %d   ': '%d %b   '},
 }
 WORDS = {
+    'Animate': 'Анимация',
+    'Turn off animation and mouse tracking on all screens without changing the scene': 'Отключить анимацию и слежение за мышью на всех экранах, сохранив сцены',
     'Shared': 'Общие',
     'Live': 'Обычно',
     'Slow': 'Медленно',
