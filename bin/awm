@@ -40,6 +40,7 @@
   awm icons on|off|toggle|status   ASCII files and folders for this user
   awm bg         show the canvas background
   awm bg list    built-in presets and where they live
+  awm bg motion on|off
   awm bg outputs | --output NAME set SCENE | motion live|slow|still | side EDGE | reset
   awm bg set eye|skull|ink|matrix|torii|peaks|knot|blackhole|whale|wheat|forest|swarm|city
                dragon|kraken|spider|dungeon|lighthouse|gears|harp|letters
@@ -1227,15 +1228,22 @@ def cmd_bg(argv):
 def change_background(argv):
     dl = _dl()
     args = argv[2:]
+    if args[:1] == ['motion']:
+        if args[1:] not in (['on'], ['off']):
+            print('Usage: awm bg motion on|off', file=sys.stderr)
+            return 2
+        dl.set_background_animation(args[1] == 'on')
+        return 0
     if args and args[0] in ('outputs', '--output', 'cycle', 'next', 'prev'):
         outputs = (state() or {}).get('outputs') or []
         profiles = dl.monitor_profiles()
         if args == ['outputs']:
+            animate = dl.background_animation()
             online = {out['name'] for out in outputs}
             for name in sorted(online | profiles.keys()):
                 values = profiles.get(name, {})
                 print(name, 'connected' if name in online else 'offline',
-                      values.get('scene', dl.shared_scene() or 'shared'), values.get('motion', 'live'), dl.bar_side(name))
+                      values.get('scene', dl.shared_scene() or 'shared'), dl.scene_motion(values, animate), dl.bar_side(name))
             return 0
         name = next((out['name'] for out in outputs if out.get('active')), None)
         if args[0] == '--output':

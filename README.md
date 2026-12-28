@@ -224,6 +224,8 @@ With multiple outputs, open Settings → Look. Click the connector name to switc
     awm bg --output HDMI-A-1 set skull
     awm bg --output DP-1 reset
 
+In Settings → Look → Background, turn off Animate to stop animation and mouse tracking on all screens. Your ASCII scenes stay visible. Turn it back on to restore each screen’s saved speed. From a terminal, use `awm bg motion off` or `awm bg motion on`.
+
 Use the names from `awm bg outputs`. The bar’s background button cycles its own screen. `awm bg cycle` follows the active screen when several are connected. `awm bg set` changes the shared default. Per-monitor scenes use the built-in ASCII backgrounds; custom images and shaders are shared.
 
 [Resolution, layout, scale and rotation](compositor/docs/monitors.md) are configured per connector in `[[outputs]]`.

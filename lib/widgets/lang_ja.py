@@ -7,6 +7,8 @@ DATES = {
     'order': {'%A, %e %B': '%B%e日 %A', '%A %d %B %Y': '%Y年%B%d日 %A', '%a, %d %b': '%b%d日(%a)', '%a %d %b': '%b%d日(%a)', '%B %Y': '%Y年%B', '%d %b': '%b%d日', '%b %d   ': '%b%d日   '},
 }
 WORDS = {
+    'Animate': 'アニメーション',
+    'Turn off animation and mouse tracking on all screens without changing the scene': 'シーンを変えずに全画面のアニメーションとマウス追跡を停止します',
     'Shared': '共通',
     'Live': '通常',
     'Slow': '低速',

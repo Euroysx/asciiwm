@@ -60,6 +60,7 @@ def stop(name):
 def reconcile():
     profiles = dl.monitor_profiles()
     shared = dl.shared_scene()
+    animate = dl.background_animation()
     detail = dl.scene_detail()
     wanted = {}
     for monitor in monitors:
@@ -67,7 +68,7 @@ def reconcile():
         profile = profiles.get(name, {})
         scene = profile.get('scene', shared)
         if scene and dl.connector(name):
-            wanted[name] = (scene, profile.get('motion', 'live'), detail)
+            wanted[name] = (scene, dl.scene_motion(profile, animate), detail)
     for name, (worker, current) in list(workers.items()):
         if wanted.get(name) != current or worker.poll() is not None:
             stop(name)
@@ -79,7 +80,7 @@ def reconcile():
 
 
 def changed(watch, file, other, event):
-    if any(f and f.get_basename() in ('monitors.json', 'config.toml', 'scene-detail') for f in (file, other)):
+    if any(f and f.get_basename() in ('monitors.json', 'config.toml', 'scene-detail', 'background-motion') for f in (file, other)):
         reconcile()
 
 
