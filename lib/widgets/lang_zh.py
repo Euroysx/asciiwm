@@ -7,6 +7,10 @@ DATES = {
     'order': {'%A, %e %B': '%B%e日 %A', '%A %d %B %Y': '%Y年%B%d日 %A', '%a, %d %b': '%b%d日 %a', '%a %d %b': '%b%d日 %a', '%B %Y': '%Y年%B', '%d %b': '%b%d日', '%b %d   ': '%b%d日   '},
 }
 WORDS = {
+    'Shared': '共享',
+    'Live': '动态',
+    'Slow': '慢速',
+    'Still': '静止',
     'Keep your custom AsciiWm configuration?': '保留自定义的 AsciiWm 配置吗？',
     'Both choices update AsciiWm. Using the new defaults saves your current config as config.toml.previous.': '两种选择都会更新 AsciiWm。如果使用新默认配置，当前配置将备份到 config.toml.previous。',
     'Keep my config': '保留我的配置',

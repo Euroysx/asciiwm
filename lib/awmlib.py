@@ -865,8 +865,69 @@ BAR_ROOM = 58
 BAR_SIDE_ROOM = 70
 
 
-def bar_side() -> str:
+MOTIONS = ('live', 'slow', 'still')
+MONITOR_OPTIONS = {'scene': BACKDROPS, 'motion': MOTIONS, 'side': BAR_SIDES}
+
+
+def connector(name):
+    return isinstance(name, str) and bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}', name))
+
+
+def monitor_profiles():
+    data = read_json(root() / 'monitors.json', {})
+    profiles = {}
+    if isinstance(data, dict):
+        for name, values in data.items():
+            if connector(name) and isinstance(values, dict):
+                valid = {k: v for k, v in values.items() if isinstance(v, str) and v in MONITOR_OPTIONS.get(k, ())}
+                if valid:
+                    profiles[name] = valid
+    return profiles
+
+
+def monitor_set(name, key, value=None):
+    import fcntl
+    if not connector(name):
+        raise ValueError('Invalid connector')
+    if key != 'reset' and (key not in MONITOR_OPTIONS or value not in MONITOR_OPTIONS[key]):
+        raise ValueError('Invalid monitor setting')
+    with (root() / '.monitors.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        profiles = monitor_profiles()
+        if key == 'reset':
+            profiles.pop(name, None)
+        else:
+            profiles.setdefault(name, {})[key] = value
+        write_json(root() / 'monitors.json', profiles)
+
+
+def shared_scene():
+    try:
+        bg = tomllib.loads((root() / 'config.toml').read_text()).get('background', {})
+        path = Path(bg.get('path', ''))
+        if (bg.get('type') == 'wallpaper' and path.parent == root() / 'backgrounds'
+                and path.suffix == '.jpg' and path.stem in BACKDROPS):
+            return path.stem
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def monitor_view(st, name):
+    outputs = st.get('outputs') or []
+    for out in outputs:
+        if out.get('name') == name:
+            return dict(st, outputs=[dict(item, active=item is out) for item in outputs],
+                        camera=out.get('camera', st.get('camera')), zoom=out.get('zoom', st.get('zoom')))
+    return st
+
+
+def bar_side(output=None) -> str:
     """The edge of the screen the status bar is on."""
+    if output:
+        side = monitor_profiles().get(output, {}).get('side')
+        if side:
+            return side
     side = prefs().get('bar_side')
     return side if side in tuple(BAR_SIDES) else 'top'
 
@@ -875,7 +936,8 @@ def bar_room(st: dict | None = None) -> tuple[int, int, int, int]:
     """What the bar takes from the view, in px: left, top, right, bottom. Without a state it counts as shown."""
     if st is not None and not any(n.endswith('-bar') for n in st.get('layers', [])):
         return 0, 0, 0, 0
-    side = bar_side()
+    output = next((o.get('name') for o in (st or {}).get('outputs', []) if o.get('active')), None)
+    side = bar_side(output) if output else bar_side()
     return tuple((BAR_SIDE_ROOM if side in ('left', 'right') else BAR_ROOM) if side == edge else 0
                  for edge in ('left', 'top', 'right', 'bottom'))
 

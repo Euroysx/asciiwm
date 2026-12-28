@@ -3,27 +3,11 @@
 import os
 from pathlib import Path
 import time
-import tomllib
+import fcntl
+import subprocess
 
 root = Path(__file__).resolve().parent
 os.chdir(root)
-bg = tomllib.loads((root / 'config.toml').read_text()).get('background', {})
-asset = Path(bg.get('path', ''))
-if (bg.get('type') != 'wallpaper' or asset.parent != root / 'backgrounds' or
-        asset.name not in ('eye.jpg', 'skull.jpg', 'ink.jpg', 'matrix.jpg', 'torii.jpg', 'peaks.jpg', 'knot.jpg',
-                       'blackhole.jpg', 'whale.jpg', 'wheat.jpg', 'forest.jpg', 'swarm.jpg', 'city.jpg',
-                       'dragon.jpg', 'kraken.jpg', 'spider.jpg', 'dungeon.jpg', 'lighthouse.jpg', 'gears.jpg',
-                       'harp.jpg', 'letters.jpg',
-                       'ufo.jpg', 'sakura.jpg', 'owl.jpg', 'astronaut.jpg', 'tornado.jpg', 'fireworks.jpg',
-                       'silk.jpg', 'train.jpg',
-                       'kaiju.jpg', 'bamboo.jpg', 'puppet.jpg', 'snowglobe.jpg', 'pyramids.jpg',
-                       'dandelion.jpg', 'carousel.jpg', 'koi.jpg',
-                       'plasma.jpg', 'frost.jpg', 'fox.jpg', 'pinball.jpg',
-                       'vinyl.jpg', 'jelly.jpg', 'kaleido.jpg', 'highway.jpg', 'bloom.jpg', 'castle.jpg',
-                       'shrine.jpg', 'titan.jpg', 'wave.jpg', 'phoenix.jpg', 'hourglass.jpg',
-                       'hollow.jpg', 'thunder.jpg', 'clash.jpg', 'angler.jpg',
-                       'shark.jpg', 'python.jpg', 'scorpion.jpg', 'crocodile.jpg', 'eagle.jpg', 'manta.jpg', 'tiger.jpg')):
-    raise SystemExit(0)
 if not os.access(root / 'eye-render', os.X_OK):
     raise SystemExit('Background: still image only; native renderer not built')
 if os.environ.get('XDG_CURRENT_DESKTOP') != 'asciiwm':
@@ -37,6 +21,76 @@ for attempt in range(24):
         pid = dl._peer_pid(Path(sock))
         if Path(f'/proc/{pid}/exe').resolve() == root / 'asciiwm':
             os.environ['ASCIIWM_SOCKET'] = sock
-            os.execl(root / 'eye-render', 'eye-render', str(asset))
+            break
     time.sleep(0.1)
-raise SystemExit('Background: no matching AsciiWm instance; keeping still image')
+else:
+    raise SystemExit('Background: no matching AsciiWm instance; keeping still image')
+
+lock = (root / '.eye.lock').open('a')
+try:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    raise SystemExit(0)
+
+os.environ['GDK_BACKEND'] = 'wayland'
+import gi
+gi.require_version('Gtk', '4.0')
+gi.require_version('Gdk', '4.0')
+from gi.repository import Gdk, Gio, GLib, Gtk
+
+Gtk.init()
+display = Gdk.Display.get_default()
+if not display:
+    raise SystemExit('Background: no display')
+monitors = display.get_monitors()
+loop = GLib.MainLoop()
+workers = {}
+
+
+def stop(name):
+    worker, _ = workers.pop(name)
+    worker.stdin.close()
+    try:
+        worker.wait(timeout=0.5)
+    except subprocess.TimeoutExpired:
+        worker.kill()
+        worker.wait()
+
+
+def reconcile():
+    profiles = dl.monitor_profiles()
+    shared = dl.shared_scene()
+    detail = dl.scene_detail()
+    wanted = {}
+    for monitor in monitors:
+        name = monitor.get_connector()
+        profile = profiles.get(name, {})
+        scene = profile.get('scene', shared)
+        if scene and dl.connector(name):
+            wanted[name] = (scene, profile.get('motion', 'live'), detail)
+    for name, (worker, current) in list(workers.items()):
+        if wanted.get(name) != current or worker.poll() is not None:
+            stop(name)
+    for name, spec in wanted.items():
+        if name not in workers:
+            asset = root / 'backgrounds' / (spec[0] + '.jpg')
+            workers[name] = (subprocess.Popen([root / 'eye-render', asset, name, spec[1]], stdin=subprocess.PIPE), spec)
+    return True
+
+
+def changed(watch, file, other, event):
+    if any(f and f.get_basename() in ('monitors.json', 'config.toml', 'scene-detail') for f in (file, other)):
+        reconcile()
+
+
+watch = Gio.File.new_for_path(str(root)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+watch.connect('changed', changed)
+monitors.connect('items-changed', lambda *_: reconcile())
+display.connect('closed', lambda *_: loop.quit())
+GLib.timeout_add_seconds(3, reconcile)
+try:
+    reconcile()
+    loop.run()
+finally:
+    for name in list(workers):
+        stop(name)

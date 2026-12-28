@@ -40,6 +40,7 @@
   awm icons on|off|toggle|status   ASCII files and folders for this user
   awm bg         show the canvas background
   awm bg list    built-in presets and where they live
+  awm bg outputs | --output NAME set SCENE | motion live|slow|still | side EDGE | reset
   awm bg set eye|skull|ink|matrix|torii|peaks|knot|blackhole|whale|wheat|forest|swarm|city
                dragon|kraken|spider|dungeon|lighthouse|gears|harp|letters
                ufo|sakura|owl|astronaut|tornado|fireworks|silk|train
@@ -800,6 +801,10 @@ def _bg_write(kind, path=None, mirror=False):
             print('Background: static fallback; tracking renderer not installed', file=sys.stderr)
         elif socket():
             msg('action', 'exec', str(ROOT / 'eye-start'))
+            profiles = _dl().monitor_profiles()
+            outputs = (state() or {}).get('outputs') or []
+            if outputs and all('scene' in profiles.get(o.get('name'), {}) for o in outputs):
+                return result
             for _ in range(20):
                 if TRACKING[scene] in (state() or {}).get('layers', []):
                     break
@@ -1222,6 +1227,43 @@ def cmd_bg(argv):
 def change_background(argv):
     dl = _dl()
     args = argv[2:]
+    if args and args[0] in ('outputs', '--output', 'cycle', 'next', 'prev'):
+        outputs = (state() or {}).get('outputs') or []
+        profiles = dl.monitor_profiles()
+        if args == ['outputs']:
+            online = {out['name'] for out in outputs}
+            for name in sorted(online | profiles.keys()):
+                values = profiles.get(name, {})
+                print(name, 'connected' if name in online else 'offline',
+                      values.get('scene', dl.shared_scene() or 'shared'), values.get('motion', 'live'), dl.bar_side(name))
+            return 0
+        name = next((out['name'] for out in outputs if out.get('active')), None)
+        if args[0] == '--output':
+            name, args = (args[1:2] or [''])[0], args[2:]
+        elif len(outputs) < 2 and 'scene' not in profiles.get(name, {}):
+            name = None
+        if name is not None:
+            if len(args) == 1 and args[0] in ('cycle', 'next', 'prev'):
+                order = list(dl.BACKDROPS)
+                cur = profiles.get(name, {}).get('scene', dl.shared_scene())
+                step = -1 if args[0] == 'prev' else 1
+                args = ['set', order[(order.index(cur) + step) % len(order)] if cur in order else order[0]]
+            if args == ['reset']:
+                key, value = 'reset', None
+            elif len(args) == 2 and args[0] in ('set', 'side', 'motion'):
+                key, value = ('scene' if args[0] == 'set' else args[0]), args[1]
+            else:
+                print('Usage: awm bg --output NAME set SCENE | cycle | motion live|slow|still | side EDGE | reset', file=sys.stderr)
+                return 2
+            try:
+                dl.monitor_set(name, key, value)
+            except (ValueError, OSError) as error:
+                print(error, file=sys.stderr)
+                return 2
+            if key != 'side' and socket():
+                msg('action', 'exec', str(ROOT / 'eye-start'))
+            print(name, key, value or 'shared')
+            return 0
     cfgp = ROOT / 'config.toml'
     text = cfgp.read_text()
     cur_type = re.search(r'(?m)^type = "([^"]+)"', text.split('[background]', 1)[-1])

@@ -39,14 +39,16 @@ if _rest:
 
 WL = Path(os.environ['WAYLAND_DISPLAY']).name
 RUNTIME = Path(os.environ['XDG_RUNTIME_DIR'])
-lock = (RUNTIME / f'awm-bar-{WL}.pid').open('a+')
-try:
-    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-except BlockingIOError:
-    sys.exit(0)
-lock.truncate(0)
-lock.write(str(os.getpid()))
-lock.flush()
+SECONDARY = sys.argv[2] if len(sys.argv) == 3 and sys.argv[1] == '--monitor' else None
+if not SECONDARY:
+    lock = (RUNTIME / f'awm-bar-{WL}.pid').open('a+')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit(0)
+    lock.truncate(0)
+    lock.write(str(os.getpid()))
+    lock.flush()
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
@@ -80,7 +82,19 @@ ASCIIWM, AWM, AWMW = (str(ROOT / n) for n in ('asciiwm', 'awm', 'awmw'))
 SCENES = {layer: (name, accent) for name, (layer, accent) in dl.BACKDROPS.items()}
 STILL = ('still', dl.STILL_ACCENT)
 SHELL_COLORS = dl.shell_colors()
-SIDE = dl.bar_side()
+Gtk.init()
+MONITORS = Gdk.Display.get_default().get_monitors()
+
+
+def connected():
+    return {m.get_connector(): m for m in MONITORS if dl.connector(m.get_connector())}
+
+
+DISPLAYS = connected()
+OUTPUT = SECONDARY or next(iter(DISPLAYS), None)
+if SECONDARY and SECONDARY not in DISPLAYS:
+    sys.exit(0)
+SIDE = dl.bar_side(OUTPUT)
 TALL = SIDE in ('left', 'right')
 MARGIN = 8
 ICONS = 6 if TALL else 9
@@ -338,6 +352,7 @@ class Bar:
         self.colors, self.palette_mtime = dl.shell_palette(), self.mtime()
         self.wake, self.link_wake = threading.Event(), threading.Event()
         self.stream = None
+        self.stopping = False
         self.hidden, self.half_days = dl.bar_hidden(), dl.clock_12()
         self.rings, self.cards, self.menus = [], {}, {}
 
@@ -346,6 +361,8 @@ class Bar:
         self.symbols = not dl.bar_ascii() and 'Material Symbols Rounded' in families
         self.theme = Gtk.IconTheme.get_for_display(win.get_display())
         LS.init_for_window(win)
+        if OUTPUT:
+            LS.set_monitor(win, DISPLAYS[OUTPUT])
         LS.set_namespace(win, NAME.replace('.', '-'))
         LS.set_layer(win, LS.Layer.TOP)
         LS.set_exclusive_zone(win, -1)
@@ -353,7 +370,7 @@ class Bar:
         LS.set_anchor(win, edge, True)
         LS.set_margin(win, edge, MARGIN)
         LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
-        win.connect('close-request', lambda *_: self.loop.quit())
+        win.connect('close-request', self.closed)
         self.style = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(win.get_display(), self.style,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
@@ -397,8 +414,9 @@ class Bar:
     def corner(self):
         """Where the bar starts on the screen."""
         (wide, high), w, h = self.screen(), self.skin.get_width(), self.skin.get_height()
-        return ({'left': MARGIN, 'right': wide - w - MARGIN}.get(SIDE, (wide - w) / 2),
-                {'top': MARGIN, 'bottom': high - h - MARGIN}.get(SIDE, (high - h) / 2))
+        area = DISPLAYS[OUTPUT].get_geometry() if OUTPUT else Gdk.Rectangle()
+        return (area.x + {'left': MARGIN, 'right': wide - w - MARGIN}.get(SIDE, (wide - w) / 2),
+                area.y + {'top': MARGIN, 'bottom': high - h - MARGIN}.get(SIDE, (high - h) / 2))
 
     @staticmethod
     def island(*children, spacing=4):
@@ -546,7 +564,7 @@ class Bar:
         self.battery = button(self.bat_ring, '', lambda: run(AWMW, 'toggle', 'thermal'))
         self.battery.set_visible(False)
         self.swatch = button(label('word', 'BG') if self.ascii else Gtk.Box(css_classes=['swatch'], valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER),
-                             '', lambda: run(AWM, 'bg', 'cycle'))
+                             '', self.cycle_scene)
         for w in (self.mic, self.light):
             w.set_visible(False)
         self.power = button(label('glyph' if self.symbols else 'word', 'power_settings_new' if self.symbols else 'OFF'),
@@ -694,11 +712,15 @@ class Bar:
     def follow(self):
         """Read pushed snapshots. Only the newest one waiting gets drawn."""
         env = dict(os.environ, ASCIIWM_SOCKET=SOCK)
-        while Path(SOCK).is_socket():
+        while not self.stopping and Path(SOCK).is_socket():
             try:
                 self.stream = subprocess.Popen([ASCIIWM, 'msg', '--json', 'subscribe'], env=env, text=True,
                                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                                stderr=subprocess.DEVNULL)
+                if self.stopping:
+                    self.stream.terminate()
+                    self.stream.wait()
+                    return
                 for line in self.stream.stdout:
                     try:
                         st = json.loads(line)['State']
@@ -722,6 +744,7 @@ class Bar:
         return False
 
     def show(self, st):
+        st = dl.monitor_view(st, OUTPUT)
         self.st = st
         self.windows = sorted((w for w in st.get('windows', []) if not w.get('is_widget') and w.get('size')
                                and not (w.get('app_id') or '').startswith('awm-')), key=lambda w: w['id'])
@@ -729,7 +752,8 @@ class Bar:
         self.zoom_ring.update(math.log(max(zoom, .03)/.03) / math.log(1/.03))
         self.zoom_ring.number(f'{zoom*100:.0f}')
         self.radar.queue_draw()
-        self.scene, accent = next((SCENES[n] for n in st.get('layers', []) if n in SCENES), STILL)
+        layer = dl.BACKDROPS.get(self.local_scene, (None,))[0]
+        self.scene, accent = SCENES[layer] if layer and layer in st.get('layers', []) else STILL
         if accent != self.accent:
             self.accent = accent
             self.restyle()
@@ -874,10 +898,12 @@ class Bar:
         turn, last, wifi, bt, cable = 0, None, None, None, False
         while True:
             if turn % 4 == 0:
-                updates.poll()
+                if not SECONDARY:
+                    updates.poll()
                 wifi, bt, cable = dd.wifi(), dd.bluetooth(), dd.wired()
                 try:
-                    dd.awake_again(self.canvas_pid())
+                    if not SECONDARY:
+                        dd.awake_again(self.canvas_pid())
                 except OSError:
                     pass
             now, total = time.monotonic(), dd.traffic()
@@ -1001,15 +1027,65 @@ class Bar:
             self.restyle()
         return False
 
-    def move(self):
-        """Another edge needs another shape. Same process, so whoever started the bar still knows it."""
+    def closed(self, *_):
+        if SECONDARY:
+            self.loop.quit()
+        elif connected():
+            GLib.idle_add(self.move)
+        return True
+
+    def cycle_scene(self):
+        if OUTPUT and (len(connected()) > 1 or 'scene' in dl.monitor_profiles().get(OUTPUT, {})):
+            run(AWM, 'bg', '--output', OUTPUT, 'cycle')
+        else:
+            run(AWM, 'bg', 'cycle')
+
+    def read_scene(self, *_):
+        if dl.bar_side(OUTPUT) != SIDE:
+            self.move()
+        self.local_scene = dl.monitor_profiles().get(OUTPUT, {}).get('scene', dl.shared_scene())
+        if self.st:
+            self.show(self.st)
+
+    def stop_bar(self, name):
+        self.bar_monitors.pop(name)
+        process = self.bars.pop(name)
+        process.stdin.close()
+        try:
+            process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+    def shutdown(self):
+        self.stopping = True
         if self.stream and self.stream.poll() is None:
             self.stream.terminate()
+        for name in list(self.bars):
+            self.stop_bar(name)
         self.pulse.stop()
+
+    def refresh_bars(self):
+        live = connected()
+        if live and (OUTPUT not in live or not DISPLAYS[OUTPUT].is_valid()):
+            self.move()
+        for name in list(self.bars):
+            if name not in live or not self.bar_monitors[name].is_valid() or self.bars[name].poll() is not None:
+                self.stop_bar(name)
+        for name in live:
+            if name != OUTPUT and name not in self.bars:
+                self.bar_monitors[name] = live[name]
+                self.bars[name] = subprocess.Popen([sys.executable, __file__, '--monitor', name],
+                                                   stdin=subprocess.PIPE, env=CHILD_ENV)
+        return True
+
+    def move(self):
+        """Another edge needs another shape. Same process, so whoever started the bar still knows it."""
+        self.shutdown()
         os.execve(sys.executable, [sys.executable] + sys.argv, CHILD_ENV)
 
     def prefs_changed(self, *_):
-        if dl.bar_side() != SIDE:
+        if dl.bar_side(OUTPUT) != SIDE:
             self.move()
         hidden, chosen = dl.bar_hidden(), bool(self.skin) and dl.bar_ascii()
         icons = chosen and dl.prefs().get('ascii_icons', True) is not False
@@ -1050,7 +1126,7 @@ class Bar:
             if dl.prefs().get('reopen', True):
                 self.reopen(saved)
         last = None
-        while Path(SOCK).is_socket():
+        while not self.stopping and Path(SOCK).is_socket():
             marks = ((dl.canvas_json('bookmark') or {}).get('Ok') or {}).get('Bookmarks')
             if marks is not None:
                 now = {'widgets': dl.session_widgets(self.st), 'places': marks}
@@ -1112,21 +1188,33 @@ class Bar:
         except (ImportError, AttributeError):
             watch = GLib.unix_signal_add
         watch(GLib.PRIORITY_HIGH, signal.SIGTERM, self.loop.quit)
+        self.bars, self.bar_monitors = {}, {}
+        if SECONDARY:
+            DISPLAYS[OUTPUT].connect('invalidate', lambda *_: self.loop.quit())
+            GLib.io_add_watch(0, GLib.PRIORITY_DEFAULT, GLib.IO_HUP, lambda *_: self.loop.quit() or False)
+        else:
+            GLib.timeout_add_seconds(2, self.refresh_bars)
+            self.refresh_bars()
+        self.local_scene = dl.monitor_profiles().get(OUTPUT, {}).get('scene', dl.shared_scene())
+        self.scene_files = []
+        for name in ('monitors.json', 'config.toml'):
+            watch_file = Gio.File.new_for_path(str(ROOT / name)).monitor_file(Gio.FileMonitorFlags.NONE, None)
+            watch_file.connect('changed', self.read_scene)
+            self.scene_files.append(watch_file)
         lang.changed(self.spoken)
         self.show(dl.state() or {})
         self.tick()
         self.win.present()
         self.pulse.start()
-        if (ROOT / '.config-pending').is_file() or (ROOT / '.file-icons-pending').is_file():
+        if not SECONDARY and any((ROOT / f).is_file() for f in ('.config-pending', '.file-icons-pending')):
             start(sys.executable, ROOT / 'widgets/icon_offer.py', 'gui')
         self.prefs_file = Gio.File.new_for_path(str(dl.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.prefs_file.connect('changed', self.prefs_changed)
-        for work in (self.follow, self.poll, self.remember, self.link_poll, self.outside):
+        tasks = (self.follow, self.poll, self.link_poll)
+        for work in tasks if SECONDARY else tasks + (self.remember, self.outside):
             threading.Thread(target=work, daemon=True).start()
         self.loop.run()
-        self.pulse.stop()
-        if self.stream and self.stream.poll() is None:
-            self.stream.terminate()
+        self.shutdown()
 
 
 if __name__ == '__main__':

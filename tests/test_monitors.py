@@ -1,0 +1,71 @@
+import os
+from pathlib import Path
+import runpy
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / 'lib'))
+import awmlib as dl
+
+
+class Monitors(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        env = patch.dict(os.environ, AWM_ROOT=temp.name)
+        env.start()
+        self.addCleanup(env.stop)
+        self.config = self.root / 'config.toml'
+        self.config.write_text(f'[background]\ntype = "wallpaper"\npath = "{self.root}/backgrounds/eye.jpg"\n')
+        self.state = {'zoom': 1, 'camera': [0, 0], 'layers': ['asciiwm-bar'], 'outputs': [
+            {'name': 'eDP-1', 'active': True, 'size': [1920, 1080], 'zoom': 1, 'camera': [0, 0]},
+            {'name': 'DP-2', 'active': False, 'size': [1280, 720], 'zoom': .5, 'camera': [-100, 40]}]}
+
+    def test_selection(self):
+        view = dl.monitor_view(self.state, 'DP-2')
+        self.assertEqual(dl.viewport(view), (1280, 720))
+        self.assertEqual(dl.camera(view), (-100, 40))
+        self.assertEqual(dl.zoom(view), .5)
+        self.assertEqual(dl.viewport(self.state), (1920, 1080))
+        dl.monitor_set('DP-2', 'side', 'right')
+        self.assertGreater(dl.bar_room(view)[2], 0)
+        self.assertEqual(dl.bar_room(self.state)[2], 0)
+
+    def test_persistence(self):
+        dl.monitor_set('eDP-1', 'scene', 'skull')
+        dl.monitor_set('DP-2', 'scene', 'matrix')
+        dl.monitor_set('DP-2', 'motion', 'still')
+        dl.monitor_set('eDP-1', 'reset')
+        self.assertEqual(dl.monitor_profiles(), {'DP-2': {'scene': 'matrix', 'motion': 'still'}})
+        self.assertEqual(dl.shared_scene(), 'eye')
+        self.config.write_text('[background]\ntype = "wallpaper"\npath = "/custom/eye.jpg"\n')
+        self.assertIsNone(dl.shared_scene())
+        self.assertEqual(dl.monitor_profiles()['DP-2']['scene'], 'matrix')
+
+    def test_invalid_profiles(self):
+        for key, value in [('scene', '../bad'), ('motion', 'fast'), ('side', 'middle')]:
+            with self.assertRaises(ValueError):
+                dl.monitor_set('DP-2', key, value)
+        with self.assertRaises(ValueError):
+            dl.monitor_set('../escape', 'side', 'top')
+        path = self.root / 'monitors.json'
+        path.write_text('broken')
+        self.assertEqual(dl.monitor_profiles(), {})
+        dl.write_json(path, {'DP-2': {'scene': [], 'side': 'bottom'}, 'eDP-1': None})
+        self.assertEqual(dl.monitor_profiles(), {'DP-2': {'side': 'bottom'}})
+
+    def test_commands(self):
+        bg = runpy.run_path(str(REPO / 'bin/awm'))['change_background']
+        before = self.config.read_bytes()
+        with patch.dict(bg.__globals__, state=lambda: self.state, socket=lambda: None, _dl=lambda: dl):
+            self.assertEqual(bg(['awm', 'bg', '--output', 'DP-2', 'set', 'matrix']), 0)
+            self.assertEqual(bg(['awm', 'bg', 'cycle']), 0)
+            self.assertEqual(dl.monitor_profiles()['DP-2']['scene'], 'matrix')
+            self.assertEqual(dl.monitor_profiles()['eDP-1']['scene'], 'skull')
+            self.assertEqual(bg(['awm', 'bg', '--output', 'DP-2', 'reset']), 0)
+            self.assertNotIn('DP-2', dl.monitor_profiles())
+        self.assertEqual(before, self.config.read_bytes())

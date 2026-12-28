@@ -12,7 +12,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
-#include <sys/inotify.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -42,7 +41,43 @@ static bool running = true, redraw = true;
 static int64_t active_until;
 #include "paint.h"
 #include "sheet.h"
+static const char *target;
+static struct screen {
+    struct wl_output *output;
+    uint32_t id;
+    int32_t x, y;
+    struct screen *next;
+} *screens, *chosen;
+
+static void geometry(void *data, struct wl_output *out, int32_t x, int32_t y, int32_t w, int32_t h,
+                     int32_t subpixel, const char *make, const char *model, int32_t transform) {
+    struct screen *screen = data;
+    screen->x = x;
+    screen->y = y;
+}
+static void output_name(void *data, struct wl_output *out, const char *name) {
+    if (!strcmp(target, name))
+        chosen = data;
+}
+static void output_mode(void *data, struct wl_output *out, uint32_t flags, int32_t w, int32_t h, int32_t hz) {}
+static void output_done(void *data, struct wl_output *out) {}
+static void output_scale(void *data, struct wl_output *out, int32_t scale) {}
+static void description(void *data, struct wl_output *out, const char *text) {}
+static const struct wl_output_listener events = {
+    .geometry = geometry, .mode = output_mode, .done = output_done, .scale = output_scale,
+    .name = output_name, .description = description};
+
 static void add(void *p, struct wl_registry *r, uint32_t n, const char *iface, uint32_t version) {
+    if (!strcmp(iface, "wl_output") && version >= 4) {
+        struct screen *item = calloc(1, sizeof *item);
+        if (!item)
+            return;
+        item->id = n;
+        item->next = screens;
+        screens = item;
+        item->output = wl_registry_bind(r, n, &wl_output_interface, 4);
+        wl_output_add_listener(item->output, &events, item);
+    }
     if (!strcmp(iface, "wl_shm"))
         shm = wl_registry_bind(r, n, &wl_shm_interface, 1);
     if (!strcmp(iface, "wl_compositor"))
@@ -52,7 +87,21 @@ static void add(void *p, struct wl_registry *r, uint32_t n, const char *iface, u
     if (!strcmp(iface, "wp_viewporter"))
         viewporter = wl_registry_bind(r, n, &wp_viewporter_interface, 1);
 }
-static void removed(void *p, struct wl_registry *r, uint32_t n) {}
+static void removed(void *p, struct wl_registry *r, uint32_t n) {
+    for (struct screen **link = &screens; *link; link = &(*link)->next) {
+        struct screen *item = *link;
+        if (item->id != n)
+            continue;
+        if (item == chosen) {
+            running = false;
+            return;
+        }
+        *link = item->next;
+        wl_output_release(item->output);
+        free(item);
+        return;
+    }
+}
 static const struct wl_registry_listener registry_events = {add, removed};
 static void size_changed(void *p, struct zwlr_layer_surface_v1 *l, uint32_t serial, uint32_t w,
                          uint32_t h) {
@@ -85,26 +134,6 @@ static int connect_ipc(void) {
         return -1;
     return fd;
 }
-static bool selected(const char *asset) {
-    FILE *f = fopen("config.toml", "r");
-    if (!f)
-        return false;
-    char line[8192];
-    bool bg = false, match = false, wallpaper = false;
-    while (fgets(line, sizeof line, f)) {
-        if (line[0] == '[') {
-            if (bg)
-                break;
-            bg = !strncmp(line, "[background]", 12);
-        }
-        if (bg && !strncmp(line, "path = \"", 8))
-            match = !strncmp(line + 8, asset, strlen(asset)) && line[8 + strlen(asset)] == '"';
-        if (bg && !strncmp(line, "type = \"wallpaper\"", 18))
-            wallpaper = true;
-    }
-    fclose(f);
-    return match && wallpaper;
-}
 static void cursor(const char *buf) {
     json_object *o = json_tokener_parse(buf);
     if (!o)
@@ -114,6 +143,14 @@ static void cursor(const char *buf) {
     if (cur && width && height) {
         float x = json_object_get_double(json_object_object_get(cur, "x"));
         float y = json_object_get_double(json_object_object_get(cur, "y"));
+        const char *name = json_object_get_string(json_object_object_get(cur, "output"));
+        if (name && strcmp(name, target)) {
+            x = width * .5f;
+            y = height * .5f;
+        } else {
+            x -= chosen->x;
+            y -= chosen->y;
+        }
         if (aim(x / width, y / height)) {
             redraw = true;
             active_until = now() + 230000;
@@ -137,7 +174,7 @@ int main(int argc, char **argv) {
         free(s.ptr);
         return rc;
     }
-    if (argc != 2 || strlen(argv[1]) > 4096 || !getenv("XDG_CURRENT_DESKTOP") ||
+    if (argc != 4 || strlen(argv[1]) > 4096 || !getenv("XDG_CURRENT_DESKTOP") ||
         strcmp(getenv("XDG_CURRENT_DESKTOP"), "asciiwm"))
         return 2;
     if (!choose(argv[1]))
@@ -147,22 +184,8 @@ int main(int argc, char **argv) {
         (void)priority;
     }
     trace = getenv("EYE_STATS") != NULL;
-    int notify = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-    if (notify < 0 ||
-        inotify_add_watch(notify, ".", IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE_SELF) < 0)
-        return 2;
-    if (!selected(argv[1]))
-        return 0;
-    int lock = open(".eye.lock", O_CLOEXEC | O_CREAT | O_RDWR | O_NOFOLLOW, 0600);
-    if (lock < 0)
-        return 2;
-    for (int trial = 0; flock(lock, LOCK_EX | LOCK_NB) < 0; trial++) {
-        if (trial >= 400 || errno != EWOULDBLOCK || !selected(argv[1]))
-            return 0;
-        usleep(15000);
-    }
-    if (!selected(argv[1]))
-        return 0;
+    target = argv[2];
+    bool still = !strcmp(argv[3], "still"), slow = !strcmp(argv[3], "slow");
     display = wl_display_connect(NULL);
     if (!display)
         return 3;
@@ -171,14 +194,15 @@ int main(int argc, char **argv) {
         return 4;
     struct wl_registry *r = wl_display_get_registry(display);
     wl_registry_add_listener(r, &registry_events, NULL);
-    if (wl_display_roundtrip(display) < 0 || !shm || !shell || !comp)
+    if (wl_display_roundtrip(display) < 0 || !shm || !shell || !comp ||
+        wl_display_roundtrip(display) < 0 || !chosen || !running)
         return 5;
     surface = wl_compositor_create_surface(comp);
     if (viewporter && wl_surface_get_version(surface) >= WL_SURFACE_DAMAGE_BUFFER_SINCE_VERSION)
         viewport = wp_viewporter_get_viewport(viewporter, surface);
     read_detail();
     struct zwlr_layer_surface_v1 *l = zwlr_layer_shell_v1_get_layer_surface(
-        shell, surface, NULL, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, layers[mode]);
+        shell, surface, chosen->output, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, layers[mode]);
     zwlr_layer_surface_v1_add_listener(l, &layer_events, NULL);
     zwlr_layer_surface_v1_set_anchor(
         l, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
@@ -192,7 +216,7 @@ int main(int argc, char **argv) {
     wl_region_destroy(empty);
     wl_surface_commit(surface);
     struct pollfd fds[] = {
-        {wl_display_get_fd(display), POLLIN, 0}, {ipc, POLLIN, 0}, {notify, POLLIN, 0}};
+        {wl_display_get_fd(display), POLLIN, 0}, {ipc, POLLIN, 0}, {STDIN_FILENO, POLLIN, 0}};
     char buf[2048];
     size_t used = 0;
     bool pending = false;
@@ -207,16 +231,18 @@ int main(int argc, char **argv) {
             fds[0].events |= POLLOUT;
         }
         int64_t t = now();
-        if (!pending && t >= next) {
+        if (!still && !pending && t >= next) {
             const char q[] = "\"Cursor\"\n";
             if (send(ipc, q, sizeof q - 1, MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)sizeof q - 1)
                 break;
             if (t < active_until)
                 moved = t;
             next = t + (t < active_until ? (mode == EYE ? 16667 : pace) : t - moved < 5000000 ? 32000 : 64000);
+            if (slow)
+                next = MAX(next, t + 100000);
             pending = true;
         }
-        int rc = poll(fds, 3, pending ? -1 : MAX(0, (next - t + 999) / 1000));
+        int rc = poll(fds, 3, still || pending ? -1 : MAX(0, (next - t + 999) / 1000));
         if (rc < 0) {
             if (errno == EINTR)
                 continue;
@@ -226,15 +252,8 @@ int main(int argc, char **argv) {
             break;
         if ((fds[0].revents & POLLIN) && wl_display_dispatch(display) < 0)
             break;
-        if (fds[2].revents & POLLIN) {
-            char scratch[8192];
-            ssize_t n = read(notify, scratch, sizeof scratch);
-            if (n > 0) {
-                if (!selected(argv[1]))
-                    break;
-                read_detail();
-            }
-        }
+        if (fds[2].revents & POLLIN)
+            break;
         if (fds[1].revents & POLLIN) {
             ssize_t n = recv(ipc, buf + used, sizeof buf - 1 - used, MSG_DONTWAIT);
             if (n <= 0)

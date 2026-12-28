@@ -1,5 +1,10 @@
 # Changelog
 
+1.9.0
+-----
+
+- Each display gets its own status bar, ASCII scene and motion controls. Choose a connector in Settings or use `awm bg outputs`. Settings return when the port reconnects.
+
 1.8.6
 -----
 
