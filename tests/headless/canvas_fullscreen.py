@@ -23,6 +23,9 @@ def probe(out):
     button = bar.kit['fullscreen']
 
     def note():
+        if not button.get_visible():
+            out.unlink(missing_ok=True)
+            return True
         ok, b = button.compute_bounds(bar.win)
         if ok and button.get_mapped() and b.get_width() > 0:
             x, y = bar.corner()
@@ -54,7 +57,7 @@ def main(binary, pictures=None):
                         if node.get('app_id') == 'io.github.euroysx.AsciiWm':
                             return node
                         nodes.extend(node['nodes'] + node['floating_nodes'])
-                    raise AssertionError('missing canvas')
+                    return None
 
                 def key(name):
                     sp.run(['wtype', '-M', 'alt', '-s', '60', '-k', name, '-s', '60', '-m', 'alt'],
@@ -76,6 +79,8 @@ def main(binary, pictures=None):
 
                 bindings = json.loads(s.msg('--json', 'bindings'))['Ok']['Bindings']['keys']
                 assert any(k['trigger'].lower() == 'alt+f11' and k['action'] == 'toggle-canvas-fullscreen' for k in bindings)
+                until(lambda: (node := canvas()) and node['rect']['width'] == s.size[0]
+                      and tuple(s.state()['outputs'][0]['size']) == s.size, 'initial host window')
                 s.run('swaymsg', '-s', sway, '[app_id="[.]AsciiWm$"] resize set 950 640')
                 until(lambda: canvas()['rect']['width'] == 950 and s.state()['outputs'][0]['size'] == [950, 640],
                       'smaller host window')
@@ -93,6 +98,13 @@ def main(binary, pictures=None):
                 point = tmp/'point.json'
                 s.msg('action', 'exec', f'env AWM_ROOT={s.root} /usr/bin/python3 {HERE} --probe {point}')
                 until(point.exists, 'fullscreen button')
+                panel = s.home/'.local/state/awm/panel.json'
+                previous = panel.read_text() if panel.exists() else '{}'
+                panel.parent.mkdir(parents=True, exist_ok=True)
+                panel.write_text(json.dumps({**json.loads(previous), 'bar_hide': ['fullscreen']}))
+                until(lambda: not point.exists(), 'fullscreen button hidden')
+                panel.write_text(previous)
+                until(point.exists, 'fullscreen button restored')
                 time.sleep(1)
                 picture('canvas-guide')
                 x, y = json.loads(point.read_text())
