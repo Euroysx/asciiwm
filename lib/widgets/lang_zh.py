@@ -237,6 +237,7 @@ WORDS = {
     'Pan the canvas': '平移画布',
     'Focus the window under the drag': '聚焦拖动所指的窗口',
     'Focus and centre what is under the pointer': '聚焦指针下的内容并居中',
+    'Fullscreen': '全屏',
     'Toggle fullscreen for the whole canvas': '切换整个画布的全屏模式',
     'Fullscreen the window': '全屏显示窗口',
     'Pin the window to the screen': '将窗口固定在屏幕上',

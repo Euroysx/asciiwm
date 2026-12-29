@@ -56,6 +56,13 @@ class Stored(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
+    def test_fullscreen_follows_bar_visibility(self):
+        self.assertIn('fullscreen', dl.BAR_GROUPS['Tools'])
+        dl.set_pref('bar_hide', sorted(set(dl.BAR_PARTS) - dl.BAR_FEW))
+        self.assertIn('fullscreen', dl.bar_hidden())
+        dl.set_pref('bar_hide', [])
+        self.assertNotIn('fullscreen', dl.bar_hidden())
+
     def test_damaged_files_fall_back(self):
         for text in ('[]', 'nope', '{"bar_hide": "x"}'):
             dl.prefs_path().write_text(text)

@@ -237,6 +237,7 @@ WORDS = {
     'Pan the canvas': 'Déplacer le canevas',
     'Focus the window under the drag': 'Activer la fenêtre sous le glissement',
     'Focus and centre what is under the pointer': 'Activer et centrer ce qui est sous le pointeur',
+    'Fullscreen': 'Plein écran',
     'Toggle fullscreen for the whole canvas': 'Activer ou quitter le plein écran du canevas',
     'Fullscreen the window': 'Mettre la fenêtre en plein écran',
     'Pin the window to the screen': 'Épingler la fenêtre à l’écran',

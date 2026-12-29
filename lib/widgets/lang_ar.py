@@ -237,6 +237,7 @@ WORDS = {
     'Pan the canvas': 'تحريك اللوحة',
     'Focus the window under the drag': 'تنشيط النافذة التي يبدأ عليها السحب',
     'Focus and centre what is under the pointer': 'تنشيط ما تحت المؤشر وتوسيطه',
+    'Fullscreen': 'ملء الشاشة',
     'Toggle fullscreen for the whole canvas': 'تبديل وضع ملء الشاشة لمساحة العمل بالكامل',
     'Fullscreen the window': 'عرض النافذة بملء الشاشة',
     'Pin the window to the screen': 'تثبيت النافذة على الشاشة',

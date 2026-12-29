@@ -622,6 +622,7 @@ class Settings:
         for group, parts in dl.BAR_GROUPS.items():
             self.section(group, *([label('lit = shown', 'dim')] if group == 'Tools' else []))
             self.even([self.button('part-' + key, text, lambda k=key: self.part(k)) for key, text in parts.items()], 4)
+        self.controls['part-fullscreen'].set_visible(bool(dl.canvas_fullscreen_key()))
         self.even([self.button('bar-all', 'Everything', lambda: self.do(lambda: dl.set_pref('bar_hide', [])),
                                tip='Show every part'),
                    self.button('bar-few', 'Essentials', lambda: self.do(lambda: dl.set_pref(
