@@ -59,7 +59,7 @@ static void ufo(bool first) {
     for (int n = 0; n < COWS; n++) {
         float rest = farm_y(cow[n].x) - size * .53f, side = cow[n].x - ux;
         if (cow[n].gone > 0) {
-            if (coast > 0 && (cow[n].gone += coast) > 60 && fabsf(side) > .35f)
+            if (coast > 0 && (cow[n].gone += coast * tempo) > 60 && fabsf(side) > .35f)
                 cow[n].gone = 0, cow[n].y = rest, cow[n].a = cow[n].v = 0;
             continue;
         }
@@ -584,7 +584,7 @@ static void fireworks(bool first) {
         if (s->age < bloom)
             s->age += 1.15f, alive = true;
         else
-            s->age += sat(coast * 3) * 1.1f;
+            s->age += sat(coast * 3) * 1.1f * tempo;
         float age = s->age, fade = age < bloom ? 1 : sat(1 - (age - bloom) / 76), c1[3], c2[3];
         tint(s->hue, c1), tint(s->hue + (s->kind == 1 ? .5f : .12f), c2);
         for (int z = 0; z < 3; z++)

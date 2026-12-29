@@ -509,10 +509,10 @@ static void dungeon(bool first) {
                 }
         pxx = field[7][0] + .5f, pyy = field[7][1 % (GW * GH)] + .5f;
     }
-    float u = wake(3).x / W - .5f, v = wake(3).y / H - .5f, pace = .062f * coast;
+    float u = wake(3).x / W - .5f, v = wake(3).y / H - .5f, pace = .062f * coast * tempo;
     if (pace > 0) {
         float l = probe(pdir - .55f), r = probe(pdir + .55f), f = probe(pdir);
-        pdir += u * .085f * coast + coast * (f < 1.3f ? (r + u * 3 > l ? .11f : -.11f) : .035f * fmaxf(-1, fminf(1, r - l)));
+        pdir += u * .085f * coast * tempo + coast * tempo * (f < 1.3f ? (r + u * 3 > l ? .11f : -.11f) : .035f * fmaxf(-1, fminf(1, r - l)));
         float x = pxx + cosf(pdir) * pace, y = pyy + sinf(pdir) * pace, m = .24f;
         if (!wall(x + (x > pxx ? m : -m), pyy + m) && !wall(x + (x > pxx ? m : -m), pyy - m))
             pxx = x;

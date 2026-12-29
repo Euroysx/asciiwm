@@ -113,7 +113,7 @@ static void size_changed(void *p, struct zwlr_layer_surface_v1 *l, uint32_t seri
     width = w;
     height = h;
     redraw = true;
-    set_detail(fixed_detail < 0 ? detail : fixed_detail);
+    set_detail(fixed_detail >= 0 ? fixed_detail : saving ? 2 : detail);
 }
 static void closed(void *p, struct zwlr_layer_surface_v1 *l) { running = false; }
 static const struct zwlr_layer_surface_v1_listener layer_events = {size_changed, closed};
@@ -134,12 +134,77 @@ static int connect_ipc(void) {
         return -1;
     return fd;
 }
+static int64_t slowest = 33333;
+static void read_rate(void) {
+    FILE *f = fopen("scene-rate", "r");
+    int rate = 0;
+    if (f) {
+        if (fscanf(f, "%d", &rate) != 1)
+            rate = 0;
+        fclose(f);
+    }
+    slowest = rate >= 10 && rate <= 60 ? 1000000 / rate : 33333;
+}
+static void save_power(bool on) {
+    if (saving == on)
+        return;
+    saving = on;
+    if (width)
+        set_detail(fixed_detail >= 0 ? fixed_detail : on ? 2 : 0);
+}
+static bool behind, hiding;
+static double reach(json_object *o, const char *key, int i) {
+    json_object *list = json_object_object_get(o, key);
+    return list ? json_object_get_double(json_object_array_get_idx(list, i)) : 0;
+}
+static bool hidden(json_object *state) {
+    json_object *outputs = json_object_object_get(state, "outputs"), *windows = json_object_object_get(state, "windows"), *mine = NULL;
+    for (size_t i = 0; outputs && i < json_object_array_length(outputs); i++) {
+        json_object *o = json_object_array_get_idx(outputs, i);
+        const char *name = json_object_get_string(json_object_object_get(o, "name"));
+        if (name && !strcmp(name, target))
+            mine = o;
+    }
+    double zoom = mine ? json_object_get_double(json_object_object_get(mine, "zoom")) : 0;
+    if (zoom <= 0 || !windows)
+        return false;
+    enum { ACROSS = 48, DOWN = 27 };
+    bool under[DOWN][ACROSS] = {0};
+    int count = 0;
+    double cx = reach(mine, "camera", 0), cy = reach(mine, "camera", 1);
+    double sw = reach(mine, "size", 0) / zoom, sh = reach(mine, "size", 1) / zoom;
+    for (size_t i = 0; i < json_object_array_length(windows); i++) {
+        json_object *o = json_object_array_get_idx(windows, i);
+        double x = reach(o, "position", 0) - cx, y = reach(o, "position", 1) - cy;
+        double rx = reach(o, "size", 0) / 2, ry = reach(o, "size", 1) / 2;
+        for (int j = 0; j < DOWN; j++)
+            for (int k = 0; k < ACROSS; k++)
+                if (!under[j][k] && fabs(((k + .5) / ACROSS - .5) * sw - x) <= rx && fabs((.5 - (j + .5) / DOWN) * sh - y) <= ry)
+                    under[j][k] = true, count++;
+    }
+    return count >= .85 * ACROSS * DOWN;
+}
+static void obey(const char *words, ssize_t n) {
+    for (ssize_t i = 0; i < n; i++)
+        switch (words[i]) {
+        case 'B':
+        case 'M':
+            save_power(words[i] == 'B');
+            break;
+        case 'C':
+        case 'O':
+            hiding = words[i] == 'C';
+            behind = behind && hiding;
+        }
+}
 static void cursor(const char *buf) {
     json_object *o = json_tokener_parse(buf);
     if (!o)
         return;
     json_object *ok = json_object_object_get(o, "Ok"),
-                *cur = ok ? json_object_object_get(ok, "Cursor") : NULL;
+                *cur = ok ? json_object_object_get(ok, "Cursor") : NULL, *all = ok ? json_object_object_get(ok, "State") : NULL;
+    if (all)
+        behind = hiding && hidden(all);
     if (cur && width && height) {
         float x = json_object_get_double(json_object_object_get(cur, "x"));
         float y = json_object_get_double(json_object_object_get(cur, "y"));
@@ -201,6 +266,7 @@ int main(int argc, char **argv) {
     if (viewporter && wl_surface_get_version(surface) >= WL_SURFACE_DAMAGE_BUFFER_SINCE_VERSION)
         viewport = wp_viewporter_get_viewport(viewporter, surface);
     read_detail();
+    read_rate();
     struct zwlr_layer_surface_v1 *l = zwlr_layer_shell_v1_get_layer_surface(
         shell, surface, chosen->output, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, layers[mode]);
     zwlr_layer_surface_v1_add_listener(l, &layer_events, NULL);
@@ -217,10 +283,12 @@ int main(int argc, char **argv) {
     wl_surface_commit(surface);
     struct pollfd fds[] = {
         {wl_display_get_fd(display), POLLIN, 0}, {ipc, POLLIN, 0}, {STDIN_FILENO, POLLIN, 0}};
-    char buf[2048];
-    size_t used = 0;
+    size_t used = 0, room = 65536;
+    char *buf = malloc(room);
+    if (!buf)
+        return 6;
     bool pending = false;
-    int64_t next = 0, moved = now();
+    int64_t next = 0, moved = now(), looked = 0;
     while (running) {
         if (wl_display_dispatch_pending(display) < 0 || !repaint())
             break;
@@ -232,14 +300,20 @@ int main(int argc, char **argv) {
         }
         int64_t t = now();
         if (!still && !pending && t >= next) {
-            const char q[] = "\"Cursor\"\n";
-            if (send(ipc, q, sizeof q - 1, MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)sizeof q - 1)
+            bool look = hiding && t < active_until && t - looked > (behind ? 240000 : 1000000);
+            const char *q = look ? "\"State\"\n" : "\"Cursor\"\n";
+            if (send(ipc, q, strlen(q), MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)strlen(q))
                 break;
+            if (look)
+                looked = t;
             if (t < active_until)
                 moved = t;
-            next = t + (t < active_until ? (mode == EYE ? 16667 : pace) : t - moved < 5000000 ? 32000 : 64000);
-            if (slow)
+            int64_t natural = mode == EYE ? 16667 : pace;
+            int64_t step = MAX(natural, behind ? 200000 : saving ? MAX(50000, slowest) : slowest);
+            next = t + (look ? 0 : t < active_until ? step : t - moved < 5000000 ? 32000 : 64000);
+            if (slow && !look)
                 next = MAX(next, t + 100000);
+            tempo = mode == EYE || t >= active_until ? 1 : fminf(MAX(step, slow ? 100000 : 0) / 22000.f, 2.5f);
             pending = true;
         }
         int rc = poll(fds, 3, still || pending ? -1 : MAX(0, (next - t + 999) / 1000));
@@ -252,10 +326,15 @@ int main(int argc, char **argv) {
             break;
         if ((fds[0].revents & POLLIN) && wl_display_dispatch(display) < 0)
             break;
-        if (fds[2].revents & POLLIN)
-            break;
+        if (fds[2].revents & POLLIN) {
+            char words[16];
+            ssize_t n = read(STDIN_FILENO, words, sizeof words);
+            if (n <= 0)
+                break;
+            obey(words, n);
+        }
         if (fds[1].revents & POLLIN) {
-            ssize_t n = recv(ipc, buf + used, sizeof buf - 1 - used, MSG_DONTWAIT);
+            ssize_t n = recv(ipc, buf + used, room - 1 - used, MSG_DONTWAIT);
             if (n <= 0)
                 break;
             used += n;
@@ -264,6 +343,11 @@ int main(int argc, char **argv) {
                 cursor(buf);
                 used = 0;
                 pending = false;
+            } else if (used > room / 2) {
+                char *more = realloc(buf, room *= 2);
+                if (!more)
+                    break;
+                buf = more;
             }
         }
     }

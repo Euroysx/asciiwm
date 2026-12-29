@@ -597,6 +597,44 @@ def set_scene_detail(word: str) -> bool:
     return True
 
 
+RATES = (30, 45)
+
+
+def scene_rate() -> int:
+    """How many times a second a moving background is drawn at most."""
+    try:
+        rate = int((root() / 'scene-rate').read_text())
+    except (OSError, ValueError):
+        return RATES[0]
+    return rate if rate in RATES else RATES[0]
+
+
+def set_scene_rate(rate: int) -> bool:
+    if rate not in RATES:
+        return False
+    fresh = root() / '.scene-rate.new'
+    fresh.write_text(f'{rate}\n')
+    fresh.replace(root() / 'scene-rate')
+    return True
+
+
+def battery_saver() -> bool:
+    """May moving backgrounds take it easy without the charger?"""
+    return prefs().get('battery_saver', True) is not False
+
+
+def on_battery(supplies: Path | None = None) -> bool:
+    supplies = supplies or Path(os.environ.get('AWM_POWER_SUPPLY') or '/sys/class/power_supply')
+
+    def read(path):
+        try:
+            return path.read_text().strip()
+        except OSError:
+            return ''
+    return any(read(p / 'status') == 'Discharging' for p in supplies.glob('*')
+               if read(p / 'type') == 'Battery' and read(p / 'scope') != 'Device')
+
+
 def shell_colors() -> Path:
     return state_home() / 'quickshell/user/generated/colors.json'
 

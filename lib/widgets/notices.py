@@ -10,9 +10,12 @@ import html
 import io
 import os
 from pathlib import Path
+import pickle
 import re
 import signal
+import subprocess
 import sys
+import threading
 import time
 from urllib.parse import unquote, urlparse
 
@@ -20,7 +23,7 @@ sys.path.insert(1, str(Path(__file__).resolve().parent.parent))
 from awmlib import clock_text  # noqa: E402
 
 LIB = 'libgtk4-layer-shell.so.0'
-if __name__ == '__main__' and 'libgtk4-layer-shell' not in os.environ.get('LD_PRELOAD', ''):
+if __name__ == '__main__' and '--window' in sys.argv and 'libgtk4-layer-shell' not in os.environ.get('LD_PRELOAD', ''):
     env = dict(os.environ, LD_PRELOAD=LIB + (':' + os.environ['LD_PRELOAD'] if os.environ.get('LD_PRELOAD') else ''))
     os.execve(sys.executable, [sys.executable] + sys.argv, env)
 
@@ -88,6 +91,15 @@ class Stack:
             self.items.insert(0, notice)
         return notice
 
+    def put(self, number, *what):
+        notice = Notice(number, *what)
+        at = next((i for i, n in enumerate(self.items) if n.id == number), None)
+        if at is None:
+            self.items.insert(0, notice)
+        else:
+            self.items[at] = notice
+        return notice
+
     def shown(self):
         """The newest ones; what needs an answer is not pushed out by what does not."""
         urgent = [n for n in self.items if n.level == 2][:SHOWN]
@@ -119,7 +131,7 @@ def owner(windows, notice, pid):
             next((w for w in windows if entry and (w.get('app_id') or '').lower() == entry), None))
 
 
-def main():
+def window():
     os.environ.setdefault('GSK_RENDERER', 'cairo')
     sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent)]
     import cairo
@@ -143,6 +155,8 @@ def main():
     stack, loop = Stack(), GLib.MainLoop()
     signal.signal(signal.SIGCHLD, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(loop.quit))
+    orders, answers = os.fdopen(os.dup(0), 'rb'), os.fdopen(os.dup(1), 'wb')
+    os.dup2(2, 1)
 
     win = Gtk.Window(title='AsciiWm · Notices', decorated=False, resizable=False)
     LS.init_for_window(win)
@@ -160,7 +174,7 @@ def main():
     card.append(body)
     over = Gtk.EventControllerMotion()
     win.add_controller(over)
-    bus = None
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
     clock = {'timer': 0, 'last': 0}
 
     def words(text, style=None, lines=1, **more):
@@ -293,8 +307,11 @@ def main():
         return False
 
     def tell(signal_name, *values):
-        if bus:
-            bus.emit_signal(None, PATH, NAME, signal_name, GLib.Variant('(us)' if signal_name == 'ActionInvoked' else '(uu)', values))
+        try:
+            pickle.dump((signal_name, values), answers)
+            answers.flush()
+        except OSError:
+            loop.quit()
 
     def end(number, why, draw=True):
         if stack.take(number):
@@ -325,6 +342,97 @@ def main():
         if not notice.hints.get('resident'):
             end(number, DISMISSED)
 
+    def listen():
+        while True:
+            try:
+                order = pickle.load(orders)
+            except (EOFError, OSError, pickle.UnpicklingError):
+                GLib.idle_add(loop.quit)
+                return
+            GLib.idle_add(follow, order)
+
+    def follow(order):
+        if order[0] == 'put':
+            stack.put(*order[1:])
+        else:
+            stack.take(order[1])
+        show()
+    threading.Thread(target=listen, daemon=True).start()
+    loop.run()
+
+
+REST = 45
+
+
+class Window:
+    """The program that draws. It only runs while there is something to read, and a little longer."""
+    def __init__(self, command, heard, lost):
+        self.command, self.heard, self.lost, self.program = command, heard, lost, None
+
+    def send(self, *order):
+        for _ in range(2):
+            if not self.program:
+                self.program = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                threading.Thread(target=self.read, args=(self.program,), daemon=True).start()
+            try:
+                pickle.dump(order, self.program.stdin)
+                self.program.stdin.flush()
+                return
+            except OSError:
+                self.program = None
+
+    def read(self, program):
+        while True:
+            try:
+                self.heard(*pickle.load(program.stdout))
+            except (EOFError, OSError, pickle.UnpicklingError):
+                break
+        program.wait()
+        self.lost(program)
+
+    def close(self):
+        program, self.program = self.program, None
+        if program:
+            try:
+                program.stdin.close()
+            except OSError:
+                pass
+
+
+def main():
+    from gi.repository import Gio, GLib
+    import awmlib as dl
+    if os.environ.get('XDG_CURRENT_DESKTOP') != 'asciiwm':
+        sys.exit('awm-notices: start this inside AsciiWm')
+    stack, loop, bus, resting = Stack(), GLib.MainLoop(), None, 0
+    signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(loop.quit))
+
+    def tell(name, values):
+        if name == 'NotificationClosed' and not stack.take(values[0]):
+            return
+        bus.emit_signal(None, PATH, NAME, name, GLib.Variant('(us)' if name == 'ActionInvoked' else '(uu)', values))
+        rest()
+
+    def rest():
+        nonlocal resting
+        if resting:
+            GLib.source_remove(resting)
+        resting = 0 if stack.items else GLib.timeout_add_seconds(REST, asleep)
+
+    def asleep():
+        nonlocal resting
+        resting = 0
+        window.close()
+        return False
+
+    def gone(program):
+        if window.program is program:
+            window.program = None
+            for notice in list(stack.items):
+                tell('NotificationClosed', (notice.id, CLOSED))
+    window = Window([sys.executable, __file__, '--window'], lambda *said: GLib.idle_add(tell, *said),
+                    lambda program: GLib.idle_add(gone, program))
+
     def called(_bus, sender, _path, _iface, method, args, call):
         reply = None
         if method == 'GetCapabilities':
@@ -333,11 +441,20 @@ def main():
             reply = GLib.Variant('(ssss)', ('AsciiWm', 'AsciiWm', '1.0', '1.2'))
         elif method == 'Notify':
             app, replaces, icon, title, text, actions, hints, wait = args.unpack()
-            notice = stack.add(replaces, app, icon, title, text, actions, hints, wait, sender)
-            show()
+            for key in ('image-data', 'image_data', 'icon_data'):
+                if key in hints:
+                    hints[key] = (*hints[key][:6], bytes(hints[key][6]))
+            what = app, icon, title, text, actions, hints, wait, sender
+            notice = stack.add(replaces, *what)
+            notice.hints = {k: v for k, v in hints.items() if k in SAME}
+            window.send('put', notice.id, *what)
+            rest()
             reply = GLib.Variant('(u)', (notice.id,))
         elif method == 'CloseNotification':
-            end(args.unpack()[0], CLOSED)
+            number = args.unpack()[0]
+            if any(n.id == number for n in stack.items):
+                window.send('take', number)
+                tell('NotificationClosed', (number, CLOSED))
         call.return_value(reply)
 
     def got_bus(connection, _name):
@@ -348,13 +465,11 @@ def main():
     def got_name(*_):
         dl.write_pid('notices', os.getpid())
         atexit.register(dl.clear_pid, 'notices')
-
-    def lost(*_):
-        loop.quit()
     Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.REPLACE | Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
-                     got_bus, got_name, lost)
+                     got_bus, got_name, lambda *_: loop.quit())
     loop.run()
+    window.close()
 
 
 if __name__ == '__main__':
-    main()
+    window() if '--window' in sys.argv else main()

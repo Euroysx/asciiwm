@@ -441,7 +441,7 @@ static void swarm(bool first) {
     } else
         fvx = fvy = 0;
     static float beat;
-    beat += .10f * coast + 1.6f * hypotf(fvx, fvy);
+    beat += .10f * coast * tempo + 1.6f * hypotf(fvx, fvy);
     burst = fmaxf(burst * .955f, sat(hypotf(mx - lx, my - ly) / PH * 9 - .25f));
     if (burst < .01f)
         burst = 0;
@@ -526,7 +526,7 @@ static void city(bool first) {
             rain[n].x = rand1(n) * GW, rain[n].y = rand1(n + 5000) * GH, rain[n].z = .45f + .55f * rand1(n + 9000);
     static float gale = .18f;
     float push = fmaxf(-1, fminf(1, (mx - lx) / PW * 14));
-    gale += (push - gale) * .10f * sat(coast * 3);
+    gale += (push - gale) * .10f * tempo * sat(coast * 3);
     float u = wake(4).x / W - .5f, v0 = wake(4).y / H - .5f, most = 0;
     for (int j = 0, k = 0; j < GH; j++)
         for (int i = 0; i < GW; i++, k++) {
@@ -597,7 +597,7 @@ static void city(bool first) {
             cell(i, j, ch ? ch : shade(d, g), R, G, B);
         }
     for (int n = 0; n < 1400; n++) {
-        float z = rain[n].z, speed = 2.6f * z * sat(coast * 2.4f);
+        float z = rain[n].z, speed = 2.6f * z * sat(coast * 2.4f) * tempo;
         rain[n].y += speed, rain[n].x += gale * speed * 2.0f;
         if (rain[n].y > GH)
             rain[n].y -= GH, rain[n].x = rand1((uint32_t)(flow * 1e4f) + n) * GW;

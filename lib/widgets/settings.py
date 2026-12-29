@@ -427,7 +427,9 @@ class Settings:
         self.scene = label('', 'dim')
         self.section('Background', self.scene, Gtk.Box(hexpand=True),
                      self.switch('animate-background', 'Animate', dl.set_background_animation,
-                                 'Turn off animation and mouse tracking on all screens without changing the scene'))
+                                 'Turn off animation and mouse tracking on all screens without changing the scene'),
+                     self.switch('battery-saver', 'Save on battery', lambda on: dl.set_pref('battery_saver', on),
+                                 'Moving backgrounds use less power without the charger'))
         self.output_controls('look')
         thumbs = []
         self.pictures = {}
@@ -815,6 +817,7 @@ class Settings:
         animate = dl.background_animation()
         if self.syncing:
             dl.show_switch(self.controls['animate-background'], animate)
+            dl.show_switch(self.controls['battery-saver'], dl.battery_saver())
         motion.set_sensitive(bool(self.output) and animate)
         motion.get_child().set_text(lang.own(dl.scene_motion(profile, animate).capitalize()))
         self.controls['output-reset'].set_sensitive(bool(profile))

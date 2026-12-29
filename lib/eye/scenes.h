@@ -55,7 +55,8 @@ static Point lerp(Point a, Point b, float t) {
 static float separation(Point a, Point b) { return hypotf(a.x - b.x, a.y - b.y); }
 static const float tau = 6.283185307f;
 static Point tail[20];
-static float energy;
+static float energy, tempo = 1;
+static float after(float keep) { return tempo == 1 ? keep : powf(keep, tempo); }
 static bool started;
 static float W, H, S;
 static bool track(float x, float y) {
@@ -66,18 +67,18 @@ static bool track(float x, float y) {
         started = true;
         return true;
     }
-    float speed = separation(tail[0], p);
+    float near = 1 - after(.43f), lead = 1 - after(.47f), speed = separation(tail[0], p) * lead / (.53f * tempo);
     bool dirty = false;
     for (int i = 0; i < 20; i++) {
         Point q = i ? tail[i - 1] : p;
         float gap = separation(tail[i], q);
         if (gap > .00029f) {
-            tail[i] = lerp(tail[i], q, i ? .57f : .53f);
+            tail[i] = lerp(tail[i], q, i ? near : lead);
             dirty = true;
         } else
             tail[i] = q;
     }
-    energy = fmaxf(energy * .88f, sat(speed * 14));
+    energy = fmaxf(energy * after(.88f), sat(speed * 14));
     return dirty || energy > .009f;
 }
 static Point wake(int i) { return P(tail[i].x * W, tail[i].y * H); }
