@@ -85,6 +85,7 @@ pub enum Action {
     ZoomToFit,
     ZoomToFitSnapped,
     ToggleFullscreen,
+    ToggleCanvasFullscreen,
     FitWindow,
     FitWindowSnapped,
     FillWindow,
@@ -129,6 +130,7 @@ impl Action {
         matches!(
             self,
             Action::ToggleFullscreen
+                | Action::ToggleCanvasFullscreen
                 | Action::Spawn(_)
                 | Action::SpawnLocked(_)
                 | Action::ReloadConfig

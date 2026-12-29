@@ -81,6 +81,7 @@ impl fmt::Display for Action {
             Action::ZoomToFit => f.write_str("zoom-to-fit"),
             Action::ZoomToFitSnapped => f.write_str("zoom-to-fit-snapped"),
             Action::ToggleFullscreen => f.write_str("toggle-fullscreen"),
+            Action::ToggleCanvasFullscreen => f.write_str("toggle-canvas-fullscreen"),
             Action::FitWindow => f.write_str("maximize-window"),
             Action::FitWindowSnapped => f.write_str("maximize-window-snapped"),
             Action::FillWindow => f.write_str("fill-window"),

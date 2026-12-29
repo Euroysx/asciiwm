@@ -29,15 +29,19 @@ def let_wait(text, root):
     binary = root / 'asciiwm'
     if not binary.is_file():
         return text
-    for key, value in YOUNG.items():
-        lines = re.compile(rf'(?m)^(?={key})')
+    probes = [(rf'(?m)^(?={key})', f'[decorations]\n{key} = {value}\n') for key, value in YOUNG.items()]
+    probes.append((r'(?m)^(?=[^#\n]*=\s*"toggle-canvas-fullscreen")',
+                   '[keybindings]\n"mod+F11" = "toggle-canvas-fullscreen"\n'))
+    for pattern, sample in probes:
+        lines = re.compile(pattern)
         if not lines.search(text):
             continue
         with tempfile.TemporaryDirectory() as tmp:
             probe = Path(tmp) / 'config.toml'
-            probe.write_text(f'[decorations]\n{key} = {value}\n')
+            probe.write_text(sample)
             try:
-                known = not sp.run([binary, '--config', probe, '--check-config'], capture_output=True, timeout=8).returncode
+                result = sp.run([binary, '--config', probe, '--check-config'], capture_output=True, timeout=8)
+                known = not result.returncode and b'warning(s)' not in result.stdout
             except (OSError, sp.SubprocessError):
                 known = False
         if not known:

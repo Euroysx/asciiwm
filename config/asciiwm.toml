@@ -144,6 +144,7 @@ disable_defaults = ["keys", "mouse", "gestures"]
 "mod+x" = "exec __AWM_ROOT__/awm fit"
 "mod+g" = "fill-window"
 "mod+f" = "toggle-fullscreen"
+"mod+F11" = "toggle-canvas-fullscreen"
 "mod+c" = "exec __AWM_ROOT__/awm center"
 "mod+p" = "toggle-pin-to-screen"
 "mod+tab" = "cycle-windows forward"

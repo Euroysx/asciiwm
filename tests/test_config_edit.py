@@ -146,6 +146,16 @@ class RenderCarryOver(unittest.TestCase):
             own = [r for r in data['window_rules'] if r['app_id'] == 'awm-*']
             self.assertEqual([r.get('app_background') for r in own], ['plain' if young else None])
 
+    def test_a_warning_about_the_canvas_key_defers_only_that_binding(self):
+        binary = self.root / 'asciiwm'
+        binary.write_text('#!/bin/sh\nif grep -q toggle-canvas-fullscreen "$2"; then echo "Config OK, 1 warning(s)"; fi\n')
+        binary.chmod(0o755)
+        out = load_render().render(self.src, self.root)
+        bindings = tomllib.loads(out)['keybindings'].values()
+        self.assertNotIn('toggle-canvas-fullscreen', bindings)
+        self.assertIn('toggle-fullscreen', bindings)
+        self.assertIn('toggle-canvas-fullscreen', tomllib.loads(out.replace('#next ', ''))['keybindings'].values())
+
     def test_a_setting_waits_only_for_the_compositor_that_lacks_it(self):
         binary = self.root / 'asciiwm'
         binary.write_text('#!/bin/sh\n! grep -q title_bar_glow "$2"\n')

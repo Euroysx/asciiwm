@@ -20,6 +20,26 @@ fn nested_config(toml: &str) -> Config {
     config
 }
 
+#[test]
+fn canvas_fullscreen_is_nested_only_and_can_be_rebound() {
+    use asciiwm::config::Action;
+    let bound = |cfg: &Config| {
+        cfg.iter_key_bindings()
+            .any(|(_, action)| *action == Action::ToggleCanvasFullscreen)
+    };
+    let template = r#"[bindings]
+disable_defaults = ["keys"]
+[keybindings]
+"mod+F11" = "toggle-canvas-fullscreen""#;
+    assert!(bound(&nested_config("")));
+    assert!(bound(&nested_config(template)));
+    assert!(!bound(&nested_config("[keybindings]\n'mod+F11' = 'none'")));
+    let (session, errors) = Config::from_toml_collect_for(template, false).unwrap();
+    assert!(errors.is_empty());
+    assert!(!bound(&session));
+    assert!(!Action::ToggleCanvasFullscreen.ends_fullscreen());
+}
+
 fn nested_fixture(toml: &str) -> Fixture {
     Fixture::with_config_for(nested_config(toml), true)
 }

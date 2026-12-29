@@ -112,6 +112,7 @@ ACTIONS = {
     'maximize-window-snapped': ('window', 'Maximize with snapped neighbours'),
     'fill-window': ('window', 'Fill the free space around it'),
     'toggle-fullscreen': ('window', 'Fullscreen the window'),
+    'toggle-canvas-fullscreen': ('canvas', 'Toggle fullscreen for the whole canvas'),
     'center-window': ('window', 'Center on screen'),
     'toggle-pin-to-screen': ('window', 'Pin to screen, ignores pan/zoom'),
     'cycle-windows forward': ('window', 'Next window'),

@@ -155,8 +155,8 @@ fn every_list_is_sorted_by_trigger() {
     }
 }
 
-fn clean_config(source: &str) -> Config {
-    let (config, warnings) = Config::from_toml_collect(source).unwrap();
+fn clean_config(source: &str, nested: bool) -> Config {
+    let (config, warnings) = Config::from_toml_collect_for(source, nested).unwrap();
     assert!(warnings.is_empty(), "source config warns: {warnings:#?}");
     config
 }
@@ -227,10 +227,14 @@ fn changed_by_context<K: Eq + Hash + Debug, V: PartialEq + Debug>(
 }
 
 fn assert_listing_loads_back(source: &str) -> BindingsInfo {
-    let mut f = Fixture::with_config(clean_config(source));
+    assert_listing_for(source, false)
+}
+
+fn assert_listing_for(source: &str, nested: bool) -> BindingsInfo {
+    let mut f = Fixture::with_config_for(clean_config(source, nested), nested);
     let listed = bindings(&mut f);
     let rendered = listing_as_config(&listed);
-    let (rebuilt, warnings) = Config::from_toml_collect(&rendered)
+    let (rebuilt, warnings) = Config::from_toml_collect_for(&rendered, nested)
         .unwrap_or_else(|e| panic!("the listing is not valid TOML: {e}\n{rendered}"));
     assert!(
         warnings.is_empty(),
@@ -404,7 +408,7 @@ fn every_action_spelling_is_listed_as_written_and_loads_back() {
     keys.insert("super+ctrl+alt+shift+mod3+Escape".into(), "quit".into());
     let source = toml::Table::from_iter([("keybindings".to_owned(), keys.clone().into())]);
 
-    let listed = assert_listing_loads_back(&toml::to_string(&source).unwrap());
+    let listed = assert_listing_for(&toml::to_string(&source).unwrap(), true);
     for (combo, action) in &keys {
         assert_eq!(
             action_of(&listed.keys, combo),
