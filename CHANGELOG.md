@@ -1,7 +1,7 @@
 # Changelog
 
-Unreleased
-----------
+1.9.3
+-----
 
 If you run AsciiWm in a window, Alt+F11 now makes the whole canvas fullscreen. Press it again to go back to your window. Alt+F still makes just the focused app fullscreen.
 
