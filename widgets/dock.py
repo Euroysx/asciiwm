@@ -105,7 +105,7 @@ class Dock:
     def island(self, parts):
         box = Gtk.Box(css_classes=['island'], valign=Gtk.Align.CENTER)
         for glyph, word, tip, token in parts:
-            text = Gtk.Label(label=glyph if self.symbols else word, css_classes=['glyph' if self.symbols else 'word'])
+            text = skin.symbol(self.symbols, glyph, 18)
             b = Gtk.Button(child=text, css_classes=['tool'], valign=Gtk.Align.CENTER, tooltip_text=tip)
             b.connect('clicked', lambda _b, t=token: self.press(t))
             if token == 'snip':

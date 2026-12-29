@@ -44,6 +44,25 @@ class Painter(unittest.TestCase):
         self.lib.strip_paint(ct.addressof(out))
         return out.raw
 
+    def test_controls_without_icon_fonts(self):
+        from widgets import desktop_data
+        names = set(skin.STROKES)
+        for path in ('widgets/bar.py', 'widgets/dock.py', 'lib/widgets/pulse_view.py'):
+            source = (ROOT / path).read_text()
+            for name in tuple(names):
+                if repr(name) in source:
+                    names.discard(name)
+        for codes, _, name in desktop_data.SKY:
+            for day in (True, False):
+                key = desktop_data.sky(codes[0], day)[1]
+                self.assertIn(key, skin.STROKES)
+                names.discard(key)
+        self.assertFalse(names)
+        for name in skin.STROKES:
+            canvas = skin.cairo.ImageSurface(skin.cairo.FORMAT_ARGB32, 16, 16)
+            skin.draw_symbol(skin.cairo.Context(canvas), name, 16, 16)
+            self.assertTrue(any(canvas.get_data()), name)
+
     def test_spectrum_inherits_live_palette(self):
         self.items(skin.Item(skin.ISLAND, 0, 10, 0, 380, 42, 21), skin.Item(skin.LYRICS, 0, 20, 6, 354, 30, 70))
         audio = self.lib.strip_audio
