@@ -8,6 +8,8 @@ DATES = {
 }
 WORDS = {
     'Animate': 'Animer',
+    'Save on battery': 'Économie sur batterie',
+    'Moving backgrounds use less power without the charger': 'Les fonds animés consomment moins sans le chargeur',
     'Turn off animation and mouse tracking on all screens without changing the scene': 'Désactiver l’animation et le suivi de la souris sur tous les écrans sans changer de scène',
     'Shared': 'Par défaut',
     'Live': 'Animé',

@@ -9,6 +9,8 @@ DATES = {
 }
 WORDS = {
     'Animate': 'Анимация',
+    'Save on battery': 'Экономить заряд',
+    'Moving backgrounds use less power without the charger': 'Живые фоны тратят меньше энергии без зарядки',
     'Turn off animation and mouse tracking on all screens without changing the scene': 'Отключить анимацию и слежение за мышью на всех экранах, сохранив сцены',
     'Shared': 'Общие',
     'Live': 'Обычно',

@@ -244,9 +244,9 @@ static void bamboo(bool first) {
             if (cane[n].fy > PH * 1.35f)
                 cane[n].down = false, cane[n].tall = .01f;
         } else if (cane[n].tall > 0 && coast > 0) {
-            cane[n].tall += coast * .9f;
+            cane[n].tall += coast * .9f * tempo;
             if (cane[n].tall > 70)
-                cane[n].cut -= PH * .012f * coast, cane[n].slope *= .98f;
+                cane[n].cut -= PH * .012f * coast * tempo, cane[n].slope *= after(.98f);
             if (cane[n].cut < -PH * .12f)
                 cane[n].cut = cane[n].tall = 0;
         }
@@ -695,7 +695,7 @@ static void dandelion(bool first) {
             if (s->off == 0) {
                 s->x = hx, s->y = hy;
                 if (s->grown < 1)
-                    s->grown = fminf(1, s->grown + coast * .02f);
+                    s->grown = fminf(1, s->grown + coast * .02f * tempo);
                 float d = sq(hx - mx / PH) + sq(hy - my / PH), blow = hypotf(px, py) * cap * expf(-d / .0065f);
                 if (s->grown >= 1 && blow > .012f + .03f * rand1(n + (int)(flow * 500)))
                     s->off = 1, s->vx = px * cap * .22f + .002f, s->vy = py * cap * .15f - .003f;

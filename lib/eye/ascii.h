@@ -417,7 +417,7 @@ static void matrix(bool first) {
     for (int i = 0; i < cols; i++)
         for (int k = 0; k < 3; k++) {
             typeof(&drops[0][0]) d = &drops[i][k];
-            d->y += d->speed * coast * 1.15f;
+            d->y += d->speed * coast * 1.15f * tempo;
             if (d->y - d->len * 2.4f > GH)
                 d->y = -rand1((uint32_t)(flow * 911) + i * 7 + k) * 30;
             float power = k == 2 ? .42f : 1;
@@ -580,8 +580,8 @@ static void peaks(bool first) {
                 ground[j][i] = 84 * powf(sum, 1.5f);
             }
     float u = wake(3).x / W - .5f, v = wake(3).y / H - .5f;
-    fly_a += u * .030f * coast;
-    fly_x += cosf(fly_a) * coast * .95f, fly_y += sinf(fly_a) * coast * .95f;
+    fly_a += u * .030f * coast * tempo;
+    fly_x += cosf(fly_a) * coast * .95f * tempo, fly_y += sinf(fly_a) * coast * .95f * tempo;
     float floor0 = 0;
     for (int k = 0; k < 26; k++)
         floor0 = fmaxf(floor0, height_at(fly_x + cosf(fly_a) * k * 5, fly_y + sinf(fly_a) * k * 5) - k * .55f);
@@ -765,10 +765,10 @@ static void cells_render(struct slot *s) {
     }
     lx = last.x * s->w, ly = last.y * s->h, mx = tail[0].x * s->w, my = tail[0].y * s->h;
     last = tail[0];
-    coast = fmaxf(coast * .962f, fminf(energy, 1));
+    coast = fmaxf(coast * after(.962f), fminf(energy, 1));
     if (coast < .012f)
         coast = 0;
-    flow += coast * .085f;
+    flow += coast * .085f * tempo;
     alive = coast > 0;
     dmg[0] = GW, dmg[1] = GH, dmg[2] = dmg[3] = -1;
     switch (mode) {

@@ -17,7 +17,7 @@ wayland-scanner private-code "$stable/xdg-shell/xdg-shell.xml" "$t/shell.c"
 wayland-scanner client-header "$stable/viewporter/viewporter.xml" "$t/viewporter.h"
 wayland-scanner private-code "$stable/viewporter/viewporter.xml" "$t/viewporter.c"
 read -ra flags <<< "$(pkg-config --cflags --libs wayland-client cairo json-c)"
-cc "${tune[@]}" -Wall -fno-math-errno -I"$t" "$here/eye.c" "$t/layer.c" "$t/shell.c" "$t/viewporter.c" "${flags[@]}" -lm -o "$t/eye-render"
+cc "${tune[@]}" -Wall -fno-math-errno -I"$t" "$here/eye.c" "$t/layer.c" "$t/shell.c" "$t/viewporter.c" "${flags[@]}" -O3 -ffast-math -lm -o "$t/eye-render"
 cc "${tune[@]}" -Wall -fno-math-errno -fvisibility=hidden -shared -fPIC "$here/strip.c" "${flags[@]}" -lm -o "$t/bar-strip.so"
 session=$(pkg-config --variable=pkgdatadir wayland-protocols)/staging/ext-session-lock/ext-session-lock-v1.xml
 if [[ -f $session ]] && pkg-config --exists xkbcommon wayland-cursor &&

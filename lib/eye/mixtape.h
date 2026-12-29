@@ -217,7 +217,7 @@ static void highway(bool first) {
     float ax = PW / (float)PH, steer = mx / PW - .5f, lag = wake(8).x / W - .5f, gas = 1 - sat(my / PH);
     if (first)
         miles7 = 0;
-    miles7 = fmodf(miles7 + coast * (.035f + .225f * gas), 120);
+    miles7 = fmodf(miles7 + tempo * coast * (.035f + .225f * gas), 120);
     float horizon = .47f, vanish = lag * .39f, car = steer * .55f, skid = steer - lag;
     Point posts[6];
     float size[6];

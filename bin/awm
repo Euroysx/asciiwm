@@ -41,6 +41,8 @@
   awm bg         show the canvas background
   awm bg list    built-in presets and where they live
   awm bg motion on|off
+  awm bg rate 30|45               the most frames a second a moving background draws
+  awm bg battery on|off           draw less of it without the charger
   awm bg outputs | --output NAME set SCENE | motion live|slow|still | side EDGE | reset
   awm bg set eye|skull|ink|matrix|torii|peaks|knot|blackhole|whale|wheat|forest|swarm|city
                dragon|kraken|spider|dungeon|lighthouse|gears|harp|letters
@@ -1233,6 +1235,20 @@ def change_background(argv):
             print('Usage: awm bg motion on|off', file=sys.stderr)
             return 2
         dl.set_background_animation(args[1] == 'on')
+        return 0
+    if args[:1] == ['rate']:
+        if len(args) > 1 and not (args[1].isascii() and args[1].isdigit() and dl.set_scene_rate(int(args[1]))):
+            print('Usage: awm bg rate 30|45', file=sys.stderr)
+            return 2
+        print(f'rate: {dl.scene_rate()} frames a second at most')
+        return 0
+    if args[:1] == ['battery']:
+        if args[1:] not in ([], ['on'], ['off']):
+            print('Usage: awm bg battery on|off', file=sys.stderr)
+            return 2
+        if args[1:]:
+            dl.set_pref('battery_saver', args[1] == 'on')
+        print('saves power on battery: ' + ('on' if dl.battery_saver() else 'off') + (', now' if dl.battery_saver() and dl.on_battery() else ''))
         return 0
     if args and args[0] in ('outputs', '--output', 'cycle', 'next', 'prev'):
         outputs = (state() or {}).get('outputs') or []

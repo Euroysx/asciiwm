@@ -8,6 +8,8 @@ DATES = {
 }
 WORDS = {
     'Animate': '动画',
+    'Save on battery': '电池省电',
+    'Moving backgrounds use less power without the charger': '未接充电器时动态背景更省电',
     'Turn off animation and mouse tracking on all screens without changing the scene': '关闭所有屏幕的动画和鼠标跟随，保留当前场景',
     'Shared': '共享',
     'Live': '动态',

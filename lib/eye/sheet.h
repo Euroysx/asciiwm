@@ -3,6 +3,7 @@ static struct wp_viewporter *viewporter;
 static struct wp_viewport *viewport;
 static const float details[] = {1, 1.5f, 2, 3};
 static int detail, fixed_detail = -1;
+static bool saving;
 static int bw, bh;
 static float cost;
 static int timed, easy;
@@ -24,7 +25,7 @@ static void set_detail(int d) {
         wp_viewport_set_destination(viewport, width, height);
 }
 static void weigh(int64_t spent) {
-    if (fixed_detail >= 0)
+    if (fixed_detail >= 0 || saving)
         return;
     timed++;
     cost += (spent - cost) * fmaxf(1.f / timed, .08f);
