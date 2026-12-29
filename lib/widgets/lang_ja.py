@@ -204,7 +204,7 @@ WORDS = {
     'ASCII files': 'ASCII ファイル',
     'File and folder icons for this user. Reopen your file manager if needed.': 'このユーザーのファイルとフォルダーのアイコンを変更します。必要ならファイルマネージャーを開き直してください。',
     'ASCII icons': 'ASCII アイコン',
-    'ASCII only in the bar, tray and launcher.': 'バー、トレイ、ランチャーは ASCII 文字だけで表示します。',
+    'Bar, tray and launcher. Hover to see the original icon.': 'バー、トレイ、ランチャーのアイコンにポインターを合わせると元の画像を表示します。',
     'Use ASCII file and folder icons in all supported file managers?': '対応するすべてのファイルマネージャーで ASCII アイコンを使いますか？',
     'This changes the GTK and Qt icon theme for your account. Reopen file managers to see it. Undo with awm icons off.': 'このアカウントの GTK と Qt のアイコンテーマが変わります。ファイルマネージャーを開き直してください。元に戻すには awm icons off を実行します。',
     'Keep current theme': '現在のテーマを維持',

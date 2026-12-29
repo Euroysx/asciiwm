@@ -204,7 +204,7 @@ WORDS = {
     'ASCII files': 'ASCII 文件图标',
     'File and folder icons for this user. Reopen your file manager if needed.': '为此用户启用文件和文件夹图标。必要时重新打开文件管理器。',
     'ASCII icons': 'ASCII 图标',
-    'ASCII only in the bar, tray and launcher.': '栏、托盘和启动器中的纯 ASCII 图标。',
+    'Bar, tray and launcher. Hover to see the original icon.': '在状态栏、托盘和启动器中悬停可查看原图标。',
     'Use ASCII file and folder icons in all supported file managers?': '在所有支持的文件管理器中使用 ASCII 文件和文件夹图标吗？',
     'This changes the GTK and Qt icon theme for your account. Reopen file managers to see it. Undo with awm icons off.': '这将更改当前用户的 GTK 和 Qt 图标主题。请重新打开文件管理器。恢复命令：awm icons off。',
     'Keep current theme': '保留当前主题',

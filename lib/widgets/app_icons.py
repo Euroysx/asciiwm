@@ -57,7 +57,15 @@ class Icon(Gtk.Stack):
         self.original, self.art = Gtk.Image(pixel_size=size), Gtk.Image(pixel_size=size)
         self.add_child(self.original)
         self.add_child(self.art)
+        self.monogram = True
         self.set_visible_child(self.art)
+        self.motion = Gtk.EventControllerMotion()
+        self.motion.connect('notify::contains-pointer', self.show_icon)
+        button.add_controller(self.motion)
+
+    def show_icon(self, *_):
+        preview = not self.monogram and self.motion.contains_pointer()
+        self.set_visible_child(self.original if preview else self.art)
 
     def refresh(self, identity='', missing=False):
         try:
@@ -90,4 +98,5 @@ class Icon(Gtk.Stack):
                 s.get_stride(),
             )
         self.art.set_from_paintable(art)
+        self.show_icon()
         return True
