@@ -61,6 +61,8 @@ import file_icons  # noqa: E402
 import widget_tools as wt  # noqa: E402
 
 SLEEPS = (0, 2, 5, 10, 30)
+PC_SLEEPS = (0, 5, 10, 15, 30, 60)
+BATTERY_WARNS = (0, 5, 8, 10, 15, 20)
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
 CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
@@ -558,6 +560,23 @@ class Settings:
         self.sleep_row.set_visible(dl.is_session())
         self.switches([self.switch('sleep-lock', 'Ask for password', lambda on: dl.set_pref('sleep_lock', on),
                                    'Only your password ends the sleep screen')])
+        self.section('PC sleep')
+        self.pc_head = self.body.get_last_child()
+        self.even([self.button(f'pc-sleep-{n}', f'{n} min' if n else 'Off', lambda n=n: self.do(lambda: run(AWM, 'sleep', 'pc', n or 'off')),
+                               tip=f'The PC sleeps after {n} minutes without mouse and keys, unless Keep awake is on' if n
+                               else 'The PC never sleeps by itself')
+                   for n in PC_SLEEPS], len(PC_SLEEPS))
+        self.pc_row = self.body.get_last_child()
+        self.section('Battery warning')
+        self.battery_head = self.body.get_last_child()
+        self.even([self.button(f'battery-{n}', f'{n}%' if n else 'Off', lambda n=n: self.do(lambda: run(AWM, 'battery', 'warn', n or 'off')),
+                               tip=f'A notification asks for the charger when {n}% is left' if n else 'No battery warning')
+                   for n in BATTERY_WARNS], len(BATTERY_WARNS))
+        self.battery_row = self.body.get_last_child()
+        for row in (self.pc_head, self.pc_row):
+            row.set_visible(dl.is_session())
+        for row in (self.battery_head, self.battery_row):
+            row.set_visible(dl.is_session() and bool(dd.batteries()))
 
     def page_widgets(self):
         part = lambda n: lambda on: run(AWM, 'widgets', 'on' if on else 'off', n)  # noqa: E731
@@ -1050,6 +1069,10 @@ class Settings:
             for n in SLEEPS:
                 b = self.controls[f'sleep-{n}']
                 (b.add_css_class if n == after else b.remove_css_class)('lit')
+            for name, choices, chosen in (('pc-sleep', PC_SLEEPS, dl.suspend_after()), ('battery', BATTERY_WARNS, dl.battery_warn())):
+                for n in choices:
+                    b = self.controls[f'{name}-{n}']
+                    (b.add_css_class if n == chosen else b.remove_css_class)('lit')
             dl.show_switch(self.controls['sleep-lock'], dl.prefs().get('sleep_lock') is True)
             if dl.bar_side() != self.side:
                 self.place()

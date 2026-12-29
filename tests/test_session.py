@@ -250,6 +250,67 @@ class LockScreen(unittest.TestCase):
                 hold.communicate(b'\n')
             self.assertEqual(len(self.sleep('--idle')[1]), 1)
 
+    def test_the_pc_goes_to_sleep(self):
+        state = self.root/'state'
+        state.mkdir()
+        self.program('bin/systemctl')
+        started = []
+        with patch.object(dl, 'awm_state', return_value=state), patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.root)):
+            with patch.object(self.awm, '_watch_idle', lambda: started.append(dl.suspend_after())):
+                self.assertEqual(dl.suspend_after(), 0, 'nobody is put to sleep unasked')
+                self.assertIn('never by itself', self.sleep('status')[2])
+                self.assertEqual(self.sleep('pc', '10')[:2], (0, []))
+                self.assertIn('PC sleep: after 10 min', self.sleep('status')[2])
+                self.assertEqual(started, [10], 'a new time counts at once')
+                for wrong in (('pc',), ('pc', '0'), ('pc', '²'), ('pc', '1441')):
+                    self.assertEqual(self.sleep(*wrong)[:2], (2, []), wrong)
+            self.assertEqual(self.sleep('--pc')[:2], (0, ['systemctl wayland-1 suspend --check-inhibitors=yes']))
+            (self.root/'awm').mkdir()
+            with sp.Popen(['sh', '-c', 'read x', 'systemd-inhibit'], stdin=sp.PIPE) as hold:
+                (self.root/'awm/awake.pid').write_text(str(hold.pid))
+                self.assertEqual(self.sleep('--pc')[:2], (0, []), 'Keep awake holds it off')
+                self.assertIn('held off now', self.sleep('status')[2])
+                hold.communicate(b'\n')
+            self.program('bin/systemctl', 1)
+            self.assertEqual(self.sleep('--pc')[0], 1, 'another program said no')
+
+    def test_what_swayidle_is_told(self):
+        state = self.root/'state'
+        state.mkdir()
+        self.program('bin/swayidle')
+        awm = f'{self.root}/awm'
+        ends = ['before-sleep', f'{awm} lock', 'lock', f'{awm} lock']
+        screen = lambda n: ['timeout', str(n*60), f'{awm} sleep --idle']  # noqa: E731
+        pc = lambda n: ['timeout', str(n*60), f'{awm} sleep --pc', 'after-resume', f'{awm} sleep --watch']  # noqa: E731
+        with patch.object(dl, 'awm_state', return_value=state):
+            for after, sleeps, want in ((5, 0, screen(5)), (5, 10, screen(5) + pc(10)), (10, 10, pc(10)), (30, 10, pc(10)), (0, 0, [])):
+                dl.set_pref('sleep_after', after)
+                dl.set_pref('suspend_after', sleeps)
+                with patch.object(self.awm.sp, 'Popen') as start:
+                    self.awm._watch_idle()
+                self.assertEqual(start.call_args.args[0], ['swayidle', '-w', *want, *ends], (after, sleeps))
+
+    def test_the_battery_asks_for_its_charger(self):
+        def day(*levels, limit=8):
+            told, out = None, []
+            for pct, plugged in levels:
+                step = self.awm._battery_step(told, (pct, plugged), limit)
+                told = pct if step == 'warn' else None if step == 'clear' else told
+                out.append(step)
+            return out
+        self.assertEqual(day((9, False), (8, False), (7, False), (5, False), (4, False), (3, False)), [None, 'warn', None, None, 'warn', None])
+        self.assertEqual(day((8, False), (9, False), (8, False), (8, True), (8, False)), ['warn', None, None, 'clear', 'warn'])
+        self.assertEqual(day((3, True), (8, True)), [None, None], 'plugged in')
+        self.assertEqual(day((8, False), limit=0), [None], 'switched off')
+        state = self.root/'state'
+        state.mkdir()
+        with patch.object(dl, 'awm_state', return_value=state), patch.object(self.awm, '_battery', return_value=(42, False)), \
+                redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            self.assertEqual(dl.battery_warn(), 8)
+            for word, rc, limit in (('15', 0, 15), ('off', 0, 0), ('60', 2, 0), ('²', 2, 0)):
+                self.assertEqual(self.awm.cmd_battery(['awm', 'battery', 'warn', word]), rc)
+                self.assertEqual(dl.battery_warn(), limit)
+
     def test_the_login_screen_shows_the_scene_of_the_background(self):
         look, state = self.root/'look', self.root/'state'
         state.mkdir()
