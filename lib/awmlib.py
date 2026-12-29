@@ -845,6 +845,18 @@ def sleep_after() -> int:
     return got if type(got) is int and 0 <= got <= 1440 else 5
 
 
+def suspend_after() -> int:
+    """Minutes without mouse and keys until the PC itself goes to sleep; 0 for never."""
+    got = prefs().get('suspend_after', 0)
+    return got if type(got) is int and 0 <= got <= 1440 else 0
+
+
+def battery_warn() -> int:
+    """The percentage at which the battery asks for its charger; 0 for never."""
+    got = prefs().get('battery_warn', 8)
+    return got if type(got) is int and 0 <= got <= 50 else 8
+
+
 BAR_GROUPS = {
     'Tools': {'launcher': 'Apps', 'picker': 'Widgets', 'snip': 'Screenshot', 'record': 'Record', 'clipboard': 'Clipboard',
               'ocr': 'Read text', 'colors': 'Colours', 'notes': 'Notes', 'calc': 'Calculator', 'zen': 'Focus mode',

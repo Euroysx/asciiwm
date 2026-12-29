@@ -16,6 +16,8 @@
   awm lock test  would it take your password? Locks nothing
   awm sleep      the sleep screen, now: a scene that follows the mouse, a key or a click ends it
   awm sleep after MINUTES|off     when it comes by itself; awm sleep lock on|off: ask for the password
+  awm sleep pc MINUTES|off        when the PC itself goes to sleep; Keep awake holds it off
+  awm battery warn PERCENT|off    when a notification asks for the charger | status | test
   awm notices    on|off|status|test: notifications drawn with characters, as the window manager
   awm login      on|off|update|status: AsciiWm's own login screen, with greetd; awm login scene same|SCENE
   awm logout     end the login session, at once: also the desktop around the canvas
@@ -566,28 +568,35 @@ def _held_off():
 
 
 def cmd_sleep(argv=()):
-    """The sleep screen. It only covers the screen: the PC and every app run on."""
+    """The sleep screen, which only covers the screen while every app runs on, and when the PC itself sleeps."""
     args = list(argv[2:])
     dl = _dl()
-    if args[:1] in (['after'], ['lock']):
+    if args == ['--pc']:
+        return _suspend()
+    if args == ['--watch']:
+        return 0 if not dl.is_session() or _watch_idle() else 1
+    if args[:1] in (['after'], ['lock'], ['pc']):
         what, value = args[0], args[1] if len(args) == 2 else ''
-        if what == 'after' and (value == 'off' or value.isascii() and value.isdigit() and 0 < int(value) <= 1440):
-            dl.set_pref('sleep_after', 0 if value == 'off' else int(value))
+        if what != 'lock' and (value == 'off' or value.isascii() and value.isdigit() and 0 < int(value) <= 1440):
+            dl.set_pref('sleep_after' if what == 'after' else 'suspend_after', 0 if value == 'off' else int(value))
         elif what == 'lock' and value in ('on', 'off'):
             dl.set_pref('sleep_lock', value == 'on')
         else:
-            print('Usage: awm sleep [after MINUTES|off | lock on|off | status]', file=sys.stderr)
+            print('Usage: awm sleep [after MINUTES|off | pc MINUTES|off | lock on|off | status]', file=sys.stderr)
             return 2
-        if what == 'after' and dl.is_session():
+        if what != 'lock' and dl.is_session():
             _watch_idle()
         args = ['status']
     if args == ['status']:
         after = dl.sleep_after()
         print('sleep screen: ' + (f'after {after} min without mouse and keys' if after else 'only when you ask for it') +
               (', asks for your password' if dl.prefs().get('sleep_lock') is True else ', a key or a click ends it'))
+        pc = dl.suspend_after()
+        print('PC sleep: ' + (f'after {pc} min without mouse and keys' if pc else 'never by itself') +
+              (', held off now by Keep awake or a recording' if pc and _held_off() else ''))
         return 0
     if args not in ([], ['--idle']):
-        print('Usage: awm sleep [after MINUTES|off | lock on|off | status]', file=sys.stderr)
+        print('Usage: awm sleep [after MINUTES|off | pc MINUTES|off | lock on|off | status]', file=sys.stderr)
         return 2
     if args and _held_off():
         return 0
@@ -597,8 +606,20 @@ def cmd_sleep(argv=()):
     return 1 if rc is None else rc
 
 
+def _suspend():
+    """Put the PC to sleep after its idle time, unless Keep awake, a recording or another program holds it off."""
+    import shutil
+    if _held_off():
+        return 0
+    how = ('systemctl', 'suspend', '--check-inhibitors=yes') if shutil.which('systemctl') else ('loginctl', 'suspend')
+    got = run(*how, check=False)
+    if got.returncode:
+        print((got.stderr or got.stdout).strip() or 'the PC could not go to sleep', file=sys.stderr)
+    return got.returncode
+
+
 def _watch_idle():
-    """swayidle: locks before the PC sleeps, and brings the sleep screen. Replaces the one from before."""
+    """swayidle: locks before the PC sleeps, brings the sleep screen and puts the PC to sleep. Replaces the one from before."""
     import shutil
     lock, old = f'{ROOT / "awm"} lock', []
     for p in Path('/proc').glob('[0-9]*'):
@@ -609,8 +630,11 @@ def _watch_idle():
         except OSError:
             pass
     after = _dl().sleep_after() if os.access(ROOT / 'awm-lock', os.X_OK) else 0
-    if (after or _locker() or os.access(ROOT / 'awm-lock', os.X_OK)) and shutil.which('swayidle'):
-        sleep = ('timeout', after * 60, f'{ROOT / "awm"} sleep --idle') if after else ()
+    pc = _dl().suspend_after()
+    if (after or pc or _locker() or os.access(ROOT / 'awm-lock', os.X_OK)) and shutil.which('swayidle'):
+        sleep = ('timeout', after * 60, f'{ROOT / "awm"} sleep --idle') if after and not 0 < pc <= after else ()
+        if pc:
+            sleep += ('timeout', pc * 60, f'{ROOT / "awm"} sleep --pc', 'after-resume', f'{ROOT / "awm"} sleep --watch')
         env = dict(os.environ, WAYLAND_DISPLAY=str(nested_display()))
         new = sp.Popen([str(c) for c in ('swayidle', '-w', *sleep, 'before-sleep', lock, 'lock', lock)], env=env,
                        start_new_session=True, stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
@@ -699,6 +723,74 @@ def cmd_helpers():
         if daemon:
             _start(daemon)
     _watch_idle()
+    _start(ROOT / 'awm', 'battery', 'watch')
+    return 0
+
+
+def _battery():
+    _dl()
+    for folder in (ROOT / 'widgets', Path(__file__).resolve().parent.parent / 'lib/widgets'):
+        if (folder / 'desktop_data.py').is_file() and str(folder) not in sys.path:
+            sys.path.append(str(folder))
+    import desktop_data
+    return desktop_data.battery()
+
+
+def _battery_step(told, got, limit):
+    """'warn' at the limit and again at half of what was left then, 'clear' once it is no longer true."""
+    pct, plugged = got
+    if plugged or not limit or pct > limit + 2:
+        return 'clear' if told is not None else None
+    return 'warn' if pct <= (limit if told is None else told // 2) else None
+
+
+def _battery_notice(pct, old=''):
+    dl = _dl()
+    out = run('notify-send', '-a', 'AsciiWm', '-u', 'critical', '-i', 'battery-caution', '-p', *(['-r', old] if old else []),
+              dl.say(f'Battery {pct}%'), dl.say('Plug in the charger, or save your work now'), check=False)
+    return out.stdout.strip()
+
+
+def _battery_watch():
+    dl = _dl()
+    pid = dl.read_pid('battery')
+    try:
+        if pid != os.getpid() and b'battery\0watch' in Path(f'/proc/{pid}/cmdline').read_bytes():
+            return 0
+    except OSError:
+        pass
+    dl.write_pid('battery', os.getpid())
+    told, note = None, ''
+    while socket():
+        got = _battery()
+        step = _battery_step(told, got, dl.battery_warn()) if got else None
+        if step == 'warn':
+            told, note = got[0], _battery_notice(got[0], note)
+        elif step == 'clear':
+            if note:
+                run('dbus-send', '--session', '--dest=org.freedesktop.Notifications', '/org/freedesktop/Notifications',
+                    'org.freedesktop.Notifications.CloseNotification', 'uint32:' + note, check=False)
+            told, note = None, ''
+        time.sleep(20)
+    dl.clear_pid('battery')
+    return 0
+
+
+def cmd_battery(argv):
+    """A notification that stays until the charger is in."""
+    args, dl = argv[2:] or ['status'], _dl()
+    if args == ['watch']:
+        return _battery_watch()
+    if args[0] == 'warn' and len(args) == 2 and (args[1] == 'off' or re.fullmatch('[0-9]{1,2}', args[1]) and 0 < int(args[1]) <= 50):
+        dl.set_pref('battery_warn', 0 if args[1] == 'off' else int(args[1]))
+    elif args not in (['status'], ['test']):
+        print('Usage: awm battery [warn PERCENT|off | status | test]     (1 to 50 percent)', file=sys.stderr)
+        return 2
+    limit, got = dl.battery_warn(), _battery()
+    if args == ['test']:
+        return 0 if _battery_notice(limit or 8) else 1
+    print('battery: ' + (f'{got[0]}%' + (', plugged in' if got[1] else '') if got else 'none here'))
+    print('warning: ' + (f'at {limit}%' if limit else 'off'))
     return 0
 
 
@@ -1897,7 +1989,7 @@ def main(argv):
              'restart': cmd_restart, 'logs': cmd_logs, '--install-bind': cmd_install_bind,
              'path': lambda: print(ROOT) or 0,
              'lock': lambda: cmd_lock(sys.argv), 'sleep': lambda: cmd_sleep(sys.argv), 'login': lambda: cmd_login(sys.argv), 'logout': cmd_logout, 'helpers': cmd_helpers,
-             'notices': lambda: cmd_notices(sys.argv),
+             'notices': lambda: cmd_notices(sys.argv), 'battery': lambda: cmd_battery(sys.argv),
              'sheet': lambda: open_window('alt+slash'),
              'guide': lambda: open_window('--welcome'),
              'fit': lambda: cmd_fit(sys.argv),
