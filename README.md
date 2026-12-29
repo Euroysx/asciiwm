@@ -94,7 +94,7 @@ Prefer it plain? Each part has a switch in Settings; title bars have `title_bar_
 
 ## Install
 
-App icons stay in ASCII in the launcher, bar and tray, even on hover. Missing icons get initials.
+App icons use ASCII in the launcher, bar and tray. Hover to see the original icon. Missing icons keep their initials.
 The installer asks whether to use ASCII file and folder icons in all supported file managers.
 Press Enter to keep your current theme. Choose yes to change the GTK and Qt icon theme for your account.
 Reopen file managers to see the change. Run `awm icons off` to undo it.

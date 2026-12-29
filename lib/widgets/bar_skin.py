@@ -73,6 +73,8 @@ window {{ background: transparent; }}
 .island button.hot label {{ color: {WARN}; }}
 .island button.tool {{ padding: 0 4px; }}
 .island button.tool .glyph {{ font-size: 18px; }}
+.island button .glyph {{ transition: transform 110ms ease-out, color 110ms ease-out; }}
+.island button:hover .glyph {{ transform: scale(1.18); color: {accent}; }}
 .island button.app.focused {{ background: alpha({accent}, .22); }}
 .dash {{ background: {p['dim']}; border-radius: 2px; min-height: 3px; min-width: 4px;
         transition: min-width 170ms cubic-bezier(.2,.82,.29,1), background 120ms ease-out; }}

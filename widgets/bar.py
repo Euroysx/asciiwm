@@ -358,7 +358,7 @@ class Bar:
 
         win = self.win = Gtk.Window(title='AsciiWm Bar', decorated=False, resizable=False)
         families = {f.get_name() for f in win.get_pango_context().list_families()}
-        self.symbols = not dl.bar_ascii() and 'Material Symbols Rounded' in families
+        self.symbols = 'Material Symbols Rounded' in families
         self.theme = Gtk.IconTheme.get_for_display(win.get_display())
         LS.init_for_window(win)
         if OUTPUT:
@@ -563,7 +563,8 @@ class Bar:
         self.bat_ring = Ring(self, 'battery_full', 'BAT')
         self.battery = button(self.bat_ring, '', lambda: run(AWMW, 'toggle', 'thermal'))
         self.battery.set_visible(False)
-        self.swatch = button(label('word', 'BG') if self.ascii else Gtk.Box(css_classes=['swatch'], valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER),
+        self.swatch = button(label('glyph', 'wallpaper') if self.symbols else
+                             Gtk.Box(css_classes=['swatch'], valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER),
                              '', self.cycle_scene)
         for w in (self.mic, self.light):
             w.set_visible(False)

@@ -611,7 +611,7 @@ class Settings:
         self.output_controls('bar')
         self.section('Position', Gtk.Box(hexpand=True),
                      self.switch('ascii-icons', 'ASCII icons', lambda on: dl.set_pref('ascii_icons', on),
-                                 'ASCII only in the bar, tray and launcher.'))
+                                 'Bar, tray and launcher. Hover to see the original icon.'))
         self.even([self.button('side-' + key, text, lambda k=key: self.set_side(k),
                                tip=f'Put the bar at the {key} of the screen') for key, text in dl.BAR_SIDES.items()], 4)
         self.section('Clock')

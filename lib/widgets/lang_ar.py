@@ -204,7 +204,7 @@ WORDS = {
     'ASCII files': 'ملفات ASCII',
     'File and folder icons for this user. Reopen your file manager if needed.': 'أيقونات الملفات والمجلدات لهذا المستخدم. أعد فتح مدير الملفات عند الحاجة.',
     'ASCII icons': 'أيقونات ASCII',
-    'ASCII only in the bar, tray and launcher.': 'أيقونات ASCII في الشريط والصينية ومشغّل التطبيقات.',
+    'Bar, tray and launcher. Hover to see the original icon.': 'مرّر المؤشر فوق الأيقونة في الشريط أو علبة النظام أو قائمة التطبيقات لرؤية الأصل.',
     'Use ASCII file and folder icons in all supported file managers?': 'هل تريد استخدام أيقونات ASCII للملفات والمجلدات في كل مديري الملفات المدعومين؟',
     'This changes the GTK and Qt icon theme for your account. Reopen file managers to see it. Undo with awm icons off.': 'سيغيّر هذا سمة أيقونات GTK وQt لحسابك. أعد فتح مدير الملفات. للتراجع: awm icons off.',
     'Keep current theme': 'الاحتفاظ بالسمة الحالية',
