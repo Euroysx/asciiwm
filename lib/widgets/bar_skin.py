@@ -51,6 +51,105 @@ def load(path):
     return lib
 
 
+STROKES = {
+    'apps': '3,3 4,3 4,4 3,4 3,3;8,3 9,3 9,4 8,4 8,3;13,3 14,3 14,4 13,4 13,3;3,8 4,8 4,9 3,9 3,8;8,8 9,8 9,9 8,9 8,8;13,8 14,8 14,9 13,9 13,8;3,13 4,13 4,14 3,14 3,13;8,13 9,13 9,14 8,14 8,13;13,13 14,13 14,14 13,14 13,13',
+    'widgets': '2,2 7,2 7,7 2,7 2,2;9,5 12,2 15,5 12,8 9,5;2,10 7,10 7,15 2,15 2,10;10,10 15,10 15,15 10,15 10,10',
+    'screenshot_region': '2,6 2,2 6,2;11,2 15,2 15,6;2,11 2,15 6,15;11,15 15,15 15,11;6,8 11,8;8.5,5.5 8.5,10.5',
+    'videocam': '2,4 11,4 11,13 2,13 2,4;11,7 15,4 15,13 11,10',
+    'content_paste': '6,3 3,3 3,15 14,15 14,3 11,3;6,2 11,2 11,5 6,5 6,2;6,8 11,8;6,11 10,11',
+    'document_scanner': '2,5 2,2 5,2;12,2 15,2 15,5;2,12 2,15 5,15;12,15 15,15 15,12;5,6 12,6;8.5,6 8.5,12',
+    'colorize': '2,15 3,11 12,2 15,5 6,14 2,15;8,4 13,9;5,10 8,10',
+    'edit_note': '2,3 11,3;2,7 8,7;2,11 5,11;7,15 8,12 14,6 16,8 10,14 7,15',
+    'calculate': '3,2 14,2 14,15 3,15 3,2;5,5 12,5;6,9 7,9;10,9 11,9;6,12 7,12;10,12 11,12',
+    'filter_center_focus': '2,6 2,2 6,2;11,2 15,2 15,6;2,11 2,15 6,15;11,15 15,15 15,11;@8.5,8.5,2.5',
+    'wifi': '1,6 4,4 8.5,3 13,4 16,6;4,9 6,7.5 8.5,7 11,7.5 13,9;7,12 8.5,11.5 10,12;8.5,14 8.5,14.5',
+    'wifi_find': '1,6 4,4 8.5,3 13,4 16,6;4,9 6,7.5 8,7;7,12 8,12;@12,11,2;14,13 16,15',
+    'wifi_off': '1,6 3,5;7,3 11,3 16,6;4,9 7,8;11,8 13,9;7,12 9,12;2,2 15,15',
+    'lan': '3,2 14,2 14,11 11,11 11,14 6,14 6,11 3,11 3,2;6,5 6,7;9,5 9,7;12,5 12,7',
+    'bluetooth': '4,4 13,12 8,16 8,1 13,5 4,13',
+    'bluetooth_connected': '4,4 13,12 8,16 8,1 13,5 4,13;2,8 2,9;15,8 15,9',
+    'bluetooth_disabled': '2,2 15,15;8,5 8,1 13,5 11,7;4,13 8,9 8,16 11,13',
+    'coffee': '2,5 12,5 12,10 10,13 4,13 2,10 2,5;12,6 15,6 15,9 12,10;2,15.5 13,15.5;5,1 5,2;9,1 9,2',
+    'update': '2,7 3,4 6,2 11,2 14,5 15,9 13,13 10,15 5,14 3,12;1,4 2,8 6,7;8,5 8,9 11,10',
+    'check': '2,9 6,13 15,4',
+    'music_note': '7,12 7,4 14,2 14,10;@4.5,12,2.5;@11.5,10,2.5',
+    'play_arrow': '5,2 15,8.5 5,15 5,2',
+    'pause': '5,3 5,14;6,3 6,14;11,3 11,14;12,3 12,14',
+    'memory': '4,4 13,4 13,13 4,13 4,4;7,7 10,7 10,10 7,10 7,7;6,2 6,4;11,2 11,4;6,13 6,15;11,13 11,15;2,6 4,6;2,11 4,11;13,6 15,6;13,11 15,11',
+    'memory_alt': '1,5 16,5 16,12 1,12 1,5;4,8 4,9;8,8 8,9;12,8 12,9;4,12 4,14;8,12 8,14;12,12 12,14',
+    'developer_board': '2,4 15,4 15,13 2,13 2,4;@7,8.5,2.5;12,7 12,10;4,15 10,15',
+    'volume_up': '2,6 5,6 9,3 9,14 5,11 2,11 2,6;11,6 12,8.5 11,11;14,4 16,8.5 14,13',
+    'volume_down': '2,6 5,6 9,3 9,14 5,11 2,11 2,6;12,6 13,8.5 12,11',
+    'volume_off': '2,6 5,6 9,3 9,14 5,11 2,11 2,6;12,7 15,10;12,10 15,7',
+    'mic': '6,4 7,2 10,2 11,4 11,8 10,10 7,10 6,8 6,4;3,8 4,11 7,13 10,13 13,11 14,8;8.5,13 8.5,16',
+    'mic_off': '2,2 15,15;7,3 8,2 10,2 11,4 11,7;3,8 4,11 7,13 10,13;8.5,13 8.5,16',
+    'brightness_6': '@8.5,8.5,4;8.5,1 8.5,2;8.5,15 8.5,16;1,8.5 2,8.5;15,8.5 16,8.5;3,3 4,4;13,13 14,14;3,14 4,13;13,4 14,3',
+    'battery_full': '2,5 13,5 13,12 2,12 2,5;15,7 15,10;5,8.5 10,8.5',
+    'bolt': '10,1 3,10 8,10 7,16 14,7 9,7 10,1',
+    'wallpaper': '2,3 15,3 15,14 2,14 2,3;2,12 6,8 9,11 12,9 15,12;@11,6,1',
+    'power_settings_new': '8.5,1 8.5,8;4,4 2,7 2,11 5,14 8.5,15 12,14 15,11 15,7 13,4',
+    'tune': '2,5 6,5;10,5 15,5;@8,5,2;2,12 9,12;13,12 15,12;@11,12,2',
+    'bedtime': '10,2 6,2 3,5 2,9 4,13 8,15 12,14 15,10 11,11 8,8 8,5 10,2',
+    'cloud': '3,13 1,11 1,9 3,7 5,7 6,5 9,4 12,5 13,8 15,8 16,11 14,13 3,13',
+    'partly_cloudy_day': '@5,6,4;3,13 3,10 6,9 9,6 12,7 13,9 16,10 15,13 3,13',
+    'partly_cloudy_night': '7,2 3,3 1,7 4,10;7,2 6,5 8,7;3,13 3,10 6,9 9,6 12,7 13,9 16,10 15,13 3,13',
+    'foggy': '2,4 10,4;6,7 15,7;2,10 11,10;5,13 15,13',
+    'rainy': '3,9 1,7 2,5 5,5 8,2 12,3 13,5 16,6 15,9 3,9;5,12 4,14;9,12 8,14;13,12 12,14',
+    'weather_snowy': '8.5,1 8.5,16;2,5 15,12;2,12 15,5;6,2 8.5,4 11,2;6,15 8.5,13 11,15',
+    'thunderstorm': '3,9 1,7 2,5 5,5 8,2 12,3 13,5 16,6 15,9 12,9;9,7 6,12 10,12 8,16',
+    'terminal': '1,3 16,3 16,14 1,14 1,3;4,6 7,8.5 4,11;9,11 12,11',
+    'folder': '1,3 7,3 9,5 16,5 16,14 1,14 1,3;1,7 16,7',
+    'public': '@8.5,8.5,7;8.5,1.5 6,5 6,12 8.5,15.5 11,12 11,5 8.5,1.5;2,8.5 15,8.5',
+    'code': '5,5 1,9 5,13;12,5 16,9 12,13;10,2 7,15',
+    'description': '3,2 10,2 14,6 14,15 3,15 3,2;10,2 10,6 14,6;6,9 11,9;6,12 10,12',
+    'close': '3,3 14,14;3,14 14,3',
+}
+STROKES['clear_day'] = STROKES['brightness_6']
+
+
+def draw_symbol(cr, name, width, height):
+    cr.save()
+    size = min(width, height)
+    cr.translate((width - size) / 2, (height - size) / 2)
+    cr.scale(size / 17, size / 17)
+    cr.set_line_width(1.6)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    cr.set_line_join(cairo.LINE_JOIN_ROUND)
+    for stroke in STROKES[name].split(';'):
+        cr.new_sub_path()
+        if stroke.startswith('@'):
+            cr.arc(*map(float, stroke[1:].split(',')), 0, 6.283185307179586)
+        else:
+            for point in stroke.split():
+                cr.line_to(*map(float, point.split(',')))
+    cr.stroke()
+    cr.restore()
+
+
+class Symbol(Gtk.DrawingArea):
+    def __init__(self, name, size):
+        super().__init__(content_width=size, content_height=size, css_classes=['glyph'],
+                         halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.name = name
+        self.set_draw_func(self.paint)
+
+    def set_text(self, name):
+        if name != self.name:
+            self.name = name
+            self.queue_draw()
+
+    def paint(self, area, cr, width, height):
+        ink = self.get_style_context().get_color()
+        cr.set_source_rgba(ink.red, ink.green, ink.blue, ink.alpha)
+        draw_symbol(cr, self.name, width, height)
+
+
+def symbol(font, name, size=16):
+    if font:
+        return Gtk.Label(label=name, css_classes=['glyph'], halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+    return Symbol(name, size)
+
+
 def css(p, accent):
     return f"""
 window {{ background: transparent; }}
@@ -73,6 +172,7 @@ window {{ background: transparent; }}
 .island button.hot label {{ color: {WARN}; }}
 .island button.tool {{ padding: 0 4px; }}
 .island button.tool .glyph {{ font-size: 18px; }}
+.island drawingarea.glyph {{ color: {p['text']}; }}
 .island button .glyph {{ transition: transform 110ms ease-out, color 110ms ease-out; }}
 .island button:hover .glyph {{ transform: scale(1.18); color: {accent}; }}
 .island button.app.focused {{ background: alpha({accent}, .22); }}
@@ -271,7 +371,7 @@ def island_items(islands, area, calm=lambda _w: .20):
                 b = bounds(child)
                 if b and isinstance(child, Gtk.Button):
                     found.append(Item(BUTTON, FLAT, *b))
-                if b and isinstance(child, (Gtk.Label, Gtk.Image)) and b[2] > 0:
+                if b and isinstance(child, (Gtk.Label, Gtk.Image, Symbol)) and b[2] > 0:
                     found.append(Item(QUIET, 0, *b, calm(child)))
                 walk(child)
             child = child.get_next_sibling()

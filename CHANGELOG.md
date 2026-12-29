@@ -1,5 +1,11 @@
 # Changelog
 
+1.9.2
+-----
+
+- Bar and dock controls have built-in icons when Material Symbols is absent. The ASCII bar shows icons instead of abbreviations.
+- Hover over an app in the bar, tray or launcher to see its original icon. Move away to return to ASCII. Missing icons keep their initials.
+
 1.9.1
 -----
 

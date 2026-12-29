@@ -204,7 +204,6 @@ class Pairs(Gtk.Grid):
 
 
 class Ring(Gtk.Overlay):
-    """A gauge with a symbol, or a short word when the symbol font is missing."""
     def __init__(self, bar, glyph='', word='', size=28):
         super().__init__(valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
         self.bar, self.value, self.warn = bar, 0.0, False
@@ -212,17 +211,23 @@ class Ring(Gtk.Overlay):
         self.area = Gtk.DrawingArea(content_width=size, content_height=size)
         self.area.set_draw_func(self.draw)
         self.set_child(self.area)
-        self.text = label('glyph' if bar.symbols else 'word')
+        self.icon = skin.symbol(bar.symbols, glyph or 'check', 15)
+        self.add_overlay(self.icon)
+        self.text = label('num')
         self.text.set_halign(Gtk.Align.CENTER)
         self.text.set_valign(Gtk.Align.CENTER)
         self.add_overlay(self.text)
         self.symbol(glyph, word)
 
     def symbol(self, glyph, word):
-        self.text.set_text(glyph if self.bar.symbols else word)
+        self.text.set_visible(False)
+        self.icon.set_visible(bool(glyph))
+        if glyph:
+            self.icon.set_text(glyph)
 
     def number(self, text):
-        self.text.set_css_classes(['num'])
+        self.icon.set_visible(False)
+        self.text.set_visible(True)
         self.text.set_text(text)
 
     def update(self, value, warn=False):
@@ -449,7 +454,7 @@ class Bar:
                 ('zen', 'filter_center_focus', 'ZEN', 'Focus mode · dim every other window',
                  lambda: self.act(lambda: subprocess.run([AWM, 'zen'], env=dict(CHILD_ENV, ASCIIWM_SOCKET=SOCK), timeout=15,
                                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))):
-            text = label('glyph' if self.symbols else 'word', glyph if self.symbols else word)
+            text = skin.symbol(self.symbols, glyph, 18)
             self.kit[name] = button(text, tip, action or self.card(name), 'tool')
             if action is None:
                 self.cards[name] = self.kit[name]
@@ -489,7 +494,7 @@ class Bar:
 
     def connections(self):
         toggle = self.card
-        self.sky_glyph = label('glyph' if self.symbols else 'word')
+        self.sky_glyph = skin.symbol(self.symbols, 'partly_cloudy_day')
         self.sky_text = label('main')
         sky = line(0 if TALL else 4)
         sky.append(self.sky_glyph)
@@ -563,18 +568,17 @@ class Bar:
         self.bat_ring = Ring(self, 'battery_full', 'BAT')
         self.battery = button(self.bat_ring, '', lambda: run(AWMW, 'toggle', 'thermal'))
         self.battery.set_visible(False)
-        self.swatch = button(label('glyph', 'wallpaper') if self.symbols else
-                             Gtk.Box(css_classes=['swatch'], valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER),
+        self.swatch = button(skin.symbol(self.symbols, 'wallpaper'),
                              '', self.cycle_scene)
         for w in (self.mic, self.light):
             w.set_visible(False)
-        self.power = button(label('glyph' if self.symbols else 'word', 'power_settings_new' if self.symbols else 'OFF'),
+        self.power = button(skin.symbol(self.symbols, 'power_settings_new'),
                             'Lock, log out, sleep, restart, shut down', self.card('power'))
         self.time, self.date = label('clock'), label('sub')
         clock = line(2 if TALL else 7)
         clock.append(self.time)
         clock.append(self.date)
-        gear = label('glyph' if self.symbols else 'main', 'tune' if self.symbols else 'SET')
+        gear = skin.symbol(self.symbols, 'tune')
         day = button(clock, 'Calendar', self.card('calendar'))
         gear = button(gear, 'Settings', self.card('settings'))
         self.cards.update(sysmon=self.stats, quick=self.light, thermal=self.battery, power=self.power,
@@ -948,12 +952,10 @@ class Bar:
         if data:
             now = data['now']
             text, glyph = dd.sky(now['code'], now['day'])
-            self.sky_glyph.set_visible(self.symbols)
             self.sky_glyph.set_text(glyph)
             self.sky_text.set_text(dd.degrees(now['temp'], known.get('unit', 'C')))
             self.weather.set_tooltip_text(f'{text} · {known["place"]["name"]}')
         else:
-            self.sky_glyph.set_visible(self.symbols)
             self.sky_glyph.set_text('partly_cloudy_day')
             self.sky_text.set_text('…' if known.get('place') else 'city?')
             self.weather.set_tooltip_text('Weather · waiting for the forecast' if known.get('place') else
@@ -966,7 +968,6 @@ class Bar:
             self.up_ring.number(str(len(waiting)) if len(waiting) < 1000 else '1k')
             self.updates.set_tooltip_text(f'{len(waiting)} updates waiting')
         else:
-            self.up_ring.text.set_css_classes(['glyph' if self.symbols else 'word'])
             self.up_ring.symbol('update' if waiting is None else 'check', 'NEW?' if waiting is None else 'OK')
             self.updates.set_tooltip_text('Updates · click to check for the first time' if waiting is None else
                                           'Everything is up to date')
