@@ -458,6 +458,10 @@ class Bar:
             self.kit[name] = button(text, tip, action or self.card(name), 'tool')
             if action is None:
                 self.cards[name] = self.kit[name]
+        if shortcut := dl.canvas_fullscreen_key():
+            self.kit['fullscreen'] = button(skin.symbol(self.symbols, 'fullscreen', 18),
+                                            'Toggle fullscreen for the whole canvas · ' + shortcut,
+                                            lambda: run(ASCIIWM, 'msg', 'action', 'toggle-canvas-fullscreen'), 'tool')
         on_press(self.kit['snip'], 3, lambda *_: run(AWM, 'shot', '--copy'))
         self.pairs = Pairs(list(self.kit.values())) if TALL else None
         return self.island(*([self.pairs] if TALL else self.kit.values()), spacing=0)

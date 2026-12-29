@@ -14,7 +14,7 @@ A cluster is a [group of snapped windows](snapping.md). `<dir>` is `up`, `down`,
 `resize-to-snap` take only the first four.
 
 Every action ends [fullscreen](windows.md#fullscreen) on the monitor that has the pointer, except
-`spawn`, `spawn-locked`, `reload-config`, `switch-layout`, `toggle-cursor-pan`, `set-trackpad`,
+`spawn`, `spawn-locked`, `reload-config`, `switch-layout`, `toggle-canvas-fullscreen`, `toggle-cursor-pan`, `set-trackpad`,
 `send-to-output`, `toggle-decoration` and `quit`.
 
 ## Programs
@@ -30,6 +30,12 @@ Every action ends [fullscreen](windows.md#fullscreen) on the monitor that has th
 | `spawn-locked <cmd>` | Like spawn, and as a key it also works while the screen is locked. Anyone at the keyboard can use it then, so keep it to commands such as volume. A window would open behind the lock. |
 
 <!-- /settings -->
+
+## Window mode only
+
+| Action | What it does |
+| --- | --- |
+| `toggle-canvas-fullscreen` | Make the entire AsciiWm window fill the screen or restore it without changing the app inside. The default shortcut is Alt+F11. |
 
 ## Windows
 

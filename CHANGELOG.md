@@ -1,5 +1,10 @@
 # Changelog
 
+Unreleased
+----------
+
+When you run AsciiWm in a window, press Alt+F11 to make the whole canvas fill the screen. Press it again to restore the window. If your desktop uses that shortcut, click the four corners on the bar instead. Alt+F still works on just the focused app.
+
 1.9.2
 -----
 

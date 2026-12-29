@@ -224,6 +224,14 @@ def canvas_msg(*args, timeout=5) -> str | None:
     return r.stdout if r.returncode == 0 else None
 
 
+def canvas_fullscreen_key() -> str:
+    reply = (canvas_json('bindings') or {}).get('Ok') or {}
+    for binding in (reply.get('Bindings') or {}).get('keys', []):
+        if binding.get('action') == 'toggle-canvas-fullscreen':
+            return ' + '.join(part.capitalize() for part in binding['trigger'].split('+'))
+    return ''
+
+
 def canvas_json(*args, timeout=5):
     out = canvas_msg('--json', *args, timeout=timeout)
     if not out:

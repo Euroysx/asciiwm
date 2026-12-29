@@ -1344,6 +1344,7 @@ fn the_names_of_the_actions_are_the_actions() {
         Action::ZoomToFit => "zoom-to-fit",
         Action::ZoomToFitSnapped => "zoom-to-fit-snapped",
         Action::ToggleFullscreen => "toggle-fullscreen",
+        Action::ToggleCanvasFullscreen => "toggle-canvas-fullscreen",
         Action::FitWindow => "maximize-window",
         Action::FitWindowSnapped => "maximize-window-snapped",
         Action::FillWindow => "fill-window",
@@ -1385,6 +1386,7 @@ fn ends_fullscreen_per_test(action: &Action) -> bool {
         | Action::SetTrackpad(_)
         | Action::SendToOutput(_)
         | Action::ToggleDecoration(_)
+        | Action::ToggleCanvasFullscreen
         | Action::Quit => false,
         Action::ToggleFullscreen => true,
         Action::Exec(_)

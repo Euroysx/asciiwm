@@ -30,11 +30,13 @@ separator { background:#2c384d; margin:6px 0; }
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER+1)
 loop=GLib.MainLoop()
 lib=None
+shortcut=''
 keys=str
 session=False
 try:
     import awmlib, chars, lang
     lang.follow()
+    shortcut=awmlib.canvas_fullscreen_key()
     keys=awmlib.keys; session=awmlib.is_session()
     lib=chars.painter() if awmlib.cards_ascii() else None
 except ImportError:
@@ -70,6 +72,8 @@ if len(sys.argv)>1:
     w.present(); loop.run(); sys.exit()
 label(box,'Infinite workspace','title')
 label(box,'Drag empty space to pan. Scroll over it to zoom.','hint')
+if shortcut:
+    label(box,shortcut+' · Toggle fullscreen for the whole canvas','key')
 r=row(); r.set_margin_top(10); r.set_margin_bottom(5)
 button(r,'Apps    Alt + D','primary',lambda:start('alt+d'))
 button(r,'Terminal    Alt + Enter','secondary',lambda:start('alt+return'))

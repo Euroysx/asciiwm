@@ -442,6 +442,17 @@ impl AsciiWm {
                     }
                 }
             }
+            Action::ToggleCanvasFullscreen => {
+                use smithay::reexports::winit::monitor::Fullscreen;
+                if let Some(crate::backend::Backend::Winit(backend)) = self.backend.as_ref() {
+                    let window = backend.window();
+                    let next = window
+                        .fullscreen()
+                        .is_none()
+                        .then_some(Fullscreen::Borderless(None));
+                    window.set_fullscreen(next);
+                }
+            }
             Action::ToggleFullscreen => {
                 let focused = self.focused_window().filter(|w| !w.is_widget());
                 if was_fullscreen.is_some() && !self.is_fullscreen() {

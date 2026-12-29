@@ -223,19 +223,43 @@ fn keybinding_actions_are_all_documented() {
         .map(|(n, _)| n.to_string())
         .chain(std::iter::once("none".to_string()))
         .collect();
-    let documented = documented_actions();
+    let mut documented = documented_actions();
+    let window_mode = include_str!("../docs/actions.md")
+        .split_once("\n## Window mode only\n")
+        .expect("missing window mode actions")
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap();
+    for (_, cells) in docs_common::table_rows(window_mode).into_iter().skip(1) {
+        let name = cells[0].trim_matches('`');
+        assert!(
+            documented.insert(name.to_owned()),
+            "duplicate action: {name}"
+        );
+        let source = format!(
+            "[bindings]\ndisable_defaults = [\"keys\"]\n[keybindings]\n\"ctrl+F1\" = \"{name}\"\n"
+        );
+        for nested in [false, true] {
+            let (cfg, warnings) = Config::from_toml_collect_for(&source, nested).unwrap();
+            assert!(warnings.is_empty(), "{name}: {warnings:?}");
+            let bound = cfg.iter_key_bindings().any(|(_, a)| a.to_string() == name);
+            assert_eq!(
+                bound, nested,
+                "{name} must be available only in window mode"
+            );
+        }
+    }
 
     let missing: Vec<&str> = code.difference(&documented).map(String::as_str).collect();
     assert!(
         missing.is_empty(),
-        "actions exist in code but are in no list of actions of [keybindings] in \
-         config.reference.toml: {missing:?}"
+        "actions missing from config.reference.toml or docs/actions.md: {missing:?}"
     );
     let extra: Vec<&str> = documented.difference(&code).map(String::as_str).collect();
     assert!(
         extra.is_empty(),
-        "entries are in a list of actions of [keybindings] in config.reference.toml \
-         but do not exist in code: {extra:?}"
+        "documented actions that do not exist in code: {extra:?}"
     );
 }
 

@@ -108,7 +108,7 @@ cd asciiwm
 
 The installer asks how you want it:
 
-1. **In a window** of your desktop (tested under Hyprland and Sway). Your own desktop, bar and shortcuts stay exactly as they are. AsciiWm's shortcuts use **Alt**.
+1. **In a window** of your desktop (tested under Hyprland and Sway). Your own desktop, bar and shortcuts stay exactly as they are. AsciiWm's shortcuts use **Alt**. The window asks to start maximized. Press **Alt + F11** to fill the screen, and again to go back. If your desktop takes that shortcut, click the four corners on the AsciiWm bar.
 2. **As the window manager**: you choose AsciiWm on the login screen, and its shortcuts use **Super**. This adds one file for the login screen, which asks for your password.
 
 ![The installer: a banner, a checklist and a progress bar, all drawn with characters](docs/media/install.webp)
@@ -202,6 +202,8 @@ These are the shortcuts in a window. As the window manager, read **Super** for *
 | **Alt + wheel**, **Alt + Ctrl + drag** | zoom, move around |
 | **Alt + W** / **Alt + 0** | see everything / back to 100% |
 | **Alt + X** | fly to the window under your pointer |
+| **Alt + F11** | fullscreen the entire canvas or restore it (window mode only) |
+| **Alt + F** | fullscreen the focused app inside the canvas or restore it |
 | **Alt + C** | centre the window; tap C twice to maximize it, twice again to go back |
 | **Alt + N** | name this place |
 | **Alt + T** | take the tour, press again to stop |

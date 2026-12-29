@@ -562,6 +562,10 @@ impl Config {
                 .collect()
         };
 
+        if nested && !disable_keys {
+            let combo = parse_key_combo("mod+F11", mod_key).expect("valid canvas shortcut");
+            bindings.insert(combo, Action::ToggleCanvasFullscreen);
+        }
         let mut tap_bindings: HashMap<Modifiers, Action> = HashMap::new();
         let mut named_taps: HashSet<Modifiers> = HashSet::new();
         if let Some(user_bindings) = raw.keybindings {
@@ -610,6 +614,9 @@ impl Config {
             }
         }
 
+        if !nested {
+            bindings.retain(|_, action| !matches!(action, Action::ToggleCanvasFullscreen));
+        }
         let cycle_hold = bindings
             .iter()
             .find(|(_, action)| matches!(action, Action::CycleWindows { backward: false }))

@@ -43,6 +43,7 @@ pub fn init_winit(
     let attrs = WindowAttributes::default()
         .with_title("AsciiWm")
         .with_decorations(false)
+        .with_maximized(true)
         .with_platform_attributes(Box::new(wayland))
         .with_visible(true);
     let (backend, mut winit_evt) = winit::init_from_attributes::<GlesRenderer>(attrs)?;
