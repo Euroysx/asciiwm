@@ -253,8 +253,8 @@ WORDS = {
     'Light mode': 'الوضع الفاتح',
     'Dark mode': 'الوضع الداكن',
     'switch colours': 'تبديل الألوان',
-    'Light colours for the bar, dock, cards, menus and title bars. Your apps keep their own':
-        'ألوان فاتحة للشريط والرصيف والبطاقات والقوائم وأشرطة العناوين. تحتفظ تطبيقاتك بألوانها',
+    'Light colours for the bar, dock, cards, menus, title bars and terminals. Other apps keep their own':
+        'ألوان فاتحة للشريط والرصيف والبطاقات والقوائم وأشرطة العناوين والطرفيات. تحتفظ التطبيقات الأخرى بألوانها',
     'Fullscreen': 'ملء الشاشة',
     'Toggle fullscreen for the whole canvas': 'تبديل وضع ملء الشاشة لمساحة العمل بالكامل',
     'Fullscreen the window': 'عرض النافذة بملء الشاشة',

@@ -390,7 +390,7 @@ class Settings:
             head.append(self.name)
         head.append(self.button('light', self.other_light(), lambda: self.do(lambda: dl.set_light(not dl.light(True))),
                                 'light_mode', cls='quiet',
-                                tip='Light colours for the bar, dock, cards, menus and title bars. Your apps keep their own'))
+                                tip='Light colours for the bar, dock, cards, menus, title bars and terminals. Other apps keep their own'))
         tint.changed(self.show_light)
         self.show_light()
         head.append(self.button('language', lang.own(lang.SHORT[lang.now]), lambda: self.turn('system'), 'language', cls='quiet',
