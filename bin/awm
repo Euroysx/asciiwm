@@ -41,8 +41,9 @@
   awm bg         show the canvas background
   awm bg list    built-in presets and where they live
   awm bg motion on|off
-  awm bg rate 30|45               the most frames a second a moving background draws
-  awm bg battery on|off           draw less of it without the charger
+  awm bg rate auto|30|45          how often a moving background draws; auto decides by itself
+  awm bg brain [--watch]          what auto decides right now, and why
+  awm bg battery on|light|off     fewer frames without the charger; light lowers the detail too
   awm bg outputs | --output NAME set SCENE | motion live|slow|still | side EDGE | reset
   awm bg set eye|skull|ink|matrix|torii|peaks|knot|blackhole|whale|wheat|forest|swarm|city
                dragon|kraken|spider|dungeon|lighthouse|gears|harp|letters
@@ -730,6 +731,9 @@ def cmd_notices(argv):
     return 0
 
 
+BRAIN = {'fast': 'something moves fast', 'slow': 'slow movement', 'resting': 'the mouse is resting',
+         'window': 'the mouse is over a window', 'busy': 'other programs need the processor', 'battery': 'on battery',
+         'covered': 'windows cover it', 'tied': 'this scene needs every frame', 'fixed': 'fixed by you', 'still': 'nothing moves, nothing is drawn'}
 SHADERS = ()
 TRACKING = {'eye': 'awm-vermilion', 'skull': 'awm-skull', 'ink': 'awm-ink', 'matrix': 'awm-matrix',
             'torii': 'awm-torii', 'peaks': 'awm-peaks', 'knot': 'awm-knot',
@@ -1237,18 +1241,37 @@ def change_background(argv):
         dl.set_background_animation(args[1] == 'on')
         return 0
     if args[:1] == ['rate']:
-        if len(args) > 1 and not (args[1].isascii() and args[1].isdigit() and dl.set_scene_rate(int(args[1]))):
-            print('Usage: awm bg rate 30|45', file=sys.stderr)
+        word = '0' if args[1:] == ['auto'] else ''.join(args[1:])
+        if len(args) > 1 and not (args[1] != '0' and word.isascii() and word.isdigit() and dl.set_scene_rate(int(word))):
+            print('Usage: awm bg rate auto|30|45', file=sys.stderr)
             return 2
-        print(f'rate: {dl.scene_rate()} frames a second at most')
+        rate = dl.scene_rate()
+        print(f'rate: {rate} frames a second at most' if rate else 'rate: auto')
         return 0
+    if args[:1] == ['brain']:
+        if args[1:] not in ([], ['--watch']):
+            print('Usage: awm bg brain [--watch]', file=sys.stderr)
+            return 2
+        shown = None
+        try:
+            while True:
+                lines = [f"{name}: {b['rate']} frames a second, {BRAIN.get(b['why'], b['why'])} "
+                         f"(a frame takes {b['cost']} ms, processor {b['busy']}% busy)" for name, b in dl.scene_brain().items()]
+                if lines != shown:
+                    print('\n'.join(lines) or 'no moving background', flush=True)
+                shown = lines
+                if not args[1:]:
+                    return 0
+                time.sleep(.3)
+        except KeyboardInterrupt:
+            return 0
     if args[:1] == ['battery']:
-        if args[1:] not in ([], ['on'], ['off']):
-            print('Usage: awm bg battery on|off', file=sys.stderr)
+        if args[1:] not in ([], ['on'], ['light'], ['off']):
+            print('Usage: awm bg battery on|light|off', file=sys.stderr)
             return 2
         if args[1:]:
-            dl.set_pref('battery_saver', args[1] == 'on')
-        print('saves power on battery: ' + ('on' if dl.battery_saver() else 'off') + (', now' if dl.battery_saver() and dl.on_battery() else ''))
+            dl.set_pref('battery_saver', 'light' if args[1] == 'light' else args[1] == 'on')
+        print('saves power on battery: ' + ('light' if dl.battery_saver() == 'light' else 'on' if dl.battery_saver() else 'off') + (', now' if dl.battery_saver() and dl.on_battery() else ''))
         return 0
     if args and args[0] in ('outputs', '--output', 'cycle', 'next', 'prev'):
         outputs = (state() or {}).get('outputs') or []

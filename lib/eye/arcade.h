@@ -322,10 +322,10 @@ static bool rebound6(Point center, float radius, Point speed, float kick) {
     return true;
 }
 static void play6(float width, Point a, Point b) {
-    float dt = sat(coast * 4), was = table6.flip;
-    table6.flip = fmaxf(was * .82f, sat((a.y - b.y) * 62));
+    float dt = sat(coast * 4) * tempo, was = table6.flip;
+    table6.flip = fmaxf(was * after(.82f), sat((a.y - b.y) * 62 / tempo));
     for (int q = 0; q < 7; q++)
-        table6.flash[q] *= .90f;
+        table6.flash[q] *= after(.90f);
     if (!dt)
         return;
     for (int n = 11; n > 0; n--)

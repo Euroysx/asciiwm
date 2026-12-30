@@ -57,6 +57,7 @@ static const float tau = 6.283185307f;
 static Point tail[20];
 static float energy, tempo = 1;
 static float after(float keep) { return tempo == 1 ? keep : powf(keep, tempo); }
+static float ease(float part) { return tempo == 1 ? part : 1 - powf(1 - part, tempo); }
 static bool started;
 static float W, H, S;
 static bool track(float x, float y) {
@@ -67,7 +68,7 @@ static bool track(float x, float y) {
         started = true;
         return true;
     }
-    float near = 1 - after(.43f), lead = 1 - after(.47f), speed = separation(tail[0], p) * lead / (.53f * tempo);
+    float near = ease(.57f), lead = ease(.53f), speed = separation(tail[0], p) * lead / (.53f * tempo);
     bool dirty = false;
     for (int i = 0; i < 20; i++) {
         Point q = i ? tail[i - 1] : p;

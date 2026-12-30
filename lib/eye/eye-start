@@ -71,7 +71,7 @@ def reconcile():
     shared = dl.shared_scene()
     animate = dl.background_animation()
     detail = dl.scene_detail(), dl.scene_rate()
-    words = (b'B' if dl.battery_saver() and dl.on_battery() else b'M') + (b'C' if dl.solid() >= .8 else b'O')
+    words = ((b'L' if dl.battery_saver() == 'light' else b'B') if dl.battery_saver() and dl.on_battery() else b'M') + (b'C' if dl.solid() >= .8 else b'O')
     wanted = {}
     for name in names:
         profile = profiles.get(name, {})

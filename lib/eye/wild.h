@@ -118,16 +118,16 @@ static void whale(bool first) {
     }
     float dx = mx - spine0[0].x, dy = my - spine0[0].y, far = hypotf(dx, dy), rest = L * .13f;
     float want = far > rest ? fminf((far - rest) * .055f, L * .021f) : 0;
-    whale_v += (want - whale_v) * .09f;
+    whale_v += (want - whale_v) * ease(.09f);
     if (whale_v < .12f && want < .12f)
         whale_v = 0;
     alive |= whale_v > 0;
     float turnby = atan2f(dy, dx) - whale_a;
     turnby = atan2f(sinf(turnby), cosf(turnby));
-    float most = whale_v / (L * .115f);
-    whale_a += fmaxf(-most, fminf(most, turnby * .16f));
-    whale_t += whale_v / L * 11;
-    spine0[0] = P(spine0[0].x + cosf(whale_a) * whale_v, spine0[0].y + sinf(whale_a) * whale_v);
+    float most = whale_v * tempo / (L * .115f);
+    whale_a += fmaxf(-most, fminf(most, turnby * ease(.16f)));
+    whale_t += whale_v * tempo / L * 11;
+    spine0[0] = P(spine0[0].x + cosf(whale_a) * whale_v * tempo, spine0[0].y + sinf(whale_a) * whale_v * tempo);
     for (int k = 1; k < WN; k++) {
         float ax = spine0[k].x - spine0[k - 1].x, ay = spine0[k].y - spine0[k - 1].y, l = gap / fmaxf(hypotf(ax, ay), 1e-3f);
         if (k > 1 && whale_v > 0)
@@ -431,8 +431,8 @@ static void swarm(bool first) {
             ribbon[k] = P(gx1 - k * gap * .97f, gy1 + .075f * sinf(k * .16f));
     float dx = gx1 - ribbon[0].x, dy = gy1 - ribbon[0].y, r0 = hypotf(dx, dy);
     if (r0 > .035f || hypotf(fvx, fvy) > .0011f) {
-        fvx = (fvx + dx * .010f) * .935f - dy * .0022f, fvy = (fvy + dy * .010f) * .935f + dx * .0022f;
-        ribbon[0] = shift2(ribbon[0], fvx, fvy);
+        fvx = (fvx + dx * .010f * tempo) * after(.935f) - dy * .0022f * tempo, fvy = (fvy + dy * .010f * tempo) * after(.935f) + dx * .0022f * tempo;
+        ribbon[0] = shift2(ribbon[0], fvx * tempo, fvy * tempo);
         for (int k = 1; k < SR; k++) {
             float x = ribbon[k].x - ribbon[k - 1].x, y = ribbon[k].y - ribbon[k - 1].y, l = gap / fmaxf(hypotf(x, y), 1e-5f);
             ribbon[k] = P(ribbon[k - 1].x + x * l, ribbon[k - 1].y + y * l);
@@ -441,8 +441,8 @@ static void swarm(bool first) {
     } else
         fvx = fvy = 0;
     static float beat;
-    beat += .10f * coast * tempo + 1.6f * hypotf(fvx, fvy);
-    burst = fmaxf(burst * .955f, sat(hypotf(mx - lx, my - ly) / PH * 9 - .25f));
+    beat += (.10f * coast + 1.6f * hypotf(fvx, fvy)) * tempo;
+    burst = fmaxf(burst * after(.955f), sat(hypotf(mx - lx, my - ly) / PH * 9 / tempo - .25f));
     if (burst < .01f)
         burst = 0;
     alive |= burst > 0;
@@ -527,11 +527,11 @@ static void city(bool first) {
     static float gale = .18f;
     float push = fmaxf(-1, fminf(1, (mx - lx) / PW * 14));
     gale += (push - gale) * .10f * tempo * sat(coast * 3);
-    float u = wake(4).x / W - .5f, v0 = wake(4).y / H - .5f, most = 0;
+    float u = wake(4).x / W - .5f, v0 = wake(4).y / H - .5f, most = 0, fade = after(.988f);
     for (int j = 0, k = 0; j < GH; j++)
         for (int i = 0; i < GW; i++, k++) {
             float r = (sq((i + .5f) * CW - mx) + sq((j + .5f) * CH - my)) / sq(PH * .15f), on = r < 6 ? expf(-r) * 1.35f : 0;
-            awake[k] = fmaxf(awake[k] * .988f, fminf(on, 1));
+            awake[k] = fmaxf(awake[k] * fade, fminf(on, 1));
             if (awake[k] < .02f)
                 awake[k] = 0;
             if (awake[k] > on + .02f)

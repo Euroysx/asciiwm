@@ -671,8 +671,8 @@ static void knot(bool first) {
         rotate3(.5f, .42f);
     }
     float kx = (mx - lx) / PH, ky = (my - ly) / PH;
-    wx = fmaxf(-.26f, fminf(.26f, wx * .972f + kx * .42f)), wy = fmaxf(-.26f, fminf(.26f, wy * .972f + ky * .42f));
-    rotate3(wx, wy);
+    wx = fmaxf(-.26f, fminf(.26f, wx * after(.972f) + kx * .42f)), wy = fmaxf(-.26f, fminf(.26f, wy * after(.972f) + ky * .42f));
+    rotate3(wx * tempo, wy * tempo);
     alive |= fabsf(wx) + fabsf(wy) > .0012f;
     float *zb = field[0], *lum = field[1], *hue = field[2], *rim = field[3];
     memset(zb, 0, (size_t)GW * GH * 4);
