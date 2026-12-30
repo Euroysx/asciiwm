@@ -624,8 +624,8 @@ def scene_brain() -> dict:
     found = {}
     for path in sorted((Path(os.environ.get('XDG_RUNTIME_DIR') or '/nonexistent') / 'awm').glob('scene-*')):
         try:
-            rate, why, cost, speed, busy, waiting, detail = path.read_text().split()
-            found[path.name[6:]] = dict(rate=int(rate), why=why, cost=float(cost), speed=float(speed),
+            rate, why, cost, busy, waiting, detail = path.read_text().split()
+            found[path.name[6:]] = dict(rate=int(rate), why=why, cost=float(cost),
                                         busy=int(busy), waiting=int(waiting), detail=int(detail))
         except (OSError, ValueError):
             continue
