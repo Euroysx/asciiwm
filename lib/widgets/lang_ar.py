@@ -14,6 +14,7 @@ WORDS = {
     'Shared': 'مشترك',
     'All': 'الكل',
     'Animals': 'حيوانات',
+    'Machines': 'آلات',
     'Live': 'متحرك',
     'Slow': 'بطيء',
     'Still': 'ثابت',

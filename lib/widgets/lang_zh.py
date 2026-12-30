@@ -14,6 +14,7 @@ WORDS = {
     'Shared': '共享',
     'All': '全部',
     'Animals': '动物',
+    'Machines': '机械',
     'Live': '动态',
     'Slow': '慢速',
     'Still': '静止',
