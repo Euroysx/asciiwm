@@ -7,6 +7,7 @@
   awm keys       the effective binding table (markdown)
   awm sheet      open the keyboard sheet on the canvas
   awm guide      open the quick-start card
+  awm news       what the last updates brought
   awm apps       the app compatibility matrix
   awm restart    stop the canvas cleanly and start it again
   awm logs       follow the compositor journal
@@ -370,6 +371,16 @@ def open_window(token):
     r = sp.run([str(ROOT / 'asciiwm'), 'msg', 'action', 'exec', str(ROOT / 'launch'), token],
                capture_output=True, text=True, timeout=6, env=dict(env(), ASCIIWM_SOCKET=s))
     return 0 if r.returncode == 0 else 1
+
+
+def cmd_news():
+    sys.path[:0] = [str(ROOT / 'widgets')]
+    import news
+    if not socket():
+        print('canvas is not running; start AsciiWm first')
+        return 1
+    news.again()
+    return open_window('--welcome')
 
 
 def cmd_apps():
@@ -1915,6 +1926,7 @@ def main(argv):
              'notices': lambda: cmd_notices(sys.argv),
              'sheet': lambda: open_window('alt+slash'),
              'guide': lambda: open_window('--welcome'),
+             'news': cmd_news,
              'fit': lambda: cmd_fit(sys.argv),
              'center': lambda: cmd_center(sys.argv),
              'scratchpad': lambda: cmd_scratchpad(sys.argv),

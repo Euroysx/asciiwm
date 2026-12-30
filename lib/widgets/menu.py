@@ -149,6 +149,8 @@ def everything(st):
                            action=f'exec {commands} bg set {name}'))
     found.append(entry('setting', 'light', 'Dark mode' if dl.light(True) else 'Light mode', 'switch colours', '*',
                        'theme light dark bright', less=6, action=f'exec {commands} light toggle'))
+    found.append(entry('setting', 'news', "What's new", 'after updates', '*', 'news changelog version', less=6,
+                       action=f'exec {commands} news'))
     seen = set()
     for key, _scope, action in keysheet.read_bindings().get('keys', []):
         group, text = keysheet.describe(action)

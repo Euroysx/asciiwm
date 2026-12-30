@@ -1120,6 +1120,15 @@ class Bar:
 
         self.pulse.configure()
 
+    @staticmethod
+    def news():
+        """For those who took the guide out of the autostart."""
+        import news
+        now = news.version()
+        if news.take(now, claim=False):
+            start(ROOT / 'launch', '--welcome')
+        return False
+
     def spoken(self):
         """Another language: other widths, and texts made from parts."""
         self.fitted = None
@@ -1224,6 +1233,8 @@ class Bar:
         self.pulse.start()
         if not SECONDARY and any((ROOT / f).is_file() for f in ('.config-pending', '.file-icons-pending')):
             start(sys.executable, ROOT / 'widgets/icon_offer.py', 'gui')
+        if not SECONDARY:
+            GLib.timeout_add_seconds(8, self.news)
         self.prefs_file = Gio.File.new_for_path(str(dl.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.prefs_file.connect('changed', self.prefs_changed)
         tasks = (self.follow, self.poll, self.link_poll)

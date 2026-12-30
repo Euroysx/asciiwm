@@ -22,6 +22,7 @@ done
 if [[ ${AWM_PACKAGE_DEPLOY:-} != 1 ]]; then
   rm -f "$root/.package" "$root/.package-pending"
 fi
+if [[ -f $root/awmlib.py ]]; then : > "$root/.updated"; fi
 : > "$root/.asciiwm-install"
 chmod 700 "$root" "$root/profiles"
 

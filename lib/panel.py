@@ -3,6 +3,11 @@ import os, subprocess, gi, sys, signal
 from pathlib import Path
 sys.path[:0]=[str(Path(__file__).resolve().parent),str(Path(__file__).resolve().parent/'widgets')]
 launcher=str(Path(__file__).resolve().parent/'launch')
+if len(sys.argv)==1:
+    try:
+        import news
+        if news.instead(): sys.exit()
+    except (ImportError,OSError): pass
 signal.signal(signal.SIGCHLD,signal.SIG_IGN)
 os.environ.pop('AWM_NO_CASCADE',None)
 CHILD=dict(os.environ)

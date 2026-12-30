@@ -5,6 +5,8 @@ Unreleased
 
 Light mode: click the sun on the bar and the bar, dock, cards, menus and window title bars turn light. Click the moon to go back. It is also at the top of Settings, in Alt+D and in `awm light on|off`. Your apps and the background keep their own colours. You can hide the button in Settings → Bar.
 
+After an update, a small card tells you what is new, once. Open it again with `awm news` or by typing “new” in Alt+D.
+
 Older games that quit with “No available video device” can open again. SDL 3 games still try Wayland first.
 
 When you leave fullscreen with Alt+F, AsciiWm brings the game back into view if it would otherwise disappear offscreen.
