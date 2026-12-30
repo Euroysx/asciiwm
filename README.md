@@ -228,7 +228,7 @@ With multiple outputs, open Settings → Look. Click the connector name to switc
 
 In Settings → Look → Background, turn off Animate to stop animation and mouse tracking on all screens. Your ASCII scenes stay visible. Turn it back on to restore each screen’s saved speed. From a terminal, use `awm bg motion off` or `awm bg motion on`.
 
-For light colours, click the sun on the bar, or use `awm light on`. The bar, dock, cards, menus, title bars and terminals change at once, tmux too; other apps and the background keep theirs.
+For light colours, click the sun on the bar, or use `awm light on`. AsciiWm and your terminals change at once, tmux too. When AsciiWm is your login session, GTK, Qt and KDE apps, browsers and websites follow as well; some need to be reopened. Everything goes back when you switch it off or log out.
 
 Use the names from `awm bg outputs`. The bar’s background button cycles its own screen. `awm bg cycle` follows the active screen when several are connected. `awm bg set` changes the shared default. Per-monitor scenes use the built-in ASCII backgrounds; custom images and shaders are shared.
 

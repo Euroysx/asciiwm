@@ -254,8 +254,8 @@ WORDS = {
     'Light mode': 'Светлая тема',
     'Dark mode': 'Тёмная тема',
     'switch colours': 'сменить цвета',
-    'Light colours for the bar, dock, cards, menus, title bars and terminals. Other apps keep their own':
-        'Светлые цвета для панели, дока, карточек, меню, заголовков окон и терминалов. Другие приложения сохраняют свои цвета',
+    'Light colours for AsciiWm, your terminals and every app that can follow':
+        'Светлые цвета для AsciiWm, ваших терминалов и всех приложений, которые это умеют',
     'Fullscreen': 'Во весь экран',
     'Toggle fullscreen for the whole canvas': 'Развернуть весь холст на полный экран или вернуть обратно',
     'Fullscreen the window': 'Окно на весь экран',

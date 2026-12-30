@@ -49,6 +49,7 @@ if command -v systemd-run >/dev/null && systemctl --user show-environment >/dev/
     --property=Wants=xdg-desktop-autostart.target --property=Before=xdg-desktop-autostart.target \
     --setenv=AWM_ROOT="$root" --setenv=PATH="$root:$PATH" --setenv=XCURSOR_PATH="$icons" -- "${run[@]}" 9>&- 7>&- &
   wait $!; status=$?
+  /usr/bin/python3 "$root/widgets/apps.py" leave
   systemctl --user is-active --quiet "$unit" && systemctl --user stop "$unit"
   systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE
   exit "$status"
@@ -64,4 +65,5 @@ child=$!
 trap 'kill "$child"' TERM HUP INT
 wait "$child"; status=$?
 wait "$child" 2>/dev/null
+/usr/bin/python3 "$root/widgets/apps.py" leave
 exit "$status"
