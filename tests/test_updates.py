@@ -119,7 +119,8 @@ class Updates(unittest.TestCase):
                      'shrine.jpg', 'titan.jpg', 'wave.jpg', 'phoenix.jpg', 'hourglass.jpg',
                      'hollow.jpg', 'thunder.jpg', 'clash.jpg', 'angler.jpg',
                      'shark.jpg', 'python.jpg', 'scorpion.jpg', 'crocodile.jpg', 'eagle.jpg', 'manta.jpg', 'tiger.jpg',
-                     'centipede.jpg', 'hummingbird.jpg', 'cuttlefish.jpg', 'turtle.jpg', 'horse.jpg'):
+                     'centipede.jpg', 'hummingbird.jpg', 'cuttlefish.jpg', 'turtle.jpg', 'horse.jpg',
+                     'jet.jpg', 'helicopter.jpg', 'driftcar.jpg', 'submarine.jpg', 'mechspider.jpg'):
             (folder / name).touch()
         renderer = self.root / 'eye-render'
         renderer.touch(mode=0o755)
@@ -138,7 +139,8 @@ class Updates(unittest.TestCase):
                            'shrine', 'titan', 'wave', 'phoenix', 'hourglass',
                            'hollow', 'thunder', 'clash', 'angler',
                            'shark', 'python', 'scorpion', 'crocodile', 'eagle', 'manta', 'tiger',
-                           'centipede', 'hummingbird', 'cuttlefish', 'turtle', 'horse'):
+                           'centipede', 'hummingbird', 'cuttlefish', 'turtle', 'horse',
+                           'jet', 'helicopter', 'driftcar', 'submarine', 'mechspider'):
                 self.assertEqual(bg(['awm', 'bg', 'cycle']), 0)
                 self.assertIn(preset + '.jpg', self.config.read_text())
             self.assertEqual(dispatch.call_count, 68)

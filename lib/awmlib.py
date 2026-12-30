@@ -549,11 +549,17 @@ BACKDROPS = {
     'cuttlefish': ('awm-cuttlefish', '#b48cff'),
     'turtle': ('awm-turtle', '#8fd07a'),
     'horse': ('awm-horse', '#b9c8e8'),
+    'jet': ('awm-jet', '#ff9a4d'),
+    'helicopter': ('awm-helicopter', '#ffe39a'),
+    'driftcar': ('awm-driftcar', '#ff4f5e'),
+    'submarine': ('awm-submarine', '#4fd0c8'),
+    'mechspider': ('awm-mechspider', '#ff3b30'),
 }
 SCENE_GROUPS = {
     'animals': ('Animals', ('whale', 'swarm', 'spider', 'owl', 'koi', 'fox', 'jelly', 'angler', 'shark', 'python',
                             'scorpion', 'crocodile', 'eagle', 'manta', 'tiger', 'centipede', 'hummingbird',
                             'cuttlefish', 'turtle', 'horse')),
+    'machines': ('Machines', ('gears', 'train', 'highway', 'jet', 'helicopter', 'driftcar', 'submarine', 'mechspider')),
 }
 STILL_ACCENT = '#86e0d1'
 
