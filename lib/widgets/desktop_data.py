@@ -46,9 +46,10 @@ def controls():
 def change(key, mute=None):
     if key in ('speaker', 'mic') and isinstance(mute, bool):
         return cmd('wpctl', 'set-mute', MIC if key == 'mic' else SINK, str(int(mute))) is not None
-    if key in ('louder', 'quieter'):
-        return cmd('wpctl', 'set-volume', '-l', '1.0', SINK,
-                   '5%+' if key == 'louder' else '5%-') is not None
+    if key in ('louder', 'quieter', 'mic-louder', 'mic-quieter'):
+        target = MIC if key.startswith('mic-') else SINK
+        step = '5%+' if key.endswith('louder') else '5%-'
+        return cmd('wpctl', 'set-volume', '-l', '1.0', target, step) is not None
     if key in ('brighter', 'dimmer'):
         old = backlight()
         if old is not None:

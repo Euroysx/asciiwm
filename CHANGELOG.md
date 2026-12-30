@@ -1,5 +1,20 @@
 # Changelog
 
+1.10.0
+------
+
+Fifteen new backgrounds, 78 in all. Animals: centipede, hummingbird, cuttlefish, turtle and horse. Machines: jet, helicopter, drift car, submarine and spider robot. Magic: living metal, a pawn with the shadow of a king, a diamond, a katana and a paper crane. Move the mouse to steer them, and shake it to see what else they do. Settings → Look sorts all backgrounds into groups.
+
+In Settings → Look, turn on Auto-change to cycle through the built-in backgrounds every 1, 5, 10, 15, 30 or 60 minutes. Turn it off to keep the current scene.
+
+Moving backgrounds use less of the processor. They slow down only when the PC cannot keep up, or on battery. Turn off *Save on battery* in Settings → Look to keep full speed without the charger.
+
+Settings opens in the center with more room on each page. Drag the title to move it. Close and reopen it to center it again. Click GitHub to open the AsciiWm repository.
+
+Hover over a bar icon to see its hint in an ASCII frame. Scroll over the microphone to adjust its level without unmuting it. Scroll over the sun or moon to change screen brightness, or click to switch themes.
+
+If you use AsciiWm's login screen, run `awm login update` once after updating, so it knows the new backgrounds.
+
 1.9.5
 -----
 

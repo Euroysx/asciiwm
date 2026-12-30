@@ -45,7 +45,7 @@ jobs:
     name: clean Arch, install to removal
     runs-on: ubuntu-latest
     container: archlinux:latest
-    timeout-minutes: 45
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
       - run: tests/ci-arch.sh

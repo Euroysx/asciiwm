@@ -42,6 +42,7 @@ canvas.connect(sock)
 answers = canvas.makefile()
 loop = GLib.MainLoop()
 workers = {}
+rotation = dl.BackgroundRotation()
 told = {}
 
 
@@ -78,6 +79,14 @@ def reconcile():
         scene = profile.get('scene', shared)
         if scene and dl.connector(name):
             wanted[name] = (scene, dl.scene_motion(profile, animate), detail)
+    scenes = {name if 'scene' in profiles.get(name, {}) else None: spec[0]
+              for name, spec in wanted.items()}
+    for target, scene in rotation.due(scenes, time.monotonic()).items():
+        output = ['--output', target] if target else []
+        try:
+            Gio.Subprocess.new([str(root / 'awm'), 'bg', *output, 'set', scene], Gio.SubprocessFlags.STDOUT_SILENCE)
+        except GLib.Error as exc:
+            print(f'Background: {exc}', flush=True)
     for name, (worker, current) in list(workers.items()):
         if wanted.get(name) != current or worker.poll() is not None:
             stop(name)
@@ -96,7 +105,7 @@ def reconcile():
 
 
 def changed(watch, file, other, event):
-    if any(f and f.get_basename() in ('monitors.json', 'config.toml', 'scene-detail', 'scene-rate', 'background-motion') for f in (file, other)):
+    if any(f and f.get_basename() in ('monitors.json', 'config.toml', 'scene-detail', 'scene-rate', 'background-motion', 'background-rotation') for f in (file, other)):
         reconcile()
 
 

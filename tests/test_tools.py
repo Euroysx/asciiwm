@@ -91,6 +91,23 @@ class Stored(unittest.TestCase):
 
 
 class Tools(unittest.TestCase):
+    def test_brightness_wheel_limits(self):
+        for key, level, target in (('brighter', 98, 100), ('dimmer', 7, 5)):
+            with mock.patch.object(dd, 'backlight', return_value=level), mock.patch.object(dd, 'cmd') as cmd:
+                self.assertTrue(dd.change(key))
+                cmd.assert_called_once_with('brightnessctl', '-c', 'backlight', 'set', f'{target}%')
+        with mock.patch.object(dd, 'backlight', return_value=None), mock.patch.object(dd, 'cmd') as cmd:
+            self.assertFalse(dd.change('brighter'))
+            cmd.assert_not_called()
+
+    def test_volume_steps_keep_input_and_output_separate(self):
+        with mock.patch.object(dd, 'cmd', return_value='') as cmd:
+            for prefix, device in (('', dd.SINK), ('mic-', dd.MIC)):
+                for key, step in (('louder', '5%+'), ('quieter', '5%-')):
+                    self.assertTrue(dd.change(prefix + key))
+                    cmd.assert_called_once_with('wpctl', 'set-volume', '-l', '1.0', device, step)
+                    cmd.reset_mock()
+
     def test_desktop_and_windows_programs_cannot_be_ended(self):
         for comm, argv in (('main', ['C:\\Program Files\\MT5\\terminal64.exe']), ('metaeditor64.ex', ['x']),
                            ('asciiwm', ['asciiwm']), ('Hyprland', ['Hyprland']), ('wineserver', ['wineserver'])):

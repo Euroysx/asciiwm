@@ -1070,6 +1070,57 @@ def monitor_set(name, key, value=None):
         write_json(root() / 'monitors.json', profiles)
 
 
+ROTATION_MINUTES = (1, 5, 10, 15, 30, 60)
+
+
+def rotation_settings():
+    data = read_json(root() / 'background-rotation', {})
+    if not isinstance(data, dict):
+        return False, 5
+    minutes = data.get('minutes', 5)
+    if type(minutes) is not int or minutes not in ROTATION_MINUTES:
+        return False, 5
+    return data.get('enabled') is True, minutes
+
+
+def set_rotation(enabled=None, step=0):
+    active, minutes = rotation_settings()
+    index = ROTATION_MINUTES.index(minutes) + step
+    write_json(root() / 'background-rotation', {
+        'enabled': active if enabled is None else enabled,
+        'minutes': ROTATION_MINUTES[max(0, min(index, len(ROTATION_MINUTES) - 1))],
+    })
+
+
+class BackgroundRotation:
+    def __init__(self):
+        self.timers = {}
+
+    def due(self, scenes, now):
+        enabled, minutes = rotation_settings()
+        if not enabled:
+            self.timers.clear()
+            return {}
+        timers, changes = {}, {}
+        for target, scene in scenes.items():
+            if scene not in BACKDROPS:
+                continue
+            timer = self.timers.get(target)
+            if timer and timer[:2] == (scene, minutes):
+                if now < timer[2]:
+                    timers[target] = timer
+                    continue
+                names = list(BACKDROPS)
+                start = names.index(scene)
+                for name in names[start + 1:] + names[:start]:
+                    if (root() / 'backgrounds' / f'{name}.jpg').is_file():
+                        changes[target] = name
+                        break
+            timers[target] = (scene, minutes, now + minutes * 60)
+        self.timers = timers
+        return changes
+
+
 def background_animation() -> bool:
     return read_json(root() / 'background-motion', True) is not False
 
