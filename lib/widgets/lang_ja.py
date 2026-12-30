@@ -243,6 +243,8 @@ WORDS = {
     'Click the sun on the bar': 'バーの太陽をクリック',
     'Games and videos': 'ゲームと動画',
     'Older games and VLC open again': '古いゲームとVLCが再び開きます',
+    'Login screen': 'ログイン画面',
+    'F4 there changes the background': 'そこでF4を押すと背景が変わります',
     'Fullscreen canvas': 'キャンバスを全画面に',
     'Alt+F11 when AsciiWm runs in a window': 'Alt+F11(AsciiWmをウィンドウで使うとき)',
     'Hover to see the original': 'ポインターを重ねると元のアイコン',

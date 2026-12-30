@@ -243,6 +243,8 @@ WORDS = {
     'Click the sun on the bar': '点击状态栏上的太阳',
     'Games and videos': '游戏和视频',
     'Older games and VLC open again': '旧游戏和 VLC 又能打开了',
+    'Login screen': '登录界面',
+    'F4 there changes the background': '在那里按 F4 可更换背景',
     'Fullscreen canvas': '全屏画布',
     'Alt+F11 when AsciiWm runs in a window': 'Alt+F11(AsciiWm 在窗口中运行时)',
     'Hover to see the original': '悬停查看原图标',
