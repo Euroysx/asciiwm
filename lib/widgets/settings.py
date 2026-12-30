@@ -65,7 +65,7 @@ SLEEPS = (0, 2, 5, 10, 30)
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
 CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
-WIDTH, THUMB = 396, (36, 22)
+WIDTH, THUMB = 396, (50, 31)
 
 TITLES = 'The characters in title bars glow where the mouse is, like the status bar'
 PAGES = {'look': 'Look', 'mouse': 'Mouse', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
@@ -441,13 +441,36 @@ class Settings:
         if key == 'system' and not self.health.get_text():
             self.check()
 
+    def show_group(self, key, keep=True):
+        while child := self.scenes.get_first_child():
+            self.scenes.remove(child)
+        names, columns, size = self.thumbs, 10, (28, 18)
+        if key in dl.SCENE_GROUPS:
+            names, columns, size = dl.SCENE_GROUPS[key][1], 6, THUMB
+        for i, name in enumerate(n for n in names if n in self.thumbs):
+            tile = self.thumbs[name]
+            tile.set_hexpand(True)
+            tile.get_child().set_size_request(*size)
+            self.scenes.attach(tile, i % columns, i // columns, 1, 1)
+        for name in ('all', *dl.SCENE_GROUPS):
+            b = self.controls['group-' + name]
+            (b.add_css_class if name == key else b.remove_css_class)('lit')
+        self.touch(.2)
+        if keep:
+            self.do(lambda: dl.set_pref('scene_group', key))
+
     def page_look(self):
         self.scene = label('', 'dim')
         self.section('Background', self.scene, Gtk.Box(hexpand=True),
                      self.switch('animate-background', 'Animate', dl.set_background_animation,
-                                 'Turn off animation and mouse tracking on all screens without changing the scene'))
+                                 'Turn off animation and mouse tracking on all screens without changing the scene'),
+                     self.switch('battery-saver', 'Save on battery', lambda on: dl.set_pref('battery_saver', on),
+                                 'Moving backgrounds use less power without the charger'))
         self.output_controls('look')
-        thumbs = []
+        groups = {'all': 'All', **{key: text for key, (text, _) in dl.SCENE_GROUPS.items()}}
+        self.even([self.button('group-' + key, text, lambda k=key: self.show_group(k), cls='tab')
+                   for key, text in groups.items()], 6)
+        self.thumbs = {}
         self.pictures = {}
         for name in dl.BACKDROPS:
             path = ROOT / 'backgrounds' / f'{name}.jpg'
@@ -461,8 +484,11 @@ class Settings:
             b.connect('clicked', lambda *_, n=name: self.background(n))
             self.controls['bg-' + name] = b
             self.pictures[path] = pic
-            thumbs.append(b)
-        self.even(thumbs, 8, 2)
+            self.thumbs[name] = b
+        self.scenes = Gtk.Grid(row_spacing=2, column_homogeneous=True)
+        self.body.append(self.scenes)
+        group = dl.prefs().get('scene_group')
+        self.show_group(group if group in groups else 'all', False)
         self.section('App windows', Gtk.Box(hexpand=True),
                      self.switch('file-icons', 'ASCII files', lambda on: run(AWM, 'icons', 'on' if on else 'off'),
                                  'File and folder icons for this user. Reopen your file manager if needed.'))
@@ -833,6 +859,7 @@ class Settings:
         animate = dl.background_animation()
         if self.syncing:
             dl.show_switch(self.controls['animate-background'], animate)
+            dl.show_switch(self.controls['battery-saver'], bool(dl.battery_saver()))
         motion.set_sensitive(bool(self.output) and animate)
         motion.get_child().set_text(lang.own(dl.scene_motion(profile, animate).capitalize()))
         self.controls['output-reset'].set_sensitive(bool(profile))

@@ -32,23 +32,27 @@ try:
 except BlockingIOError:
     raise SystemExit(0)
 
-os.environ['GDK_BACKEND'] = 'wayland'
-import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('Gdk', '4.0')
-from gi.repository import Gdk, Gio, GLib, Gtk
+import json
+import socket
+from gi.repository import Gio, GLib
 
-Gtk.init()
-display = Gdk.Display.get_default()
-if not display:
-    raise SystemExit('Background: no display')
-monitors = display.get_monitors()
+canvas = socket.socket(socket.AF_UNIX)
+canvas.settimeout(4)
+canvas.connect(sock)
+answers = canvas.makefile()
 loop = GLib.MainLoop()
 workers = {}
+told = {}
+
+
+def screens():
+    canvas.sendall(b'"State"\n')
+    return [out['name'] for out in json.loads(answers.readline())['Ok']['State']['outputs']]
 
 
 def stop(name):
     worker, _ = workers.pop(name)
+    told.pop(name, None)
     worker.stdin.close()
     try:
         worker.wait(timeout=0.5)
@@ -58,13 +62,18 @@ def stop(name):
 
 
 def reconcile():
+    try:
+        names = screens()
+    except (OSError, ValueError, KeyError, TypeError):
+        loop.quit()
+        return False
     profiles = dl.monitor_profiles()
     shared = dl.shared_scene()
     animate = dl.background_animation()
-    detail = dl.scene_detail()
+    detail = dl.scene_detail(), dl.scene_rate()
+    words = ((b'L' if dl.battery_saver() == 'light' else b'B') if dl.battery_saver() and dl.on_battery() else b'M')
     wanted = {}
-    for monitor in monitors:
-        name = monitor.get_connector()
+    for name in names:
         profile = profiles.get(name, {})
         scene = profile.get('scene', shared)
         if scene and dl.connector(name):
@@ -76,22 +85,27 @@ def reconcile():
         if name not in workers:
             asset = root / 'backgrounds' / (spec[0] + '.jpg')
             workers[name] = (subprocess.Popen([root / 'eye-render', asset, name, spec[1]], stdin=subprocess.PIPE), spec)
+        if told.get(name) != words:
+            told[name] = words
+            try:
+                workers[name][0].stdin.write(words)
+                workers[name][0].stdin.flush()
+            except OSError:
+                told.pop(name)
     return True
 
 
 def changed(watch, file, other, event):
-    if any(f and f.get_basename() in ('monitors.json', 'config.toml', 'scene-detail', 'background-motion') for f in (file, other)):
+    if any(f and f.get_basename() in ('monitors.json', 'config.toml', 'scene-detail', 'scene-rate', 'background-motion') for f in (file, other)):
         reconcile()
 
 
 watch = Gio.File.new_for_path(str(root)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
 watch.connect('changed', changed)
-monitors.connect('items-changed', lambda *_: reconcile())
-display.connect('closed', lambda *_: loop.quit())
-GLib.timeout_add_seconds(3, reconcile)
+GLib.timeout_add_seconds(2, reconcile)
 try:
-    reconcile()
-    loop.run()
+    if reconcile():
+        loop.run()
 finally:
     for name in list(workers):
         stop(name)

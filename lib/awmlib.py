@@ -546,6 +546,36 @@ BACKDROPS = {
     'eagle': ('awm-eagle', '#ffcf87'),
     'manta': ('awm-manta', '#5fe0e8'),
     'tiger': ('awm-tiger', '#ff8a3a'),
+    'centipede': ('awm-centipede', '#ff6a4a'),
+    'hummingbird': ('awm-hummingbird', '#3fe0a0'),
+    'cuttlefish': ('awm-cuttlefish', '#b48cff'),
+    'turtle': ('awm-turtle', '#8fd07a'),
+    'horse': ('awm-horse', '#b9c8e8'),
+    'jet': ('awm-jet', '#ff9a4d'),
+    'helicopter': ('awm-helicopter', '#ffe39a'),
+    'driftcar': ('awm-driftcar', '#ff4f5e'),
+    'submarine': ('awm-submarine', '#4fd0c8'),
+    'mechspider': ('awm-mechspider', '#ff3b30'),
+    'ferro': ('awm-ferro', '#9fb4d8'),
+    'pawn': ('awm-pawn', '#ffc27a'),
+    'diamond': ('awm-diamond', '#9fe8ff'),
+    'katana': ('awm-katana', '#ff5a6a'),
+    'crane': ('awm-crane', '#ffe9c8'),
+}
+SCENE_GROUPS = {
+    'animals': ('Animals', ('whale', 'swarm', 'spider', 'owl', 'koi', 'fox', 'jelly', 'angler', 'shark', 'python',
+                            'scorpion', 'crocodile', 'eagle', 'manta', 'tiger', 'centipede', 'hummingbird',
+                            'cuttlefish', 'turtle', 'horse')),
+    'machines': ('Machines', ('gears', 'train', 'highway', 'jet', 'helicopter', 'driftcar', 'submarine', 'mechspider')),
+    'magic': ('Magic', ('plasma', 'hourglass', 'ferro', 'pawn', 'diamond', 'katana', 'crane')),
+    'legends': ('Legends', ('skull', 'dragon', 'kraken', 'dungeon', 'kaiju', 'phoenix')),
+    'anime': ('Anime', ('castle', 'shrine', 'titan', 'hollow', 'thunder', 'clash')),
+    'nature': ('Nature', ('peaks', 'wheat', 'forest', 'sakura', 'tornado', 'bamboo', 'dandelion', 'frost', 'bloom',
+                          'wave')),
+    'space': ('Cosmos', ('blackhole', 'ufo', 'astronaut')),
+    'places': ('Landmarks', ('torii', 'city', 'lighthouse', 'pyramids')),
+    'fun': ('Fun', ('harp', 'fireworks', 'puppet', 'snowglobe', 'carousel', 'pinball', 'vinyl')),
+    'art': ('Art', ('eye', 'ink', 'matrix', 'knot', 'letters', 'silk', 'kaleido')),
 }
 STILL_ACCENT = '#86e0d1'
 
@@ -670,6 +700,58 @@ def set_scene_detail(word: str) -> bool:
     fresh.write_text(word + '\n')
     fresh.replace(root() / 'scene-detail')
     return True
+
+
+RATES = (30, 45)
+
+
+def scene_rate() -> int:
+    """How many times a second a moving background is drawn; 0 lets it decide by itself."""
+    try:
+        rate = int((root() / 'scene-rate').read_text())
+    except (OSError, ValueError):
+        return 0
+    return rate if rate in RATES else 0
+
+
+def scene_brain() -> dict:
+    """What each moving background decided last, and what it knew."""
+    found = {}
+    for path in sorted((Path(os.environ.get('XDG_RUNTIME_DIR') or '/nonexistent') / 'awm').glob('scene-*')):
+        try:
+            rate, why, cost, busy, waiting, detail = path.read_text().split()
+            found[path.name[6:]] = dict(rate=int(rate), why=why, cost=float(cost),
+                                        busy=int(busy), waiting=int(waiting), detail=int(detail))
+        except (OSError, ValueError):
+            continue
+    return found
+
+
+def set_scene_rate(rate: int) -> bool:
+    if rate and rate not in RATES:
+        return False
+    fresh = root() / '.scene-rate.new'
+    fresh.write_text(f'{rate}\n')
+    fresh.replace(root() / 'scene-rate')
+    return True
+
+
+def battery_saver() -> bool | str:
+    """May moving backgrounds take it easy without the charger? 'light' lowers the detail too."""
+    value = prefs().get('battery_saver', True)
+    return value if value == 'light' else value is not False
+
+
+def on_battery(supplies: Path | None = None) -> bool:
+    supplies = supplies or Path(os.environ.get('AWM_POWER_SUPPLY') or '/sys/class/power_supply')
+
+    def read(path):
+        try:
+            return path.read_text().strip()
+        except OSError:
+            return ''
+    return any(read(p / 'status') == 'Discharging' for p in supplies.glob('*')
+               if read(p / 'type') == 'Battery' and read(p / 'scope') != 'Device')
 
 
 def shell_colors() -> Path:

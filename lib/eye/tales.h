@@ -59,7 +59,7 @@ static void ufo(bool first) {
     for (int n = 0; n < COWS; n++) {
         float rest = farm_y(cow[n].x) - size * .53f, side = cow[n].x - ux;
         if (cow[n].gone > 0) {
-            if (coast > 0 && (cow[n].gone += coast) > 60 && fabsf(side) > .35f)
+            if (coast > 0 && (cow[n].gone += coast * tempo) > 60 && fabsf(side) > .35f)
                 cow[n].gone = 0, cow[n].y = rest, cow[n].a = cow[n].v = 0;
             continue;
         }
@@ -382,13 +382,13 @@ static void astronaut(bool first) {
     if (first)
         ax = mx - PH * .06f, ay = my + PH * .10f, avx = avy = spin1 = 0, ang = -.30f;
     float dx = mx - ax, dy = my + PH * .06f - ay, far = hypotf(dx, dy), pull = far > PH * .10f ? .0042f * (far - PH * .10f) / far : 0;
-    avx = (avx + dx * pull) * .945f, avy = (avy + dy * pull) * .945f;
-    spin1 = (spin1 + (avx * .00022f) - .0011f * sinf(ang + .30f)) * .965f;
+    avx = (avx + dx * pull * tempo) * after(.945f), avy = (avy + dy * pull * tempo) * after(.945f);
+    spin1 = (spin1 + (avx * .00022f) * tempo - .0011f * sinf(ang + .30f) * tempo) * after(.965f);
     if (hypotf(avx, avy) < .06f && fabsf(spin1) < .00035f && fabsf(sinf((ang + .30f) * .5f)) < .02f)
         avx = avy = spin1 = 0;
     else
         alive = true;
-    ax += avx, ay += avy, ang += spin1;
+    ax += avx * tempo, ay += avy * tempo, ang += spin1 * tempo;
     const float s = PH * .064f, swing = fmaxf(-1, fminf(1, avx * .06f)), lift = fmaxf(-1, fminf(1, avy * .06f)), wave = .30f * sinf(flow * 9);
     V3 X = {cosf(ang), sinf(ang), 0}, Y = {-sinf(ang), cosf(ang), 0}, Z = {0, 0, 1}, c0 = {ax, ay, 0};
 #define JOINT(a, b, d) add3(add3(add3(c0, X, s * (a)), Y, s * (b)), Z, s * (d))
@@ -478,13 +478,13 @@ static void tornado(bool first) {
     float moved = 0;
     for (int k = 23; k >= 0; k--) {
         float want = k == 23 ? goal : rope[k + 1] + .012f * sinf(k * .5f + flow * 4), was = rope[k];
-        rope[k] += (want - rope[k]) * (k == 23 ? .16f : .52f);
+        rope[k] += (want - rope[k]) * ease(k == 23 ? .16f : .52f);
         moved = fmaxf(moved, fabsf(rope[k] - was));
     }
-    tz += (near - tz) * .08f;
-    alive |= moved > .0004f || fabsf(near - tz) > .004f;
-    bolt0 = bolt0 * .80f;
-    if (hypotf(mx - lx, my - ly) / PH > .055f && bolt0 < .05f)
+    tz += (near - tz) * ease(.08f);
+    alive |= moved > .0004f * tempo || fabsf(near - tz) > .004f;
+    bolt0 = bolt0 * after(.80f);
+    if (hypotf(mx - lx, my - ly) / PH > .055f * tempo && bolt0 < .05f)
         bolt0 = 1 + rand1((uint32_t)(flow * 999));
     if (bolt0 < .02f)
         bolt0 = 0;
@@ -584,7 +584,7 @@ static void fireworks(bool first) {
         if (s->age < bloom)
             s->age += 1.15f, alive = true;
         else
-            s->age += sat(coast * 3) * 1.1f;
+            s->age += sat(coast * 3) * 1.1f * tempo;
         float age = s->age, fade = age < bloom ? 1 : sat(1 - (age - bloom) / 76), c1[3], c2[3];
         tint(s->hue, c1), tint(s->hue + (s->kind == 1 ? .5f : .12f), c2);
         for (int z = 0; z < 3; z++)
@@ -874,12 +874,12 @@ static void train(bool first) {
         }
     }
     float goal = mx / PH - 1.24f * h, want = fmaxf(-.022f, fminf(.022f, (goal - tx1) * .060f));
-    tv += (want - tv) * .07f;
+    tv += (want - tv) * ease(.07f);
     if (fabsf(goal - tx1) < .003f && fabsf(tv) < .0005f)
         tv = 0;
     else
         alive = true;
-    tx1 += tv, roll += tv / h / .27f, owed += fabsf(tv) * 34 + (tv != 0) * .05f;
+    tx1 += tv * tempo, roll += tv * tempo / h / .27f, owed += (fabsf(tv) * 34 + (tv != 0) * .05f) * tempo;
     if (tv == 0 && owed < 1)
         owed = 0;
     while (owed >= 1) {
@@ -894,7 +894,7 @@ static void train(bool first) {
         if (p->age > 95)
             continue;
         if (!first && (tv != 0 || coast > 0))
-            p->age += 1, p->x += p->vx, p->y += p->vy, p->vx = p->vx * .95f - .00006f, p->vy *= .960f;
+            p->age += tempo, p->x += p->vx * tempo, p->y += p->vy * tempo, p->vx = p->vx * after(.95f) - .00006f * tempo, p->vy *= after(.960f);
         float R = p->size * (1 + p->age * .036f), a = sat(p->age * .3f + .3f) * sat(1 - p->age / 95) * .85f;
         for (int j = MAX(0, (int)((p->y - R) * PH / CH)); j <= MIN(GH - 1, (int)((p->y + R) * PH / CH)); j++)
             for (int i = MAX(0, (int)((p->x - R) * PH / CW)); i <= MIN(GW - 1, (int)((p->x + R) * PH / CW)); i++) {
