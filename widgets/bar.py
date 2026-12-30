@@ -1235,6 +1235,8 @@ class Bar:
             start(sys.executable, ROOT / 'widgets/icon_offer.py', 'gui')
         if not SECONDARY:
             GLib.timeout_add_seconds(8, self.news)
+            import terminals
+            self.terminals = terminals.follow()
         self.prefs_file = Gio.File.new_for_path(str(dl.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.prefs_file.connect('changed', self.prefs_changed)
         tasks = (self.follow, self.poll, self.link_poll)
