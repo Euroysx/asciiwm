@@ -63,6 +63,54 @@ class Stored(unittest.TestCase):
         dl.set_pref('bar_hide', [])
         self.assertNotIn('fullscreen', dl.bar_hidden())
 
+    def test_every_part_of_the_bar_has_one_home(self):
+        homes = [name for names in dl.BAR_HOMES for name in names]
+        self.assertEqual(len(homes), len(set(homes)))
+        self.assertEqual(set(homes), (set(dl.BAR_PARTS) | set(dl.BAR_FIXED)) - {'date'})
+        self.assertEqual(len(dl.BAR_HOMES), len(dl.BAR_PLACES))
+        self.assertEqual(len(dl.BAR_HOMES), len(dl.BAR_FLOORS))
+
+    def test_tools_go_where_they_are_put(self):
+        homes = [list(names) for names in dl.BAR_HOMES]
+        self.assertEqual(dl.bar_layout(), homes)
+        dl.set_bar_layout(dl.bar_moved(dl.bar_layout(), 'notes', 4, 'clock'))
+        got = dl.bar_layout()
+        self.assertNotIn('notes', got[1])
+        self.assertEqual(got[4][got[4].index('notes') + 1], 'clock')
+        dl.set_bar_layout(dl.bar_moved(got, 'power', 0))
+        self.assertEqual(dl.bar_layout()[0], ['zoom', 'radar', 'power'])
+        self.assertEqual(sorted(n for names in dl.bar_layout() for n in names), sorted(n for names in homes for n in names))
+        dl.set_bar_layout(homes)
+        self.assertIsNone(dl.prefs()['bar_layout'])
+        self.assertEqual(homes, dl.bar_layout())
+
+    def test_one_step_crosses_groups_and_skips_what_is_hidden(self):
+        places = [['a', 'b'], [], ['c', 'x', 'd'], ['e'], []]
+        self.assertEqual(dl.bar_step(places, 'a', 1), [['b', 'a'], [], ['c', 'x', 'd'], ['e'], []])
+        self.assertEqual(dl.bar_step(places, 'b', 1), [['a'], ['b'], ['c', 'x', 'd'], ['e'], []])
+        self.assertEqual(dl.bar_step(places, 'c', 1, {'x'}), [['a', 'b'], [], ['x', 'd', 'c'], ['e'], []])
+        self.assertEqual(dl.bar_step(places, 'd', 1), [['a', 'b'], [], ['c', 'x'], ['d', 'e'], []])
+        self.assertEqual(dl.bar_step(places, 'c', -1), [['a', 'b'], ['c'], ['x', 'd'], ['e'], []])
+        self.assertEqual(dl.bar_step(places, 'a', -1), places)
+        for name in 'abcde':
+            for by in (-1, 1):
+                self.assertEqual(sorted(n for row in dl.bar_step(places, name, by) for n in row), list('abcdex'))
+
+    def test_a_layout_from_another_version_or_a_damaged_one_loses_nothing(self):
+        homes = [list(names) for names in dl.BAR_HOMES]
+        for bad in ('x', 3, [], [[]], [1, 2, 3, 4, 5], {'a': 1}):
+            self.assertEqual(dl.bar_layout(bad), homes)
+        old = [[n for n in names if n not in ('ocr', 'gpu')] for names in homes]
+        old[0].append('notes')
+        old[1].remove('notes')
+        old[3] += ['gone', 'zoom', 7, 'wifi']
+        got = dl.bar_layout(old)
+        self.assertEqual(got[1][got[1].index('clipboard') + 1], 'ocr')
+        self.assertEqual(got[4][got[4].index('stats') + 1], 'gpu')
+        self.assertEqual(got[0], ['zoom', 'radar', 'notes'])
+        self.assertEqual(sorted(n for names in got for n in names), sorted(n for names in homes for n in names))
+        self.assertEqual(dl.bar_layout([[], [], [], [], []])[0], ['zoom', 'radar'])
+
     def test_damaged_files_fall_back(self):
         for text in ('[]', 'nope', '{"bar_hide": "x"}'):
             dl.prefs_path().write_text(text)

@@ -1016,6 +1016,63 @@ BAR_GROUPS = {
 }
 BAR_PARTS = {name: text for group in BAR_GROUPS.values() for name, text in group.items()}
 
+BAR_FIXED = {'zoom': 'Zoom', 'clock': 'Clock', 'settings': 'Settings'}
+BAR_PLACES = ('Far left', 'Left', 'Middle', 'Right', 'Far right')
+BAR_FLOORS = ('Top', 'Upper', 'Middle', 'Lower', 'Bottom')
+BAR_HOMES = (
+    ('zoom', 'radar'),
+    ('launcher', 'picker', 'snip', 'record', 'clipboard', 'ocr', 'colors', 'notes', 'calc', 'theme', 'zen', 'fullscreen'),
+    ('title', 'apps'),
+    ('tray', 'weather', 'speed', 'wifi', 'bluetooth', 'awake', 'updates'),
+    ('media', 'stats', 'gpu', 'volume', 'mic', 'brightness', 'battery', 'background', 'clock', 'settings', 'power'),
+)
+
+
+def bar_layout(kept=None) -> list:
+    kept = prefs().get('bar_layout') if kept is None else kept
+    if not isinstance(kept, list) or len(kept) != len(BAR_HOMES) or not all(isinstance(names, list) for names in kept):
+        return [list(names) for names in BAR_HOMES]
+    known, seen, places = {name for names in BAR_HOMES for name in names}, set(), []
+    for names in kept:
+        places.append([])
+        for name in names:
+            if isinstance(name, str) and name in known and name not in seen:
+                seen.add(name)
+                places[-1].append(name)
+    for home, names in enumerate(BAR_HOMES):
+        for n, name in enumerate(names):
+            if name in seen:
+                continue
+            before = next((other for other in reversed(names[:n]) if other in seen), None)
+            place = next((p for p in places if before in p), places[home])
+            place.insert(place.index(before) + 1 if before else 0, name)
+            seen.add(name)
+    return places
+
+
+def bar_moved(places, name, place, before=None) -> list:
+    places = [[other for other in names if other != name] for names in places]
+    row = places[place]
+    row.insert(row.index(before) if before in row else len(row), name)
+    return places
+
+
+def bar_step(places, name, by, skip=()) -> list:
+    shown = [[other for other in names if other not in skip or other == name] for names in places]
+    place = next(n for n, names in enumerate(shown) if name in names)
+    row, at = shown[place], shown[place].index(name)
+    if 0 <= at + by < len(row):
+        rest = [other for other in row if other != name]
+        return bar_moved(places, name, place, rest[at + by] if at + by < len(rest) else None)
+    if not 0 <= place + by < len(places):
+        return places
+    return bar_moved(places, name, place + by, shown[place + by][0] if by > 0 and shown[place + by] else None)
+
+
+def set_bar_layout(places) -> None:
+    set_pref('bar_layout', None if [tuple(names) for names in places] == list(BAR_HOMES) else places)
+
+
 BAR_FEW = {'launcher', 'snip', 'apps', 'tray', 'volume', 'battery', 'wifi', 'date', 'power'}
 
 
