@@ -23,6 +23,10 @@ from urllib.request import Request, urlopen
 
 LIMIT = 512 * 1024
 STAMP = re.compile(r'\[(\d{1,4}):([0-5]?\d)(?:[.:](\d{1,3}))?\]')
+WORD = re.compile(r'<(\d{1,4}):([0-5]?\d)(?:[.:](\d{1,3}))?>')
+EXTRA = re.compile(r'\b(?:feat|ft|featuring|with|remaster(?:ed)?|official|lyrics?|explicit|hd|4k)\b', re.I)
+MUSIC = '♪'
+LEAD, SHORT_GAP = 100, 3000
 OFFSET = re.compile(r'\[offset:\s*([+-]?\d{1,8})\]', re.I)
 
 
@@ -31,6 +35,23 @@ class Lyrics:
     times: tuple = ()  # integer milliseconds
     lines: tuple = ()
     plain: str = ''
+    words: tuple = ()
+
+    def scene(self, position, offset=0):
+        if position is None or not self.times:
+            return None
+        now = position * 1000 + offset
+        i = bisect_right(self.times, now + LEAD) - 1
+        if i < 0:
+            return None
+        end = self.times[i+1] if i + 1 < len(self.times) else None
+        if not self.lines[i] and i and self.lines[i-1] and end is not None and end - self.times[i] < SHORT_GAP:
+            i -= 1
+        following = next((line for line in self.lines[i+1:] if line), '')
+        if not self.lines[i] and not following:
+            return None
+        return dict(line=self.lines[i] or MUSIC, next=following, start=self.times[i], end=end,
+                    words=self.words[i] if self.words else ())
 
     def at(self, position, offset=0):
         if position is None:
@@ -42,8 +63,101 @@ class Lyrics:
 EMPTY = Lyrics()
 
 
+def sung(words, now):
+    """How many characters are sung by now, with a fraction inside the current word."""
+    i = bisect_right(words, now, key=lambda word: word[0]) - 1
+    if i < 0:
+        return 0.
+    start, first = words[i]
+    if i + 1 == len(words):
+        return float(first)
+    end, last = words[i+1]
+    return first + (last - first) * min(1., (now - start) / max(1, min(end - start, 900)))
+
+
+def milliseconds(stamp):
+    return (int(stamp[1])*60 + int(stamp[2]))*1000 + int((stamp[3] or '').ljust(3, '0'))
+
+
+def word_cues(line):
+    found = list(WORD.finditer(line))
+    if not found:
+        return line, ()
+    out, cues = line[:found[0].start()].lstrip(), []
+    for n, stamp in enumerate(found):
+        cues.append((milliseconds(stamp), len(out)))
+        piece = line[stamp.end():found[n+1].start() if n + 1 < len(found) else len(line)]
+        out += piece.lstrip() if not out or out.endswith(' ') else piece
+    out = out.rstrip()
+    cues = [(ms, min(at, len(out))) for ms, at in cues]
+    if cues[-1][1] < len(out):
+        cues.append((cues[-1][0] + 500, len(out)))
+    return out, tuple(cues)
+
+
+def scalar(value):
+    value = value.strip()
+    if value[:1] == "'" and value[-1:] == "'" and len(value) > 1:
+        return value[1:-1].replace("''", "'")
+    if value[:1] == '"':
+        try:
+            return json.loads(value)
+        except ValueError:
+            return ''
+    return value
+
+
+def parse_words(text):
+    """The word timing in LRCLIB's lyricsfile. Only its own fixed layout, not YAML in general."""
+    rows, inside, word = [], False, None
+    for raw in text[:LIMIT].replace('\0', '').splitlines():
+        if not raw.startswith((' ', '-')):
+            inside = raw.rstrip() == 'lines:'
+            continue
+        if not inside:
+            continue
+        key, _, value = raw.strip().removeprefix('- ').partition(':')
+        if raw.startswith('- '):
+            rows.append(dict(words=[]))
+            word = None
+        if not rows:
+            continue
+        if raw.startswith('  - text:'):
+            word = [None, scalar(value)]
+            rows[-1]['words'].append(word)
+        elif key in ('start_ms', 'end_ms') and value.strip().isdigit():
+            if raw.startswith('    '):
+                if word and key == 'start_ms':
+                    word[0] = int(value)
+            else:
+                rows[-1][key] = int(value)
+    times, lines, words = [], [], []
+    for n, row in enumerate(rows):
+        start, found = row.get('start_ms'), row['words']
+        if start is None or not found or any(ms is None for ms, _ in found):
+            return EMPTY
+        line, cues = '', []
+        for ms, part in found:
+            cues.append((max(ms, cues[-1][0] if cues else 0), len(line)))
+            line += part
+        end = max(row.get('end_ms', 0), cues[-1][0] + 200)
+        line = line.rstrip()
+        cues = [(ms, min(at, len(line))) for ms, at in cues] + [(end, len(line))]
+        if times and start < times[-1]:
+            return EMPTY
+        times.append(start)
+        lines.append(line)
+        words.append(tuple(cues))
+        after = rows[n+1].get('start_ms') if n + 1 < len(rows) else None
+        if after is None or after - end > 5000:
+            times.append(end + 1200)
+            lines.append('')
+            words.append(())
+    return Lyrics(tuple(times), tuple(lines), words=tuple(words))
+
+
 def parse_lrc(text):
-    cues, plain, advance, expanded = {}, [], 0, 0
+    cues, plain, advance, expanded, timing = {}, [], 0, 0, {}
     for line in text.lstrip('\ufeff').replace('\0', '').splitlines():
         line = line.strip()
         tag = OFFSET.fullmatch(line)
@@ -52,11 +166,13 @@ def parse_lrc(text):
             continue
         times, end = [], 0
         while (stamp := STAMP.match(line, end)):
-            times.append((int(stamp[1])*60 + int(stamp[2]))*1000 + int((stamp[3] or '').ljust(3, '0')))
+            times.append(milliseconds(stamp))
             end = stamp.end()
         if not times and not line.startswith('['):
             plain.append(line)
-        words = line[end:].strip()
+        words, marks = word_cues(line[end:].strip())
+        if len(times) == 1 and marks:
+            timing[times[0]] = marks
         # A long line with thousands of stamps must not balloon on the bus.
         expanded += len(times) * (len(words.encode('utf-8')) + 16)
         if expanded > LIMIT:
@@ -69,7 +185,9 @@ def parse_lrc(text):
     if not cues:
         return Lyrics(plain='\n'.join(plain).strip())
     times = sorted(cues)
-    return Lyrics(tuple(t - advance for t in times), tuple(' / '.join(cues[t]) for t in times))
+    words = tuple(tuple((ms - advance, at) for ms, at in timing.get(t, ())) if len(cues[t]) == 1 else () for t in times)
+    return Lyrics(tuple(t - advance for t in times), tuple(' / '.join(cues[t]) for t in times),
+                  words=words if any(words) else ())
 
 
 def sidecar(url):
@@ -110,16 +228,57 @@ def local_lyrics(meta):
 
 
 def query_for(pair, player):
-    # No web page titles, filenames, radio stations or fuzzy searches. Require
-    # all four tags for LRCLIB's exact-match endpoint, never send xesam:url.
-    if re.search('browser|firefox|chrom|brave|opera|vivaldi|edge|plasma-browser', pair[0], re.I):
-        return None
     tags = player.title, player.artist, text(player.meta.get('xesam:album'))
-    if not 1 <= player.length <= 86400:
+    web = re.search('browser|firefox|chrom|brave|opera|vivaldi|edge|plasma-browser', pair[0], re.I)
+    if not 1 <= player.length <= 86400 or web and not tags[2]:
         return None
-    if any(not s or len(s) > 256 or re.search(r'[/\\]|www\.|(?:file|https?):|^unknown\b', s, re.I) for s in tags):
+    if any(not s and n < 2 or len(s) > 256 or re.search(r'[/\\]|www\.|(?:file|https?):|^unknown\b', s, re.I) for n, s in enumerate(tags)):
         return None
     return (*tags, round(player.length))
+
+
+def plainer(title):
+    short = re.sub(r'[(\[]([^)\]]*)[)\]]', lambda m: '' if EXTRA.search(m[1]) else m[0], title)
+    head, *rest = short.split(' - ')
+    short = ' - '.join([head, *(part for part in rest if not EXTRA.search(part))])
+    return re.sub(r'\s+(?:feat|ft|featuring)\b\.?.*', '', short, flags=re.I).strip() or title
+
+
+def squash(value):
+    return re.sub(r'[\W_]+', '', text(value).casefold())
+
+
+def lead_artist(artist):
+    return re.split(r',|;|\s+(?:feat|ft|featuring)\b\.?|\s+[x×&]\s+', artist, maxsplit=1, flags=re.I)[0].strip() or artist
+
+
+def ask(path, limit, **fields):
+    request = Request(f'https://lrclib.net/api/{path}?' + urlencode(fields), headers={
+        'User-Agent': 'AsciiWm/1 (https://github.com/Euroysx/asciiwm)', 'Accept': 'application/json'})
+    with urlopen(request, timeout=5) as response:
+        data = response.read(limit + 1)
+    return json.loads(data) if len(data) <= limit else None
+
+
+def read_answer(obj):
+    if not isinstance(obj, dict) or obj.get('instrumental'):
+        return EMPTY
+    synced, plain, timed = (obj.get(key) for key in ('syncedLyrics', 'plainLyrics', 'lyricsfile'))
+    if obj.get('hasWordSync') and isinstance(timed, str):
+        lyrics = parse_words(timed)
+        if lyrics.times:
+            return lyrics
+    lyrics = parse_lrc(synced) if isinstance(synced, str) else EMPTY
+    if not lyrics.times and isinstance(plain, str):
+        return Lyrics(plain=plain.replace('\0', '').strip())
+    return lyrics
+
+
+def near(obj, duration, room=2):
+    try:
+        return math.isclose(float(obj.get('duration')), duration, abs_tol=room)
+    except (TypeError, ValueError):
+        return False
 
 
 def retry_after(header):
@@ -166,26 +325,46 @@ class Provider:
 
     @staticmethod
     def fetch(title, artist, album, duration):
-        fields = dict(track_name=title, artist_name=artist, album_name=album, duration=duration)
-        request = Request('https://lrclib.net/api/get?' + urlencode(fields), headers={
-            'User-Agent': 'AsciiWm/1.8.1 (https://github.com/Euroysx/asciiwm)', 'Accept': 'application/json'})
-        with urlopen(request, timeout=4) as response:
-            data = response.read(LIMIT + 1)
-        if len(data) > LIMIT:
-            return EMPTY
-        obj = json.loads(data)
-        if not isinstance(obj, dict) or obj.get('instrumental'):
-            return EMPTY
-        for key, expected in [('trackName', title), ('artistName', artist), ('albumName', album)]:
-            if text(obj.get(key)).casefold() != expected.casefold():
-                return EMPTY
-        if not math.isclose(float(obj.get('duration')), duration, abs_tol=2):
-            return EMPTY
-        synced, plain = obj.get('syncedLyrics'), obj.get('plainLyrics')
-        lyrics = parse_lrc(synced) if isinstance(synced, str) else EMPTY
-        if not lyrics.times and isinstance(plain, str):
-            return Lyrics(plain=plain.replace('\0', '').strip())
-        return lyrics
+        exact = EMPTY
+        if album:
+            try:
+                obj = ask('get', LIMIT, track_name=title, artist_name=artist, album_name=album, duration=duration)
+            except HTTPError as error:
+                if error.code != 404:
+                    raise
+                error.close()
+                obj = None
+            if (isinstance(obj, dict) and near(obj, duration)
+                    and all(squash(obj.get(key)) == squash(want) for key, want in
+                            (('trackName', title), ('artistName', artist), ('albumName', album)))):
+                if obj.get('instrumental'):
+                    return EMPTY
+                exact = read_answer(obj)
+                if exact.words:
+                    return exact
+        lead, name = lead_artist(artist), plainer(title)
+        try:
+            found = ask('search', 8*LIMIT, track_name=name, artist_name=lead)
+        except (OSError, HTTPException, ValueError):
+            if exact != EMPTY:
+                return exact
+            raise
+        best, score = exact, (0, 0, 0)
+        for obj in found if isinstance(found, list) else ():
+            if not isinstance(obj, dict) or obj.get('instrumental') or not near(obj, duration):
+                continue
+            theirs = text(obj.get('trackName'))
+            if squash(plainer(theirs)) != squash(name) or squash(lead) not in squash(obj.get('artistName')):
+                continue
+            rank = (2 if obj.get('hasWordSync') else 1 if obj.get('syncedLyrics') else 0,
+                    squash(theirs) == squash(title), -abs(float(obj['duration']) - duration))
+            if best != EMPTY and rank <= score or exact.times and rank[0] < 2:
+                continue
+            lyrics = read_answer(obj)
+            if lyrics == EMPTY or exact.times and not lyrics.words:
+                continue
+            best, score = lyrics, rank
+        return best
 
 
 PROVIDER = Provider()
@@ -492,7 +671,13 @@ class Tracker:
         options = sorted(self.players, key=lambda item: (not item[0].lower().startswith('spotify'), item))
         self.callback(dict(player=pair, players=options,
                            status=p.status, title=p.title, artist=p.artist, length=p.length, position=pos or 0.0,
-                           previous=previous, line=line, next=following, plain=self.lyrics.plain))
+                           previous=previous, line=line, next=following, plain=self.lyrics.plain,
+                           scene=self.lyrics.scene(pos, self.offset)))
+
+    def lyric_time(self):
+        p = self.players.get(choose(self.players, self.manual))
+        pos = p.position(time.monotonic()) if p else None
+        return None if pos is None else pos * 1000 + self.offset
 
     def _load(self, token, pair, p):
         meta = p.meta
@@ -540,15 +725,17 @@ class Tracker:
                 self.waiting.add(sender)
             else:
                 self._share(sender)
-        elif member == 'Answer' and kind == '(saxass)' and args[0] == self.topic and args.get_size() <= 2*LIMIT:
-            _, times, lines, plain = args.unpack()
-            if len(times) == len(lines):
-                self.answer = Lyrics(tuple(times), tuple(lines), plain)
+        elif member == 'Answer' and kind == '(saxasss)' and args[0] == self.topic and args.get_size() <= 2*LIMIT:
+            _, times, lines, plain, words = args.unpack()
+            words = tuple(tuple(map(tuple, line)) for line in json.loads(words))
+            if len(times) == len(lines) and len(words) in (0, len(lines)):
+                self.answer = Lyrics(tuple(times), tuple(lines), plain, words)
                 self._loaded(self.token, self.answer)
 
     def _share(self, dest):
         lyrics = self.answer
-        self._signal('Answer', '(saxass)', (self.topic, lyrics.times, lyrics.lines, lyrics.plain), dest)
+        self._signal('Answer', '(saxasss)', (self.topic, lyrics.times, lyrics.lines, lyrics.plain,
+                                           json.dumps(lyrics.words)), dest)
 
     def _online(self, token, query):
         if token is not self.token:

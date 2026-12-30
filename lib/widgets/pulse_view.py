@@ -3,11 +3,12 @@ import ctypes as ct
 import math
 import time
 
+import cairo
 from gi.repository import Gtk, Pango, PangoCairo, GLib
 import awmlib as dl
 from kit import cairo_rgba
 from pulse_pcm import PCM
-from pulse_track import Tracker
+from pulse_track import MUSIC, Tracker, sung
 
 
 SILENT = (0.,) * 16
@@ -25,7 +26,8 @@ class Pulse(Gtk.DrawingArea):
         self.options, self.state, self.layouts = {}, {}, {}
         self.active = self.stopped = self.over = False
         self.target = self.bands = SILENT
-        self.current = self.old = ''
+        self.current = self.old = ('', None)
+        self.loud, self.beat, self.reached = False, 0, None
         self.last = self.changed = self.attack = self.hit = self.sampled = 0.
         self.punch = 0.
         self.ticking = self.pending = 0
@@ -109,8 +111,32 @@ class Pulse(Gtk.DrawingArea):
         if visible:
             self.caption()
             if stamp(state.get('position')) != stamp(previous.get('position')) or any(
-                    previous.get(k) != state.get(k) for k in ('title', 'artist', 'status', 'line')):
+                    previous.get(k) != state.get(k) for k in ('title', 'artist', 'status', 'scene')):
                 self.queue_draw()
+            if self.singing():
+                if self.reduced:
+                    self.queue_draw()
+                elif not self.beat:
+                    self.beat = GLib.timeout_add(66, self.sing)
+
+    def singing(self):
+        line, scene = self.current
+        if not scene or self.stopped or line == MUSIC or self.state.get('status') != 'Playing' or not self.get_mapped():
+            return False
+        wide = self.get_width()
+        return bool(scene['words']) or self.layout(line, 13, None).get_pixel_size()[0] > wide - 2*self.padding(wide) - 6
+
+    def sing(self):
+        if self.singing() and not self.reduced:
+            line, scene = self.current
+            now = self.tracker.lyric_time() or 0
+            reached = line, round(sung(scene['words'], now) * 3) if scene['words'] else now // 100
+            if reached != self.reached and not self.ticking:
+                self.reached = reached
+                self.queue_draw()
+            return True
+        self.beat = 0
+        return False
 
     def hover(self, over):
         self.over = over
@@ -120,7 +146,8 @@ class Pulse(Gtk.DrawingArea):
     def caption(self):
         s = self.state
         title = s.get('title') or s.get('artist') or ''
-        line = (not self.over and s.get('line')) or title
+        scene = None if self.over else s.get('scene')
+        line = (scene['line'], scene) if scene else (title, None)
         if line != self.current:
             self.old, self.current = self.current, line
             self.changed = time.monotonic()
@@ -158,7 +185,8 @@ class Pulse(Gtk.DrawingArea):
             self.hit = 0.
         self.punch = self.hit * max(0., 1. - age/.245)**2 if full else 0.
         moving = bool(max(self.bands) or self.hit)
-        if self.send:
+        if self.send and (moving or self.loud):
+            self.loud = moving
             skin = self.bar.skin
             gain = 1. if full else .48
             if not self.active or now-self.sampled > .15 or not moving:
@@ -172,9 +200,73 @@ class Pulse(Gtk.DrawingArea):
             return False
         return True
 
-    def write(self, cr, text, color, size, mid, wide, y, opacity=1.):
-        if not text or opacity <= 0:
+    def verse(self, cr, line, mid, wide, y, opacity):
+        words, scene = line
+        if not scene:
+            self.write(cr, words, self.bar.colors['text'], 13, mid, wide, y, opacity)
             return
+        if not words or opacity <= 0:
+            return
+        layout = self.layout(words, 13, None)
+        long, high = layout.get_pixel_size()
+        now = self.tracker.lyric_time()
+        cues, start, end = scene['words'], scene['start'], scene['end']
+        now = start if now is None else now
+        edge, rtl = long, False
+        if cues:
+            at = sung(cues, now)
+            if self.reduced:
+                at = next((n for _, n in cues if n >= at), at)
+            whole = min(int(at), len(words))
+            here = layout.index_to_pos(len(words[:whole].encode()))
+            rtl = here.width < 0
+            edge = (here.x + here.width * (at - whole)) / Pango.SCALE
+            if whole == len(words):
+                edge = 0 if rtl else long
+        slide = 0
+        if long > wide:
+            aim = edge if cues else long * max(0., min(1., ((now - start) / max(1500, min((end or start + 4000) - start, 9000)) - .1) / .75))
+            slide = max(0., min(long - wide, aim - wide * (.5 if cues else aim / long)))
+            if self.reduced:
+                slide = min(long - wide, round(slide / wide * 2) * wide / 2)
+        x, top = mid - min(long, wide)/2 - slide, round(y - high/2)
+        left, right = mid - wide/2, mid + wide/2
+        cr.save()
+        cr.rectangle(left, top - 2, wide, high + 4)
+        cr.clip()
+        cr.push_group()
+
+        def ink(color, strength):
+            cr.set_source_rgba(*cairo_rgba(color, strength))
+            cr.move_to(x, top)
+            PangoCairo.show_layout(cr, layout)
+        if cues:
+            ink(self.bar.colors['text'], .55)
+            cr.save()
+            cr.rectangle(x + edge if rtl else x, top - 2, max(0, long - edge if rtl else edge), high + 4)
+            cr.clip()
+            cr.set_operator(cairo.OPERATOR_SOURCE)
+            cr.set_source_rgba(0, 0, 0, 0)
+            cr.paint()
+            cr.set_operator(cairo.OPERATOR_OVER)
+            ink(self.bar.accent, 1)
+            cr.restore()
+        else:
+            ink(self.bar.colors['text'], 1)
+        cr.pop_group_to_source()
+        if long > wide:
+            fade = cairo.LinearGradient(left, 0, right, 0)
+            soft = 14 / wide
+            fade.add_color_stop_rgba(0, 0, 0, 0, opacity if slide < 1 else 0)
+            fade.add_color_stop_rgba(soft, 0, 0, 0, opacity)
+            fade.add_color_stop_rgba(1 - soft, 0, 0, 0, opacity)
+            fade.add_color_stop_rgba(1, 0, 0, 0, opacity if slide > long - wide - 1 else 0)
+            cr.mask(fade)
+        else:
+            cr.paint_with_alpha(opacity)
+        cr.restore()
+
+    def layout(self, text, size, wide):
         key = text, size, wide
         if key not in self.layouts:
             if len(self.layouts) >= 10:
@@ -184,18 +276,24 @@ class Pulse(Gtk.DrawingArea):
             font = Pango.FontDescription.from_string('DejaVu Sans Mono Bold')
             font.set_absolute_size(size * Pango.SCALE)
             layout.set_font_description(font)
-            layout.set_ellipsize(Pango.EllipsizeMode.END)
-            layout.set_width(int(wide * Pango.SCALE))
-            layout.set_alignment(Pango.Alignment.CENTER)
+            if wide:
+                layout.set_ellipsize(Pango.EllipsizeMode.END)
+                layout.set_width(int(wide * Pango.SCALE))
+                layout.set_alignment(Pango.Alignment.CENTER)
             self.layouts[key] = layout
-        layout = self.layouts[key]
+        return self.layouts[key]
+
+    def write(self, cr, text, color, size, mid, wide, y, opacity=1.):
+        if not text or opacity <= 0:
+            return
+        layout = self.layout(text, size, wide)
         cr.set_source_rgba(*cairo_rgba(color, opacity))
         cr.move_to(round(mid - wide/2), round(y - layout.get_pixel_size()[1]/2))
         PangoCairo.show_layout(cr, layout)
 
     @staticmethod
     def padding(width):
-        return 70 if width > 250 else 24
+        return 44 if width > 250 else 14
 
     def draw(self, _area, cr, w, h):
         if not self.options:
@@ -205,14 +303,18 @@ class Pulse(Gtk.DrawingArea):
         if self.tall:
             return
         wide = max(1, w - 2*self.padding(w) - 6)
-        label = s.get('title') if s.get('line') and not self.over else s.get('artist')
+        scene = self.current[1]
+        label = s.get('artist')
         elapsed = stamp(s.get('position')) if s.get('position') is not None else ''
         if self.over and s.get('length'):
             elapsed += ' / ' + stamp(s['length'])
         detail = '  /  '.join(filter(None, [label, elapsed]))
-        self.write(cr, detail.upper(), accent, 10, w/2, wide, middle-8)
+        if scene:
+            self.write(cr, scene['next'], ink, 10, w/2, wide, middle+9, .5)
+        else:
+            self.write(cr, detail.upper(), accent, 10, w/2, wide, middle-8)
         t = 1. if self.reduced else min(1., (time.monotonic() - self.changed)/(.12 if self.over else .18))
         t = 1 - (1-t)**3
-        y = middle + (6 if detail else 0)
-        self.write(cr, self.old, ink, 13, w/2, wide, y-5*t, 1-t)
-        self.write(cr, self.current, ink, 13, w/2, wide, y+5*(1-t), t)
+        y = middle + (-6 if scene else 6 if detail else 0)
+        self.verse(cr, self.old, w/2, wide, y-7*t, 1-t)
+        self.verse(cr, self.current, w/2, wide, y+7*(1-t), t)
