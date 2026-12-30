@@ -15,6 +15,9 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import GLib, Gtk  # noqa: E402
 
+import awmlib as dl  # noqa: E402
+import tint  # noqa: E402
+
 ISLAND, QUIET, BUTTON, GAUGE, BOX, FRAME, CLOCK, PANEL, SLIDER, SWITCH, WORD, RULE, CHECK, RING, DATE, LYRICS = range(16)
 LIT, FLAT, OFF, PICTURE, HELD = 1, 2, 4, 8, 16  # flags of a panel's BUTTON
 WARN = '#ff838b'
@@ -28,7 +31,7 @@ class Item(ct.Structure):
 
 
 def rgb(text):
-    return int(text.lstrip('#')[:6], 16)
+    return int(dl.shade('#' + text.lstrip('#')[:6])[1:], 16)
 
 
 def load(path):
@@ -105,7 +108,8 @@ STROKES = {
     'description': '3,2 10,2 14,6 14,15 3,15 3,2;10,2 10,6 14,6;6,9 11,9;6,12 10,12',
     'close': '3,3 14,14;3,14 14,3',
 }
-STROKES['clear_day'] = STROKES['brightness_6']
+STROKES['clear_day'] = STROKES['light_mode'] = STROKES['brightness_6']
+STROKES['dark_mode'] = STROKES['bedtime']
 
 
 def draw_symbol(cr, name, width, height):
@@ -154,6 +158,7 @@ def symbol(font, name, size=16):
 def css(p, accent):
     return f"""
 window {{ background: transparent; }}
+popover contents {{ background: {p['bg']}; color: {p['text']}; border: 1px solid {p['line']}; }}
 .island {{ background: alpha({p['bg']}, .90); border: 1px solid alpha({p['line']}, .75);
           border-radius: 21px; padding: 3px 6px; min-height: 34px; }}
 .island label {{ color: {p['text']}; font-family: 'Google Sans Flex','Inter','Noto Sans',sans-serif; }}
@@ -278,6 +283,9 @@ class Skin(Gtk.DrawingArea):
         self.origin = lambda: (0, 0)
         self.pointer = Pointer(sock, self.wake) if sock else Near()
         self.set_draw_func(self.draw)
+        self.chosen = ()
+        tint.skins.add(self)
+        tint.watch()
         if sock:
             self.pointer.start()
 
@@ -288,8 +296,14 @@ class Skin(Gtk.DrawingArea):
             self.touch()
 
     def colours(self, *values):
+        self.chosen = values
         self.lib.strip_colours((ct.c_uint32 * 6)(*map(rgb, values)))
         self.queue_draw()
+
+    def recolour(self):
+        if self.chosen:
+            self.colours(*self.chosen)
+        self.touch()
 
     def touch(self, seconds=0):
         """Something changed place or value, and may go on changing for a moment."""
@@ -483,7 +497,7 @@ class Sheet(Skin):
 
     def __init__(self, lib, root, colours, word=None, sock=None):
         super().__init__(lib, sock, self.layout_items, 1/40)
-        self.root, self.word, self.accent, self.ink = root, word, colours[0], rgb(colours[1])
+        self.root, self.word, self.accent, self.ink = root, word, colours[0], colours[1]
         self.looked, self.later = 0, 0
         self.colours(*colours)
         self.connect('realize', lambda *_: self.get_frame_clock().connect('after-paint', self.painted))
@@ -493,7 +507,7 @@ class Sheet(Skin):
         if self.word and getattr(self.word[0], 'dots', True):
             ok, b = self.word[0].compute_bounds(area)
             if ok:
-                found.append(Item(WORD, 0, b.get_x(), b.get_y(), b.get_width(), b.get_height(), 0, self.ink,
+                found.append(Item(WORD, 0, b.get_x(), b.get_y(), b.get_width(), b.get_height(), 0, rgb(self.ink),
                                   self.word[1].encode()[:8]))
         return found
 
@@ -533,7 +547,7 @@ class Picture(Gtk.DrawingArea):
 
     def __init__(self, lib, ground):
         super().__init__(hexpand=True, vexpand=True)
-        self.lib, self.ground = lib, tuple(int(ground.lstrip('#')[i:i+2], 16)/255 for i in (0, 2, 4))
+        self.lib, self.ground = lib, tuple(v / 255 for v in rgb(ground).to_bytes(3, 'big'))
         self.source = self.small = self.drawn = self.near = None
         self.set_draw_func(self.draw)
         move = Gtk.EventControllerMotion()

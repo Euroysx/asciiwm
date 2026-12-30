@@ -237,6 +237,11 @@ WORDS = {
     'Pan the canvas': 'キャンバスを移動',
     'Focus the window under the drag': 'ドラッグした方向のウィンドウをフォーカス',
     'Focus and centre what is under the pointer': 'ポインターの下のウィンドウをフォーカスして中央に表示',
+    'Light mode': 'ライトモード',
+    'Dark mode': 'ダークモード',
+    'switch colours': '配色を切り替え',
+    'Light colours for the bar, dock, cards, menus and title bars. Your apps keep their own':
+        'バー、ドック、カード、メニュー、タイトルバーを明るい配色にします。アプリの配色は変わりません',
     'Fullscreen': '全画面',
     'Toggle fullscreen for the whole canvas': 'キャンバス全体の全画面表示を切り替え',
     'Fullscreen the window': 'ウィンドウを全画面表示',

@@ -237,6 +237,11 @@ WORDS = {
     'Pan the canvas': 'تحريك اللوحة',
     'Focus the window under the drag': 'تنشيط النافذة التي يبدأ عليها السحب',
     'Focus and centre what is under the pointer': 'تنشيط ما تحت المؤشر وتوسيطه',
+    'Light mode': 'الوضع الفاتح',
+    'Dark mode': 'الوضع الداكن',
+    'switch colours': 'تبديل الألوان',
+    'Light colours for the bar, dock, cards, menus and title bars. Your apps keep their own':
+        'ألوان فاتحة للشريط والرصيف والبطاقات والقوائم وأشرطة العناوين. تحتفظ تطبيقاتك بألوانها',
     'Fullscreen': 'ملء الشاشة',
     'Toggle fullscreen for the whole canvas': 'تبديل وضع ملء الشاشة لمساحة العمل بالكامل',
     'Fullscreen the window': 'عرض النافذة بملء الشاشة',

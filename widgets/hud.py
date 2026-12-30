@@ -23,10 +23,11 @@ sys.path[:0] = [str(ROOT), str(ROOT / 'widgets')]
 import awmlib  # noqa: E402
 import chars  # noqa: E402
 import lang  # noqa: E402
+import tint  # noqa: E402
 ASCII = awmlib.cards_ascii()
 
 css = Gtk.CssProvider()
-css.load_from_string("""
+tint.css(css, """
 window { background: transparent; }
 .card { background: rgba(16,22,36,0.86); border:1px solid #2f3d55; border-radius:14px;
         padding:12px 16px; color:#e9eeff; font-family:'Google Sans Flex',sans-serif; }

@@ -38,6 +38,7 @@
   awm scratchpad [name]   summon or hide a scratchpad (terminal|calc|files|notes)
   awm pan        edge pan: off | on   (moving the mouse never pans)
   awm icons on|off|toggle|status   ASCII files and folders for this user
+  awm light on|off|toggle|status   light colours for the bar, dock, cards, menus and title bars
   awm bg         show the canvas background
   awm bg list    built-in presets and where they live
   awm bg motion on|off
@@ -699,6 +700,20 @@ def cmd_helpers():
         if daemon:
             _start(daemon)
     _watch_idle()
+    return 0
+
+
+def cmd_light(argv):
+    """Light mode for everything AsciiWm draws around the apps."""
+    what, dl = (argv[2:3] or ['status'])[0], _dl()
+    if what in ('on', 'off', 'toggle'):
+        done = dl.set_light(not dl.light(True) if what == 'toggle' else what == 'on')
+        if not done:
+            print('The title bars kept their colours.', file=sys.stderr)
+    elif what != 'status':
+        print('usage: awm light on|off|toggle|status', file=sys.stderr)
+        return 2
+    print('light mode:', 'on' if dl.light(True) else 'off')
     return 0
 
 
@@ -1908,6 +1923,7 @@ def main(argv):
              'record': lambda: _tool('record.py'),
              'sign': lambda: cmd_sign(sys.argv),
              'icons': lambda: _tool('widgets/file_icons.py'),
+             'light': lambda: cmd_light(sys.argv),
              'bg': lambda: cmd_bg(sys.argv),
              'layout': lambda: cmd_layout(sys.argv),
              'arrange': lambda: cmd_arrange(sys.argv),

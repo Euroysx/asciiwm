@@ -7,6 +7,7 @@ in ``widgets/kit.py``.
 """
 from __future__ import annotations
 
+import colorsys
 import json
 import math
 import os
@@ -17,6 +18,7 @@ import subprocess as sp
 import tempfile
 import time
 import tomllib
+from functools import lru_cache
 from pathlib import Path
 
 HOME = Path.home()
@@ -548,6 +550,72 @@ BACKDROPS = {
 STILL_ACCENT = '#86e0d1'
 
 
+_light = [0.0, False]
+
+
+def light(fresh: bool = False) -> bool:
+    """Light mode: the bar, dock, cards, menus and title bars in light colours. Off unless switched on."""
+    now = time.monotonic()
+    if fresh or not _light[0] or now - _light[0] > .5:
+        _light[:] = now, prefs().get('light_mode') is True
+    return _light[1]
+
+
+def brightness(colour: str) -> float:
+    """Relative luminance of #rrggbb, 0 to 1."""
+    parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return sum(k * (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4) for k, v in zip((.2126, .7152, .0722), parts))
+
+
+@lru_cache(maxsize=1024)
+def paler(colour: str) -> str:
+    """The partner of a colour in light mode: dark grounds turn light, and light words and accents dark enough to read."""
+    parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    hue, level, strength = colorsys.rgb_to_hls(*parts)
+    vivid = max(parts) - min(parts) > .2 and brightness(colour) > .15
+    level = min(.97, max(.1, 1.07 - .98 * level))
+    while True:
+        out = '#' + ''.join('%02x' % round(v * 255) for v in colorsys.hls_to_rgb(hue, level, strength))
+        if not vivid or level < .12 or brightness(out) < .155:
+            return out
+        level -= .01
+
+
+def shade(text: str) -> str:
+    """A colour, or every colour in a style sheet, as it looks in the chosen mode."""
+    if not light():
+        return text
+    text = re.sub(r'#[0-9a-fA-F]{6}(?![0-9a-fA-F])', lambda m: paler(m[0].lower()), text)
+    text = re.sub(r'rgba\((\d+), ?(\d+), ?(\d+),',
+                  lambda m: 'rgba(%d,%d,%d,' % tuple(bytes.fromhex(paler('#%02x%02x%02x' % tuple(map(int, m.groups())))[1:])), text)
+    return re.sub(r'\b(white|black)(?=, ?[.\d]+\))', lambda m: 'black' if m[0] == 'white' else 'white', text)
+
+
+def set_light(on: bool) -> bool:
+    """Switch light mode. Whatever is open follows at once; the title bars change with it and get their own colours back."""
+    if on == light(True):
+        return True
+    try:
+        look = tomllib.loads((root() / 'config.toml').read_text()).get('decorations', {})
+    except (OSError, ValueError):
+        look = {}
+    kept = prefs().get('dark_titles')
+    set_pref('light_mode', on)
+    light(True)
+    if on:
+        kept = {k: v for k in ('bg_color', 'fg_color') if isinstance(v := look.get(k), str) and re.fullmatch('#[0-9a-fA-F]{6}', v)}
+        if len(kept) < 2 or brightness(kept['bg_color']) > .4:
+            kept = {}
+        set_pref('dark_titles', kept)
+        changes = {('decorations', k): shade(v) for k, v in kept.items()}
+    else:
+        kept = kept if isinstance(kept, dict) else {}
+        changes = {('decorations', k): v for k, v in kept.items() if look.get(k) == paler(v.lower())}
+    if look.get('title_bar_glow', 'none') != 'none':
+        changes['decorations', 'title_bar_glow'] = glow()
+    return tune(changes) if changes else True
+
+
 def scene_accent(text: str) -> str:
     """The colour of the background a config shows."""
     try:
@@ -557,22 +625,26 @@ def scene_accent(text: str) -> str:
     return BACKDROPS.get(Path(path).stem, (None, STILL_ACCENT))[1]
 
 
+def glow() -> str:
+    """The colour of the scene as title bars show it."""
+    try:
+        return shade(scene_accent((root() / 'config.toml').read_text()))
+    except OSError:
+        return shade(STILL_ACCENT)
+
+
 def tint_titles(text: str) -> str:
     """A config whose title bars glow in the colour of its background, if they glow."""
     try:
         glow = tomllib.loads(text)['decorations']['title_bar_glow']
     except (KeyError, TypeError, ValueError):
         return text
-    return text if glow == 'none' else set_config_value(text, 'decorations', 'title_bar_glow', scene_accent(text))
+    return text if glow == 'none' else set_config_value(text, 'decorations', 'title_bar_glow', shade(scene_accent(text)))
 
 
 def follow_titles(on: bool) -> bool:
     """Title bars that glow where the mouse is, or keep still."""
-    try:
-        accent = scene_accent((root() / 'config.toml').read_text())
-    except OSError:
-        return False
-    return tune({('decorations', 'title_bar_glow'): accent if on else 'none'})
+    return tune({('decorations', 'title_bar_glow'): glow() if on else 'none'})
 
 
 DETAILS = ('auto', 'full', 'light')
@@ -604,6 +676,9 @@ def shell_colors() -> Path:
 def shell_palette() -> dict:
     """The illogical-impulse shell's colours when it is installed, else our own."""
     got = read_json(shell_colors(), {}) or {}
+    ground = got.get('surface_container_low')
+    if light() and isinstance(ground, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', ground) and brightness(ground) > .4:
+        got = {}
 
     def pick(key, default):
         value = got.get(key)
@@ -848,7 +923,7 @@ def sleep_after() -> int:
 BAR_GROUPS = {
     'Tools': {'launcher': 'Apps', 'picker': 'Widgets', 'snip': 'Screenshot', 'record': 'Record', 'clipboard': 'Clipboard',
               'ocr': 'Read text', 'colors': 'Colours', 'notes': 'Notes', 'calc': 'Calculator', 'zen': 'Focus mode',
-              'fullscreen': 'Fullscreen'},
+              'theme': 'Light mode', 'fullscreen': 'Fullscreen'},
     'Canvas': {'radar': 'Radar', 'title': 'Title', 'apps': 'App icons', 'background': 'Background'},
     'Status': {'media': 'Media', 'stats': 'CPU, RAM', 'gpu': 'GPU', 'speed': 'Net speed', 'wifi': 'Wi-Fi', 'bluetooth': 'Bluetooth',
                'weather': 'Weather', 'updates': 'Updates', 'awake': 'Keep awake', 'volume': 'Volume', 'mic': 'Mic',

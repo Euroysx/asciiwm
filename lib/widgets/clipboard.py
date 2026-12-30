@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-from kit import Card, Gtk, GLib, label, clipped, row, dl, scrolling, empty, task
+from kit import Card, cairo_rgba, Gtk, GLib, label, clipped, row, dl, scrolling, empty, task
 import lang
 from gadgets import clipboard_entries, copy, decode, picture_box, picture_info, thumbnail
 
@@ -57,7 +57,7 @@ class Thumb(Gtk.DrawingArea):
             cr.set_source_surface(surface, 0, 0)
             cr.paint()
             cr.restore()
-        cr.set_source_rgba(.53, .88, .82, .35)
+        cr.set_source_rgba(*cairo_rgba('#87e0d1', .35))
         cr.set_line_width(1)
         cr.rectangle(.5, .5, w - 1, h - 1)
         cr.stroke()

@@ -5,6 +5,7 @@ import shutil
 from kit import Card, GLib, Gtk, Pango, buttons, clipped, dl, label, row, task
 from gi.repository import Gio
 import lang
+import tint
 from desktop_data import playback
 from pulse_track import Tracker
 
@@ -44,7 +45,7 @@ class NowPlaying:
     def __init__(self):
         self.card = Card('media', 'AWM   /   AUDIO', 'Now playing', dl.WIDGET_SIZES['media'], close_escape=True)
         style = Gtk.CssProvider()
-        style.load_from_string(CSS)
+        tint.css(style, CSS)
         Gtk.StyleContext.add_provider_for_display(self.card.win.get_display(), style,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 21)
         self.choice, self.options = None, ()

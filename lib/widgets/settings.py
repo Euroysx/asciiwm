@@ -56,6 +56,7 @@ import bar_skin as skin  # noqa: E402
 import chars  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import lang  # noqa: E402
+import tint  # noqa: E402
 import pointers  # noqa: E402
 import file_icons  # noqa: E402
 import widget_tools as wt  # noqa: E402
@@ -387,6 +388,11 @@ class Settings:
             self.name = chars.heading('SETTINGS', self.skin.lib, self.colors['text'])
             self.name.set_hexpand(True)
             head.append(self.name)
+        head.append(self.button('light', self.other_light(), lambda: self.do(lambda: dl.set_light(not dl.light(True))),
+                                'light_mode', cls='quiet',
+                                tip='Light colours for the bar, dock, cards, menus and title bars. Your apps keep their own'))
+        tint.changed(self.show_light)
+        self.show_light()
         head.append(self.button('language', lang.own(lang.SHORT[lang.now]), lambda: self.turn('system'), 'language', cls='quiet',
                                 tip='Language'))
         head.append(self.button('close', '✕', self.quit, cls='quiet', tip='Close · Esc'))
@@ -409,6 +415,18 @@ class Settings:
         self.outer.append(self.pages)
         page = dl.prefs().get('page')
         self.turn(page if page in PAGES else 'look', False)
+
+    @staticmethod
+    def other_light():
+        return 'Dark mode' if dl.light() else 'Light mode'
+
+    def show_light(self):
+        """The button names the look a click brings."""
+        child = self.controls['light'].get_child()
+        if isinstance(child, Gtk.Box):
+            child.get_first_child().set_text('dark_mode' if dl.light() else 'light_mode')
+            child = child.get_last_child()
+        child.set_text(self.other_light())
 
     def turn(self, key, keep=True):
         self.page = key
@@ -942,7 +960,7 @@ class Settings:
 
     def restyle(self):
         look = '' if not self.fancy else ascii_css(self.accent) if self.skin else chars.PANEL
-        self.style.load_from_string(css(self.colors, self.accent) + look)
+        tint.css(self.style, css(self.colors, self.accent) + look)
         if self.skin:
             c = self.colors
             self.skin.colours(self.accent, c['text'], c['dim'], c['line'], c['bg'], c['raised'])
