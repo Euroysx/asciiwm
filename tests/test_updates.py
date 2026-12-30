@@ -143,10 +143,10 @@ class Updates(unittest.TestCase):
                            'jet', 'helicopter', 'driftcar', 'submarine', 'mechspider'):
                 self.assertEqual(bg(['awm', 'bg', 'cycle']), 0)
                 self.assertIn(preset + '.jpg', self.config.read_text())
-            self.assertEqual(dispatch.call_count, 68)
+            self.assertEqual(dispatch.call_count, 73)
             self.assertEqual(bg(['awm', 'bg', 'cycle']), 0)
             self.assertIn('eye.jpg', self.config.read_text())
-        self.assertEqual(dispatch.call_count, 69)
+        self.assertEqual(dispatch.call_count, 74)
         dispatch.assert_called_with('action', 'exec', str(self.root / 'eye-start'))
 
     def test_background_never_restarts(self):

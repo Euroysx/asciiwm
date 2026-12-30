@@ -45,7 +45,7 @@ static const float driftcar_edge[12][2] = {{2.14f, .60f}, {2.0f, .612f}, {1.76f,
 static const float driftcar_mid[9][2] = {{1.90f, .635f}, {1.60f, .74f}, {1.26f, .825f}, {.90f, .89f}, {.60f, .92f}, {-1.30f, .955f}, {-1.90f, .950f}, {-2.12f, .962f}, {-2.30f, .955f}};
 static const float driftcar_belt[12][2] = {{.88f, 0}, {.85f, .25f}, {.77f, .48f}, {.61f, .645f}, {.36f, .705f}, {0, .725f}, {-.45f, .72f}, {-.88f, .695f}, {-1.18f, .635f}, {-1.38f, .47f}, {-1.47f, .24f}, {-1.50f, 0}};
 static const float driftcar_lid[12][2] = {{.10f, 0}, {.085f, .20f}, {.05f, .38f}, {-.03f, .495f}, {-.14f, .535f}, {-.27f, .548f}, {-.45f, .54f}, {-.60f, .52f}, {-.71f, .485f}, {-.78f, .36f}, {-.82f, .18f}, {-.83f, 0}};
-static const char driftcar_set[] = " .':,-_=+/\\|^\"~x*o$%#&8@M";
+static const char driftcar_set[] = " .':,-_=+/\\|^\"~*o$%#&8@", driftcar_even[] = " .,:;-+=*o%$#&8@";
 static const char driftcar_dust[17] = " .,.:,;:;+*xo%#&";
 static float driftcar_ink[sizeof driftcar_set][7], driftcar_full[16], driftcar_thin[16], driftcar_cloud[128][128];
 static driftcar_Vert *driftcar_v;
@@ -706,7 +706,7 @@ static void driftcar_begin(void) {
         int sum = 0, few = 0;
         for (int y = 0; y < CH; y++)
             for (int x = 0; x < CW; x++)
-                sum += font[glyphs[k] - 32][y][x], few += font[driftcar_dust[k] - 32][y][x];
+                sum += font[driftcar_even[k] - 32][y][x], few += font[driftcar_dust[k] - 32][y][x];
         driftcar_full[k] = .172f + .828f * sum / (CW * CH * 255.f), driftcar_thin[k] = .172f + .828f * few / (CW * CH * 255.f);
     }
     for (int j = 0; j < 128; j++)
@@ -834,7 +834,7 @@ static void driftcar(bool first) {
             top = fmaxf(C[0], fmaxf(C[1], C[2])) + 1e-4f;
             if (solid == 6 && hi - lo < .30f * mean + .012f) {
                 int q = MAX(1, MIN(15, (int)((.16f + .76f * sqrtf(sat(top * .95f))) * 14.9f + g * .6f)));
-                ch = glyphs[q], up = .62f / driftcar_full[q];
+                ch = driftcar_even[q], up = .62f / driftcar_full[q];
             } else {
                 float want = .28f + .42f * sqrtf(sat(.7f * top)), best = 1e9f, gain = 1, cap = 1.25f * mean / top;
                 int pick = 1;
