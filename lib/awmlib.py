@@ -544,6 +544,11 @@ BACKDROPS = {
     'eagle': ('awm-eagle', '#ffcf87'),
     'manta': ('awm-manta', '#5fe0e8'),
     'tiger': ('awm-tiger', '#ff8a3a'),
+    'centipede': ('awm-centipede', '#ff6a4a'),
+    'hummingbird': ('awm-hummingbird', '#3fe0a0'),
+    'cuttlefish': ('awm-cuttlefish', '#b48cff'),
+    'turtle': ('awm-turtle', '#8fd07a'),
+    'horse': ('awm-horse', '#b9c8e8'),
 }
 STILL_ACCENT = '#86e0d1'
 

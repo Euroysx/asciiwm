@@ -748,6 +748,11 @@ static void knot(bool first) {
 #include "eagle.h"
 #include "manta.h"
 #include "tiger.h"
+#include "centipede.h"
+#include "hummingbird.h"
+#include "cuttlefish.h"
+#include "turtle.h"
+#include "horse.h"
 static void cells_render(struct slot *s) {
     static int64_t born, painted;
     int64_t t = now();
@@ -951,6 +956,21 @@ static void cells_render(struct slot *s) {
         break;
     case TIGER:
         tiger(first);
+        break;
+    case CENTIPEDE:
+        centipede(first);
+        break;
+    case HUMMINGBIRD:
+        hummingbird(first);
+        break;
+    case CUTTLEFISH:
+        cuttlefish(first);
+        break;
+    case TURTLE:
+        turtle(first);
+        break;
+    case HORSE:
+        horse(first);
         break;
     case BLOOM:
         bloom(first);

@@ -1,0 +1,6 @@
+static void turtle(bool first) {
+    lg_clock(first);
+    for (int j = 0; j < GH; j++)
+        for (int i = 0; i < GW; i++)
+            cell(i, j, ' ', 0, 0, 0);
+}
