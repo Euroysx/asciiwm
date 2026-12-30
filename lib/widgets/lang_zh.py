@@ -12,6 +12,8 @@ WORDS = {
     'Moving backgrounds use less power without the charger': '未接充电器时动态背景更省电',
     'Turn off animation and mouse tracking on all screens without changing the scene': '关闭所有屏幕的动画和鼠标跟随，保留当前场景',
     'Shared': '共享',
+    'All': '全部',
+    'Animals': '动物',
     'Live': '动态',
     'Slow': '慢速',
     'Still': '静止',

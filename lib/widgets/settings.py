@@ -423,6 +423,20 @@ class Settings:
         if key == 'system' and not self.health.get_text():
             self.check()
 
+    def show_group(self, key, keep=True):
+        while child := self.scenes.get_first_child():
+            self.scenes.remove(child)
+        names = dl.SCENE_GROUPS[key][1] if key in dl.SCENE_GROUPS else self.thumbs
+        for i, name in enumerate(n for n in names if n in self.thumbs):
+            self.thumbs[name].set_hexpand(True)
+            self.scenes.attach(self.thumbs[name], i % 8, i // 8, 1, 1)
+        for name in ('all', *dl.SCENE_GROUPS):
+            b = self.controls['group-' + name]
+            (b.add_css_class if name == key else b.remove_css_class)('lit')
+        self.touch(.2)
+        if keep:
+            self.do(lambda: dl.set_pref('scene_group', key))
+
     def page_look(self):
         self.scene = label('', 'dim')
         self.section('Background', self.scene, Gtk.Box(hexpand=True),
@@ -431,7 +445,12 @@ class Settings:
                      self.switch('battery-saver', 'Save on battery', lambda on: dl.set_pref('battery_saver', on),
                                  'Moving backgrounds use less power without the charger'))
         self.output_controls('look')
-        thumbs = []
+        groups = {'all': 'All', **{key: text for key, (text, _) in dl.SCENE_GROUPS.items()}}
+        row = Gtk.Box(spacing=6)
+        for key, text in groups.items():
+            row.append(self.button('group-' + key, text, lambda k=key: self.show_group(k), cls='tab'))
+        self.body.append(row)
+        self.thumbs = {}
         self.pictures = {}
         for name in dl.BACKDROPS:
             path = ROOT / 'backgrounds' / f'{name}.jpg'
@@ -445,8 +464,11 @@ class Settings:
             b.connect('clicked', lambda *_, n=name: self.background(n))
             self.controls['bg-' + name] = b
             self.pictures[path] = pic
-            thumbs.append(b)
-        self.even(thumbs, 8, 2)
+            self.thumbs[name] = b
+        self.scenes = Gtk.Grid(column_spacing=2, row_spacing=6, column_homogeneous=True)
+        self.body.append(self.scenes)
+        group = dl.prefs().get('scene_group')
+        self.show_group(group if group in groups else 'all', False)
         self.section('App windows', Gtk.Box(hexpand=True),
                      self.switch('file-icons', 'ASCII files', lambda on: run(AWM, 'icons', 'on' if on else 'off'),
                                  'File and folder icons for this user. Reopen your file manager if needed.'))
