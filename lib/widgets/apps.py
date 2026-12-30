@@ -138,7 +138,6 @@ def tell():
 
 
 def turn_light(saved):
-    from gi.repository import Gio
     kept = {key: dict(saved.get(key) or {}) for key in ('desktop', 'lines', 'sheets')}
     fresh, settings = {}, desktop()
     if settings:
@@ -164,11 +163,10 @@ def turn_light(saved):
     if settings:
         for key, (_, new) in kept['desktop'].items():
             settings.set_string(key, new)
-        Gio.Settings.sync()
+        settings.sync()
 
 
 def turn_back(saved):
-    from gi.repository import Gio
     for file, changes in saved.get('lines', {}).items():
         text = read(file)
         if text is not None:
@@ -181,7 +179,8 @@ def turn_back(saved):
     for key, (old, new) in saved.get('desktop', {}).items() if settings else ():
         if settings.get_string(key) == new:
             settings.reset(key) if old is None else settings.set_string(key, old)
-    Gio.Settings.sync()
+    if settings:
+        settings.sync()
     notes().unlink(missing_ok=True)
 
 
