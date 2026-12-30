@@ -665,12 +665,17 @@ s.run()
                     page('look', 'cards-ascii')
 
                     def panel_look(x, y):
+                        def photo():
+                            time.sleep(1)
+                            out = tmp/'panel.png'
+                            sp.run(['grim', '-g', f'1040,{top+70} 370x300', str(out)], env=dict(env, WAYLAND_DISPLAY='wayland-2'),
+                                   check=True, timeout=6)
+                            return bytes(cairo.ImageSurface.create_from_png(str(out)).get_data())
                         drag(f'move:{x},{y}')
-                        time.sleep(2)
-                        out = tmp/'panel.png'
-                        sp.run(['grim', '-g', f'1040,{top+70} 370x300', str(out)], env=dict(env, WAYLAND_DISPLAY='wayland-2'),
-                               check=True, timeout=6)
-                        return bytes(cairo.ImageSurface.create_from_png(str(out)).get_data())
+                        time.sleep(1)
+                        seen = [photo(), photo()]
+                        until(lambda: seen[-1] == seen[-2] or seen.append(photo()), 'the panel comes to rest')
+                        return seen[-1]
                     far = panel_look(300, 700)
                     assert far == panel_look(300, 700), 'the panel moves while the mouse is still'
                     assert far != panel_look(700, 300), 'the panel ignores the mouse'
