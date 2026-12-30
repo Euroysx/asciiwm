@@ -758,6 +758,11 @@ static void knot(bool first) {
 #include "driftcar.h"
 #include "submarine.h"
 #include "mechspider.h"
+#include "ferro.h"
+#include "pawn.h"
+#include "diamond.h"
+#include "katana.h"
+#include "crane.h"
 static void cells_render(struct slot *s) {
     static int64_t born, painted;
     int64_t t = now();
@@ -991,6 +996,21 @@ static void cells_render(struct slot *s) {
         break;
     case MECHSPIDER:
         mechspider(first);
+        break;
+    case FERRO:
+        ferro(first);
+        break;
+    case PAWN:
+        pawn(first);
+        break;
+    case DIAMOND:
+        diamond(first);
+        break;
+    case KATANA:
+        katana(first);
+        break;
+    case CRANE:
+        crane(first);
         break;
     case BLOOM:
         bloom(first);
