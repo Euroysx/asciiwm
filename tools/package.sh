@@ -70,6 +70,11 @@ set -euo pipefail
 cd ~/src
 ./setup.sh --build-only --prefix ~/root --cache ~/cache
 if [[ $(lib/deps.sh command) == apt-get* ]]; then
+  if [[ ! -x ~/root/xwayland-satellite || ! -s ~/root/xwayland-satellite.LICENSE ]]; then
+    [[ ! -f ~/cache/satellite.log ]] || tail -n 50 ~/cache/satellite.log >&2
+    echo 'The Debian package needs xwayland-satellite and its license' >&2
+    exit 1
+  fi
   strip ~/root/xwayland-satellite
   lib/stage.sh ~/dest ~/cache/out/asciiwm ~/root/xwayland-satellite
 else

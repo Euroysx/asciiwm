@@ -146,6 +146,7 @@ look_around(){
   need=() extra=()
   have Xwayland || extra+=('X11 apps (Xwayland)')
   if [[ $manager == apt-get && $mode != skip ]] && ! have xwayland-satellite && [[ ! -x $root/xwayland-satellite ]]; then
+    have clang || extra+=('X11 apps (clang for xwayland-satellite)')
     pkg-config --exists xcb xcb-cursor fontconfig 2>/dev/null || extra+=('X11 apps (xcb, xcb-cursor and fontconfig development files)')
   fi
   for tool in python3 sha256sum cmp realpath flock; do have "$tool" || need+=("$tool"); done
