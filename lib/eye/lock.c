@@ -479,19 +479,21 @@ static void draw_snore(uint32_t *px) {
     }
 }
 #ifdef LOGIN
-enum { NOWHERE, PERSON, BEFORE, AFTER, POWER };
+enum { NOWHERE, PERSON, BEFORE, AFTER, POWER, SCENERY = POWER + 3, KEEP, BACK, ITEM };
 static struct {
     float x, y, w;
     int what;
-} spots[8];
+} spots[128];
 static int spotted;
 static void spot(float x, float y, int letters, int what) {
-    if (spotted < 8)
+    if (spotted < (int)(sizeof spots / sizeof *spots))
         spots[spotted].x = x, spots[spotted].y = y, spots[spotted].w = letters * 9, spots[spotted++].what = what;
 }
+static bool choosing;
 static int spot_at(float x, float y) {
+    int wide = choosing ? 0 : 6, high = choosing ? 0 : 3;
     for (int k = 0; k < spotted; k++)
-        if (x >= spots[k].x - 6 && x < spots[k].x + spots[k].w + 6 && y >= spots[k].y - 3 && y < spots[k].y + 21)
+        if (x >= spots[k].x - wide && x < spots[k].x + spots[k].w + wide && y >= spots[k].y - high && y < spots[k].y + 18 + high)
             return spots[k].what;
     return NOWHERE;
 }
@@ -517,13 +519,131 @@ static void draw_choices(uint32_t *px) {
     draw_row(px, text, x, 240, desks > 1 ? AFTER : NOWHERE, false);
     if (armed >= 0 && now() > armed_until)
         armed = -1;
-    x = (FACE_W - 42 * 9) / 2.f;
+    x = (FACE_W - 60 * 9) / 2.f;
     for (int k = 0; k < 3; k++) {
         snprintf(text, sizeof text, armed == k ? " Sure? %s " : " %s ", powers[k].text + (armed == k ? 3 : 0));
         float w = strlen(powers[k].text) + 2;
         draw_row(px, text, x + (w - strlen(text)) * 4.5f, 300, POWER + k, armed == k);
         x += (w + 3) * 9;
     }
+    draw_row(px, " F4 Background ", x, 300, SCENERY, false);
+}
+#define ACROSS 5
+#define DOWN 13
+#define WIDE 69
+#define EACH 13
+static int marked, top_row, before_pick;
+static int64_t show_at;
+static int pick_at(int item) { return item ? listed[item - 1] : -1; }
+static int item_of(int scene) {
+    for (int k = 0; scene >= 0 && k < SCENES; k++)
+        if (listed[k] == scene)
+            return k + 1;
+    return 0;
+}
+static void keep_in_view(void) {
+    int rows = (SCENES + ACROSS - 1) / ACROSS, row = marked ? (marked - 1) / ACROSS : 0;
+    top_row = MAX(0, MIN(MAX(0, rows - DOWN), MAX(row - DOWN + 1, MIN(row, top_row))));
+}
+static void draw_list(uint32_t *px) {
+    float x0 = (FACE_W - WIDE * 9) / 2, c[3], back[3];
+    int rows = (SCENES + ACROSS - 1) / ACROSS;
+    char line[WIDE + 1], text[80];
+    for (int r = 0; r < DOWN + 3; r++) {
+        bool edge = !r || r == DOWN + 2;
+        memset(line, edge ? r ? '-' : '=' : ' ', WIDE);
+        line[WIDE] = 0;
+        line[0] = line[WIDE - 1] = edge ? '+' : '|';
+        if (!r)
+            memcpy(line + 3, "[ Background ]", 14);
+        if (r == 2 && top_row)
+            line[WIDE - 1] = '^';
+        if (r == DOWN + 1 && top_row + DOWN < rows)
+            line[WIDE - 1] = 'v';
+        for (int i = 0; i < WIDE; i++) {
+            float x = x0 + i * 9, y = r * 18, heat = warmth(x + 4, y + 9, 60);
+            hue(back, .07f);
+            hue(c, .62f + heat * 1.1f);
+            put_letter(px, &small, x, y, (line[i] == '-' || line[i] == '=') && heat > .16f ? heavy[MIN(7, (int)(heat * 8))] : line[i], c, .94f, back);
+        }
+    }
+    snprintf(text, sizeof text, desktop_scene < 0 ? " same as your desktop " : " same as your desktop (%s) ", desktop_scene < 0 ? "" : names[desktop_scene]);
+    draw_row(px, text, x0 + 2 * 9, 18, ITEM, !marked);
+    for (int k = top_row * ACROSS; k < MIN(SCENES, (top_row + DOWN) * ACROSS); k++) {
+        snprintf(text, sizeof text, " %-*.*s", EACH - 2, EACH - 2, names[listed[k]]);
+        draw_row(px, text, x0 + (2 + k % ACROSS * EACH) * 9, (2 + k / ACROSS - top_row) * 18, ITEM + 1 + k, marked == k + 1);
+    }
+    draw_row(px, " Enter keeps it ", FACE_W / 2 - 18 * 9, 300, KEEP, false);
+    draw_row(px, " Esc goes back ", FACE_W / 2 + 3 * 9, 300, BACK, false);
+}
+static void darken(struct screen *s);
+static void show_scene(void) {
+    int to = pick_at(marked);
+    show_at = 0;
+    if (to < 0)
+        to = desktop_scene;
+    plain = to < 0;
+    if (plain) {
+        if (here)
+            darken(here);
+        return;
+    }
+    unsigned rgb = colour_of(to);
+    for (int n = 0; n < 3; n++)
+        accent[n] = (rgb >> (16 - 8 * n) & 255) / 255.f;
+    if (to != mode || !slots[0].valid) {
+        swap_scene(to, slots, 2);
+        set_detail(fixed_detail < 0 ? 0 : fixed_detail);
+    }
+    redraw = face_due = true;
+}
+static void open_list(void) {
+    marked = before_pick = item_of(picked);
+    keep_in_view();
+    choosing = face_due = true;
+}
+static void close_list(bool keep) {
+    if (!choosing)
+        return;
+    if (!keep)
+        marked = before_pick;
+    show_scene();
+    if (keep)
+        keep_pick(pick_at(marked));
+    choosing = false, face_due = true;
+}
+static void go_to(int item, bool soon) {
+    marked = MAX(0, MIN(SCENES, item));
+    keep_in_view();
+    show_at = now() + (soon ? 0 : 160000);
+    face_due = true;
+}
+static bool list_key(xkb_keysym_t sym, const char *text) {
+    if (!choosing)
+        return false;
+    if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter || sym == XKB_KEY_ISO_Enter || sym == XKB_KEY_F4)
+        close_list(true);
+    else if (sym == XKB_KEY_Escape)
+        close_list(false);
+    else if (sym == XKB_KEY_Left || sym == XKB_KEY_Right)
+        go_to(marked + (sym == XKB_KEY_Left ? -1 : 1), false);
+    else if (sym == XKB_KEY_Up)
+        go_to(marked > ACROSS ? marked - ACROSS : 0, false);
+    else if (sym == XKB_KEY_Down)
+        go_to(marked ? marked + ACROSS : 1, false);
+    else if (sym == XKB_KEY_Page_Up || sym == XKB_KEY_Page_Down)
+        go_to(marked + (sym == XKB_KEY_Page_Up ? -1 : 1) * ACROSS * (DOWN - 1), false);
+    else if (sym == XKB_KEY_Home || sym == XKB_KEY_End)
+        go_to(sym == XKB_KEY_Home ? 0 : SCENES, false);
+    else if (text && *text >= 'a' && *text <= 'z' && !text[1])
+        for (int k = 0; k < SCENES; k++) {
+            int item = (marked + k) % SCENES + 1;
+            if (*names[listed[item - 1]] == *text) {
+                go_to(item, false);
+                break;
+            }
+        }
+    return true;
 }
 #endif
 #define BOX 48
@@ -605,6 +725,9 @@ static struct wl_buffer *picture(int w, int h, uint32_t format, uint32_t **ptr) 
     close(fd);
     return b;
 }
+#ifndef LOGIN
+#define choosing false
+#endif
 static void draw_face(void) {
     if (!face_due || !here || !face)
         return;
@@ -652,13 +775,18 @@ static void draw_face(void) {
         snprintf(text, sizeof text, "%d:%02d", tm.tm_hour % 12 ? tm.tm_hour % 12 : 12, tm.tm_min);
     else
         strftime(text, sizeof text, "%H:%M", &tm);
-    draw_clock(s->ptr, text);
+    if (!choosing)
+        draw_clock(s->ptr, text);
 #ifdef LOGIN
     spotted = 0;
-    if (drowsy < .35f)
+    if (choosing)
+        draw_list(s->ptr);
+    else if (drowsy < .35f)
         draw_choices(s->ptr);
 #endif
-    if (drowsy < .35f)
+    if (choosing)
+        ;
+    else if (drowsy < .35f)
         draw_box(s->ptr);
     else
         draw_snore(s->ptr);
@@ -667,14 +795,14 @@ static void draw_face(void) {
     cairo_scale(cr, fscale, fscale);
     float c[3];
     name_day(day, sizeof day, &tm);
-    if (*day) {
+    if (*day && !choosing) {
         snprintf(dated, sizeof dated, "%s%s", !half ? "" : tm.tm_hour < 12 ? "AM  \u00b7  " : "PM  \u00b7  ", day);
         hue(c, 1.5f);
         write_line(cr, dated, 162 + 84 * drowsy, 14, c);
     }
     const char *line = dream ? now() - touched_at > 4 * SECOND ? "" : freely ? in_words(WAKES_IT, "a key or a click wakes it") : in_words(TYPE_IT, "type your password")
                      : opened ? status : checking && !*status ? in_words(CHECKING, "checking") : *status ? status : caps ? in_words(CAPS_ON, "Caps Lock is on") : layout;
-    if (*line) {
+    if (*line && !choosing) {
         if (bad && line == status)
             memcpy(c, (float[]){1, .55f, .50f}, sizeof c);
         else
@@ -864,6 +992,15 @@ static void act(int what, int step) {
     if (checking || opened || !what)
         return;
     face_due = true;
+    if (what >= SCENERY) {
+        if (what == SCENERY)
+            open_list();
+        else if (what < ITEM)
+            close_list(what == KEEP);
+        else
+            go_to(what - ITEM, true);
+        return;
+    }
     if (what >= POWER) {
         int k = what - POWER;
         if (armed == k && now() < armed_until)
@@ -908,8 +1045,10 @@ static void submit(void) {
 static void typed(xkb_keysym_t sym, const char *text) {
     bool ctrl = keys && xkb_state_mod_name_is_active(keys, XKB_MOD_NAME_CTRL, XKB_STATE_MODS_EFFECTIVE) > 0;
 #ifdef LOGIN
+    if (list_key(sym, text))
+        return;
     int what = sym == XKB_KEY_Left ? BEFORE : sym == XKB_KEY_Right ? AFTER : sym == XKB_KEY_Up || sym == XKB_KEY_Down ? PERSON
-             : sym >= XKB_KEY_F1 && sym <= XKB_KEY_F3 ? POWER + (int)(sym - XKB_KEY_F1) : NOWHERE;
+             : sym >= XKB_KEY_F1 && sym <= XKB_KEY_F4 ? POWER + (int)(sym - XKB_KEY_F1) : NOWHERE;
     if (what) {
         act(what, sym == XKB_KEY_Up ? -1 : 1);
         return;
@@ -1052,7 +1191,18 @@ static void ptr_button(void *p, struct wl_pointer *q, uint32_t serial, uint32_t 
 #endif
     woke();
 }
-static void ptr_axis(void *p, struct wl_pointer *q, uint32_t time, uint32_t axis, wl_fixed_t value) {}
+static void ptr_axis(void *p, struct wl_pointer *q, uint32_t time, uint32_t axis, wl_fixed_t value) {
+#ifdef LOGIN
+    static float turned;
+    if (!choosing || axis != WL_POINTER_AXIS_VERTICAL_SCROLL)
+        return;
+    turned += wl_fixed_to_double(value) / 10;
+    int by = turned;
+    turned -= by;
+    top_row = MAX(0, MIN((SCENES + ACROSS - 1) / ACROSS - DOWN, top_row + by));
+    woke();
+#endif
+}
 static const struct wl_pointer_listener ptr_events = {.enter = ptr_enter, .leave = ptr_leave, .motion = ptr_motion, .button = ptr_button, .axis = ptr_axis};
 static struct wl_touch *touch;
 static void finger_down(void *p, struct wl_touch *q, uint32_t serial, uint32_t time, struct wl_surface *s, int32_t id, wl_fixed_t x, wl_fixed_t y) {
@@ -1331,11 +1481,18 @@ static int draw(void) {
             minute = stamp / 60, face_due = true;
         if (!dream && !checking && t - touched_at > DOZE * SECOND) {
             dream = true;
+#ifdef LOGIN
+            close_list(false);
+#endif
             clear();
             tell("", false, 0);
         }
         if (!asleep && dream && t - touched_at > STILL * SECOND)
             asleep = face_due = true;
+#ifdef LOGIN
+        if (show_at && t >= show_at)
+            show_scene();
+#endif
         bool sliding = drowsy != (dream ? 1 : 0);
         if (sliding) {
             float goal = dream ? 1 : 0, by = MIN(t - drawn, 40000) / 1e6f * 2.6f;
@@ -1382,6 +1539,10 @@ static int draw(void) {
             until = MIN(until, drawn + 530000);
         if (erase_next)
             until = MIN(until, erase_next);
+#ifdef LOGIN
+        if (show_at)
+            until = MIN(until, show_at);
+#endif
         alarm(0);
         int rc = poll(fds, 2, MAX(0, (until - now() + 999) / 1000));
         if (rc < 0) {
@@ -1438,6 +1599,16 @@ int main(int argc, char **argv) {
     for (int n = 0; n < 3; n++)
         accent[n] = (rgb >> (16 - 8 * n) & 255) / 255.f;
     plain = !choose(argv[1]);
+#ifdef LOGIN
+    read_pick();
+    desktop_rgb = rgb;
+    desktop_scene = plain ? -1 : (int)mode;
+    if (!plain && picked >= 0) {
+        mode = picked, rgb = colour_of(picked);
+        for (int n = 0; n < 3; n++)
+            accent[n] = (rgb >> (16 - 8 * n) & 255) / 255.f;
+    }
+#endif
     const char *run = getenv("XDG_RUNTIME_DIR"), *where = getenv("WAYLAND_DISPLAY");
     char path[300];
     where = where ? where : "wayland-0";
