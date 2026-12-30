@@ -1,5 +1,18 @@
 # Changelog
 
+Unreleased
+----------
+
+Older games that quit with “No available video device” can open again. SDL 3 games still try Wayland first.
+
+When you leave fullscreen with Alt+F, AsciiWm brings the game back into view if it would otherwise disappear offscreen.
+
+VLC 3 could close as soon as you opened it on Debian or Ubuntu. AsciiWm now includes the X11 support it needs and repairs a missing link to it the next time you start AsciiWm.
+
+If you run AsciiWm in a window with software rendering and no GPU access, X11 apps no longer crash on startup trying to load the NVIDIA driver.
+
+When AsciiWm uses software rendering, VLC now decodes video in software too. This fixes a green picture on some machines.
+
 1.9.3
 -----
 

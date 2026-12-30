@@ -376,6 +376,12 @@ pub fn layer_session_env(
             child_env.entry(k.clone()).or_insert_with(|| v.clone());
         }
     }
+    if ["SDL_VIDEODRIVER", "SDL_VIDEO_DRIVER"]
+        .iter()
+        .all(|key| !child_env.contains_key(*key) && std::env::var_os(key).is_none())
+    {
+        child_env.insert("SDL_VIDEO_DRIVER".into(), "wayland,x11".into());
+    }
 }
 
 pub fn spawn_command(cmd: &str, env: &HashMap<String, String>) {

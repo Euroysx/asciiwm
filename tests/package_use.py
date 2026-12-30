@@ -70,7 +70,7 @@ try:
     until(lambda: any(n.startswith('awm-') for n in state()['layers']), 'the moving background')
     msg('action', 'exec', 'foot')
     until(lambda: any(w['app_id'] == 'foot' for w in state().get('windows', [])), 'a terminal')
-    if shutil.which('xwayland-satellite'):
+    if shutil.which('xwayland-satellite') or (root/'xwayland-satellite').is_file():
         until(lambda: 'Xwayland' in running(), 'Xwayland')
         print('terminal and Xwayland are up')
     print(sp.run(['awm', 'status'], env=dict(env, ASCIIWM_SOCKET=str(ipc)), capture_output=True, text=True, check=True).stdout.strip())

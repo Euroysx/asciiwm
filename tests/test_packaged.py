@@ -53,6 +53,32 @@ class Packaged(unittest.TestCase):
         self.assertNotIn('preparing', self.call('asciiwm', 'msg', 'zoom').stderr)
         self.assertFalse(pending.exists())
 
+    def test_package_supplies_the_x11_bridge_before_rendering_config(self):
+        bridge = self.share/'prebuilt/xwayland-satellite'
+        shutil.copy2(self.share/'prebuilt/asciiwm', bridge)
+        got = self.call('asciiwm', '--version')
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertTrue((self.root/'xwayland-satellite').samefile(bridge))
+        section = tomllib.loads((self.root/'config.toml').read_text())['xwayland']
+        self.assertTrue(section['enabled'])
+        self.assertTrue(Path(section['path']).samefile(bridge))
+        (self.root/'xwayland-satellite').unlink()
+        got = self.call('asciiwm', '--version')
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertTrue(Path(section['path']).samefile(bridge))
+        self.assertNotIn('preparing', self.call('asciiwm', '--version').stderr)
+
+    def test_an_update_from_the_canvas_does_not_link_the_bridge_to_itself(self):
+        self.call('asciiwm', '--version').check_returncode()
+        bridge = self.root/'xwayland-satellite'
+        bridge.unlink(missing_ok=True)
+        shutil.copy2(self.share/'prebuilt/asciiwm', bridge)
+        (self.root/'.package').unlink()
+        sp.run([self.tmp/'bin/asciiwm', '--version'], capture_output=True, check=True, timeout=120,
+               env={'HOME': str(self.home), 'PATH': f'{self.root}:/usr/bin:/bin', 'LANG': 'C.UTF-8'})
+        self.assertFalse(bridge.is_symlink())
+        self.assertTrue(os.access(bridge, os.X_OK))
+
     def test_an_update_arrives_and_keeps_the_choices(self):
         self.call('asciiwm', '--version')
         pending = self.root/'.file-icons-pending'

@@ -120,6 +120,25 @@ fn printed_session(env: &HashMap<String, String>) -> Vec<String> {
 }
 
 #[test]
+fn only_sdl3_gets_a_driver_list_and_explicit_choices_win() {
+    let drivers = ["SDL_VIDEODRIVER", "SDL_VIDEO_DRIVER"];
+    let mut env = HashMap::new();
+    crate::state::layer_session_env(&mut env, &HashMap::new());
+    assert!(!env.contains_key("SDL_VIDEODRIVER"));
+    if drivers.iter().all(|key| std::env::var_os(key).is_none()) {
+        assert_eq!(env["SDL_VIDEO_DRIVER"], "wayland,x11");
+    } else {
+        assert!(!env.contains_key("SDL_VIDEO_DRIVER"));
+    }
+    for key in drivers {
+        let configured = HashMap::from([(key.to_owned(), "x11".to_owned())]);
+        let mut env = configured.clone();
+        crate::state::layer_session_env(&mut env, &HashMap::new());
+        assert_eq!(env, configured);
+    }
+}
+
+#[test]
 fn a_spawned_command_sees_the_session_environment() {
     let mut f = Fixture::new();
     f.state().set_session_env("wayland-7");

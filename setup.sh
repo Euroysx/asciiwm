@@ -139,9 +139,15 @@ system_rust(){
     python3 -c 'import sys; sys.exit(tuple(map(int, sys.stdin.read().split()[1].split(".")[:2])) < (1, 88))' 2>/dev/null
 }
 
+manager=$("$here/lib/deps.sh" command 2>/dev/null || :)
+manager=${manager%% *}
 look_around(){
   local tool lib said
   need=() extra=()
+  have Xwayland || extra+=('X11 apps (Xwayland)')
+  if [[ $manager == apt-get && $mode != skip ]] && ! have xwayland-satellite && [[ ! -x $root/xwayland-satellite ]]; then
+    pkg-config --exists xcb xcb-cursor fontconfig 2>/dev/null || extra+=('X11 apps (xcb, xcb-cursor and fontconfig development files)')
+  fi
   for tool in python3 sha256sum cmp realpath flock; do have "$tool" || need+=("$tool"); done
   if ((building)); then
     for tool in curl bsdtar patch cc pkg-config find; do have "$tool" || need+=("$tool"); done
@@ -370,17 +376,26 @@ fetch_satellite(){
     install -m755 "$cache/satellite/usr/bin/xwayland-satellite" "$1"
 }
 install_satellite(){
-  local dst=$root/xwayland-satellite status=0
-  if [[ -x $dst ]]; then
-    "$dst" --version >/dev/null 2>&1 || status=$?
-    if ((status < 126)); then say 'X11 apps: ready'; return 0; fi
-  fi
+  local dst=$root/xwayland-satellite
   if ! have Xwayland; then warn 'No Xwayland; native Wayland apps only'; return 0; fi
-  if have xwayland-satellite; then
+  if [[ -x $dst ]] && "$dst" :0 --test-listenfd-support >/dev/null 2>&1; then
+    say 'X11 apps: ready'; return 0
+  fi
+  if have xwayland-satellite && xwayland-satellite :0 --test-listenfd-support >/dev/null 2>&1; then
     install -m755 "$(command -v xwayland-satellite)" "$dst"; say 'X11 apps: ready'; return 0
   fi
-  if [[ $(command -v pacman) == /usr/bin/pacman ]] && fetch_satellite "$dst"; then say 'X11 apps: ready'; return 0; fi
-  warn 'No xwayland-satellite; native Wayland apps only'
+  if [[ $(command -v pacman) == /usr/bin/pacman ]] && fetch_satellite "$dst" && "$dst" :0 --test-listenfd-support >/dev/null 2>&1; then
+    say 'X11 apps: ready'; return 0
+  fi
+  if [[ $mode != skip && $manager == apt-get ]] && pkg-config --exists xcb xcb-cursor fontconfig; then
+    if ((!building)); then setup_toolchain; toolchain_env; fi
+    say 'Building xwayland-satellite for X11 apps'
+    if bash "$here/lib/build-satellite.sh" "$cache" "$dst" "$(build_jobs)" >"$cache/satellite.log" 2>&1; then
+      say 'X11 apps: ready'; return 0
+    fi
+    warn "Could not build xwayland-satellite. See $cache/satellite.log"
+  fi
+  warn 'No working xwayland-satellite; native Wayland apps only'
 }
 
 if ((building)); then step 'the compositor, from source'; fi

@@ -72,9 +72,6 @@
 # restore_bookmarks = true
 
 [env]
-# # Environment variables for every program that asciiwm starts. They win over the ones
-# # asciiwm sets itself: `MOZ_ENABLE_WAYLAND`, `QT_QPA_PLATFORM`, `SDL_VIDEODRIVER`,
-# # `GDK_BACKEND` and `ELECTRON_OZONE_PLATFORM_HINT`.
 # # Example:
 # # QT_WAYLAND_DISABLE_WINDOWDECORATION = "1"
 # # MOZ_ENABLE_WAYLAND = "1"

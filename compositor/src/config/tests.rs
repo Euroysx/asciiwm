@@ -3,6 +3,15 @@ use smithay::utils::Transform;
 use super::*;
 
 #[test]
+fn games_choose_their_video_driver_unless_configured() {
+    let (defaults, _) = Config::from_toml_collect("").unwrap();
+    assert!(!defaults.child_env.contains_key("SDL_VIDEODRIVER"));
+    assert!(!defaults.child_env.contains_key("SDL_VIDEO_DRIVER"));
+    let (custom, _) = Config::from_toml_collect("[env]\nSDL_VIDEODRIVER = 'x11'\n").unwrap();
+    assert_eq!(custom.child_env["SDL_VIDEODRIVER"], "x11");
+}
+
+#[test]
 fn every_config_field_is_documented() {
     use std::collections::BTreeSet;
 

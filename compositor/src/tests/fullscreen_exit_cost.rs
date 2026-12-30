@@ -34,6 +34,49 @@ fn fullscreen_ready(
 }
 
 #[test]
+fn leaving_fullscreen_reveals_a_window_parked_out_of_view() {
+    let mut f = Fixture::new();
+    let (id, output, window) = fullscreen_ready(&mut f);
+    f.state().map_window(
+        crate::state::StageWindow::Client(window.clone()),
+        (5000, 3000),
+        false,
+    );
+    assert!(!f.state().window_visible_at_least(&window, 0.01));
+    f.state().enter_fullscreen(&window, Some(output));
+    f.double_roundtrip(id);
+    f.state()
+        .execute_action(&asciiwm::config::Action::ToggleFullscreen);
+    f.double_roundtrip(id);
+    let (camera, zoom) = f.state().landing_view();
+    assert!(
+        f.state()
+            .window_visible_at_least_at(&window, camera, zoom, 0.9)
+    );
+    assert_eq!(zoom, 0.5);
+}
+
+#[test]
+fn leaving_fullscreen_keeps_a_partially_visible_window_in_place() {
+    let mut f = Fixture::new();
+    let (id, output, window) = fullscreen_ready(&mut f);
+    f.state().map_window(
+        crate::state::StageWindow::Client(window.clone()),
+        (-300, 150),
+        false,
+    );
+    let view = f.state().landing_view();
+    assert!(f.state().window_visible_at_least(&window, 0.4));
+    assert!(!f.state().window_visible_at_least(&window, 0.6));
+    f.state().enter_fullscreen(&window, Some(output));
+    f.double_roundtrip(id);
+    f.state()
+        .execute_action(&asciiwm::config::Action::ToggleFullscreen);
+    f.double_roundtrip(id);
+    assert_eq!(f.state().landing_view(), view);
+}
+
+#[test]
 fn exiting_fullscreen_stops_a_coasting_camera() {
     let mut f = Fixture::new();
     let (id, output, window) = fullscreen_ready(&mut f);

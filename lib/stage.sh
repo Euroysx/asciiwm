@@ -8,6 +8,11 @@ cp -R --no-preserve=ownership "$here"/{bin,config,hypr,lib,widgets,install.sh,ve
 find "$share" -name __pycache__ -prune -exec rm -rf {} +
 install -m644 "$here/compositor/resources/asciiwm-portals.conf" "$share/compositor/resources/"
 install -m755 "$binary" "$share/prebuilt/asciiwm"
+if [[ -n ${3:-} ]]; then
+  "$3" :0 --test-listenfd-support
+  install -m755 "$3" "$share/prebuilt/xwayland-satellite"
+  install -Dm644 "$3.LICENSE" "$dest/usr/share/doc/asciiwm/xwayland-satellite.LICENSE"
+fi
 bash "$here/lib/eye/build.sh" "$share/prebuilt"
 for f in eye-render bar-strip.so awm-lock awm-login; do
   [[ -f $share/prebuilt/$f ]] || { echo "not built: $f" >&2; exit 1; }
