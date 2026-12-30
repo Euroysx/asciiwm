@@ -423,8 +423,8 @@ static void mechspider_burst(Point p, int n, float power, bool sparks) {
         }
     for (int k = 0, m = sparks ? 9 : 0; k < MECHSPIDER_BITS && m > 0; k++)
         if (mechspider_bit[k].age >= mechspider_bit[k].life) {
-            float a = rand1(seed++) * tau, v = 1.0f + 2.2f * rand1(seed++);
-            mechspider_bit[k] = (mechspider_Bit){p.x, p.y, .05f, cosf(a) * v, sinf(a) * v, 1.2f + 2.0f * rand1(seed++), 0, .18f + .24f * rand1(seed++)}, m--;
+            float a = rand1(seed++) * tau, v = 1.0f + 2.2f * rand1(seed++), up = 1.2f + 2.0f * rand1(seed++), life = .18f + .24f * rand1(seed++);
+            mechspider_bit[k] = (mechspider_Bit){p.x, p.y, .05f, cosf(a) * v, sinf(a) * v, up, 0, life}, m--;
         }
 }
 static Point mechspider_next(int n, float ahead) {

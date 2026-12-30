@@ -59,8 +59,10 @@ static int crane_node(int tail, int n, int k) {
     return (tail * NODES + n) * 5 + k;
 }
 static void crane_face(int a, int b, int c, int mark, bool back) {
-    if (a != b && b != c && a != c && crane_faces < FMAX)
-        crane_f[crane_faces++] = (crane_Face){{a, b, c}, {-1, -1, -1}, mark, back, crane_faces < 14 * 8, crane_kind};
+    if (a != b && b != c && a != c && crane_faces < FMAX) {
+        int n = crane_faces++;
+        crane_f[n] = (crane_Face){{a, b, c}, {-1, -1, -1}, mark, back, n < 14 * 8, crane_kind};
+    }
 }
 static void crane_quad(int a, int b, int c, int d, int mark, bool back) {
     crane_face(a, b, c, (mark & 1) | (mark & 2) | 0, back), crane_face(a, c, d, (mark & 4 ? 2 : 0) | (mark & 8 ? 4 : 0), back);
