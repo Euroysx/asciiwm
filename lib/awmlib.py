@@ -601,16 +601,29 @@ RATES = (30, 45)
 
 
 def scene_rate() -> int:
-    """How many times a second a moving background is drawn at most."""
+    """How many times a second a moving background is drawn; 0 lets it decide by itself."""
     try:
         rate = int((root() / 'scene-rate').read_text())
     except (OSError, ValueError):
-        return RATES[0]
-    return rate if rate in RATES else RATES[0]
+        return 0
+    return rate if rate in RATES else 0
+
+
+def scene_brain() -> dict:
+    """What each moving background decided last, and what it knew."""
+    found = {}
+    for path in sorted((Path(os.environ.get('XDG_RUNTIME_DIR') or '/nonexistent') / 'awm').glob('scene-*')):
+        try:
+            rate, why, cost, speed, busy, waiting, detail = path.read_text().split()
+            found[path.name[6:]] = dict(rate=int(rate), why=why, cost=float(cost), speed=float(speed),
+                                        busy=int(busy), waiting=int(waiting), detail=int(detail))
+        except (OSError, ValueError):
+            continue
+    return found
 
 
 def set_scene_rate(rate: int) -> bool:
-    if rate not in RATES:
+    if rate and rate not in RATES:
         return False
     fresh = root() / '.scene-rate.new'
     fresh.write_text(f'{rate}\n')
@@ -618,9 +631,10 @@ def set_scene_rate(rate: int) -> bool:
     return True
 
 
-def battery_saver() -> bool:
-    """May moving backgrounds take it easy without the charger?"""
-    return prefs().get('battery_saver', True) is not False
+def battery_saver() -> bool | str:
+    """May moving backgrounds take it easy without the charger? 'light' lowers the detail too."""
+    value = prefs().get('battery_saver', True)
+    return value if value == 'light' else value is not False
 
 
 def on_battery(supplies: Path | None = None) -> bool:

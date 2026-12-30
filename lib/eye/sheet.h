@@ -5,7 +5,8 @@ static const float details[] = {1, 1.5f, 2, 3};
 static int detail, fixed_detail = -1;
 static bool saving;
 static int bw, bh;
-static float cost;
+static float cost, busy;
+static int strained;
 static int timed, easy;
 static int64_t processor(void) {
     struct timespec t;
@@ -16,7 +17,7 @@ static void set_detail(int d) {
     if (!viewport || width < 640 || height < 360)
         d = 0;
     detail = d;
-    cost = timed = easy = 0;
+    cost = timed = easy = strained = 0;
     int w = ceilf(width / details[d]), h = ceilf(height / details[d]);
     if (w == bw && h == bh)
         return;
@@ -25,15 +26,16 @@ static void set_detail(int d) {
         wp_viewport_set_destination(viewport, width, height);
 }
 static void weigh(int64_t spent) {
-    if (fixed_detail >= 0 || saving)
-        return;
     timed++;
     cost += (spent - cost) * fmaxf(1.f / timed, .08f);
-    if (timed < 6)
+    if (timed < 6 || fixed_detail >= 0 || saving)
         return;
     const int most = sizeof details / sizeof *details - 1;
     float budget = mode == EYE ? 16667 : pace, cells1 = cost * details[detail] * details[detail];
-    if (cost > .6f * budget && detail < most) {
+    strained = cost > .6f * budget && busy <= .5f ? strained + 1 : 0;
+    if (strained && detail < most) {
+        if (timed > 60 && strained < 60)
+            return;
         int d = detail + 1;
         while (d < most && cells1 / (details[d] * details[d]) > .4f * budget)
             d++;

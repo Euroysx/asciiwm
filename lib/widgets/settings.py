@@ -817,7 +817,7 @@ class Settings:
         animate = dl.background_animation()
         if self.syncing:
             dl.show_switch(self.controls['animate-background'], animate)
-            dl.show_switch(self.controls['battery-saver'], dl.battery_saver())
+            dl.show_switch(self.controls['battery-saver'], bool(dl.battery_saver()))
         motion.set_sensitive(bool(self.output) and animate)
         motion.get_child().set_text(lang.own(dl.scene_motion(profile, animate).capitalize()))
         self.controls['output-reset'].set_sensitive(bool(profile))

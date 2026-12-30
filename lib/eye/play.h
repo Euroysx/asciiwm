@@ -73,13 +73,13 @@ static void put(int i, int j, char ch, float r, float g, float b) {
 }
 static bool chase(Point *p, float *ang, float *vel, Point goal, float rest, float top, float radius, float weave) {
     float dx = goal.x - p->x, dy = goal.y - p->y, far = hypotf(dx, dy), want = far > rest ? fminf((far - rest) * .07f, top) : 0;
-    *vel += (want - *vel) * .12f;
+    *vel += (want - *vel) * ease(.12f);
     if (*vel < .15f && want < .15f)
         *vel = 0;
-    float t = atan2f(dy, dx) + weave * sat((far - rest) / (rest * 2)) - *ang, most = *vel / radius;
+    float t = atan2f(dy, dx) + weave * sat((far - rest) / (rest * 2)) - *ang, most = *vel * tempo / radius;
     t = atan2f(sinf(t), cosf(t));
-    *ang += fmaxf(-most, fminf(most, t * .22f));
-    *p = P(p->x + cosf(*ang) * *vel, p->y + sinf(*ang) * *vel);
+    *ang += fmaxf(-most, fminf(most, t * ease(.22f)));
+    *p = P(p->x + cosf(*ang) * *vel * tempo, p->y + sinf(*ang) * *vel * tempo);
     return *vel > 0;
 }
 static void follow(Point *p, int n, float gap) {
@@ -109,7 +109,7 @@ static void dragon(bool first) {
             }
     }
     alive |= chase(&coil[0], &dra, &drv, P(mx, my), PH * .24f, PH * .024f, PH * .085f, .95f * sinf(drt * 1.15f));
-    drt += drv / PH * 9;
+    drt += drv * tempo / PH * 9;
     if (drv > 0)
         follow(coil, DN, gap);
     clear_splats();
@@ -225,7 +225,7 @@ static void kraken(bool first) {
         facing0 = 1;
     else if (mx - subx < -3)
         facing0 = -1;
-    subx += (mx - subx) * .5f, suby += (my - suby) * .5f;
+    subx += (mx - subx) * ease(.5f), suby += (my - suby) * ease(.5f);
     alive |= moved > .6f;
     clear_splats();
     float drift0 = 0;
@@ -241,7 +241,7 @@ static void kraken(bool first) {
         float rate0 = .035f + .055f * rand1(a + 70);
         Point was = p[KN - 1], mid = p[KN / 2];
         for (int pass = first ? 160 : 1; pass-- > 0;) {
-            Point tip = lerp(p[KN - 1], goal, rate0);
+            Point tip = lerp(p[KN - 1], goal, ease(rate0));
             float far = separation(root, tip);
             if (far > len * .97f)
                 tip = lerp(root, tip, len * .97f / far);
@@ -278,7 +278,7 @@ static void kraken(bool first) {
             }
         }
     }
-    alive |= drift0 > .8f;
+    alive |= drift0 > .8f * tempo;
     float hs = PH * .20f;
     V3 c0 = {hx, hy - PH * .02f, PH * .03f};
     blob(add3(c0, (V3){0, -1, 0}, hs * .55f), (V3){hs * 1.05f, 0, 0}, (V3){0, hs * 1.05f, 0}, (V3){0, 0, hs * .8f}, skin, .74f);
@@ -721,10 +721,10 @@ static void gears(bool first) {
             gear[k].x = f < 0 ? PW * .47f : gear[f].x + cosf(gear[k].at) * (gear[f].r + gear[k].r);
             gear[k].y = f < 0 ? PH * .53f : gear[f].y + sinf(gear[k].at) * (gear[f].r + gear[k].r);
         }
-    crankv = fmaxf(-.11f, fminf(.11f, crankv * .968f + ((mx - lx) + (my - ly) * .4f) / PH * .10f));
+    crankv = fmaxf(-.11f, fminf(.11f, crankv * after(.968f) + ((mx - lx) + (my - ly) * .4f) / PH * .10f));
     if (fabsf(crankv) < .0009f)
         crankv = 0;
-    crank += crankv;
+    crank += crankv * tempo;
     alive |= crankv != 0;
     float rot[GG];
     for (int k = 0; k < GG; k++) {
@@ -950,11 +950,11 @@ static void letters(bool first) {
         float h = sat(((t->x - lx) * px + (t->y - ly) * py) / (sp * sp + .01f)), dx = t->x - lx - px * h, dy = t->y - ly - py * h, r = hypotf(dx, dy) + .01f;
         if (r < R0 && coast > 0) {
             float f = sq(1 - r / R0) * sat(coast * 4), jig = .7f + .7f * rand1(k);
-            t->vx += (dx / r * 9 + px * .20f) * f * jig, t->vy += (dy / r * 9 + py * .20f) * f * jig;
+            t->vx += (dx / r * 9 * tempo + px * .20f) * f * jig, t->vy += (dy / r * 9 * tempo + py * .20f) * f * jig;
         }
         float hx = t->hx - t->x, hy = t->hy - t->y, soft = .011f + .010f * rand1(k + 7);
-        t->vx = (t->vx + hx * soft - hy * soft * .32f) * .895f, t->vy = (t->vy + hy * soft + hx * soft * .32f) * .895f;
-        t->x += t->vx, t->y += t->vy;
+        t->vx = (t->vx + (hx * soft - hy * soft * .32f) * tempo) * after(.895f), t->vy = (t->vy + (hy * soft + hx * soft * .32f) * tempo) * after(.895f);
+        t->x += t->vx * tempo, t->y += t->vy * tempo;
         float m = fabsf(t->vx) + fabsf(t->vy);
         if (m < .09f && fabsf(hx) + fabsf(hy) < 3)
             t->x = t->hx, t->y = t->hy, t->vx = t->vy = 0;

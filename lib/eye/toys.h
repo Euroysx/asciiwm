@@ -29,11 +29,11 @@ static void kaiju(bool first) {
     if (first)
         yaw = .25f, heat = .75f, hx0 = mx, hy0 = my;
     want += want > 1 ? -.35f : .35f;
-    yaw += (want - yaw) * .085f, heat += (charge - heat) * (charge > heat ? .16f : .05f);
+    yaw += (want - yaw) * ease(.085f), heat += (charge - heat) * ease(charge > heat ? .16f : .05f);
     if (heat < .012f)
         heat = 0;
     float bank = mx - hx0;
-    hx0 += (mx - hx0) * .4f, hy0 += (my - hy0) * .4f;
+    hx0 += (mx - hx0) * ease(.4f), hy0 += (my - hy0) * ease(.4f);
     alive |= fabsf(want - yaw) > .004f || heat > 0 || fabsf(bank) > .5f;
     float cy = cosf(yaw), sy = sinf(yaw), step1 = sinf(flow * 6), breathe = .03f * sinf(flow * 9);
 #define KJ(f, u, w) ((V3){ox + ((f) * cy + (w) * sy) * s, oy - (u) * s, (-(f) * sy + (w) * cy) * s})
@@ -675,7 +675,7 @@ static void dandelion(bool first) {
         if (first)
             bend[h] = bendv[h] = 0;
         float x = plant0[h][0] * ax, y = plant0[h][1], w = expf(-(sq(x + bend[h] - mx / PH) + sq(y - my / PH)) / .06f);
-        bendv[h] = (bendv[h] + px * cap * w * .16f - bend[h] * .030f) * .93f, bend[h] += bendv[h];
+        bendv[h] = (bendv[h] + px * cap * w * .16f - bend[h] * .030f * tempo) * after(.93f), bend[h] += bendv[h] * tempo;
         if (fabsf(bend[h]) + fabsf(bendv[h]) < .0009f)
             bend[h] = bendv[h] = 0;
         else
@@ -701,8 +701,8 @@ static void dandelion(bool first) {
                     s->off = 1, s->vx = px * cap * .22f + .002f, s->vy = py * cap * .15f - .003f;
             } else if (dt > 0) {
                 float dx = s->x - mx / PH, dy = s->y - my / PH, w2 = expf(-(dx * dx + dy * dy) / .018f);
-                s->vx += px * cap * .10f * w2 + (.0024f + .0016f * sinf(flow * 3 + n) - s->vx) * .03f, s->vy += py * cap * .10f * w2 + (-.0007f + .0016f * sinf(flow * 4.3f + n * 1.7f) - s->vy) * .03f;
-                s->x += s->vx * dt * 1.4f, s->y += s->vy * dt * 1.4f, s->off += dt;
+                s->vx += px * cap * .10f * w2 + (.0024f + .0016f * sinf(flow * 3 + n) - s->vx) * .03f * tempo, s->vy += py * cap * .10f * w2 + (-.0007f + .0016f * sinf(flow * 4.3f + n * 1.7f) - s->vy) * .03f * tempo;
+                s->x += s->vx * dt * 1.4f * tempo, s->y += s->vy * dt * 1.4f * tempo, s->off += dt * tempo;
                 if (s->x > ax + .05f || s->x < -.05f || s->y < -.05f || s->y > 1.05f || s->off > 420)
                     s->off = 0, s->grown = 0;
             }
@@ -767,10 +767,10 @@ static void carousel(bool first) {
     static float spin3, turn3;
     if (first)
         turn3 = .35f, spin3 = 0;
-    spin3 = fmaxf(-.10f, fminf(.10f, spin3 * .975f + (mx - lx) / PH * .055f));
+    spin3 = fmaxf(-.10f, fminf(.10f, spin3 * after(.975f) + (mx - lx) / PH * .055f));
     if (fabsf(spin3) < .0008f)
         spin3 = 0;
-    turn3 = remainderf(turn3 - spin3, tau * 3);
+    turn3 = remainderf(turn3 - spin3 * tempo, tau * 3);
     alive |= spin3 != 0;
     float dip = .20f + .16f * (wake(4).y / H - .5f), ce = cosf(dip), se = sinf(dip);
     const float R = PH * .40f, ox = PW * .5f, oy = PH * .55f;
@@ -935,7 +935,7 @@ static void koi(bool first) {
         }
         Point goal = P(mx + cosf(at) * PH * (.16f + .03f * f), my + sinf(at) * PH * (.13f + .025f * f));
         alive |= chase(&carp[f][0], &carpa[f], &carpv[f], goal, PH * .055f, PH * (.0125f + .002f * (f & 1)), PH * .045f, .30f * sinf(carpt[f] * .5f));
-        carpt[f] += carpv[f] / PH * 34;
+        carpt[f] += carpv[f] * tempo / PH * 34;
         if (carpv[f] > 0)
             follow(carp[f], KC, gap);
         float beat = .3f + sat(carpv[f] / (PH * .008f));

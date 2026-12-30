@@ -14,6 +14,7 @@
 #include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
@@ -41,6 +42,7 @@ static bool running = true, redraw = true;
 static int64_t active_until;
 #include "paint.h"
 #include "sheet.h"
+#include "brain.h"
 static const char *target;
 static struct screen {
     struct wl_output *output;
@@ -134,7 +136,6 @@ static int connect_ipc(void) {
         return -1;
     return fd;
 }
-static int64_t slowest = 33333;
 static void read_rate(void) {
     FILE *f = fopen("scene-rate", "r");
     int rate = 0;
@@ -143,7 +144,81 @@ static void read_rate(void) {
             rate = 0;
         fclose(f);
     }
-    slowest = rate >= 10 && rate <= 60 ? 1000000 / rate : 33333;
+    fixed_rate = rate >= 10 && rate <= 60 ? rate : 0;
+}
+static bool battery;
+static float waiting;
+static int64_t felt;
+static const char *proc_file(const char *name) {
+    static char path[256];
+    const char *base = getenv("AWM_PROC");
+    snprintf(path, sizeof path, "%s/%s", base && *base ? base : "/proc", name);
+    return path;
+}
+static void feel_machine(int64_t t) {
+    static unsigned long long total0, idle0, stalled0;
+    static int64_t own0;
+    static bool primed;
+    if (t - felt < (primed ? 1000000 : 300000))
+        return;
+    unsigned long long v[8] = {0}, total = 0, stalled = 0;
+    FILE *f = fopen(proc_file("stat"), "r");
+    if (!f)
+        return;
+    int got = fscanf(f, "cpu %llu %llu %llu %llu %llu %llu %llu %llu", v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6, v + 7);
+    fclose(f);
+    if (got < 4)
+        return;
+    for (int i = 0; i < 8; i++)
+        total += v[i];
+    unsigned long long idle = v[3] + v[4];
+    if ((f = fopen(proc_file("pressure/cpu"), "r"))) {
+        if (fscanf(f, "some avg10=%*f avg60=%*f avg300=%*f total=%llu", &stalled) != 1)
+            stalled = 0;
+        fclose(f);
+    }
+    int64_t own = processor();
+    bool fresh = felt && t - felt < 3000000 && total > total0 && idle >= idle0 && stalled >= stalled0;
+    if (fresh) {
+        float ticks = total - total0;
+        busy = sat((ticks - (idle - idle0) - (own - own0) * 1e-6f * sysconf(_SC_CLK_TCK)) / ticks);
+        waiting = sat((stalled - stalled0) / (float)(t - felt));
+        feel_load(busy, waiting);
+    }
+    primed = fresh;
+    felt = t;
+    total0 = total, idle0 = idle, stalled0 = stalled, own0 = own;
+}
+static void tell(int64_t t, float rate, const char *why) {
+    static int fd = -2;
+    static float told = -1;
+    static const char *said;
+    static int64_t last;
+    if ((why == said && fabsf(rate - told) < 1) || (last && t - last < 300000 && rate))
+        return;
+    if (fd == -2) {
+        char path[300];
+        const char *run = getenv("XDG_RUNTIME_DIR");
+        fd = -1;
+        if (run) {
+            snprintf(path, sizeof path, "%s/awm", run);
+            mkdir(path, 0700);
+            snprintf(path, sizeof path, "%s/awm/scene-%s", run, target);
+            fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
+        }
+    }
+    told = rate, said = why, last = t;
+    if (fd < 0)
+        return;
+    char line[97];
+    snprintf(line, sizeof line, "%.0f %s %.1f %.2f %.0f %.0f %d", rate, why, cost * 1e-3f, brain.excitement, busy * 100, waiting * 100, detail);
+    size_t n = strlen(line);
+    memset(line + n, ' ', sizeof line - n);
+    line[95] = '\n';
+    if (pwrite(fd, line, 96, 0) != 96) {
+        close(fd);
+        fd = -1;
+    }
 }
 static void save_power(bool on) {
     if (saving == on)
@@ -152,7 +227,13 @@ static void save_power(bool on) {
     if (width)
         set_detail(fixed_detail >= 0 ? fixed_detail : on ? 2 : 0);
 }
-static bool behind, hiding;
+static bool behind, hiding, over;
+static float was_x = -1, was_y = -1, speed;
+static int64_t seen;
+static struct {
+    float x0, y0, x1, y1;
+} apps[64];
+static int app_count;
 static double reach(json_object *o, const char *key, int i) {
     json_object *list = json_object_object_get(o, key);
     return list ? json_object_get_double(json_object_array_get_idx(list, i)) : 0;
@@ -166,6 +247,7 @@ static bool hidden(json_object *state) {
             mine = o;
     }
     double zoom = mine ? json_object_get_double(json_object_object_get(mine, "zoom")) : 0;
+    app_count = 0;
     if (zoom <= 0 || !windows)
         return false;
     enum { ACROSS = 48, DOWN = 27 };
@@ -177,6 +259,11 @@ static bool hidden(json_object *state) {
         json_object *o = json_object_array_get_idx(windows, i);
         double x = reach(o, "position", 0) - cx, y = reach(o, "position", 1) - cy;
         double rx = reach(o, "size", 0) / 2, ry = reach(o, "size", 1) / 2;
+        if (app_count < 64 && !json_object_get_boolean(json_object_object_get(o, "is_widget"))) {
+            apps[app_count].x0 = .5 + (x - rx) / sw, apps[app_count].x1 = .5 + (x + rx) / sw;
+            apps[app_count].y0 = .5 - (y + ry) / sh, apps[app_count].y1 = .5 - (y - ry) / sh;
+            app_count++;
+        }
         for (int j = 0; j < DOWN; j++)
             for (int k = 0; k < ACROSS; k++)
                 if (!under[j][k] && fabs(((k + .5) / ACROSS - .5) * sw - x) <= rx && fabs((.5 - (j + .5) / DOWN) * sh - y) <= ry)
@@ -187,15 +274,41 @@ static bool hidden(json_object *state) {
 static void obey(const char *words, ssize_t n) {
     for (ssize_t i = 0; i < n; i++)
         switch (words[i]) {
+        case 'L':
         case 'B':
         case 'M':
-            save_power(words[i] == 'B');
+            battery = words[i] != 'M';
+            save_power(words[i] == 'L');
             break;
         case 'C':
         case 'O':
             hiding = words[i] == 'C';
             behind = behind && hiding;
         }
+}
+static bool tied(void) {
+    return mode == WHEAT || mode == INK || mode == SPIDER || mode == HARP || mode == PUPPET || mode == SNOWGLOBE || mode == SILK || mode == KOI;
+}
+static void keep_time(int64_t t) {
+    static int64_t last;
+    static float gap;
+    if (mode == EYE)
+        return;
+    float d = t - last;
+    gap = !last || d > 250000 || t >= active_until ? 22000 : gap + (d - gap) * .3f;
+    last = t;
+    tempo = fminf(gap / 22000, 2.5f);
+    if (fabsf(tempo - 1) < .1f)
+        tempo = 1;
+}
+static void watch(float x, float y, bool here, int64_t t) {
+    float dt = (t - seen) * 1e-6f;
+    speed = here && was_x >= 0 && dt > .002f && dt < .3f ? hypotf(x - was_x, (y - was_y) * height / width) / dt : 0;
+    seen = t;
+    was_x = here ? x : -1, was_y = here ? y : -1;
+    over = false;
+    for (int i = 0; here && i < app_count; i++)
+        over = over || (x >= apps[i].x0 && x <= apps[i].x1 && y >= apps[i].y0 && y <= apps[i].y1);
 }
 static void cursor(const char *buf) {
     json_object *o = json_tokener_parse(buf);
@@ -204,21 +317,25 @@ static void cursor(const char *buf) {
     json_object *ok = json_object_object_get(o, "Ok"),
                 *cur = ok ? json_object_object_get(ok, "Cursor") : NULL, *all = ok ? json_object_object_get(ok, "State") : NULL;
     if (all)
-        behind = hiding && hidden(all);
+        behind = hidden(all) && hiding;
     if (cur && width && height) {
         float x = json_object_get_double(json_object_object_get(cur, "x"));
         float y = json_object_get_double(json_object_object_get(cur, "y"));
         const char *name = json_object_get_string(json_object_object_get(cur, "output"));
-        if (name && strcmp(name, target)) {
+        bool here = !name || !strcmp(name, target);
+        if (!here) {
             x = width * .5f;
             y = height * .5f;
         } else {
             x -= chosen->x;
             y -= chosen->y;
         }
+        int64_t t = now();
+        watch(x / width, y / height, here, t);
+        keep_time(t);
         if (aim(x / width, y / height)) {
             redraw = true;
-            active_until = now() + 230000;
+            active_until = t + 230000;
         }
     }
     json_object_put(o);
@@ -300,20 +417,28 @@ int main(int argc, char **argv) {
         }
         int64_t t = now();
         if (!still && !pending && t >= next) {
-            bool look = hiding && t < active_until && t - looked > (behind ? 240000 : 1000000);
+            bool active = t < active_until, look = active && t - looked > (behind ? 240000 : 1000000);
             const char *q = look ? "\"State\"\n" : "\"Cursor\"\n";
             if (send(ipc, q, strlen(q), MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)strlen(q))
                 break;
             if (look)
                 looked = t;
-            if (t < active_until)
+            if (active) {
                 moved = t;
-            int64_t natural = mode == EYE ? 16667 : pace;
-            int64_t step = MAX(natural, behind ? 200000 : saving ? MAX(50000, slowest) : slowest);
-            next = t + (look ? 0 : t < active_until ? step : t - moved < 5000000 ? 32000 : 64000);
+                feel_machine(t);
+            }
+            if (look)
+                next = t;
+            else if (active) {
+                int64_t step = think((struct senses){t, speed, cost * 1e-3f, over, behind, battery, tied()});
+                next = t + MAX(mode == EYE && !fixed_rate && brain.rate > 44 ? 16667 : mode == EYE ? 22000 : pace, step);
+                tell(t, brain.rate, brain.why);
+            } else {
+                next = t + (t - moved < 5000000 ? 32000 : 64000);
+                tell(t, 0, "still");
+            }
             if (slow && !look)
                 next = MAX(next, t + 100000);
-            tempo = mode == EYE || t >= active_until ? 1 : fminf(MAX(step, slow ? 100000 : 0) / 22000.f, 2.5f);
             pending = true;
         }
         int rc = poll(fds, 3, still || pending ? -1 : MAX(0, (next - t + 999) / 1000));
