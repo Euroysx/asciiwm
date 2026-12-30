@@ -307,7 +307,7 @@ Limits worth knowing: 64-bit x86 or ARM only, Wayland hosts only, one canvas at 
 
 To build it: Bash, GNU coreutils, `flock`, a C toolchain, pkg-config, patch, curl, bsdtar, and development packages for libdisplay-info, GBM, seat, udev, libinput, xkbcommon, PAM and Wayland. Rust 1.88+ is downloaded if you have none.
 
-To run it: a Linux with pidfd, system Python 3.11+, GTK 4.12+, PyGObject with Cairo, gtk4-layer-shell with introspection, dbus-daemon, wl-clipboard, foot and fuzzel. For X11 apps also Xwayland and xwayland-satellite, which Debian and Ubuntu do not package.
+To run it: a Linux with pidfd, system Python 3.11+, GTK 4.12+, PyGObject with Cairo, gtk4-layer-shell with introspection, dbus-daemon, wl-clipboard, foot and fuzzel. X11 apps such as VLC 3 need Xwayland and xwayland-satellite. Debian and Ubuntu packages include a private copy of xwayland-satellite. When building from source on those systems, setup downloads and checks the helper source and builds it with Cargo using its lockfile if no compatible helper is installed. This step needs internet access on the first build.
 
 `lib/deps.sh` holds the package names; to add a distribution, add its list there.
 

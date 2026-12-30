@@ -15,6 +15,9 @@ if [[ -f $root/env.sh ]]; then . "$root/env.sh"; fi
 export AWM_ROOT="$root" PATH="$root:$PATH"
 export XCURSOR_PATH="$root/icons:${XCURSOR_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/icons:$HOME/.icons:/usr/share/icons:/usr/share/pixmaps}"
 unset DISPLAY WAYLAND_SOCKET HYPRLAND_INSTANCE_SIGNATURE XDG_ACTIVATION_TOKEN ASCIIWM_SOCKET
+if [[ ! -d /dev/dri && ! -v __EGL_VENDOR_LIBRARY_FILENAMES && ! -v __EGL_VENDOR_LIBRARY_DIRS && -r /usr/share/glvnd/egl_vendor.d/50_mesa.json ]]; then
+  case ${LIBGL_ALWAYS_SOFTWARE:-} in 1|true|yes|on) export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json ;; esac
+fi
 exec 9>"$root/.running"
 flock -n 9 || { echo 'AsciiWm is already running or updating' >&2; exit 1; }
 /usr/bin/python3 -c 'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import upgrade; upgrade.promote(Path(sys.argv[1]))' "$root" ||

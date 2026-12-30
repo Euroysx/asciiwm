@@ -31,7 +31,7 @@ packages(){
       libdisplay-info-dev libgbm-dev libegl1 libgles2 libgl1-mesa-dri libseat-dev libudev-dev libinput-dev \
       libxkbcommon-dev libpam0g-dev swayidle libdrm-dev libwayland-dev libwayland-bin wayland-protocols libcairo2-dev libpango1.0-dev libjson-c-dev \
       python3 tzdata python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 gir1.2-gtk4layershell-1.0 libgtk4-layer-shell0 \
-      dbus dbus-bin wl-clipboard fuzzel foot libnotify-bin fonts-dejavu-core grim ffmpeg ;;
+      dbus dbus-bin wl-clipboard fuzzel foot libnotify-bin fonts-dejavu-core grim ffmpeg xwayland libxcb1-dev libxcb-cursor-dev libfontconfig1-dev ;;
     dnf) echo pulseaudio-utils playerctl gcc make git curl bsdtar patch pkgconf-pkg-config util-linux diffutils findutils xz rust cargo \
       libdisplay-info-devel mesa-libgbm-devel mesa-libEGL mesa-libGLES mesa-dri-drivers libseat-devel systemd-devel \
       libinput-devel libxkbcommon-devel pam-devel swayidle libdrm-devel wayland-devel wayland-protocols-devel cairo-devel pango-devel json-c-devel \

@@ -21,7 +21,7 @@ stamp(){
 }
 
 refresh(){
-  local expected log tmp pending=0
+  local expected log tmp pending=0 bridge=$share/prebuilt/xwayland-satellite
   [[ $root =~ ^/[a-zA-Z0-9_./+-]+$ && $root == "$(realpath -m "$root")" ]] || die "cannot use this folder: $root"
   mkdir -p -m700 "$root"
   [[ -O $root ]] || die "$root belongs to another user"
@@ -33,7 +33,9 @@ refresh(){
     die "$root is not empty and does not belong to AsciiWm. Move it away first."
   fi
   expected=$(stamp)
+  if [[ ! -x $bridge ]]; then bridge=$(type -P xwayland-satellite || :); fi
   if [[ -f $root/.package && $(<"$root/.package") == "$expected" && -x $root/asciiwm && -x $root/start &&
+        ( -z $bridge || $root/xwayland-satellite -ef $bridge ) &&
         -x $root/session && -x $root/awm && -s $root/config.toml && -s $root/widgets/bar.py && -s $root/widgets/app_icons.py &&
         -s $root/widgets/config_offer.py && -s $root/.package-defaults && ! -e $root/asciiwm.next ]] &&
      { [[ $name != asciiwm || ${1:-} == msg ]] || cmp -s "$root/asciiwm" "$new"; }; then
@@ -65,7 +67,9 @@ refresh(){
   rm -f "$root/.package"
   if [[ -f $root/asciiwm ]]; then ln -f "$root/asciiwm" "$root/.package-previous"; fi
   mv -f "$tmp" "$root/asciiwm"
-  if command -v xwayland-satellite >/dev/null; then ln -sfn "$(command -v xwayland-satellite)" "$root/xwayland-satellite"; fi
+  if [[ -n $bridge && ! $root/xwayland-satellite -ef $bridge ]]; then
+    ln -sfn "$(realpath -e "$bridge")" "$root/xwayland-satellite"
+  fi
   log=$root/.package.log
   local build=''
   if [[ -s $share/package.id ]]; then build=$(<"$share/package.id"); fi

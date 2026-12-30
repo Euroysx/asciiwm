@@ -15,7 +15,7 @@ case $manager in
     tools=(dpkg-dev)
     needs=(bash coreutils playerctl pulseaudio-utils util-linux python3 python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 gir1.2-gtk4layershell-1.0
       libgtk4-layer-shell0 libegl1 libgles2 libgl1-mesa-dri libwayland-egl1 libwayland-cursor0 libxkbcommon0 dbus-daemon dbus-bin wl-clipboard fuzzel foot
-      libnotify-bin fonts-dejavu-core grim tzdata)
+      libnotify-bin fonts-dejavu-core grim tzdata xwayland)
     extra=(swayidle ffmpeg wireplumber brightnessctl)
     ours=''
     if [[ $(. /etc/os-release; echo "${UBUNTU_CODENAME:-}") == noble ]]; then
@@ -69,7 +69,12 @@ cat > $work/job.sh <<'JOB'
 set -euo pipefail
 cd ~/src
 ./setup.sh --build-only --prefix ~/root --cache ~/cache
-lib/stage.sh ~/dest ~/cache/out/asciiwm
+if [[ $(lib/deps.sh command) == apt-get* ]]; then
+  strip ~/root/xwayland-satellite
+  lib/stage.sh ~/dest ~/cache/out/asciiwm ~/root/xwayland-satellite
+else
+  lib/stage.sh ~/dest ~/cache/out/asciiwm
+fi
 strip ~/dest/usr/lib/asciiwm/prebuilt/{asciiwm,eye-render,awm-lock,awm-login,bar-strip.so}
 JOB
 chmod 644 $work/job.sh
@@ -87,6 +92,7 @@ list(){ local IFS=,; printf '%s' "$*" | sed 's/,/, /g'; }
 
 case $manager in
   apt-get)
+    programs+=("$dest/usr/lib/asciiwm/prebuilt/xwayland-satellite")
     docs /usr/share/doc/asciiwm
     { echo 'Upstream: '$url; echo 'License: GPL-3.0-or-later, the whole text is in /usr/share/common-licenses/GPL-3'; echo; cat "$src/NOTICE"; } > $dest/usr/share/doc/asciiwm/copyright
     rm $dest/usr/share/doc/asciiwm/LICENSE

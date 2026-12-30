@@ -464,11 +464,18 @@ impl AsciiWm {
                     self.exit_fullscreen_on(&output);
                 } else if self.is_fullscreen() {
                     self.exit_fullscreen();
-                } else if let Some(window) = focused {
+                } else if let Some(window) = focused.as_ref() {
                     let target = window
                         .wl_surface()
                         .and_then(|s| self.resolve_fullscreen_output(&s, None));
-                    self.enter_fullscreen(&window, target);
+                    self.enter_fullscreen(window, target);
+                }
+                if let Some(window) = was_fullscreen.as_ref()
+                    && focused.as_ref() == Some(window)
+                    && self.is_canvas_window(window)
+                    && !self.window_visible_at_least(window, f64::EPSILON)
+                {
+                    self.navigate_to_window(window, NavZoom::Keep);
                 }
             }
             Action::FitWindow => {

@@ -54,13 +54,16 @@ systemctl --user daemon-reload
 ## Environment variables
 
 Programs started by asciiwm, from `autostart`, a key or the launcher, get the variables from
-`[env]`.
+`[env]`. These settings override the defaults for `MOZ_ENABLE_WAYLAND`, `QT_QPA_PLATFORM`,
+`GDK_BACKEND` and `ELECTRON_OZONE_PLATFORM_HINT`.
+
+SDL 3 games try Wayland first, then X11. Older SDL games choose their own driver.
+To use X11 for just one game, run `env SDL_VIDEO_DRIVER=x11 game` for SDL 3 or
+`env SDL_VIDEODRIVER=x11 game` for SDL 2.
 
 <!-- settings: env -->
 
 In `[env]`:
-
-Environment variables for every program that asciiwm starts. They win over the ones asciiwm sets itself: `MOZ_ENABLE_WAYLAND`, `QT_QPA_PLATFORM`, `SDL_VIDEODRIVER`, `GDK_BACKEND` and `ELECTRON_OZONE_PLATFORM_HINT`.
 
 **Example:**
 
