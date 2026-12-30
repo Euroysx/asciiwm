@@ -88,7 +88,7 @@ static void helicopter_bar(V3 a, V3 b, float w) {
     helicopter_hex(c);
 }
 static void helicopter_loft(const float (*s)[11], int n, float y0, float side) {
-    V3 p[2][10], mid[2];
+    V3 p[2][10], mid[2] = {0};
     for (int i = 0; i < n; i++) {
         mid[1] = (V3){0};
         for (int k = 0; k < 10; k++) {
