@@ -149,3 +149,16 @@ static bool aim(float x, float y) {
     gy += .62f * (ty - gy);
     return true;
 }
+static inline void swap_scene(enum scene to, struct slot *s, int n) {
+    mode = to;
+    free(cells);
+    cells = NULL;
+    pace = 22000;
+    endless = alive = false;
+    gx = gy = 0;
+    for (int k = 0; k < n; k++) {
+        free(s[k].cells);
+        s[k].cells = NULL;
+        s[k].valid = false;
+    }
+}

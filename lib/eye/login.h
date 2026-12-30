@@ -1,3 +1,4 @@
+#include "colours.h"
 #include <dirent.h>
 #include <json-c/json.h>
 #include <sys/socket.h>
@@ -166,6 +167,53 @@ static void remember(void) {
     for (int k = 0; k < persons; k++)
         if (k != who)
             fprintf(f, "%s %s\n", people[k].name, desktops[people[k].session].id);
+    if (!fclose(f))
+        rename(part, path);
+}
+
+static int listed[SCENES];
+static int desktop_scene = -1, picked = -1;
+static unsigned desktop_rgb;
+static int by_title(const void *a, const void *b) { return strcmp(names[*(const int *)a], names[*(const int *)b]); }
+static const char *this_turn(void) {
+    const char *t = getenv("AWM_TURN");
+    return t && *t ? t : "0";
+}
+static unsigned colour_of(int scene) {
+    if (scene == desktop_scene)
+        return desktop_rgb;
+    for (int k = 0; colours[k].name; k++)
+        if (!strcmp(colours[k].name, names[scene]))
+            return colours[k].rgb;
+    return 0xff8a7a;
+}
+static void read_pick(void) {
+    char path[300], name[24], when[24];
+    for (int k = 0; k < SCENES; k++)
+        listed[k] = k;
+    qsort(listed, SCENES, sizeof *listed, by_title);
+    snprintf(path, sizeof path, "%s/scene", state_dir());
+    FILE *f = fopen(path, "r");
+    if (f && fscanf(f, "%23s %23s", name, when) == 2 && !strcmp(when, this_turn()))
+        for (int k = 0; k < SCENES; k++)
+            if (!strcmp(names[k], name))
+                picked = k;
+    if (f)
+        fclose(f);
+}
+static void keep_pick(int scene) {
+    char path[300], part[300];
+    picked = scene;
+    snprintf(path, sizeof path, "%s/scene", state_dir());
+    if (scene < 0) {
+        unlink(path);
+        return;
+    }
+    snprintf(part, sizeof part, "%s/scene.new", state_dir());
+    FILE *f = fopen(part, "w");
+    if (!f)
+        return;
+    fprintf(f, "%s %s\n", names[scene], this_turn());
     if (!fclose(f))
         rename(part, path);
 }

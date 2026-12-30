@@ -84,7 +84,7 @@ def exercise(tmp, binary, log, pictures):
     tools.mkdir()
     (tools/'startx').write_text('#!/bin/sh\n')
     (tools/'startx').chmod(0o755)
-    s.env |= dict(GREETD_SOCK=str(tmp/'greetd.sock'), AWM_LOGIN_STATE=str(state), AWM_LOGIN_USERS='you,guest', XDG_DATA_DIRS=str(desktops(tmp)),
+    s.env |= dict(GREETD_SOCK=str(tmp/'greetd.sock'), AWM_LOGIN_STATE=str(state), AWM_LOGIN_USERS='you,guest', AWM_TURN='77', XDG_DATA_DIRS=str(desktops(tmp)),
                   PATH=f'{tools}:/usr/bin:/bin')
     for args in (('client-header', 'seat.h'), ('private-code', 'seat.c')):
         s.run('wayland-scanner', args[0], HERE/'seat.xml', args[1])
@@ -95,6 +95,9 @@ def exercise(tmp, binary, log, pictures):
             sock.connect(str(s.rt/'wayland-1'))
             verify_peer(sock, s.sway.pid)
             sp.run([tmp/'drag', str(sock.fileno()), what], env=s.env, pass_fds=(sock.fileno(),), check=True, timeout=10)
+
+    def click(x, y):
+        mouse(f'click:{x},{round((873 - 330 + y) * 944 / 900)}')
 
     def picture(name):
         if pictures:
@@ -132,6 +135,39 @@ def exercise(tmp, binary, log, pictures):
             assert 'power' not in said.read_text(), 'once is not enough'
             keys('-k', 'F2')
             until(lambda: 'power reboot' in said.read_text(), 'restart')
+            keys('half')
+            keys('-k', 'F4')
+            time.sleep(.5)
+            picture('login-list')
+            keys('o')
+            keys('-k', 'Return')
+            until(lambda: (state/'scene').exists(), 'the picked background')
+            assert (state/'scene').read_text() == 'owl 77\n', (state/'scene').read_text()
+            time.sleep(1)
+            picture('login-owl')
+            keys('-k', 'F4')
+            for _ in range(3):
+                keys('-k', 'Down')
+            time.sleep(.6)
+            picture('login-preview')
+            keys('-k', 'Escape')
+            assert (state/'scene').read_text() == 'owl 77\n', 'Escape keeps the one before'
+            keys('-k', 'F4')
+            keys('-k', 'Home')
+            keys('-k', 'Return')
+            until(lambda: not (state/'scene').exists(), 'back to the background of the desktop')
+            click(720 + 215, 309)
+            time.sleep(.5)
+            picture('login-clicked')
+            click(720 - 310 + 18 + 40, 36 + 9)
+            time.sleep(1)
+            picture('login-first')
+            click(720 - 18 * 9 + 40, 309)
+            until(lambda: (state/'scene').exists(), 'a background picked with the mouse')
+            assert (state/'scene').read_text() == 'angler 77\n', (state/'scene').read_text()
+            assert greetd.types().count('create_session') == 1, 'nothing typed in the list is a password'
+            assert awm.poll() is None and 'starting again' not in said.read_text(), said.read_text()
+            keys('-k', 'Escape')
             keys('-k', 'Left')
             greetd.heard.clear()
             greetd.mode = 'info'
@@ -147,7 +183,7 @@ def exercise(tmp, binary, log, pictures):
     assert set(start['env']) == {'XDG_SESSION_TYPE=wayland', 'DESKTOP_SESSION=zebra', 'XDG_SESSION_DESKTOP=zebra', 'XDG_CURRENT_DESKTOP=Zebra:wlroots'}, start
     assert (s.rt/'awm-login.ok').exists()
     assert (state/'last').read_text() == 'you zebra.desktop\nguest x11/boxes.desktop\n', (state/'last').read_text()
-    print('Login: wrong and right password, people, desktops and power keys, hands over to greetd OK')
+    print('Login: wrong and right password, people, desktops, backgrounds and power keys, hands over to greetd OK')
 
 
 def main():

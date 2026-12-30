@@ -34,6 +34,7 @@ def build(tmp, out, *more, libs=()):
         for kind, end in (('client-header', 'h'), ('private-code', 'c')):
             sp.run(['wayland-scanner', kind, f'{protocols}/{xml}.xml', tmp/f'{name}.{end}'], check=True)
         parts.append(tmp/f'{name}.c')
+    (tmp/'colours.h').write_text(sp.check_output([REPO/'lib/eye/colours.sh'], text=True))
     sp.run(['cc', '-O1', '-g', '-fno-math-errno', f'-DLOCK_TEST_PASSWORD="{SECRET}"', *more, f'-I{tmp}', REPO/'lib/eye/lock.c', *parts,
             *var('--cflags', '--libs', 'wayland-client', 'wayland-cursor', 'cairo', 'xkbcommon', *libs), *os.environ.get('LOCK_CFLAGS', '').split(),
             '-lm', '-o', out], check=True)

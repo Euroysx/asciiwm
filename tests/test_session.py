@@ -265,12 +265,18 @@ class LockScreen(unittest.TestCase):
             self.assertFalse(look.exists(), 'only the switch makes it')
             look.touch()
             login('scene', 'owl')
-            self.assertEqual(look.read_text(), 'owl ' + dl.BACKDROPS['owl'][1].lstrip('#') + '\n')
+            self.assertRegex(look.read_text(), '^owl ' + dl.BACKDROPS['owl'][1].lstrip('#') + r' 24 \d+\n$')
             with patch.object(dl, 'clock_12', return_value=True):
                 login('look')
-            self.assertTrue(look.read_text().endswith(' 12\n'))
+            self.assertEqual(look.read_text().split()[2], '12')
             login('scene', 'same')
-            self.assertEqual(look.read_text(), 'titan ' + dl.BACKDROPS['titan'][1].lstrip('#') + '\n')
+            self.assertEqual(look.read_text().split()[:3], ['titan', dl.BACKDROPS['titan'][1].lstrip('#'), '24'])
+            before = look.read_text().split()[3]
+            with patch.object(self.awm.time, 'time', return_value=int(before) + 60):
+                login('look')
+                self.assertEqual(look.read_text().split()[3], before, 'a new wallpaper leaves the pick of the login screen alone')
+                login('scene', 'same')
+            self.assertEqual(int(look.read_text().split()[3]), int(before) + 60, 'choosing here again counts more')
             self.assertIn("own", login('status')[1])
             self.calls.write_text('')
             with patch('os.geteuid', return_value=0), patch.dict(os.environ, AWM_LOGIN_BEFORE='ly@tty2.service\nlightdm.service', SUDO_USER='you'):

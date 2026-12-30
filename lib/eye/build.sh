@@ -30,6 +30,7 @@ if [[ -f $session ]] && pkg-config --exists xkbcommon wayland-cursor &&
   cc "${tune[@]}" -Wall -fno-math-errno -I"$t" "$here/lock.c" "$t/lock-protocol.c" "$t/viewporter.c" "${more[@]}" "${words[@]}" -lpam -lm -o "$t/awm-lock"
   chmod 755 "$t/awm-lock"
   mv -f "$t/awm-lock" "$root/awm-lock"
+  "$here/colours.sh" > "$t/colours.h"
   cc "${tune[@]}" -Wall -fno-math-errno -DLOGIN -DAWM_LOGIN_RUN='"/usr/local/lib/awm-login/run"' -I"$t" "$here/lock.c" "$t/lock-protocol.c" "$t/viewporter.c" \
     "${more[@]}" $(pkg-config --cflags --libs json-c) -lm -o "$t/awm-login"
   chmod 755 "$t/awm-login"

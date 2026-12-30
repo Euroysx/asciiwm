@@ -652,7 +652,9 @@ def _login_look():
             scene = _tracker(tomllib.loads((ROOT / 'config.toml').read_text()).get('background', {}).get('path')) or 'eye'
         except (OSError, ValueError):
             scene = 'eye'
-    LOGIN_LOOK.write_text(f'{scene} {_dl().BACKDROPS[scene][1].lstrip("#")}' + ' 12'*_dl().clock_12() + '\n')
+    turn = _dl().prefs().get('login_turn')
+    more = f" {12 if _dl().clock_12() else 24} {turn}" if type(turn) is int and turn > 0 else ' 12'*_dl().clock_12()
+    LOGIN_LOOK.write_text(f'{scene} {_dl().BACKDROPS[scene][1].lstrip("#")}{more}\n')
     return True
 
 
@@ -661,6 +663,7 @@ def cmd_login(argv=()):
     args, tool = list(argv[2:]) or ['status'], ROOT / 'greeter/greeter.sh'
     if args[0] == 'scene' and len(args) == 2 and args[1] in (*PRESETS, 'same'):
         _dl().set_pref('login_scene', args[1])
+        _dl().set_pref('login_turn', int(time.time()))
         if not _login_look():
             print('Kept for when the login screen is on: awm login on')
         return 0
