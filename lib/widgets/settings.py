@@ -450,10 +450,8 @@ class Settings:
                                  'Moving backgrounds use less power without the charger'))
         self.output_controls('look')
         groups = {'all': 'All', **{key: text for key, (text, _) in dl.SCENE_GROUPS.items()}}
-        row = Gtk.Box(spacing=6)
-        for key, text in groups.items():
-            row.append(self.button('group-' + key, text, lambda k=key: self.show_group(k), cls='tab'))
-        self.body.append(row)
+        self.even([self.button('group-' + key, text, lambda k=key: self.show_group(k), cls='tab')
+                   for key, text in groups.items()], 6)
         self.thumbs = {}
         self.pictures = {}
         for name in dl.BACKDROPS:
