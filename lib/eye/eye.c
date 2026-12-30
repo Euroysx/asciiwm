@@ -211,7 +211,7 @@ static void tell(int64_t t, float rate, const char *why) {
     if (fd < 0)
         return;
     char line[97];
-    snprintf(line, sizeof line, "%.0f %s %.1f %.2f %.0f %.0f %d", rate, why, cost * 1e-3f, brain.excitement, busy * 100, waiting * 100, detail);
+    snprintf(line, sizeof line, "%.0f %s %.1f %.0f %.0f %d", rate, why, cost * 1e-3f, busy * 100, waiting * 100, detail);
     size_t n = strlen(line);
     memset(line + n, ' ', sizeof line - n);
     line[95] = '\n';
@@ -227,50 +227,6 @@ static void save_power(bool on) {
     if (width)
         set_detail(fixed_detail >= 0 ? fixed_detail : on ? 2 : 0);
 }
-static bool behind, hiding, over;
-static float was_x = -1, was_y = -1, speed;
-static int64_t seen;
-static struct {
-    float x0, y0, x1, y1;
-} apps[64];
-static int app_count;
-static double reach(json_object *o, const char *key, int i) {
-    json_object *list = json_object_object_get(o, key);
-    return list ? json_object_get_double(json_object_array_get_idx(list, i)) : 0;
-}
-static bool hidden(json_object *state) {
-    json_object *outputs = json_object_object_get(state, "outputs"), *windows = json_object_object_get(state, "windows"), *mine = NULL;
-    for (size_t i = 0; outputs && i < json_object_array_length(outputs); i++) {
-        json_object *o = json_object_array_get_idx(outputs, i);
-        const char *name = json_object_get_string(json_object_object_get(o, "name"));
-        if (name && !strcmp(name, target))
-            mine = o;
-    }
-    double zoom = mine ? json_object_get_double(json_object_object_get(mine, "zoom")) : 0;
-    app_count = 0;
-    if (zoom <= 0 || !windows)
-        return false;
-    enum { ACROSS = 48, DOWN = 27 };
-    bool under[DOWN][ACROSS] = {0};
-    int count = 0;
-    double cx = reach(mine, "camera", 0), cy = reach(mine, "camera", 1);
-    double sw = reach(mine, "size", 0) / zoom, sh = reach(mine, "size", 1) / zoom;
-    for (size_t i = 0; i < json_object_array_length(windows); i++) {
-        json_object *o = json_object_array_get_idx(windows, i);
-        double x = reach(o, "position", 0) - cx, y = reach(o, "position", 1) - cy;
-        double rx = reach(o, "size", 0) / 2, ry = reach(o, "size", 1) / 2;
-        if (app_count < 64 && !json_object_get_boolean(json_object_object_get(o, "is_widget"))) {
-            apps[app_count].x0 = .5 + (x - rx) / sw, apps[app_count].x1 = .5 + (x + rx) / sw;
-            apps[app_count].y0 = .5 - (y + ry) / sh, apps[app_count].y1 = .5 - (y - ry) / sh;
-            app_count++;
-        }
-        for (int j = 0; j < DOWN; j++)
-            for (int k = 0; k < ACROSS; k++)
-                if (!under[j][k] && fabs(((k + .5) / ACROSS - .5) * sw - x) <= rx && fabs((.5 - (j + .5) / DOWN) * sh - y) <= ry)
-                    under[j][k] = true, count++;
-    }
-    return count >= .85 * ACROSS * DOWN;
-}
 static void obey(const char *words, ssize_t n) {
     for (ssize_t i = 0; i < n; i++)
         switch (words[i]) {
@@ -279,11 +235,6 @@ static void obey(const char *words, ssize_t n) {
         case 'M':
             battery = words[i] != 'M';
             save_power(words[i] == 'L');
-            break;
-        case 'C':
-        case 'O':
-            hiding = words[i] == 'C';
-            behind = behind && hiding;
         }
 }
 static bool tied(void) {
@@ -301,23 +252,12 @@ static void keep_time(int64_t t) {
     if (fabsf(tempo - 1) < .1f)
         tempo = 1;
 }
-static void watch(float x, float y, bool here, int64_t t) {
-    float dt = (t - seen) * 1e-6f;
-    speed = here && was_x >= 0 && dt > .002f && dt < .3f ? hypotf(x - was_x, (y - was_y) * height / width) / dt : 0;
-    seen = t;
-    was_x = here ? x : -1, was_y = here ? y : -1;
-    over = false;
-    for (int i = 0; here && i < app_count; i++)
-        over = over || (x >= apps[i].x0 && x <= apps[i].x1 && y >= apps[i].y0 && y <= apps[i].y1);
-}
 static void cursor(const char *buf) {
     json_object *o = json_tokener_parse(buf);
     if (!o)
         return;
     json_object *ok = json_object_object_get(o, "Ok"),
-                *cur = ok ? json_object_object_get(ok, "Cursor") : NULL, *all = ok ? json_object_object_get(ok, "State") : NULL;
-    if (all)
-        behind = hidden(all) && hiding;
+                *cur = ok ? json_object_object_get(ok, "Cursor") : NULL;
     if (cur && width && height) {
         float x = json_object_get_double(json_object_object_get(cur, "x"));
         float y = json_object_get_double(json_object_object_get(cur, "y"));
@@ -331,7 +271,6 @@ static void cursor(const char *buf) {
             y -= chosen->y;
         }
         int64_t t = now();
-        watch(x / width, y / height, here, t);
         keep_time(t);
         if (aim(x / width, y / height)) {
             redraw = true;
@@ -400,12 +339,10 @@ int main(int argc, char **argv) {
     wl_surface_commit(surface);
     struct pollfd fds[] = {
         {wl_display_get_fd(display), POLLIN, 0}, {ipc, POLLIN, 0}, {STDIN_FILENO, POLLIN, 0}};
-    size_t used = 0, room = 65536;
-    char *buf = malloc(room);
-    if (!buf)
-        return 6;
+    char buf[2048];
+    size_t used = 0;
     bool pending = false;
-    int64_t next = 0, moved = now(), looked = 0;
+    int64_t next = 0, moved = now();
     while (running) {
         if (wl_display_dispatch_pending(display) < 0 || !repaint())
             break;
@@ -417,27 +354,23 @@ int main(int argc, char **argv) {
         }
         int64_t t = now();
         if (!still && !pending && t >= next) {
-            bool active = t < active_until, look = active && t - looked > (behind ? 240000 : 1000000);
-            const char *q = look ? "\"State\"\n" : "\"Cursor\"\n";
-            if (send(ipc, q, strlen(q), MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)strlen(q))
+            bool active = t < active_until;
+            const char q[] = "\"Cursor\"\n";
+            if (send(ipc, q, sizeof q - 1, MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)sizeof q - 1)
                 break;
-            if (look)
-                looked = t;
             if (active) {
                 moved = t;
                 feel_machine(t);
             }
-            if (look)
-                next = t;
-            else if (active) {
-                int64_t step = think((struct senses){t, speed, cost * 1e-3f, over, behind, battery, tied()});
-                next = t + MAX(mode == EYE && !fixed_rate && brain.rate > 44 ? 16667 : mode == EYE ? 22000 : pace, step);
+            if (active) {
+                int64_t step = think((struct senses){t, battery, tied()}), full = mode == EYE ? 16667 : pace;
+                next = t + (brain.rate > 45 ? full : MAX(full, step));
                 tell(t, brain.rate, brain.why);
             } else {
                 next = t + (t - moved < 5000000 ? 32000 : 64000);
                 tell(t, 0, "still");
             }
-            if (slow && !look)
+            if (slow)
                 next = MAX(next, t + 100000);
             pending = true;
         }
@@ -459,7 +392,7 @@ int main(int argc, char **argv) {
             obey(words, n);
         }
         if (fds[1].revents & POLLIN) {
-            ssize_t n = recv(ipc, buf + used, room - 1 - used, MSG_DONTWAIT);
+            ssize_t n = recv(ipc, buf + used, sizeof buf - 1 - used, MSG_DONTWAIT);
             if (n <= 0)
                 break;
             used += n;
@@ -468,11 +401,6 @@ int main(int argc, char **argv) {
                 cursor(buf);
                 used = 0;
                 pending = false;
-            } else if (used > room / 2) {
-                char *more = realloc(buf, room *= 2);
-                if (!more)
-                    break;
-                buf = more;
             }
         }
     }
