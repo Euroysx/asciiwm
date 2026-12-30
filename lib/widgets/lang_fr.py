@@ -15,6 +15,7 @@ WORDS = {
     'All': 'Tous',
     'Animals': 'Animaux',
     'Magic': 'Magie',
+    'Illusions': 'Illusions',
     'Legends': 'Légendes',
     'Anime': 'Anime',
     'Nature': 'Nature',

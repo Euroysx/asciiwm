@@ -763,6 +763,9 @@ static void knot(bool first) {
 #include "diamond.h"
 #include "katana.h"
 #include "crane.h"
+#include "statue.h"
+#include "worlds.h"
+#include "sleeper.h"
 static void cells_render(struct slot *s) {
     static int64_t born, painted;
     int64_t t = now();
@@ -1011,6 +1014,15 @@ static void cells_render(struct slot *s) {
         break;
     case CRANE:
         crane(first);
+        break;
+    case STATUE:
+        statue(first);
+        break;
+    case WORLDS:
+        worlds(first);
+        break;
+    case SLEEPER:
+        sleeper(first);
         break;
     case BLOOM:
         bloom(first);
