@@ -64,7 +64,7 @@ SLEEPS = (0, 2, 5, 10, 30)
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
 CONFIG = ROOT / 'config.toml'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
-WIDTH, THUMB = 396, (36, 22)
+WIDTH, THUMB = 396, (32, 20)
 
 TITLES = 'The characters in title bars glow where the mouse is, like the status bar'
 PAGES = {'look': 'Look', 'mouse': 'Mouse', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
@@ -429,7 +429,7 @@ class Settings:
         names = dl.SCENE_GROUPS[key][1] if key in dl.SCENE_GROUPS else self.thumbs
         for i, name in enumerate(n for n in names if n in self.thumbs):
             self.thumbs[name].set_hexpand(True)
-            self.scenes.attach(self.thumbs[name], i % 8, i // 8, 1, 1)
+            self.scenes.attach(self.thumbs[name], i % 9, i // 9, 1, 1)
         for name in ('all', *dl.SCENE_GROUPS):
             b = self.controls['group-' + name]
             (b.add_css_class if name == key else b.remove_css_class)('lit')
@@ -465,7 +465,7 @@ class Settings:
             self.controls['bg-' + name] = b
             self.pictures[path] = pic
             self.thumbs[name] = b
-        self.scenes = Gtk.Grid(column_spacing=2, row_spacing=6, column_homogeneous=True)
+        self.scenes = Gtk.Grid(row_spacing=2, column_homogeneous=True)
         self.body.append(self.scenes)
         group = dl.prefs().get('scene_group')
         self.show_group(group if group in groups else 'all', False)
