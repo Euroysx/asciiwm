@@ -8,7 +8,8 @@ enum scene { EYE, SKULL, INK, MATRIX, TORII, PEAKS, KNOT,
              SHRINE, TITAN, WAVE, PHOENIX, HOURGLASS,
              HOLLOW, THUNDER, CLASH, ANGLER,
              SHARK, PYTHON, SCORPION, CROCODILE, EAGLE, MANTA, TIGER,
-             CENTIPEDE, HUMMINGBIRD, CUTTLEFISH, TURTLE, HORSE, SCENES };
+             CENTIPEDE, HUMMINGBIRD, CUTTLEFISH, TURTLE, HORSE,
+             JET, HELICOPTER, DRIFTCAR, SUBMARINE, MECHSPIDER, SCENES };
 static enum scene mode = EYE;
 static const char *names[] = {"eye", "skull", "ink", "matrix", "torii", "peaks", "knot",
                               "blackhole", "whale", "wheat", "forest", "swarm", "city",
@@ -20,7 +21,8 @@ static const char *names[] = {"eye", "skull", "ink", "matrix", "torii", "peaks",
                               "shrine", "titan", "wave", "phoenix", "hourglass",
                               "hollow", "thunder", "clash", "angler",
                               "shark", "python", "scorpion", "crocodile", "eagle", "manta", "tiger",
-                              "centipede", "hummingbird", "cuttlefish", "turtle", "horse"};
+                              "centipede", "hummingbird", "cuttlefish", "turtle", "horse",
+                              "jet", "helicopter", "driftcar", "submarine", "mechspider"};
 static const char *layers[] = {"awm-vermilion", "awm-skull", "awm-ink",  "awm-matrix",
                                "awm-torii",     "awm-peaks", "awm-knot",
                                "awm-blackhole", "awm-whale", "awm-wheat", "awm-forest", "awm-swarm", "awm-city",
@@ -35,7 +37,8 @@ static const char *layers[] = {"awm-vermilion", "awm-skull", "awm-ink",  "awm-ma
                                "awm-shrine", "awm-titan", "awm-wave", "awm-phoenix", "awm-hourglass",
                                "awm-hollow", "awm-thunder", "awm-clash", "awm-angler",
                                "awm-shark", "awm-python", "awm-scorpion", "awm-crocodile", "awm-eagle", "awm-manta", "awm-tiger",
-                               "awm-centipede", "awm-hummingbird", "awm-cuttlefish", "awm-turtle", "awm-horse"};
+                               "awm-centipede", "awm-hummingbird", "awm-cuttlefish", "awm-turtle", "awm-horse",
+                               "awm-jet", "awm-helicopter", "awm-driftcar", "awm-submarine", "awm-mechspider"};
 static bool choose(const char *path) {
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
