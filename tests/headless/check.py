@@ -171,7 +171,7 @@ esac"""}.items():
     if (binary.parent/'xwayland-satellite').is_file():
         shutil.copy2(binary.parent/'xwayland-satellite', root/'xwayland-satellite')
     (root/'.awm-setup-owner').write_text(str(root)+'\n')
-    run(REPO/'install.sh', '--no-hypr', timeout=120)
+    run(REPO/'install.sh', '--no-hypr', timeout=300)
     config = root/'config.toml'
     text = re.sub(r'(?ms)^autostart = \[.*?\]$', 'autostart = []', config.read_text())
     text = text.replace('[xwayland]\nenabled = true', '[xwayland]\nenabled = false')

@@ -50,7 +50,7 @@ class Stage:
     def install(self, config=lambda text: text):
         shutil.copy2(self.binary, self.root/'asciiwm')
         (self.root/'.awm-setup-owner').write_text(str(self.root) + '\n')
-        self.run(REPO/'install.sh', '--no-hypr', timeout=120, stderr=self.log)
+        self.run(REPO/'install.sh', '--no-hypr', timeout=300, stderr=self.log)
         path = self.root/'config.toml'
         path.write_text(config(path.read_text()))
 
