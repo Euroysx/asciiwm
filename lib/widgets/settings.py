@@ -52,6 +52,7 @@ gi.require_version('Graphene', '1.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Graphene, Pango  # noqa: E402
 
 import awmlib as dl  # noqa: E402
+import bar_board  # noqa: E402
 import bar_skin as skin  # noqa: E402
 import chars  # noqa: E402
 import desktop_data as dd  # noqa: E402
@@ -106,6 +107,12 @@ window {{ background: transparent; }}
 .panel button:active {{ background: alpha({p['text']}, .22); }}
 .panel button:focus-visible, .panel switch:focus-visible {{ outline: 2px solid {accent}; outline-offset: 1px; }}
 .panel button.quiet {{ background: transparent; min-height: 26px; }}
+.panel button.chip {{ min-height: 25px; }}
+.panel .place {{ background: alpha({p['line']}, .28); border-radius: 14px; padding: 6px; }}
+.panel .place.goal {{ box-shadow: inset 0 0 0 2px {accent}; }}
+.panel .place > button label {{ color: {accent}; font-weight: 700; }}
+.panel .marker {{ background: {accent}; min-height: 3px; border-radius: 2px; }}
+.panel .ghost {{ background: {accent}; color: {p['bg']}; border-radius: 10px; padding: 4px 10px; font-weight: 700; }}
 .panel button.mute {{ padding: 0; }}
 .panel button.mute label {{ color: {p['dim']}; }}
 .panel button.quiet:hover {{ background: alpha({p['text']}, .10); }}
@@ -144,6 +151,7 @@ def ascii_css(accent):
 .panel button.lit, .panel button.tab.lit {{ background: transparent; padding: 0 4px; }}
 .panel button:hover label, .panel button.lit label {{ color: mix({accent}, white, .35); }}
 .panel button.thumb, .panel button.thumb:hover, .panel button.thumb.lit {{ box-shadow: none; padding: 4px; }}
+.panel .place, .panel .marker, .panel .ghost {{ border-radius: 0; }}
 .panel scale trough, .panel scale highlight, .panel scale slider,
 .panel switch, .panel switch:checked, .panel switch slider, .panel switch:checked slider {{ background: transparent; }}
 """
@@ -686,21 +694,36 @@ class Settings:
 
         def choose(which):
             views.set_visible_child_name(which)
-            for key in ('parts', 'music'):
+            for key in ('parts', 'arrange', 'music'):
                 b = self.controls['bar-' + key]
                 (b.add_css_class if which == key else b.remove_css_class)('lit')
             self.scroll.get_vadjustment().set_value(0)
             self.touch(.2)
 
         self.even([self.button('bar-parts', 'Status bar', lambda: choose('parts'), cls='tab quiet'),
-                   self.button('bar-music', 'Music', lambda: choose('music'), cls='tab quiet')], 2)
-        for name, build in (('parts', self.bar_parts), ('music', self.music)):
+                   self.button('bar-arrange', 'Arrange', lambda: choose('arrange'), cls='tab quiet'),
+                   self.button('bar-music', 'Music', lambda: choose('music'), cls='tab quiet')], 3)
+        for name, build in (('parts', self.bar_parts), ('arrange', self.bar_arrange), ('music', self.music)):
             self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5 if name == 'parts' else 7)
             build()
             views.add_named(self.body, name)
         self.body = outer
         outer.append(views)
         choose('parts')
+
+    def bar_arrange(self):
+        def store(places, hidden):
+            def change():
+                dl.set_bar_layout(places)
+                if set(hidden) != dl.bar_hidden():
+                    dl.set_pref('bar_hide', hidden)
+            self.do(change)
+        self.board = bar_board.Board(store, lambda: self.touch(.2))
+        for name in ('back', 'on', 'switch', 'reset', 'off_head'):
+            self.controls['board-' + name.replace('_', '-')] = getattr(self.board, name)
+        for n, head in enumerate(self.board.heads):
+            self.controls[f'board-place-{n}'] = head
+        self.body.append(self.board)
 
     def bar_parts(self):
         self.switches([
@@ -1163,6 +1186,8 @@ class Settings:
             for key, on in (('clock-12', dl.clock_12()), ('clock-24', not dl.clock_12())):
                 (self.controls[key].add_css_class if on else self.controls[key].remove_css_class)('lit')
             hidden = dl.bar_hidden()
+            self.board.show(dl.bar_layout(), hidden, dl.bar_side(self.output) in ('left', 'right'),
+                            () if self.controls['part-fullscreen'].get_visible() else ('fullscreen',))
             for key in dl.BAR_PARTS:
                 b = self.controls['part-' + key]
                 (b.remove_css_class if key in hidden else b.add_css_class)('lit')

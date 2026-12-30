@@ -9,6 +9,8 @@ Everything is drawn from characters that follow the pointer (bar_skin.py); Setti
   links   system tray, weather, network speed, Wi-Fi, Bluetooth, keep awake, updates
   right   media, CPU, memory, GPU, volume, mic, brightness, battery, background, clock, settings, power
 
+That is how it comes. Settings, Bar, Arrange puts any part into any island, in any order.
+
 It hangs from any edge of the screen. At the left or right the same islands stand on top of each other,
 without the words that need room. Settings writes the choice; the bar then starts itself again.
 
@@ -17,6 +19,7 @@ and an idle canvas costs nothing. The accent follows the running background and
 the surfaces follow the illogical-impulse palette when that shell is installed.
 """
 import fcntl
+import itertools
 import json
 import math
 import os
@@ -106,6 +109,7 @@ CAN_UPDATE = bool(shutil.which('checkupdates'))
 DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'theme', 'brightness', 'compact media', 'notes', 'zen', 'weather', 'stats',
               'gpu', 'mic', 'background', 'updates', 'mini media', 'clipboard', 'wide date', 'media', 'date', 'radar', 'record', 'awake', 'bluetooth',
               'picker')
+WIDE_PARTS = {'zoom', 'radar', 'title', 'apps'}
 LAST_RESORT = ('battery', 'volume', 'wifi', 'snip')
 
 
@@ -193,6 +197,11 @@ class Pairs(Gtk.Grid):
     def __init__(self, buttons):
         super().__init__(column_homogeneous=True)
         self.buttons, self.shown = buttons, []
+
+    def clear(self):
+        for b in self.shown:
+            self.remove(b)
+        self.shown = []
 
     def arrange(self):
         shown = [b for b in self.buttons if b.get_visible()]
@@ -402,10 +411,12 @@ class Bar:
         else:
             win.set_child(row)
         self.restyle()
-        self.centre = self.middle()
-        self.links = self.connections()
-        self.tools = self.toolbox()
-        self.islands = (self.left(), self.tools, self.centre, self.links, self.right())
+        self.units = {}
+        for build in (self.middle, self.connections, self.toolbox, self.left, self.right):
+            self.units.update(build())
+        self.islands = tuple(line(css_classes=['island'], valign=Gtk.Align.CENTER) for _ in dl.BAR_HOMES)
+        self.pairs, self.places = [], dl.bar_layout()
+        self.settle()
         for island in self.islands:
             row.append(island)
         self.parts = {'radar': self.radar, 'title': self.focus_button, 'apps': self.strip, 'media': self.media,
@@ -424,12 +435,23 @@ class Bar:
         return (area.x + {'left': MARGIN, 'right': wide - w - MARGIN}.get(SIDE, (wide - w) / 2),
                 area.y + {'top': MARGIN, 'bottom': high - h - MARGIN}.get(SIDE, (high - h) / 2))
 
-    @staticmethod
-    def island(*children, spacing=4):
-        box = line(spacing, css_classes=['island'], valign=Gtk.Align.CENTER)
-        for child in children:
-            box.append(child)
-        return box
+    def settle(self):
+        for pair in self.pairs:
+            pair.clear()
+        self.pairs = []
+        for island in self.islands:
+            while child := island.get_first_child():
+                island.remove(child)
+        for island, names in zip(self.islands, self.places):
+            names = [name for name in names if name in self.units]
+            island.set_spacing(4 if WIDE_PARTS.intersection(names) else 2 if set(names).difference(self.kit) else 0)
+            for tools, run_of in itertools.groupby(names, key=self.kit.__contains__):
+                widgets = [self.units[name] for name in run_of]
+                if TALL and tools and len(widgets) > 1:
+                    self.pairs.append(Pairs(widgets))
+                    widgets = self.pairs[-1:]
+                for w in widgets:
+                    island.append(w)
 
     def left(self):
         self.zoom_ring = Ring(self, size=30)
@@ -437,7 +459,7 @@ class Bar:
                                   lambda: run(ASCIIWM, 'msg', 'action', 'zoom-to-fit'))
         on_scroll(self.zoom_button, self.zoom_step)
         self.radar = Radar(self)
-        return self.island(self.zoom_button, self.radar)
+        return {'zoom': self.zoom_button, 'radar': self.radar}
 
     def toolbox(self):
         self.kit = {}
@@ -468,8 +490,7 @@ class Bar:
         self.day()
         tint.changed(self.day)
         on_press(self.kit['snip'], 3, lambda *_: run(AWM, 'shot', '--copy'))
-        self.pairs = Pairs(list(self.kit.values())) if TALL else None
-        return self.island(*([self.pairs] if TALL else self.kit.values()), spacing=0)
+        return self.kit
 
     def day(self):
         """The button shows what a click brings: the sun in the dark, the moon in light mode."""
@@ -511,7 +532,10 @@ class Bar:
         self.strip = line(2)
         self.more = button(label('main'), 'Every window · Mission Control',
                            lambda: run(AWMW, 'toggle', 'mission'))
-        return self.island(self.focus_button, self.strip, self.more)
+        self.icon_row = line(4)
+        self.icon_row.append(self.strip)
+        self.icon_row.append(self.more)
+        return {'title': self.focus_button, 'apps': self.icon_row}
 
     def connections(self):
         toggle = self.card
@@ -538,10 +562,11 @@ class Bar:
         self.cards.update(weather=self.weather, network=self.speed, wifi=self.wifi, bluetooth=self.bluetooth,
                           updates=self.updates)
         self.tray = tray.Tray(self, line(1), SIDE)
-        self.link_parts = (self.tray.box, self.weather, self.speed, self.wifi, self.bluetooth, self.awake, self.updates)
-        for w in self.link_parts:
+        units = {'tray': self.tray.box, 'weather': self.weather, 'speed': self.speed, 'wifi': self.wifi,
+                 'bluetooth': self.bluetooth, 'awake': self.awake, 'updates': self.updates}
+        for w in units.values():
             w.set_visible(False)
-        return self.island(*self.link_parts, spacing=2)
+        return units
 
     @staticmethod
     def canvas_pid():
@@ -607,8 +632,9 @@ class Bar:
         gear = button(gear, 'Settings', self.card('settings'))
         self.cards.update(sysmon=self.stats, quick=self.light, thermal=self.battery, power=self.power,
                           calendar=day, settings=gear)
-        return self.island(self.media, self.stats, self.gpu, self.volume, self.mic, self.light, self.battery, self.swatch,
-                           day, gear, self.power, spacing=2)
+        return {'media': self.media, 'stats': self.stats, 'gpu': self.gpu, 'volume': self.volume, 'mic': self.mic,
+                'brightness': self.light, 'battery': self.battery, 'background': self.swatch, 'clock': day,
+                'settings': gear, 'power': self.power}
 
     def go(self, wid):
         win = next((w for w in self.windows if w['id'] == wid), None)
@@ -897,11 +923,11 @@ class Bar:
         for name, w in self.parts.items():
             w.set_visible(name in shown)
         self.strip.set_visible('apps' in shown and self.icons_shown > 0 and bool(self.apps))
-        if self.pairs:
-            self.pairs.arrange()
-        self.links.set_visible(any(w.get_visible() for w in self.link_parts))
-        self.tools.set_visible(any(w.get_visible() for w in self.kit.values()))
-        self.centre.set_visible(any(w.get_visible() for w in (self.focus_button, self.strip, self.more)))
+        self.icon_row.set_visible(self.strip.get_visible() or self.more.get_visible())
+        for pair in self.pairs:
+            pair.arrange()
+        for island, names in zip(self.islands, self.places):
+            island.set_visible(any(self.units[name].get_visible() for name in names if name in self.units))
 
     def refresh_stores(self):
         """Keep weather and the update count current, but only once their card has been used."""
@@ -1131,6 +1157,11 @@ class Bar:
             self.half_days = dl.clock_12()
             self.tell_time()
             self.fit()
+        places = dl.bar_layout()
+        if places != self.places:
+            self.places, self.fitted = places, None
+            self.settle()
+            self.show(self.st)
         if hidden != self.hidden:
             self.hidden = hidden
             self.show(self.st)

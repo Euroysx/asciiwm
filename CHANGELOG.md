@@ -1,5 +1,10 @@
 # Changelog
 
+Unreleased
+----------
+
+Put every tool on the bar where you want it. Open Settings → Bar → Arrange and drag a tool into any of the five groups, in any order. The bar changes as you drop it. You can also click a tool, then click a place or use the arrows. Drag it to *Not on the bar* to take it off, and back to add it again. *Original places* undoes it all.
+
 1.10.0
 ------
 
