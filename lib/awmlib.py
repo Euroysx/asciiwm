@@ -565,6 +565,15 @@ SCENE_GROUPS = {
                             'scorpion', 'crocodile', 'eagle', 'manta', 'tiger', 'centipede', 'hummingbird',
                             'cuttlefish', 'turtle', 'horse')),
     'machines': ('Machines', ('gears', 'train', 'highway', 'jet', 'helicopter', 'driftcar', 'submarine', 'mechspider')),
+    'magic': ('Magic', ('plasma', 'hourglass', 'ferro', 'pawn', 'diamond', 'katana', 'crane')),
+    'legends': ('Legends', ('skull', 'dragon', 'kraken', 'dungeon', 'kaiju', 'phoenix')),
+    'anime': ('Anime', ('castle', 'shrine', 'titan', 'hollow', 'thunder', 'clash')),
+    'nature': ('Nature', ('peaks', 'wheat', 'forest', 'sakura', 'tornado', 'bamboo', 'dandelion', 'frost', 'bloom',
+                          'wave')),
+    'space': ('Cosmos', ('blackhole', 'ufo', 'astronaut')),
+    'places': ('Landmarks', ('torii', 'city', 'lighthouse', 'pyramids')),
+    'fun': ('Fun', ('harp', 'fireworks', 'puppet', 'snowglobe', 'carousel', 'pinball', 'vinyl')),
+    'art': ('Art', ('eye', 'ink', 'matrix', 'knot', 'letters', 'silk', 'kaleido')),
 }
 STILL_ACCENT = '#86e0d1'
 
