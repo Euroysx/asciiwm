@@ -43,7 +43,6 @@ static V3 hummingbird_unit(V3 a) { return add3((V3){0}, a, 1 / sqrtf(hummingbird
 static V3 hummingbird_mix(V3 a, V3 b, float t) { return (V3){mixf(a.x, b.x, t), mixf(a.y, b.y, t), mixf(a.z, b.z, t)}; }
 static V3 hummingbird_sum(V3 a, float x, V3 b, float y, V3 c, float z) { return add3(add3(add3((V3){0}, a, x), b, y), c, z); }
 static float hummingbird_clamp(float x, float a, float b) { return fminf(b, fmaxf(a, x)); }
-static float hummingbird_wrap(float a) { return atan2f(sinf(a), cosf(a)); }
 static hummingbird_vert hummingbird_out(V3 p, V3 n, float u, float v) {
     float k = U / (1 - p.z * .022f);
     return (hummingbird_vert){hummingbird_s.x + p.x * k, hummingbird_s.y - p.y * k, p.z, u, v, n};

@@ -257,7 +257,7 @@ static void centipede_mind(float dt) {
     lean.x -= cosf(centipede_dir[0]) * centipede_shy * u * (T < 0), lean.y -= sinf(centipede_dir[0]) * centipede_shy * u * (T < 0);
     centipede_lean = lerp(centipede_lean, lean, soft), centipede_lift += (lift - centipede_lift) * soft, centipede_open += (open - centipede_open) * (1 - expf(-dt * 26));
     centipede_beat += dt * mixf(1, 1.9f, sat(centipede_v / 10));
-    float bear = centipede_clip(centipede_wrap(atan2f(real.y - h0.y, real.x - h0.x) - centipede_dir[0]), 1.0f), b = centipede_beat, centipede_spin, centipede_shy;
+    float bear = centipede_clip(centipede_wrap(atan2f(real.y - h0.y, real.x - h0.x) - centipede_dir[0]), 1.0f), b = centipede_beat;
     for (int k = 0; k < 2; k++) {
         float sgn = k ? 1 : -1, *q = centipede_feel[k], reach = fmaxf(2.7f, fminf(4.9f, far + .35f)), rate = 1 - expf(-dt * 11);
         reach += .28f * sinf(b * 2.1f + k * 2.4f), reach -= centipede_lift * .8f;
@@ -674,7 +674,7 @@ static void centipede(bool first) {
             if (!any)
                 ch = ".:;+x%#"[(int)(sat((field[4][k] * 3.2f + .10f) * (.45f + .55f * lit) + .12f * near) * 5.0f + grain[k] * 1.4f)];
             else {
-                float lum[6], sum = 0, bright = 0, least = 9, most = 0;
+                float lum[6], bright = 0, least = 9, most = 0;
                 c[0] = c[1] = c[2] = 0;
                 for (int e = 0; e < 6; e++) {
                     int z = at + e / 2 * wide + e % 2;
