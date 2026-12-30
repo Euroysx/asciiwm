@@ -14,6 +14,7 @@ WORDS = {
     'Shared': '共通',
     'All': 'すべて',
     'Animals': '動物',
+    'Machines': 'マシン',
     'Live': '通常',
     'Slow': '低速',
     'Still': '静止',

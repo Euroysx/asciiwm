@@ -14,6 +14,7 @@ WORDS = {
     'Shared': 'Par défaut',
     'All': 'Tous',
     'Animals': 'Animaux',
+    'Machines': 'Machines',
     'Live': 'Animé',
     'Slow': 'Lent',
     'Still': 'Fixe',
