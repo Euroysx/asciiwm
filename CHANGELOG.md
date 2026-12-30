@@ -3,7 +3,7 @@
 Unreleased
 ----------
 
-Light mode: click the sun on the bar and the bar, dock, cards, menus, window title bars and terminals turn light. Click the moon to go back. It is also at the top of Settings, in Alt+D and in `awm light on|off`. Terminals follow while they are open, also inside tmux. Other apps and the background keep their own colours. You can hide the button in Settings → Bar.
+Light mode: click the sun on the bar and the bar, dock, cards, menus, window title bars and terminals turn light. Click the moon to go back. It is also at the top of Settings, in Alt+D and in `awm light on|off`. Terminals follow while they are open, also inside tmux. When AsciiWm is your login session, GTK, Qt and KDE apps, browsers and websites follow too, and get their own colours back when you switch it off or log out. Some apps need to be reopened. You can hide the button in Settings → Bar.
 
 After an update, a small card tells you what is new, once. Open it again with `awm news` or by typing “new” in Alt+D.
 

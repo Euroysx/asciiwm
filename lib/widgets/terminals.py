@@ -14,6 +14,7 @@ COLOURS = ('#0c0f16', '#c8202f', '#1a7a3e', '#8f6200', '#2563c9', '#8a3fc0', '#0
 PROGRAMS = {'foot', 'kitty', 'alacritty', 'ghostty', 'wezterm-gui', 'konsole', 'yakuake', 'gnome-terminal-', 'ptyxis-agent', 'kgx',
             'kgx-agent', 'xterm', 'urxvt', 'st', 'xfce4-terminal', 'mate-terminal', 'lxterminal', 'qterminal', 'tilix', 'terminator',
             'cosmic-term', 'rio', 'contour', 'tmux: server', 'screen', 'zellij'}
+PANELS = {'dolphin', 'kate', 'kdevelop'}
 OWN = '.local/state/quickshell/user/generated/terminal/sequences.txt', '.cache/wal/sequences'
 AGAIN = 60, 200, 500, 1000, 2000, 4000, 8000
 
@@ -54,11 +55,12 @@ def leaders(proc=Path('/proc')):
 
 
 def ours(display, proc=Path('/proc')):
-    """The terminals in this AsciiWm. Those inside editors and other apps belong to the app."""
+    """The terminals in this AsciiWm. Those inside other apps belong to the app, and KDE's follow where KDE apps do."""
     wanted, found = f'WAYLAND_DISPLAY={display}'.encode(), []
+    programs = PROGRAMS | PANELS if dl.is_session() else PROGRAMS
     for number, (pid, program) in leaders(proc).items():
         try:
-            if program in PROGRAMS and wanted in (proc / str(pid) / 'environ').read_bytes().split(b'\0'):
+            if program in programs and wanted in (proc / str(pid) / 'environ').read_bytes().split(b'\0'):
                 found.append(number)
         except OSError:
             continue

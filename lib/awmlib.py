@@ -613,9 +613,9 @@ def set_light(on: bool) -> bool:
         changes = {('decorations', k): v for k, v in kept.items() if look.get(k) == paler(v.lower())}
     if look.get('title_bar_glow', 'none') != 'none':
         changes['decorations', 'title_bar_glow'] = glow()
-    terminals = root() / 'widgets/terminals.py'
-    if terminals.is_file():
-        sp.Popen(['/usr/bin/python3', terminals], stdin=sp.DEVNULL, start_new_session=True)
+    for name in ('terminals.py', 'apps.py'):
+        if (tool := root() / 'widgets' / name).is_file():
+            sp.Popen(['/usr/bin/python3', tool], stdin=sp.DEVNULL, start_new_session=True)
     return tune(changes) if changes else True
 
 

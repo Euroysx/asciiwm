@@ -253,8 +253,8 @@ WORDS = {
     'Light mode': '浅色模式',
     'Dark mode': '深色模式',
     'switch colours': '切换配色',
-    'Light colours for the bar, dock, cards, menus, title bars and terminals. Other apps keep their own':
-        '状态栏、程序坞、卡片、菜单、标题栏和终端使用浅色。其他应用保持自己的颜色',
+    'Light colours for AsciiWm, your terminals and every app that can follow':
+        'AsciiWm、终端和所有支持的应用都使用浅色',
     'Fullscreen': '全屏',
     'Toggle fullscreen for the whole canvas': '切换整个画布的全屏模式',
     'Fullscreen the window': '全屏显示窗口',

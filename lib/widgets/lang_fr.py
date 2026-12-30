@@ -253,8 +253,8 @@ WORDS = {
     'Light mode': 'Mode clair',
     'Dark mode': 'Mode sombre',
     'switch colours': 'changer les couleurs',
-    'Light colours for the bar, dock, cards, menus, title bars and terminals. Other apps keep their own':
-        'Couleurs claires pour la barre, le dock, les cartes, les menus, les barres de titre et les terminaux. Les autres applications gardent les leurs',
+    'Light colours for AsciiWm, your terminals and every app that can follow':
+        'Couleurs claires pour AsciiWm, vos terminaux et toutes les applications qui peuvent suivre',
     'Fullscreen': 'Plein écran',
     'Toggle fullscreen for the whole canvas': 'Activer ou quitter le plein écran du canevas',
     'Fullscreen the window': 'Mettre la fenêtre en plein écran',

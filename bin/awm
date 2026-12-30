@@ -39,7 +39,7 @@
   awm scratchpad [name]   summon or hide a scratchpad (terminal|calc|files|notes)
   awm pan        edge pan: off | on   (moving the mouse never pans)
   awm icons on|off|toggle|status   ASCII files and folders for this user
-  awm light on|off|toggle|status   light colours for the bar, dock, cards, menus, title bars and terminals
+  awm light on|off|toggle|status   light colours for AsciiWm, terminals and the apps that can follow
   awm bg         show the canvas background
   awm bg list    built-in presets and where they live
   awm bg motion on|off

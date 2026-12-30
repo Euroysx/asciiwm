@@ -253,8 +253,8 @@ WORDS = {
     'Light mode': 'ライトモード',
     'Dark mode': 'ダークモード',
     'switch colours': '配色を切り替え',
-    'Light colours for the bar, dock, cards, menus, title bars and terminals. Other apps keep their own':
-        'バー、ドック、カード、メニュー、タイトルバー、端末を明るい配色にします。ほかのアプリの配色は変わりません',
+    'Light colours for AsciiWm, your terminals and every app that can follow':
+        'AsciiWm、端末、対応するすべてのアプリを明るい配色にします',
     'Fullscreen': '全画面',
     'Toggle fullscreen for the whole canvas': 'キャンバス全体の全画面表示を切り替え',
     'Fullscreen the window': 'ウィンドウを全画面表示',

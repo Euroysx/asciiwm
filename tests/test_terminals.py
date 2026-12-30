@@ -45,7 +45,12 @@ class TerminalTest(unittest.TestCase):
         self.process(21, 'bash', 20, 136 << 8 | 5, 'wayland-1')
         self.process(31, 'fi)sh (x', 30, 137 << 8 | 2, 'wayland-1')
         self.process(41, 'sh', 40, 136 << 8 | 6, 'wayland-1')
-        self.assertEqual(sorted(terminals.ours('wayland-1', self.proc)), [3, 258])
+        self.process(50, 'dolphin', 1)
+        self.process(51, 'fish', 50, 136 << 8 | 7, 'wayland-1')
+        with mock.patch.object(dl, 'is_session', lambda: False):
+            self.assertEqual(sorted(terminals.ours('wayland-1', self.proc)), [3, 258])
+        with mock.patch.object(dl, 'is_session', lambda: True):
+            self.assertEqual(sorted(terminals.ours('wayland-1', self.proc)), [3, 7, 258])
 
     def test_the_dark_colours_of_a_shell_theme_come_back(self):
         with mock.patch.object(Path, 'home', lambda: self.proc):
