@@ -411,11 +411,11 @@ esac"""}.items():
                 for vol_x in range(z-60, a+60, -18):
                     drag(f'wheel:{vol_x},{top+29},-1')
                     time.sleep(.15)
-                    if heard('5%+'):
+                    if heard('@DEFAULT_AUDIO_SINK@ 5%+'):
                         break
                 assert heard('set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+'), 'volume scroll'
                 drag(f'wheel:{vol_x},{top+29},1')
-                until(lambda: heard('5%-'), 'volume down')
+                until(lambda: heard('@DEFAULT_AUDIO_SINK@ 5%-'), 'volume down')
                 drag(f'click:{vol_x},{top+29}')
                 until(lambda: heard('set-mute @DEFAULT_AUDIO_SINK@ 1'), 'volume click mutes')
                 time.sleep(.5)
@@ -455,6 +455,7 @@ def dump():
         ok, r = w.compute_bounds(s.win)
         out[name] = [r.get_x(), r.get_y(), r.get_width(), r.get_height(), w.get_mapped()]
     out['size'] = [s.win.get_width(), s.win.get_height()]
+    out['corner'] = s.corner()
     out['health'] = s.health.get_text()
     Path({str(spots)!r} + '.new').write_text(json.dumps(out))
     os.replace({str(spots)!r} + '.new', {str(spots)!r})
@@ -483,17 +484,16 @@ s.run()
                     def where():
                         return json.loads(spots.read_text())
 
-                    aside = 12
-
                     def press(name, across=.5):
                         time.sleep(.45)
                         at = where()
                         x, y, w, h, shown = at[name]
                         wide, high = at['size']
                         assert shown, name + ' is not visible'
-                        assert wide < 460 and high <= 900-58-14, ('panel does not fit', wide, high)
+                        assert 889 <= wide <= 893 and high <= 900-24, ('panel does not fit', wide, high)
                         assert 0 <= y and y+h <= high, (name + ' is cut off', y, h, high)
-                        drag(f'click:{round(1440-aside-wide + x + w*across)},{round(top+58+y+h/2)}')
+                        left, above = at['corner']
+                        drag(f'click:{round(left+x+w*across)},{round(top+above+y+h/2)}')
 
                     def page(name, sample):
                         press('tab-' + name)
@@ -562,10 +562,10 @@ s.run()
                     page('mouse', 'ptr-asciiwm-arrow')
 
                     def pointer_look():
-                        drag(f'move:500,{top+500}')
+                        drag(f'move:120,{top+500}')
                         time.sleep(1)
                         out = tmp/'pointer.png'
-                        sp.run(['grim', '-g', f'490,{top+490} 90x110', str(out)], env=env, check=True, timeout=6)
+                        sp.run(['grim', '-g', f'110,{top+490} 90x110', str(out)], env=env, check=True, timeout=6)
                         return bytes(cairo.ImageSurface.create_from_png(str(out)).get_data())
                     looks = [pointer_look()]
                     for name in ('ptr-asciiwm-matrix', 'ptr-asciiwm-cross', 'ptr-size-64'):
@@ -627,7 +627,7 @@ s.run()
 
                     def edges():
                         found = {}
-                        for side, area in (('top', f'400,{top+12} 500x24'), ('bottom', f'400,{top+864} 500x24'),
+                        for side, area in (('top', f'400,{top+12} 500x16'), ('bottom', f'400,{top+872} 500x16'),
                                            ('left', f'12,{top+300} 24x300'), ('right', f'1429,{top+300} 3x300')):
                             sp.run(['grim', '-g', area, str(tmp/'edge.png')], env=env, check=True, timeout=6)
                             found[side] = bytes(cairo.ImageSurface.create_from_png(str(tmp/'edge.png')).get_data())
@@ -641,7 +641,7 @@ s.run()
                         now = edges()
                         assert now[was] != bare[was] if was == 'top' else now[was] == bare[was], f'the bar is still at the {was}'
                         assert now[side] != bare[side] or side == 'top', f'no bar at the {side}'
-                        aside, was = 70 if side == 'right' else 12, side
+                        was = side
                     assert len(islands()) == 5, 'the bar did not come back whole'
 
                     a, z = islands()[1]
@@ -704,6 +704,10 @@ s.run()
                     press('bg-torii')
                     until(lambda: str(tuned('background', 'path')).endswith('/torii.jpg'), 'thumbnail sets background')
                     until(lambda: layer('awm-torii'), 'chosen background is moving')
+                    left, above = where()['corner']
+                    x, y = left + 90, top + above + 30
+                    drag(f'drag:{x},{y},{x+180},{y+20}')
+                    until(lambda: abs(where()['corner'][0] - left - 180) <= 2, 'move settings by the title')
                     press('close')
                     until(lambda: not layer('awm-settings'), 'close button')
                     assert panel.wait(5) == 0
@@ -1065,9 +1069,23 @@ runpy.run_path(script, run_name='__main__')
                     if heard('set-mute @DEFAULT_AUDIO_SOURCE@ 1'):
                         break
                 until(lambda: heard('set-mute @DEFAULT_AUDIO_SOURCE@ 1'), 'microphone muted')
+                for direction, step in ((-1, '5%+'), (1, '5%-')):
+                    count = (tmp/'media.log').read_text().count('@DEFAULT_AUDIO_SOURCE@ ' + step)
+                    drag(f'wheel:{x},{top+29},{direction}')
+                    until(lambda: (tmp/'media.log').read_text().count('@DEFAULT_AUDIO_SOURCE@ ' + step) > count,
+                          'microphone gain ' + step)
+                    assert (tmp/'hush').exists(), 'scrolling unmuted the microphone'
                 time.sleep(.5)
                 drag(f'click:{x},{top+29}')
                 until(lambda: heard('set-mute @DEFAULT_AUDIO_SOURCE@ 0'), 'microphone back on')
+                only('theme')
+                x = middle(islands(3)[1])
+                level = int((tmp/'light').read_text())
+                mode = kept('panel').get('light_mode', False)
+                for direction, target in ((-1, level + 5), (1, level)):
+                    drag(f'wheel:{x},{top+29},{direction}')
+                    until(lambda: (tmp/'light').read_text().strip() == str(target), 'theme brightness scroll')
+                    assert kept('panel').get('light_mode', False) == mode
                 only('brightness')
                 lights = (tmp/'media.log').read_text().count('light -c')
                 drag(f'wheel:{islands(2)[1][0]+20},{top+29},1')

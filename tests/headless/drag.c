@@ -53,13 +53,19 @@ int main(int argc, char **argv) {
         return 0;
     }
     step(300, 20);
-    int x, y, n;
+    int x, y, n, end_x, end_y;
     if (sscanf(argv[2], "click:%d,%d", &x, &y) == 2 || sscanf(argv[2], "menu:%d,%d", &x, &y) == 2) {
         int button = argv[2][0] == 'm' ? BTN_RIGHT : BTN_LEFT;
         step(x - 1, y);
         step(x, y);
         step(-button, 1);
         step(-button, 0);
+    } else if (sscanf(argv[2], "drag:%d,%d,%d,%d", &x, &y, &end_x, &end_y) == 4) {
+        step(x, y);
+        step(-BTN_LEFT, 1);
+        step((x + end_x) / 2, (y + end_y) / 2);
+        step(end_x, end_y);
+        step(-BTN_LEFT, 0);
     } else if (sscanf(argv[2], "move:%d,%d", &x, &y) == 2) {
         step(x - 1, y);
         step(x, y);

@@ -25,6 +25,50 @@ class Monitors(unittest.TestCase):
             {'name': 'eDP-1', 'active': True, 'size': [1920, 1080], 'zoom': 1, 'camera': [0, 0]},
             {'name': 'DP-2', 'active': False, 'size': [1280, 720], 'zoom': .5, 'camera': [-100, 40]}]}
 
+    def test_rotation_preferences(self):
+        self.assertEqual(dl.rotation_settings(), (False, 5))
+        for data in ([], {'enabled': 'yes'}, {'enabled': True, 'minutes': True},
+                     {'enabled': True, 'minutes': 0}, {'minutes': -1}):
+            dl.write_json(self.root / 'background-rotation', data)
+            self.assertEqual(dl.rotation_settings(), (False, 5))
+        dl.set_rotation(True)
+        dl.set_rotation(step=-1)
+        dl.set_rotation(step=-1)
+        self.assertEqual(dl.rotation_settings(), (True, 1))
+        dl.set_rotation(False)
+        self.assertEqual(dl.rotation_settings(), (False, 1))
+        dl.set_rotation(step=100)
+        self.assertEqual(dl.rotation_settings(), (False, 60))
+
+    def test_rotation_targets(self):
+        folder = self.root / 'backgrounds'
+        folder.mkdir(exist_ok=True)
+        for name in ('eye', 'ink', 'matrix'):
+            (folder / f'{name}.jpg').touch()
+        cycle = dl.BackgroundRotation()
+        scenes = {None: 'eye', 'DP-2': 'matrix', 'DP-3': 'custom'}
+        self.assertEqual(cycle.due(scenes, 0), {})
+        dl.set_rotation(True, step=-1)
+        self.assertEqual(cycle.due(scenes, 10), {})
+        self.assertEqual(cycle.due(scenes, 69), {})
+        self.assertEqual(cycle.due(scenes, 70), {None: 'ink', 'DP-2': 'eye'})
+        self.assertEqual(cycle.due(scenes, 71), {})
+        scenes[None] = 'ink'
+        self.assertEqual(cycle.due(scenes, 85), {})
+        self.assertEqual(cycle.due(scenes, 130), {'DP-2': 'eye'})
+        del scenes['DP-2']
+        self.assertEqual(cycle.due(scenes, 145), {None: 'matrix'})
+        self.assertEqual(cycle.due({}, 180), {})
+        self.assertEqual(cycle.due(scenes, 260), {})
+        dl.set_rotation(step=1)
+        self.assertEqual(cycle.due(scenes, 320), {})
+        self.assertEqual(cycle.due(scenes, 619), {})
+        self.assertEqual(cycle.due(scenes, 620), {None: 'matrix'})
+        dl.set_rotation(False)
+        self.assertEqual(cycle.due(scenes, 930), {})
+        dl.set_rotation(True)
+        self.assertEqual(cycle.due(scenes, 931), {})
+
     def test_selection(self):
         view = dl.monitor_view(self.state, 'DP-2')
         self.assertEqual(dl.viewport(view), (1280, 720))

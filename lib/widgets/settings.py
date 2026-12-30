@@ -64,8 +64,9 @@ import widget_tools as wt  # noqa: E402
 SLEEPS = (0, 2, 5, 10, 30)
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
 CONFIG = ROOT / 'config.toml'
+REPOSITORY = 'https://github.com/Euroysx/asciiwm'
 SOCK = str(Path(os.environ['XDG_RUNTIME_DIR']) / 'asciiwm' / f'ipc-{WL}.sock')
-WIDTH, THUMB = 396, (50, 31)
+WIDTH, HEIGHT, THUMB = 889, 836, (56, 35)
 
 TITLES = 'The characters in title bars glow where the mouse is, like the status bar'
 PAGES = {'look': 'Look', 'mouse': 'Mouse', 'control': 'Control', 'widgets': 'Widgets', 'bar': 'Bar', 'system': 'System'}
@@ -92,6 +93,7 @@ window {{ background: transparent; }}
 .body {{ padding: 12px 16px 16px; }}
 .panel label {{ color: {p['text']}; font-family: 'Google Sans Flex','Inter','Noto Sans',sans-serif; font-size: 12px; }}
 .panel .title {{ font-size: 17px; font-weight: 700; }}
+.panel button.repository label {{ color: {accent}; }}
 .panel .section {{ font-size: 12px; font-weight: 700; color: {accent}; }}
 .panel .dim {{ color: {p['dim']}; }}
 .panel .shape {{ font-size: 11px; }}
@@ -226,19 +228,17 @@ class Settings:
         self.polls = 0
         self.power = None
         scroll = Gtk.ScrolledWindow(child=self.body, hscrollbar_policy=Gtk.PolicyType.NEVER,
-                                    propagate_natural_height=True, min_content_width=WIDTH, css_classes=['panel'])
+                                    css_classes=['panel'])
         scroll.set_overflow(Gtk.Overflow.HIDDEN)
         self.scroll = scroll
+        self.position = None
         initial = dl.state() or {}
-        self.view, self.side, self.top = dl.viewport(initial), None, 0
-        self.left = dl.bar_side() == 'left'
-        self.place()
+        self.place(initial)
         self.fancy = dl.cards_ascii()
         lib = skin.load(ROOT / 'bar-strip.so')
         self.skin = skin.Skin(lib, SOCK, self.layout_items, 1/40) if lib else None
         if self.skin:
-            self.skin.origin = lambda: (self.aside if self.left else self.view[0] - self.aside - self.skin.get_width(),
-                                        self.top)
+            self.skin.origin = self.corner
             stack = Gtk.Overlay(child=self.skin)
             stack.add_overlay(scroll)
             stack.set_measure_overlay(scroll, True)
@@ -252,23 +252,47 @@ class Settings:
         self.build()
         self.syncing = True
         self.read_config()
+        self.show_rotation()
         self.show_output(initial)
         self.show_music()
         self.syncing = False
         self.dress()
 
-    def place(self):
-        """Clear of the bar, so its gear can close this again. It hangs from the top, so the tabs keep
-        their place on every page, and stays where it is as far as it can when the bar moves."""
-        self.side = dl.bar_side()
-        left, top, right, bottom = dl.bar_room()
-        self.top, self.aside = max(self.top, top, 12), max(12, left if self.left else right)
-        LS.set_anchor(self.win, LS.Edge.TOP, True)
-        LS.set_margin(self.win, LS.Edge.TOP, self.top)
-        side = LS.Edge.LEFT if self.left else LS.Edge.RIGHT
-        LS.set_anchor(self.win, side, True)
-        LS.set_margin(self.win, side, self.aside)
-        self.scroll.set_max_content_height(max(240, int(self.view[1] - self.top - max(14, bottom))))
+    def place(self, st):
+        self.view = dl.viewport(st)
+        self.room = dl.bar_room(st)
+        left, top, right, bottom = self.room
+        width = min(WIDTH, int(self.view[0]) - 2 * max(12, left, right))
+        height = min(HEIGHT, int(self.view[1]) - 2 * max(12, top, bottom))
+        self.scroll.set_size_request(max(320, width), max(240, height))
+        if self.position is not None:
+            self.move_to(*self.position)
+
+    def corner(self):
+        return self.position or ((int(self.view[0]) - self.win.get_width()) // 2,
+                                 (int(self.view[1]) - self.win.get_height()) // 2)
+
+    def move_to(self, x, y):
+        left, top, right, bottom = self.room
+        x = max(left, min(round(x), int(self.view[0]) - self.win.get_width() - right))
+        y = max(top, min(round(y), int(self.view[1]) - self.win.get_height() - bottom))
+        if self.position == (x, y):
+            return
+        if self.position is None:
+            LS.set_anchor(self.win, LS.Edge.LEFT, True)
+            LS.set_anchor(self.win, LS.Edge.TOP, True)
+        self.position = x, y
+        LS.set_margin(self.win, LS.Edge.LEFT, x)
+        LS.set_margin(self.win, LS.Edge.TOP, y)
+        self.touch()
+
+    def grab_title(self, gesture, x, y):
+        self.drag_start = self.corner()
+        gesture.get_widget().set_cursor_from_name('grabbing')
+
+    def drag_title(self, gesture, dx, dy):
+        x, y = self.drag_start
+        self.move_to(x + dx, y + dy)
 
     def dress(self):
         """Characters that follow the pointer or the plain look, as chosen on the Look page."""
@@ -294,7 +318,7 @@ class Settings:
         return found
 
     def section(self, text, *extra):
-        row = Gtk.Box(spacing=6, margin_top=5)
+        row = Gtk.Box(spacing=6, margin_top=3)
         row.append(label(text, 'section'))
         for child in extra:
             row.append(child)
@@ -312,8 +336,8 @@ class Settings:
         self.controls[name] = b
         return b
 
-    def even(self, widgets, columns, gap=6):
-        grid = Gtk.Grid(column_spacing=gap, row_spacing=6, column_homogeneous=True)
+    def even(self, widgets, columns, gap=6, row_gap=4):
+        grid = Gtk.Grid(column_spacing=gap, row_spacing=row_gap, column_homogeneous=True)
         for i, w in enumerate(widgets):
             w.set_hexpand(True)
             grid.attach(w, i % columns, i // columns, 1, 1)
@@ -382,12 +406,24 @@ class Settings:
 
     def build(self):
         head = Gtk.Box(spacing=8)
+        handle = Gtk.Box(hexpand=True)
+        handle.set_cursor_from_name('grab')
+        drag = Gtk.GestureDrag(button=1)
+        drag.connect('drag-begin', self.grab_title)
+        drag.connect('drag-update', self.drag_title)
+        drag.connect('drag-end', lambda *_: handle.set_cursor_from_name('grab'))
+        handle.add_controller(drag)
+        head.append(handle)
         self.title = label('Settings', 'title', hexpand=True)
-        head.append(self.title)
+        handle.append(self.title)
         if self.skin:
             self.name = chars.heading('SETTINGS', self.skin.lib, self.colors['text'])
             self.name.set_hexpand(True)
-            head.append(self.name)
+            handle.append(self.name)
+        repo = self.button('repository', lang.own('GitHub ↗'), self.open_repository,
+                           cls='quiet repository', tip=lang.own(REPOSITORY))
+        repo.set_cursor_from_name('pointer')
+        head.append(repo)
         head.append(self.button('light', self.other_light(), lambda: self.do(lambda: dl.set_light(not dl.light(True))),
                                 'light_mode', cls='quiet',
                                 tip='Light colours for AsciiWm, your terminals and every app that can follow'))
@@ -409,7 +445,7 @@ class Settings:
                    for key, text in PAGES.items()], len(PAGES))
         self.pages = Gtk.Stack(vhomogeneous=False, hhomogeneous=True)
         for key in PAGES:
-            self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+            self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
             getattr(self, 'page_' + key)()
             self.pages.add_named(self.body, key)
         self.outer.append(self.pages)
@@ -441,12 +477,20 @@ class Settings:
         if key == 'system' and not self.health.get_text():
             self.check()
 
+    def show_rotation(self):
+        enabled, minutes = dl.rotation_settings()
+        dl.show_switch(self.controls['auto-background'], enabled)
+        self.rotation_label.set_text(f'{minutes} min')
+        self.controls['rotate-less'].set_sensitive(minutes > dl.ROTATION_MINUTES[0])
+        self.controls['rotate-more'].set_sensitive(minutes < dl.ROTATION_MINUTES[-1])
+
     def show_group(self, key, keep=True):
         while child := self.scenes.get_first_child():
             self.scenes.remove(child)
-        names, columns, size = self.thumbs, 10, (28, 18)
+        names, columns, size = self.thumbs, max(10, -(-len(self.thumbs) // 5)), (36, 22)
         if key in dl.SCENE_GROUPS:
-            names, columns, size = dl.SCENE_GROUPS[key][1], 6, THUMB
+            names = dl.SCENE_GROUPS[key][1]
+            columns, size = (7, (96, 58)) if len(names) <= 14 else (10, (72, 44))
         for i, name in enumerate(n for n in names if n in self.thumbs):
             tile = self.thumbs[name]
             tile.set_hexpand(True)
@@ -466,6 +510,18 @@ class Settings:
                                  'Turn off animation and mouse tracking on all screens without changing the scene'),
                      self.switch('battery-saver', 'Save on battery', lambda on: dl.set_pref('battery_saver', on),
                                  'Moving backgrounds use less power without the charger'))
+        row = Gtk.Box(spacing=6)
+        row.append(self.switch('auto-background', 'Auto-change', dl.set_rotation,
+                               'Cycle through built-in backgrounds on all screens'))
+        row.append(Gtk.Box(hexpand=True))
+        row.append(label('Every', 'dim'))
+        row.append(self.button('rotate-less', '−', lambda: self.do(lambda: dl.set_rotation(step=-1)),
+                               cls='quiet', tip='Shorter interval'))
+        self.rotation_label = label('', 'value', xalign=.5, width_chars=6)
+        row.append(self.rotation_label)
+        row.append(self.button('rotate-more', '+', lambda: self.do(lambda: dl.set_rotation(step=1)),
+                               cls='quiet', tip='Longer interval'))
+        self.body.append(row)
         self.output_controls('look')
         groups = {'all': 'All', **{key: text for key, (text, _) in dl.SCENE_GROUPS.items()}}
         self.even([self.button('group-' + key, text, lambda k=key: self.show_group(k), cls='tab')
@@ -533,7 +589,7 @@ class Settings:
                 self.controls['ptr-' + name] = b
                 self.arrows[name] = pic, high
                 buttons.append(b)
-            self.even(buttons, columns, 2)
+            self.even(buttons, columns, 2, row_gap=3)
         self.section('Drawn with characters', label('open apps change when reopened', 'dim'))
         choices(mine, 7, 34)
         self.section('Size')
@@ -778,6 +834,11 @@ class Settings:
         self.busy -= 1
         self.wake.set()
         return False
+
+    def open_repository(self):
+        subprocess.Popen([ROOT / 'launch', 'alt+b', REPOSITORY], env=dict(CHILD_ENV, ASCIIWM_SOCKET=SOCK),
+                         start_new_session=True)
+        self.quit()
 
     def start(self, *cmd):
         """Actions that may wait for a window: never hold up a setting."""
@@ -1074,6 +1135,7 @@ class Settings:
             stamp = CONFIG.stat().st_mtime_ns if CONFIG.exists() else 0
             if stamp != self.stamp:
                 self.read_config()
+            self.show_rotation()
             layers = st.get('layers', [])
             pinned = [w.get('app_id') or '' for w in st.get('pinned', [])]
             for name in ('bar', 'dock', 'hud'):
@@ -1096,8 +1158,7 @@ class Settings:
                 b = self.controls[f'sleep-{n}']
                 (b.add_css_class if n == after else b.remove_css_class)('lit')
             dl.show_switch(self.controls['sleep-lock'], dl.prefs().get('sleep_lock') is True)
-            if dl.bar_side() != self.side:
-                self.place()
+            self.place(st)
             self.show_output(st)
             for key, on in (('clock-12', dl.clock_12()), ('clock-24', not dl.clock_12())):
                 (self.controls[key].add_css_class if on else self.controls[key].remove_css_class)('lit')

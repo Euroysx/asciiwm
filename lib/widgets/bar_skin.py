@@ -3,7 +3,10 @@
 lib/eye/strip.c does the drawing. This side tells it where the islands, gauges and controls
 are, feeds it the pointer, and stops asking for frames as soon as everything has settled.
 """
+import base64
 import ctypes as ct
+from functools import lru_cache
+import io
 import json
 from pathlib import Path
 import socket
@@ -191,9 +194,24 @@ popover contents {{ background: {p['bg']}; color: {p['text']}; border: 1px solid
 """
 
 
+@lru_cache(maxsize=16)
+def tooltip_frame(accent):
+    import chars
+    w, h = chars.CW * 3, chars.CH * 3
+    frame = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    chars.draw_frame(None, cairo.Context(frame), w, h, accent)
+    data = io.BytesIO()
+    frame.write_to_png(data)
+    return base64.b64encode(data.getvalue()).decode('ascii')
+
+
 def ascii_css(p, accent):
     """On top of css(): the characters behind the words replace every surface."""
     return f"""
+tooltip.background {{ background: {p['bg']}; border-radius: 0; box-shadow: none; padding: 0 4px;
+                      border: solid transparent; border-width: 12px 7px;
+                      border-image: url("data:image/png;base64,{tooltip_frame(accent)}") 12 7 repeat; }}
+tooltip.background label {{ color: {p['text']}; font: bold 11px 'DejaVu Sans Mono', monospace; text-shadow: none; }}
 .island {{ background: transparent; border-color: transparent; }}
 .island label {{ font-family: 'JetBrains Mono','DejaVu Sans Mono',monospace; }}
 .island .main {{ font-size: 11px; font-weight: 700; }}

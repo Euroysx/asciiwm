@@ -464,6 +464,7 @@ class Bar:
             self.kit['fullscreen'] = button(skin.symbol(self.symbols, 'fullscreen', 18),
                                             'Toggle fullscreen for the whole canvas · ' + shortcut,
                                             lambda: run(ASCIIWM, 'msg', 'action', 'toggle-canvas-fullscreen'), 'tool')
+        self.backlight = None
         self.day()
         tint.changed(self.day)
         on_press(self.kit['snip'], 3, lambda *_: run(AWM, 'shot', '--copy'))
@@ -474,7 +475,13 @@ class Bar:
         """The button shows what a click brings: the sun in the dark, the moon in light mode."""
         self.colors = dl.shell_palette()
         self.kit['theme'].get_child().set_text('dark_mode' if dl.light() else 'light_mode')
-        self.kit['theme'].set_tooltip_text('Dark mode' if dl.light() else 'Light mode')
+        self.theme_hint()
+
+    def theme_hint(self):
+        tip = 'Dark mode' if dl.light() else 'Light mode'
+        if self.backlight is not None:
+            tip += f' · Scroll for brightness ({self.backlight}%)'
+        self.kit['theme'].set_tooltip_text(tip)
 
     @staticmethod
     def card(name):
@@ -576,9 +583,12 @@ class Bar:
         self.volume.set_visible(False)
         self.mic_ring = Ring(self, 'mic', 'MIC')
         self.mic = button(self.mic_ring, '', self.mute_mic)
+        on_scroll(self.mic, lambda up: self.act(lambda: dd.change('mic-louder' if up else 'mic-quieter')))
         self.light_ring = Ring(self, 'brightness_6', 'LUX')
         self.light = button(self.light_ring, '', self.card('quick'))
-        on_scroll(self.light, lambda up: self.act(lambda: dd.change('brighter' if up else 'dimmer')))
+        self.brightness_lock = threading.Lock()
+        for control in (self.light, self.kit['theme']):
+            on_scroll(control, self.brightness_step)
         self.bat_ring = Ring(self, 'battery_full', 'BAT')
         self.battery = button(self.bat_ring, '', lambda: run(AWMW, 'toggle', 'thermal'))
         self.battery.set_visible(False)
@@ -619,6 +629,12 @@ class Bar:
 
     def play(self, action):
         self.act(lambda: dd.playback(self.player, action))
+
+    def brightness_step(self, up):
+        def step():
+            with self.brightness_lock:
+                dd.change('brighter' if up else 'dimmer')
+        self.act(step)
 
     def mute_mic(self):
         def flip():
@@ -1002,11 +1018,14 @@ class Bar:
 
     def system(self, cpu, ram, battery, audio, mic, light, filming, zen, gpu):
         self.want(mic=mic, brightness=light is not None)
+        if self.backlight != light:
+            self.backlight = light
+            self.theme_hint()
         if mic:
             self.mic_ring.symbol('mic_off' if mic[1] else 'mic', 'OFF' if mic[1] else 'MIC')
             self.mic_ring.update(1 if mic[1] else mic[0]/100, mic[1])
-            self.mic.set_tooltip_text('Microphone is muted · click to unmute' if mic[1] else
-                                      f'Microphone is on, {mic[0]}% · click to mute')
+            self.mic.set_tooltip_text(f'Microphone {mic[0]}% · muted · scroll, click to unmute' if mic[1] else
+                                      f'Microphone {mic[0]}% · scroll, click to mute')
         if light is not None:
             self.light_ring.update(light/100)
             self.light.set_tooltip_text(f'Brightness {light}% · scroll to change, click for more')
