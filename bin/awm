@@ -731,9 +731,9 @@ def cmd_notices(argv):
     return 0
 
 
-BRAIN = {'fast': 'something moves fast', 'slow': 'slow movement', 'resting': 'the mouse is resting',
-         'window': 'the mouse is over a window', 'busy': 'other programs need the processor', 'battery': 'on battery',
-         'covered': 'windows cover it', 'tied': 'this scene needs every frame', 'fixed': 'fixed by you', 'still': 'nothing moves, nothing is drawn'}
+BRAIN = {'full': 'full speed',
+         'busy': 'other programs need the processor', 'battery': 'on battery',
+         'fixed': 'fixed by you', 'still': 'nothing moves, nothing is drawn'}
 SHADERS = ()
 TRACKING = {'eye': 'awm-vermilion', 'skull': 'awm-skull', 'ink': 'awm-ink', 'matrix': 'awm-matrix',
             'torii': 'awm-torii', 'peaks': 'awm-peaks', 'knot': 'awm-knot',
