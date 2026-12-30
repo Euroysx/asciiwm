@@ -399,7 +399,11 @@ def main():
         view = awmlib.viewport()
     except ImportError:
         pass
-    prov.load_from_string(CSS + (ASCII if ascii_look else ''))
+    if lang:
+        import tint
+        tint.css(prov, CSS + (ASCII if ascii_look else ''))
+    else:
+        prov.load_from_string(CSS)
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
                                               Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
     loop = GLib.MainLoop()

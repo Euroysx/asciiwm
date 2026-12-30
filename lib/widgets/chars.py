@@ -6,6 +6,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk  # noqa: E402
 
+import awmlib as dl  # noqa: E402
 import lang  # noqa: E402
 
 MONO = "'JetBrains Mono','DejaVu Sans Mono',monospace"
@@ -41,13 +42,23 @@ def rgb(text):
     return tuple(int(text.lstrip('#')[i:i+2], 16) / 255 for i in (0, 2, 4))
 
 
+def tone(text):
+    """A colour as it looks in the chosen mode. rgb() is for colours that have to stay what they are."""
+    return rgb(dl.shade(text))
+
+
+def lifted():
+    """What a glow moves towards: white in the dark, black in light mode."""
+    return (0, 0, 0) if dl.light() else (1, 1, 1)
+
+
 def draw_frame(_area, cr, w, h, colour):
     cols, rows = max(2, w // CW), max(2, h // CH)
     dx, dy = w / cols, h / rows
     cr.select_font_face(FACE, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     cr.set_font_size(11)
     e = cr.text_extents('+')
-    cr.set_source_rgba(*rgb(colour), .75)
+    cr.set_source_rgba(*tone(colour), .75)
 
     def put(ch, col, row):
         cr.move_to(col*dx + (dx - e.x_advance)/2, (row + .5)*dy + 4)
@@ -127,14 +138,17 @@ class Sign(Gtk.DrawingArea):
         cols, rows, self.cells = plan(text, size)
         self.near = None
         self.reach = size * .55
-        base = rgb(colour)
-        self.colours = {'face': base, 'roof': mix(base, (1, 1, 1), .55), 'wall': mix(base, (0, 0, 0), .52)}
+        self.dye(rgb(colour), (1, 1, 1))
         self.set_size_request(math.ceil(cols*self.cw), math.ceil(rows*self.ch))
         self.set_draw_func(self.draw)
         move = Gtk.EventControllerMotion()
         move.connect('motion', lambda _c, x, y: self.look((x, y)))
         move.connect('leave', lambda *_: self.look(None))
         self.add_controller(move)
+
+    def dye(self, base, up):
+        self.up = up
+        self.colours = {'face': base, 'roof': mix(base, up, .55), 'wall': mix(base, (0, 0, 0) if sum(up) else (1, 1, 1), .52)}
 
     def look(self, at):
         self.near = at
@@ -158,7 +172,7 @@ class Sign(Gtk.DrawingArea):
                 if self.near:
                     d = math.hypot(x - self.near[0], y - self.near[1]) / self.reach
                     if d < 1:
-                        cr.set_source_rgb(*mix(colour, (1, 1, 1), (1 - d) * .8))
+                        cr.set_source_rgb(*mix(colour, self.up, (1 - d) * .8))
                         cr.move_to(x, y + self.ch*.82)
                         cr.show_text(RAMP[int(d*len(RAMP))] if part == 'face' else ch)
                         cr.set_source_rgb(*colour)
@@ -246,9 +260,9 @@ class Heading(Gtk.DrawingArea):
         cr.move_to(2, (h - high) / 2)
         PangoCairo.layout_path(cr, layout)
         cr.clip()
-        cr.set_source_rgba(*rgb(self.colour), .62)
+        cr.set_source_rgba(*tone(self.colour), .62)
         cr.paint()
-        cr.set_source_rgb(*mix(rgb(self.colour), (1, 1, 1), .4))
+        cr.set_source_rgb(*mix(tone(self.colour), lifted(), .4))
         cr.select_font_face(FACE, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_font_size(5.5)
         for row in range(h // 4 + 1):
@@ -268,9 +282,10 @@ def dressed(child, colours=COLOURS, word=None, sock=None, lib=None):
     if not lib:
         return framed(child)
     import bar_skin
+    import tint
     child.add_css_class('drawn')
     style = Gtk.CssProvider()
-    style.load_from_string(drawn_css(*colours[:2]))
+    tint.css(style, drawn_css(*colours[:2]))
     Gtk.StyleContext.add_provider_for_display(child.get_display(), style, Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
     skin = bar_skin.Sheet(lib, child, colours, word, sock)
     skin.switch(True)
@@ -303,7 +318,7 @@ def plot(cr, w, h, values, colour, peak=None, lost='#ff8fa3'):
     for c in range(cols):
         v = shown[c]
         level = rows if v is None else min(1, v / peak) * rows
-        base = rgb(lost if v is None else colour)
+        base = tone(lost if v is None else colour)
         for r in range(rows):
             full = level - r
             ch = '#' if full >= 1 else RAMP[int(full * len(RAMP))] if full > .08 else '.' if r % 3 == 0 else ''
@@ -356,11 +371,15 @@ def block(cr, w, h, colour):
 class Big(Sign):
     """A number in big characters that changes. Answers to the calls a label would get."""
     def __init__(self, text, size, colour):
-        self.size, self.text = size, None
+        self.size, self.text, self.colour = size, None, colour
         super().__init__(text or ' ', size, colour)
         self.text = text
         self.set_valign(Gtk.Align.CENTER)
         self.set_halign(Gtk.Align.START)
+
+    def draw(self, *where):
+        self.dye(tone(self.colour), lifted())
+        super().draw(*where)
 
     def get_text(self):
         return self.text

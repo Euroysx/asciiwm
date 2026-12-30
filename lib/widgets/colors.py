@@ -22,7 +22,7 @@ def swatch(value, height):
             chars.block(cr, w, h, value)
             return
         rounded_rect(cr, 0, 0, w, h, 7)
-        cr.set_source_rgba(*cairo_rgba(value))
+        cr.set_source_rgb(*chars.rgb(value))
         cr.fill()
     area.set_draw_func(paint)
     b = Gtk.Button(child=area, hexpand=True, css_classes=['swatch'], tooltip_text=colour_text(value, style) + ' · click to copy')

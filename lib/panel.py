@@ -13,7 +13,7 @@ from gi.repository import Gtk, Gdk, GLib
 GLib.set_prgname('awm-guide')
 Gtk.init()
 css = Gtk.CssProvider()
-css.load_from_string("""
+CSS = """
 window { background:#141b2a; color:#edf2ff; font-family:'Google Sans Flex',sans-serif; font-size:16px; border-radius:18px; }
 .main { padding:26px 30px 25px; border:1px solid #35435a; border-radius:18px; }
 .title { font-weight:700; font-size:26px; letter-spacing:-1px; }
@@ -26,15 +26,15 @@ button.primary { background:#95e5d7; color:#0c3136; }
 button.primary:hover { background:#b4f4e8; }
 button.close { padding:0; min-width:30px; min-height:30px; border-radius:20px; font-size:19px; }
 separator { background:#2c384d; margin:6px 0; }
-""")
+"""
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER+1)
 loop=GLib.MainLoop()
-lib=None
+lib=tint=None
 shortcut=''
 keys=str
 session=False
 try:
-    import awmlib, chars, lang
+    import awmlib, chars, lang, tint
     lang.follow()
     shortcut=awmlib.canvas_fullscreen_key()
     keys=awmlib.keys; session=awmlib.is_session()
@@ -45,7 +45,8 @@ w=Gtk.Window(title='AsciiWm · Quick start',decorated=False,resizable=False)
 w.connect('close-request',lambda *_: loop.quit())
 box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=11,css_classes=['main'])
 word=(chars.heading('GUIDE',lib),'GUIDE') if lib else None
-if lib: css.load_from_string(css.to_string()+'.hint, .key, button { font-size:12px; } .title { font-size:19px; } button { padding:3px 10px; }')
+if lib: CSS+='.hint, .key, button { font-size:12px; } .title { font-size:19px; } button { padding:3px 10px; }'
+(tint.css if tint else Gtk.CssProvider.load_from_string)(css,CSS)
 w.set_child(chars.dressed(box,word=word,lib=lib) if lib else box)
 def row():
     r=Gtk.Box(spacing=14); box.append(r); return r

@@ -238,6 +238,11 @@ WORDS = {
     'Pan the canvas': 'Сдвинуть холст',
     'Focus the window under the drag': 'Сделать активным окно, над которым вы тянете',
     'Focus and centre what is under the pointer': 'Сделать активным и центрировать то, что под указателем',
+    'Light mode': 'Светлая тема',
+    'Dark mode': 'Тёмная тема',
+    'switch colours': 'сменить цвета',
+    'Light colours for the bar, dock, cards, menus and title bars. Your apps keep their own':
+        'Светлые цвета для панели, дока, карточек, меню и заголовков окон. Приложения сохраняют свои цвета',
     'Fullscreen': 'Во весь экран',
     'Toggle fullscreen for the whole canvas': 'Развернуть весь холст на полный экран или вернуть обратно',
     'Fullscreen the window': 'Окно на весь экран',

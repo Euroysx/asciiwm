@@ -237,6 +237,11 @@ WORDS = {
     'Pan the canvas': '平移画布',
     'Focus the window under the drag': '聚焦拖动所指的窗口',
     'Focus and centre what is under the pointer': '聚焦指针下的内容并居中',
+    'Light mode': '浅色模式',
+    'Dark mode': '深色模式',
+    'switch colours': '切换配色',
+    'Light colours for the bar, dock, cards, menus and title bars. Your apps keep their own':
+        '状态栏、程序坞、卡片、菜单和标题栏使用浅色。应用保持自己的颜色',
     'Fullscreen': '全屏',
     'Toggle fullscreen for the whole canvas': '切换整个画布的全屏模式',
     'Fullscreen the window': '全屏显示窗口',

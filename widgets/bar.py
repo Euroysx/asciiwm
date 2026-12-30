@@ -73,6 +73,7 @@ import tray  # noqa: E402
 import bar_skin as skin  # noqa: E402
 from bar_skin import WARN, ascii_css, css  # noqa: E402
 import lang  # noqa: E402
+import tint  # noqa: E402
 from kit import cairo_rgba, rounded_rect  # noqa: E402
 
 NAME = 'asciiwm.bar'
@@ -102,7 +103,7 @@ MOST_ICONS = 40
 ZEN_MARK = 'awm-zen.json'
 CAN_UPDATE = bool(shutil.which('checkupdates'))
 # On a narrow screen the first of these go first. 'wide date' is the date in characters: after it comes the plain one.
-DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'brightness', 'compact media', 'notes', 'zen', 'weather', 'stats',
+DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'theme', 'brightness', 'compact media', 'notes', 'zen', 'weather', 'stats',
               'gpu', 'mic', 'background', 'updates', 'mini media', 'clipboard', 'wide date', 'media', 'date', 'radar', 'record', 'awake', 'bluetooth',
               'picker')
 LAST_RESORT = ('battery', 'volume', 'wifi', 'snip')
@@ -451,6 +452,7 @@ class Bar:
                 ('colors', 'colorize', 'HUE', 'Pick colours from the screen', None),
                 ('notes', 'edit_note', 'NOTE', 'Notes', None),
                 ('calc', 'calculate', 'CALC', 'Calculator', None),
+                ('theme', 'light_mode', 'DAY', '', lambda: self.act(lambda: dl.set_light(not dl.light(True)))),
                 ('zen', 'filter_center_focus', 'ZEN', 'Focus mode · dim every other window',
                  lambda: self.act(lambda: subprocess.run([AWM, 'zen'], env=dict(CHILD_ENV, ASCIIWM_SOCKET=SOCK), timeout=15,
                                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))):
@@ -462,9 +464,17 @@ class Bar:
             self.kit['fullscreen'] = button(skin.symbol(self.symbols, 'fullscreen', 18),
                                             'Toggle fullscreen for the whole canvas · ' + shortcut,
                                             lambda: run(ASCIIWM, 'msg', 'action', 'toggle-canvas-fullscreen'), 'tool')
+        self.day()
+        tint.changed(self.day)
         on_press(self.kit['snip'], 3, lambda *_: run(AWM, 'shot', '--copy'))
         self.pairs = Pairs(list(self.kit.values())) if TALL else None
         return self.island(*([self.pairs] if TALL else self.kit.values()), spacing=0)
+
+    def day(self):
+        """The button shows what a click brings: the sun in the dark, the moon in light mode."""
+        self.colors = dl.shell_palette()
+        self.kit['theme'].get_child().set_text('dark_mode' if dl.light() else 'light_mode')
+        self.kit['theme'].set_tooltip_text('Dark mode' if dl.light() else 'Light mode')
 
     @staticmethod
     def card(name):
@@ -632,9 +642,9 @@ class Bar:
             return 0
 
     def restyle(self):
-        self.style.load_from_string(css(self.colors, self.accent) +
-                                    (ascii_css(self.colors, self.accent) if self.ascii else '') +
-                                    (tall_css() if TALL else ''))
+        tint.css(self.style, css(self.colors, self.accent) +
+                 (ascii_css(self.colors, self.accent) if self.ascii else '') +
+                 (tall_css() if TALL else ''))
         if self.skin:
             c = self.colors
             self.skin.colours(self.accent, c['text'], c['dim'], c['line'], c['bg'], c['raised'])

@@ -38,6 +38,7 @@ static float hx0, hx1, hv0, hv1, hover;
 static float hy0, hy1, hu0, hu1;
 static bool panel;
 static bool tall;
+static bool pale;
 static struct { float x, y, age; } ping[4];
 static bool seen;
 
@@ -107,7 +108,7 @@ static uint32_t mix(uint32_t a, uint32_t b, float t) {
         out |= (((a >> n & 255) * (256 - k) + (b >> n & 255) * k) >> 8) << n;
     return out;
 }
-static uint32_t bright(uint32_t c, float t) { return mix(c, 0xffffff, t); }
+static uint32_t bright(uint32_t c, float t) { return mix(c, pale ? 0 : 0xffffff, t); }
 
 static float warm(float x, float y) {
     int c = x / CW, r = y / CH;
@@ -208,6 +209,7 @@ EXPORT void strip_items(const struct item *from, int n) {
 
 EXPORT void strip_colours(const uint32_t *c) {
     memcpy(colour, c, sizeof colour);
+    pale = .3f * (c[GROUND] >> 16 & 255) + .59f * (c[GROUND] >> 8 & 255) + .11f * (c[GROUND] & 255) > 128;
     if (base)
         ground();
 }
@@ -590,7 +592,7 @@ EXPORT void strip_picture(const uint32_t *in, uint32_t *out, int w, int h, float
             float level = .3f * (m >> 16 & 255) + .59f * (m >> 8 & 255) + .11f * (m & 255);
             float v = sat((fabsf(level - rest) - 4) / span);
             const unsigned char *g = atlas[1] + (1 + (int)(powf(v, .55f) * (GL - 1.01f))) * ch * cw;
-            uint32_t back = mix(m, 0, .5f - .15f * v), ink = level < rest - 8 && rest > 128 ? mix(m, 0, .75f) : bright(m, .12f + .3f * v);
+            uint32_t back = mix(m, 0, .5f - .15f * v), ink = level < rest - 8 && rest > 128 ? mix(m, 0, .75f) : mix(m, 0xffffff, .12f + .3f * v);
             for (int j = 0; j < ch && r * ch + j < h; j++)
                 for (int i = 0; i < cw && c * cw + i < w; i++) {
                     int at = (r * ch + j) * w + c * cw + i;

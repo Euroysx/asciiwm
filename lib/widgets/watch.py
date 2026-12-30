@@ -13,7 +13,7 @@ tabs = Gtk.Box()
 card.body.append(tabs)
 view = Gtk.TextView(editable=False, cursor_visible=False, monospace=True, left_margin=10, right_margin=10,
                     top_margin=8, bottom_margin=8)
-warn = view.get_buffer().create_tag('warn', foreground='#ffc27a')
+warn = view.get_buffer().create_tag('warn', foreground=dl.shade('#ffc27a'))
 panel = Gtk.ScrolledWindow(child=view, vexpand=True)
 card.body.append(panel)
 status = clipped('', 'small')

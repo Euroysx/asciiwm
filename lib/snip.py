@@ -199,7 +199,9 @@ def gallery(paths):
     LS.set_exclusive_zone(win, -1)
     LS.set_keyboard_mode(win, LS.KeyboardMode.EXCLUSIVE)
     css = Gtk.CssProvider()
-    css.load_from_string("""
+    sys.path.insert(0, str(ROOT/'widgets'))
+    import tint
+    tint.css(css, """
         window { background: transparent; }
         .panel { background: #111c2c; color: #e1ebf9; padding: 20px;
                  border: 1px solid #40516a; border-radius: 18px; }
@@ -212,7 +214,6 @@ def gallery(paths):
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                               Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9, css_classes=['panel'])
-    sys.path.insert(0, str(ROOT/'widgets'))
     import chars
     lib = chars.painter() if dl.cards_ascii() else None
     heading = Gtk.Box(spacing=16)

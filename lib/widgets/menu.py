@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import awmlib as dl
 from extra_models import calculate
 import lang
+import tint
 
 WIDTH, ROWS, ROW = 600, 10, 36
 MONTH = 30 * 86400
@@ -110,7 +111,7 @@ def installed(infos):
 
 
 def entry(kind, key, name, about='', mark='', more='', **kw):
-    said = lang.t(name) if kind in ('card', 'key') else name
+    said = lang.t(name) if kind in ('card', 'key', 'setting') else name
     return {'id': f'{kind}:{key}', 'name': name, 'about': about, 'mark': mark, 'plain': plain(said),
             'more': plain(f'{about} {more}' + (f' {name}' if said != name else '')), **kw}
 
@@ -146,6 +147,8 @@ def everything(st):
     for name in dl.BACKDROPS:
         found.append(entry('scene', name, name.capitalize(), 'show scene', '~', 'background', less=6,
                            action=f'exec {commands} bg set {name}'))
+    found.append(entry('setting', 'light', 'Dark mode' if dl.light(True) else 'Light mode', 'switch colours', '*',
+                       'theme light dark bright', less=6, action=f'exec {commands} light toggle'))
     seen = set()
     for key, _scope, action in keysheet.read_bindings().get('keys', []):
         group, text = keysheet.describe(action)
@@ -234,7 +237,7 @@ class Menu:
         wide, high = dl.viewport(st)
         colours = dl.shell_palette()
         self.ascii_icons = dl.prefs().get('ascii_icons', True) is not False
-        self.ink = skin.rgb(colours['text'])
+        self.ink = colours['text']
         self.accent = next((accent for layer, accent in dl.BACKDROPS.values() if layer in st.get('layers', [])),
                            dl.STILL_ACCENT)
         self.count = max(3, min(ROWS, int((high - 170) // ROW)))
@@ -249,7 +252,7 @@ class Menu:
         LS.set_exclusive_zone(win, -1)
         LS.set_keyboard_mode(win, LS.KeyboardMode.EXCLUSIVE)
         style = Gtk.CssProvider()
-        style.load_from_string(css(colours, self.accent))
+        tint.css(style, css(colours, self.accent))
         Gtk.StyleContext.add_provider_for_display(win.get_display(), style, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, css_classes=['menu'])
@@ -318,7 +321,7 @@ class Menu:
             _ok, b = w.compute_bounds(area)
             return b.get_x(), b.get_y(), b.get_width(), b.get_height()
         if self.title.dots:
-            found.append(Item(skin.WORD, 0, *bounds(self.title), 0, self.ink, self.name.encode()[:8]))
+            found.append(Item(skin.WORD, 0, *bounds(self.title), 0, skin.rgb(self.ink), self.name.encode()[:8]))
         x, y, w, h = bounds(self.line)
         found += [Item(skin.QUIET, 0, x, y, w, h, .12), Item(skin.BUTTON, 0, x, y, w, h)]
         for n, b in enumerate(self.rows):

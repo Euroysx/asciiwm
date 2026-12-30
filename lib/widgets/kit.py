@@ -20,6 +20,7 @@ from gi.repository import Gtk, Gdk, GLib, Pango  # noqa: E402
 import awmlib as dl  # noqa: E402
 import chars  # noqa: E402
 import lang  # noqa: E402
+import tint  # noqa: E402
 
 ASCII = dl.cards_ascii()
 
@@ -97,7 +98,7 @@ def _init_css():
     global _provider
     if _provider is None:
         _provider = Gtk.CssProvider()
-        _provider.load_from_string(CSS + (chars.CARD if ASCII else ''))
+        tint.css(_provider, CSS + (chars.CARD if ASCII else ''))
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), _provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 
@@ -247,7 +248,7 @@ def rounded_rect(cr, x, y, w, h, r):
 
 
 def cairo_rgba(hex_color: str, alpha: float = 1.0):
-    h = hex_color.lstrip('#')
+    h = dl.shade('#' + hex_color.lstrip('#')).lstrip('#')
     return (int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255, alpha)
 
 

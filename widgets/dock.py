@@ -54,6 +54,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / 'widgets')]
 import awmlib as dl  # noqa: E402
 import bar_skin as skin  # noqa: E402
 import lang  # noqa: E402
+import tint  # noqa: E402
 
 MARGIN = 8
 SCENES = dict(dl.BACKDROPS.values())
@@ -162,7 +163,7 @@ class Dock:
 
     def restyle(self):
         c = self.colors
-        self.style.load_from_string(skin.css(c, self.accent) + (skin.ascii_css(c, self.accent) if self.ascii else ''))
+        tint.css(self.style, skin.css(c, self.accent) + (skin.ascii_css(c, self.accent) if self.ascii else ''))
         if self.skin:
             self.skin.colours(self.accent, c['text'], c['dim'], c['line'], c['bg'], c['raised'])
             self.skin.touch()

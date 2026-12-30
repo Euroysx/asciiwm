@@ -1,10 +1,30 @@
 from functools import lru_cache
+from weakref import WeakSet
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 from glyphs import app
 
+import awmlib as dl
+import tint
+
+
+icons = WeakSet()
+
+
+def toned(grid):
+    """The same characters, dark enough to see on a light bar."""
+    if dl.light():
+        grid.cells = {at: (s, tuple(bytes.fromhex(dl.shade('#%02x%02x%02x' % tuple(c))[1:]))) for at, (s, c) in grid.cells.items()}
+    return grid
+
+
+def switched():
+    themed.cache_clear()
+    for icon in list(icons):
+        icon.refresh(*icon.last)
+
 
 def letters(pix, size, name=''):
-    surface = app(pix, size, name).render(size)
+    surface = toned(app(pix, size, name)).render(size)
     return Gdk.MemoryTexture.new(
         size,
         size,
@@ -62,12 +82,17 @@ class Icon(Gtk.Stack):
         self.motion = Gtk.EventControllerMotion()
         self.motion.connect('notify::contains-pointer', self.show_icon)
         button.add_controller(self.motion)
+        self.last = '', False
+        icons.add(self)
+        if switched not in tint.callers:
+            tint.changed(switched)
 
     def show_icon(self, *_):
         preview = not self.monogram and self.motion.contains_pointer()
         self.set_visible_child(self.original if preview else self.art)
 
     def refresh(self, identity='', missing=False):
+        self.last = identity, missing
         try:
             art = None if missing else texture(self.original)
         except (GLib.Error, ValueError, TypeError):
@@ -89,7 +114,7 @@ class Icon(Gtk.Stack):
             grid.center(0, '+--+', accent)
             grid.center(1, initials, WHITE)
             grid.center(2, '+--+', accent)
-            s = grid.render(size)
+            s = toned(grid).render(size)
             art = Gdk.MemoryTexture.new(
                 size,
                 size,

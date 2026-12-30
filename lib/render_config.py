@@ -14,7 +14,7 @@ from awmlib import set_config_value, tint_titles  # noqa: E402
 BACKGROUND = re.compile(r'(?ms)^\[background\][ \t]*\n.*?(?=^\[|\Z)')
 EFFECTS = re.compile(r'(?ms)^\[effects\][ \t]*\n.*?(?=^\[|\Z)')
 KEPT = (('zoom', 'step'), ('', 'mod_key'), ('', 'focus_follows_mouse'), ('navigation.edge_pan', 'cursor_pan'),
-        ('decorations', 'bg_color'), ('decorations', 'title_bar_height'), ('decorations', 'corner_radius'),
+        ('decorations', 'bg_color'), ('decorations', 'fg_color'), ('decorations', 'title_bar_height'), ('decorations', 'corner_radius'),
         ('cursor', 'theme'), ('cursor', 'size'),
         ('decorations', 'opacity'), ('decorations', 'opacity_focused'), ('decorations', 'blur'),
         ('decorations', 'app_background'), ('decorations', 'app_background_strength'),

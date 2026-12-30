@@ -115,9 +115,10 @@ class Jump:
         LS.set_keyboard_mode(self.win, LS.KeyboardMode.EXCLUSIVE)
         css = Gtk.CssProvider()
         import chars
+        import tint
         fancy = dl.cards_ascii()
         self.lib = lib = chars.painter() if fancy else None
-        css.load_from_string(CSS + (chars.PANEL if fancy else ''))
+        tint.css(css, CSS + (chars.PANEL if fancy else ''))
         Gtk.StyleContext.add_provider_for_display(self.win.get_display(), css, 810)
         panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         panel.add_css_class('panel')

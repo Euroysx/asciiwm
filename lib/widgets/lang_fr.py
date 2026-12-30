@@ -237,6 +237,11 @@ WORDS = {
     'Pan the canvas': 'Déplacer le canevas',
     'Focus the window under the drag': 'Activer la fenêtre sous le glissement',
     'Focus and centre what is under the pointer': 'Activer et centrer ce qui est sous le pointeur',
+    'Light mode': 'Mode clair',
+    'Dark mode': 'Mode sombre',
+    'switch colours': 'changer les couleurs',
+    'Light colours for the bar, dock, cards, menus and title bars. Your apps keep their own':
+        'Couleurs claires pour la barre, le dock, les cartes, les menus et les barres de titre. Vos applications gardent les leurs',
     'Fullscreen': 'Plein écran',
     'Toggle fullscreen for the whole canvas': 'Activer ou quitter le plein écran du canevas',
     'Fullscreen the window': 'Mettre la fenêtre en plein écran',
