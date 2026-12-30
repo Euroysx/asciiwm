@@ -12,6 +12,8 @@ WORDS = {
     'Moving backgrounds use less power without the charger': 'Les fonds animés consomment moins sans le chargeur',
     'Turn off animation and mouse tracking on all screens without changing the scene': 'Désactiver l’animation et le suivi de la souris sur tous les écrans sans changer de scène',
     'Shared': 'Par défaut',
+    'All': 'Tous',
+    'Animals': 'Animaux',
     'Live': 'Animé',
     'Slow': 'Lent',
     'Still': 'Fixe',

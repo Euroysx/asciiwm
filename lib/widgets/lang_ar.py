@@ -12,6 +12,8 @@ WORDS = {
     'Moving backgrounds use less power without the charger': 'تستهلك الخلفيات المتحركة طاقة أقل دون الشاحن',
     'Turn off animation and mouse tracking on all screens without changing the scene': 'أوقف الحركة وتتبع الفأرة على كل الشاشات دون تغيير المشهد',
     'Shared': 'مشترك',
+    'All': 'الكل',
+    'Animals': 'حيوانات',
     'Live': 'متحرك',
     'Slow': 'بطيء',
     'Still': 'ثابت',

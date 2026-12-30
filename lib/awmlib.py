@@ -550,6 +550,11 @@ BACKDROPS = {
     'turtle': ('awm-turtle', '#8fd07a'),
     'horse': ('awm-horse', '#b9c8e8'),
 }
+SCENE_GROUPS = {
+    'animals': ('Animals', ('whale', 'swarm', 'spider', 'owl', 'koi', 'fox', 'jelly', 'angler', 'shark', 'python',
+                            'scorpion', 'crocodile', 'eagle', 'manta', 'tiger', 'centipede', 'hummingbird',
+                            'cuttlefish', 'turtle', 'horse')),
+}
 STILL_ACCENT = '#86e0d1'
 
 

@@ -12,6 +12,8 @@ WORDS = {
     'Moving backgrounds use less power without the charger': '充電器がないとき、動く背景の消費電力を抑えます',
     'Turn off animation and mouse tracking on all screens without changing the scene': 'シーンを変えずに全画面のアニメーションとマウス追跡を停止します',
     'Shared': '共通',
+    'All': 'すべて',
+    'Animals': '動物',
     'Live': '通常',
     'Slow': '低速',
     'Still': '静止',
