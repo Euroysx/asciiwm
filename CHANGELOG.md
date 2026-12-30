@@ -1,5 +1,10 @@
 # Changelog
 
+Unreleased
+----------
+
+Five backgrounds that sit still when you do. Pull the sky apart in Unseam, look for a city in a fingerprint in The Last Address, or grow a pear tree out of a rib cage in Bone Orchard. In Low Tide the moon casts a jellyfish for a reflection. Pull left in Loose Thread to unravel the stag, then right to stitch it back together. Give the mouse a quick shake in each one.
+
 1.10.0
 ------
 

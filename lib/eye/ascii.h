@@ -763,6 +763,12 @@ static void knot(bool first) {
 #include "diamond.h"
 #include "katana.h"
 #include "crane.h"
+#include "impossible.h"
+#include "unseam.h"
+#include "address.h"
+#include "orchard.h"
+#include "lowtide.h"
+#include "loose_thread.h"
 static void cells_render(struct slot *s) {
     static int64_t born, painted;
     int64_t t = now();
@@ -1011,6 +1017,21 @@ static void cells_render(struct slot *s) {
         break;
     case CRANE:
         crane(first);
+        break;
+    case UNSEAM:
+        im_render(first, im_unseam);
+        break;
+    case ADDRESS:
+        im_render(first, im_address);
+        break;
+    case ORCHARD:
+        im_render(first, im_orchard);
+        break;
+    case LOWTIDE:
+        im_render(first, im_lowtide);
+        break;
+    case LOOSE_THREAD:
+        im_render(first, im_loose_thread);
         break;
     case BLOOM:
         bloom(first);
