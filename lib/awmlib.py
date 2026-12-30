@@ -554,6 +554,11 @@ BACKDROPS = {
     'driftcar': ('awm-driftcar', '#ff4f5e'),
     'submarine': ('awm-submarine', '#4fd0c8'),
     'mechspider': ('awm-mechspider', '#ff3b30'),
+    'ferro': ('awm-ferro', '#9fb4d8'),
+    'pawn': ('awm-pawn', '#ffc27a'),
+    'diamond': ('awm-diamond', '#9fe8ff'),
+    'katana': ('awm-katana', '#ff5a6a'),
+    'crane': ('awm-crane', '#ffe9c8'),
 }
 SCENE_GROUPS = {
     'animals': ('Animals', ('whale', 'swarm', 'spider', 'owl', 'koi', 'fox', 'jelly', 'angler', 'shark', 'python',

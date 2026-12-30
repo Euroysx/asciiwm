@@ -53,7 +53,8 @@
                vinyl|jelly|kaleido|highway|bloom|castle
                shrine|titan|wave|phoenix|hourglass
                hollow|thunder|clash|angler|
-               shark|python|scorpion|crocodile|eagle|manta|tiger|centipede|hummingbird|cuttlefish|turtle|horse|jet|helicopter|driftcar|submarine|mechspider
+               shark|python|scorpion|crocodile|eagle|manta|tiger|centipede|hummingbird|cuttlefish|turtle|horse|jet|helicopter|driftcar|submarine|mechspider|
+               ferro|pawn|diamond|katana|crane
   awm bg cycle  next preset
   awm bg image ~/Pictures/x.png [--fixed|--mirror]
   awm bg shader ~/my.glsl     |   awm bg off (layer-shell wallpaper)
@@ -758,7 +759,8 @@ TRACKING = {'eye': 'awm-vermilion', 'skull': 'awm-skull', 'ink': 'awm-ink', 'mat
             'hollow': 'awm-hollow', 'thunder': 'awm-thunder', 'clash': 'awm-clash', 'angler': 'awm-angler',
             'shark': 'awm-shark', 'python': 'awm-python', 'scorpion': 'awm-scorpion', 'crocodile': 'awm-crocodile', 'eagle': 'awm-eagle', 'manta': 'awm-manta', 'tiger': 'awm-tiger',
             'centipede': 'awm-centipede', 'hummingbird': 'awm-hummingbird', 'cuttlefish': 'awm-cuttlefish', 'turtle': 'awm-turtle', 'horse': 'awm-horse',
-            'jet': 'awm-jet', 'helicopter': 'awm-helicopter', 'driftcar': 'awm-driftcar', 'submarine': 'awm-submarine', 'mechspider': 'awm-mechspider'}
+            'jet': 'awm-jet', 'helicopter': 'awm-helicopter', 'driftcar': 'awm-driftcar', 'submarine': 'awm-submarine', 'mechspider': 'awm-mechspider',
+            'ferro': 'awm-ferro', 'pawn': 'awm-pawn', 'diamond': 'awm-diamond', 'katana': 'awm-katana', 'crane': 'awm-crane'}
 WALLPAPERS = tuple(TRACKING)
 PRESETS = SHADERS + WALLPAPERS
 
