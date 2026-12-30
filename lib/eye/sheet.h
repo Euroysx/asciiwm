@@ -32,7 +32,7 @@ static void weigh(int64_t spent) {
         return;
     const int most = sizeof details / sizeof *details - 1;
     float budget = mode == EYE ? 16667 : pace, cells1 = cost * details[detail] * details[detail];
-    strained = cost > .6f * budget && busy <= .5f ? strained + 1 : 0;
+    strained = cost > .75f * budget && busy <= .5f ? strained + 1 : 0;
     if (strained && detail < most) {
         if (timed > 60 && strained < 60)
             return;
@@ -40,7 +40,7 @@ static void weigh(int64_t spent) {
         while (d < most && cells1 / (details[d] * details[d]) > .4f * budget)
             d++;
         set_detail(d);
-    } else if (detail && cells1 / (details[detail - 1] * details[detail - 1]) < .25f * budget) {
+    } else if (detail && cells1 / (details[detail - 1] * details[detail - 1]) < .55f * budget) {
         if (++easy > 600)
             set_detail(detail - 1);
     } else
