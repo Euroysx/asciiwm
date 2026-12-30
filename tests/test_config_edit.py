@@ -176,7 +176,13 @@ class RenderCarryOver(unittest.TestCase):
         shipped = {p.stem for p in (ROOT / 'config' / 'backgrounds').glob('*.jpg')}
         self.assertEqual(shipped, set(dl.BACKDROPS))
 
+    def test_every_scene_is_in_exactly_one_group(self):
+        grouped = [n for _, names in dl.SCENE_GROUPS.values() for n in names]
+        self.assertEqual(sorted(grouped), sorted(dl.BACKDROPS))
+
     def test_scenes_have_one_order_everywhere(self):
+        for _, names in dl.SCENE_GROUPS.values():
+            self.assertEqual(list(names), [n for n in dl.BACKDROPS if n in names])
         source = (ROOT / 'lib/eye/scenes.h').read_text()
         names = source.split('names[] = {')[1].split('}')[0]
         self.assertEqual(re.findall(r'"(\w+)"', names), list(dl.BACKDROPS))

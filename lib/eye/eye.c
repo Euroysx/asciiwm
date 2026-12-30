@@ -14,6 +14,7 @@
 #include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
@@ -41,6 +42,7 @@ static bool running = true, redraw = true;
 static int64_t active_until;
 #include "paint.h"
 #include "sheet.h"
+#include "brain.h"
 static const char *target;
 static struct screen {
     struct wl_output *output;
@@ -113,7 +115,7 @@ static void size_changed(void *p, struct zwlr_layer_surface_v1 *l, uint32_t seri
     width = w;
     height = h;
     redraw = true;
-    set_detail(fixed_detail < 0 ? detail : fixed_detail);
+    set_detail(fixed_detail >= 0 ? fixed_detail : saving ? 2 : detail);
 }
 static void closed(void *p, struct zwlr_layer_surface_v1 *l) { running = false; }
 static const struct zwlr_layer_surface_v1_listener layer_events = {size_changed, closed};
@@ -134,6 +136,122 @@ static int connect_ipc(void) {
         return -1;
     return fd;
 }
+static void read_rate(void) {
+    FILE *f = fopen("scene-rate", "r");
+    int rate = 0;
+    if (f) {
+        if (fscanf(f, "%d", &rate) != 1)
+            rate = 0;
+        fclose(f);
+    }
+    fixed_rate = rate >= 10 && rate <= 60 ? rate : 0;
+}
+static bool battery;
+static float waiting;
+static int64_t felt;
+static const char *proc_file(const char *name) {
+    static char path[256];
+    const char *base = getenv("AWM_PROC");
+    snprintf(path, sizeof path, "%s/%s", base && *base ? base : "/proc", name);
+    return path;
+}
+static void feel_machine(int64_t t) {
+    static unsigned long long total0, idle0, stalled0;
+    static int64_t own0;
+    static bool primed;
+    if (t - felt < (primed ? 1000000 : 300000))
+        return;
+    unsigned long long v[8] = {0}, total = 0, stalled = 0;
+    FILE *f = fopen(proc_file("stat"), "r");
+    if (!f)
+        return;
+    int got = fscanf(f, "cpu %llu %llu %llu %llu %llu %llu %llu %llu", v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6, v + 7);
+    fclose(f);
+    if (got < 4)
+        return;
+    for (int i = 0; i < 8; i++)
+        total += v[i];
+    unsigned long long idle = v[3] + v[4];
+    if ((f = fopen(proc_file("pressure/cpu"), "r"))) {
+        if (fscanf(f, "some avg10=%*f avg60=%*f avg300=%*f total=%llu", &stalled) != 1)
+            stalled = 0;
+        fclose(f);
+    }
+    int64_t own = processor();
+    bool fresh = felt && t - felt < 3000000 && total > total0 && idle >= idle0 && stalled >= stalled0;
+    if (fresh) {
+        float ticks = total - total0;
+        busy = sat((ticks - (idle - idle0) - (own - own0) * 1e-6f * sysconf(_SC_CLK_TCK)) / ticks);
+        waiting = sat((stalled - stalled0) / (float)(t - felt));
+        feel_load(busy, waiting);
+    }
+    primed = fresh;
+    felt = t;
+    total0 = total, idle0 = idle, stalled0 = stalled, own0 = own;
+}
+static void tell(int64_t t, float rate, const char *why) {
+    static int fd = -2;
+    static float told = -1;
+    static const char *said;
+    static int64_t last;
+    if ((why == said && fabsf(rate - told) < 1) || (last && t - last < 300000 && rate))
+        return;
+    if (fd == -2) {
+        char path[300];
+        const char *run = getenv("XDG_RUNTIME_DIR");
+        fd = -1;
+        if (run) {
+            snprintf(path, sizeof path, "%s/awm", run);
+            mkdir(path, 0700);
+            snprintf(path, sizeof path, "%s/awm/scene-%s", run, target);
+            fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
+        }
+    }
+    told = rate, said = why, last = t;
+    if (fd < 0)
+        return;
+    char line[97];
+    snprintf(line, sizeof line, "%.0f %s %.1f %.0f %.0f %d", rate, why, cost * 1e-3f, busy * 100, waiting * 100, detail);
+    size_t n = strlen(line);
+    memset(line + n, ' ', sizeof line - n);
+    line[95] = '\n';
+    if (pwrite(fd, line, 96, 0) != 96) {
+        close(fd);
+        fd = -1;
+    }
+}
+static void save_power(bool on) {
+    if (saving == on)
+        return;
+    saving = on;
+    if (width)
+        set_detail(fixed_detail >= 0 ? fixed_detail : on ? 2 : 0);
+}
+static void obey(const char *words, ssize_t n) {
+    for (ssize_t i = 0; i < n; i++)
+        switch (words[i]) {
+        case 'L':
+        case 'B':
+        case 'M':
+            battery = words[i] != 'M';
+            save_power(words[i] == 'L');
+        }
+}
+static bool tied(void) {
+    return mode == WHEAT || mode == INK || mode == SPIDER || mode == HARP || mode == PUPPET || mode == SNOWGLOBE || mode == SILK || mode == KOI;
+}
+static void keep_time(int64_t t) {
+    static int64_t last;
+    static float gap;
+    if (mode == EYE)
+        return;
+    float d = t - last;
+    gap = !last || d > 250000 || t >= active_until ? 22000 : gap + (d - gap) * .3f;
+    last = t;
+    tempo = fminf(gap / 22000, 2.5f);
+    if (fabsf(tempo - 1) < .1f)
+        tempo = 1;
+}
 static void cursor(const char *buf) {
     json_object *o = json_tokener_parse(buf);
     if (!o)
@@ -144,16 +262,19 @@ static void cursor(const char *buf) {
         float x = json_object_get_double(json_object_object_get(cur, "x"));
         float y = json_object_get_double(json_object_object_get(cur, "y"));
         const char *name = json_object_get_string(json_object_object_get(cur, "output"));
-        if (name && strcmp(name, target)) {
+        bool here = !name || !strcmp(name, target);
+        if (!here) {
             x = width * .5f;
             y = height * .5f;
         } else {
             x -= chosen->x;
             y -= chosen->y;
         }
+        int64_t t = now();
+        keep_time(t);
         if (aim(x / width, y / height)) {
             redraw = true;
-            active_until = now() + 230000;
+            active_until = t + 230000;
         }
     }
     json_object_put(o);
@@ -201,6 +322,7 @@ int main(int argc, char **argv) {
     if (viewporter && wl_surface_get_version(surface) >= WL_SURFACE_DAMAGE_BUFFER_SINCE_VERSION)
         viewport = wp_viewporter_get_viewport(viewporter, surface);
     read_detail();
+    read_rate();
     struct zwlr_layer_surface_v1 *l = zwlr_layer_shell_v1_get_layer_surface(
         shell, surface, chosen->output, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, layers[mode]);
     zwlr_layer_surface_v1_add_listener(l, &layer_events, NULL);
@@ -232,12 +354,22 @@ int main(int argc, char **argv) {
         }
         int64_t t = now();
         if (!still && !pending && t >= next) {
+            bool active = t < active_until;
             const char q[] = "\"Cursor\"\n";
             if (send(ipc, q, sizeof q - 1, MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)sizeof q - 1)
                 break;
-            if (t < active_until)
+            if (active) {
                 moved = t;
-            next = t + (t < active_until ? (mode == EYE ? 16667 : pace) : t - moved < 5000000 ? 32000 : 64000);
+                feel_machine(t);
+            }
+            if (active) {
+                int64_t step = think((struct senses){t, battery, tied()}), full = mode == EYE ? 16667 : pace;
+                next = t + (brain.rate > 45 ? full : MAX(full, step));
+                tell(t, brain.rate, brain.why);
+            } else {
+                next = t + (t - moved < 5000000 ? 32000 : 64000);
+                tell(t, 0, "still");
+            }
             if (slow)
                 next = MAX(next, t + 100000);
             pending = true;
@@ -252,8 +384,13 @@ int main(int argc, char **argv) {
             break;
         if ((fds[0].revents & POLLIN) && wl_display_dispatch(display) < 0)
             break;
-        if (fds[2].revents & POLLIN)
-            break;
+        if (fds[2].revents & POLLIN) {
+            char words[16];
+            ssize_t n = read(STDIN_FILENO, words, sizeof words);
+            if (n <= 0)
+                break;
+            obey(words, n);
+        }
         if (fds[1].revents & POLLIN) {
             ssize_t n = recv(ipc, buf + used, sizeof buf - 1 - used, MSG_DONTWAIT);
             if (n <= 0)

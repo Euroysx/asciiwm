@@ -16,13 +16,13 @@ static void vinyl(bool first) {
         rpm7 = 0;
     }
     float grab = step3(.04f, .18f, radius / R) * step3(1.4f, .9f, radius / R);
-    float contact = grab * sat(fabsf(turn) * 90);
-    rpm7 = mixf(rpm7 * .948f, fmaxf(-.21f, fminf(.21f, turn)), .68f * contact);
+    float contact = grab * sat(fabsf(turn) * 90 / tempo);
+    rpm7 = mixf(rpm7 * after(.948f), fmaxf(-.21f, fminf(.21f, turn / tempo)), ease(.68f * contact));
     if (fabsf(rpm7) < .0009f)
         rpm7 = 0;
     else
         alive = true;
-    angle7 = remainderf(angle7 + rpm7, tau);
+    angle7 = remainderf(angle7 + rpm7 * tempo, tau);
     float vol = sat(fabsf(rpm7) * 5 + coast * .20f), arm = .32f + .33f * sat(my / PH);
     Point pivot = P(1.30f, -.68f), elbow = P(1.19f - .22f * arm, .22f), needle = P(.48f + .55f * arm, .37f);
     for (int j = 0, k = 0; j < GH; j++)
@@ -119,7 +119,7 @@ static void jelly(bool first) {
         Point *chain = bell7[n];
         for (int q = 0; q < 32; q++) {
             Point target = q ? chain[q - 1] : goal;
-            chain[q] = first ? target : lerp(chain[q], target, q ? .49f : .14f);
+            chain[q] = first ? target : lerp(chain[q], target, ease(q ? .49f : .14f));
             if (separation(chain[q], target) > .0009f)
                 alive = true;
         }
@@ -217,7 +217,7 @@ static void highway(bool first) {
     float ax = PW / (float)PH, steer = mx / PW - .5f, lag = wake(8).x / W - .5f, gas = 1 - sat(my / PH);
     if (first)
         miles7 = 0;
-    miles7 = fmodf(miles7 + coast * (.035f + .225f * gas), 120);
+    miles7 = fmodf(miles7 + tempo * coast * (.035f + .225f * gas), 120);
     float horizon = .47f, vanish = lag * .39f, car = steer * .55f, skid = steer - lag;
     Point posts[6];
     float size[6];
