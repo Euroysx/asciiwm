@@ -243,6 +243,8 @@ WORDS = {
     'Click the sun on the bar': 'Cliquez sur le soleil de la barre',
     'Games and videos': 'Jeux et vidéos',
     'Older games and VLC open again': 'Les anciens jeux et VLC s’ouvrent à nouveau',
+    'Login screen': 'Écran de connexion',
+    'F4 there changes the background': 'F4 y change le fond',
     'Fullscreen canvas': 'Canevas en plein écran',
     'Alt+F11 when AsciiWm runs in a window': 'Alt+F11 quand AsciiWm est dans une fenêtre',
     'Hover to see the original': 'Survolez pour voir l’original',

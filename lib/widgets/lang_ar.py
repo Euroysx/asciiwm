@@ -243,6 +243,8 @@ WORDS = {
     'Click the sun on the bar': 'انقر على الشمس في الشريط',
     'Games and videos': 'الألعاب والفيديو',
     'Older games and VLC open again': 'الألعاب القديمة و VLC تفتح من جديد',
+    'Login screen': 'شاشة الدخول',
+    'F4 there changes the background': 'المفتاح F4 هناك يغيّر الخلفية',
     'Fullscreen canvas': 'مساحة العمل بملء الشاشة',
     'Alt+F11 when AsciiWm runs in a window': 'Alt+F11 عندما يعمل AsciiWm في نافذة',
     'Hover to see the original': 'مرر المؤشر لرؤية الأصل',

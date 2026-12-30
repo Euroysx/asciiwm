@@ -244,6 +244,8 @@ WORDS = {
     'Click the sun on the bar': 'Нажмите на солнце на панели',
     'Games and videos': 'Игры и видео',
     'Older games and VLC open again': 'Старые игры и VLC снова открываются',
+    'Login screen': 'Экран входа',
+    'F4 there changes the background': 'F4 там меняет фон',
     'Fullscreen canvas': 'Холст на весь экран',
     'Alt+F11 when AsciiWm runs in a window': 'Alt+F11, когда AsciiWm работает в окне',
     'Hover to see the original': 'Наведите, чтобы увидеть оригинал',

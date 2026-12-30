@@ -13,6 +13,7 @@ import awmlib as dl  # noqa: E402
 CHANGES = 'https://github.com/Euroysx/asciiwm/blob/main/CHANGELOG.md'
 MOST = 5
 NEWS = (
+    ('1.9.5', (('Login screen', 'F4 there changes the background'),)),
     ('1.9.4', (('Light mode', 'Click the sun on the bar'),
                ('Games and videos', 'Older games and VLC open again'))),
     ('1.9.3', (('Fullscreen canvas', 'Alt+F11 when AsciiWm runs in a window', 'window'),)),

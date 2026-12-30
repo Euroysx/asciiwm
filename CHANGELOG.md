@@ -1,7 +1,7 @@
 # Changelog
 
-Unreleased
-----------
+1.9.5
+-----
 
 Change the background on the login screen itself: press F4 or click *Background*, and pick one from the list. It shows behind the list as you move. Enter keeps it, Esc goes back. *Same as your desktop*, at the top, follows your background again. If you already use the login screen, run `awm login update` once to get this.
 
