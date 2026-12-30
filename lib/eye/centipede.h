@@ -596,7 +596,10 @@ static void centipede_begin(void) {
             centipede_ink[g][k] = t / (14 * 255), centipede_full[g] += t / (14 * 255 * 6);
         }
     }
-    centipede_sets = snprintf(centipede_set, sizeof centipede_set, " .:-=+#%%&@/\\|',\"^_*");
+    static const char glyphs[] = " .:-=+#%&@/\\|',\"^_*";
+    _Static_assert(sizeof glyphs <= sizeof centipede_set, "glyphs");
+    memcpy(centipede_set, glyphs, sizeof glyphs);
+    centipede_sets = sizeof glyphs - 1;
     for (int a = 1; a < 11; a++)
         for (int b = a; b > 0 && centipede_full[centipede_ramp[b] - 32] < centipede_full[centipede_ramp[b - 1] - 32]; b--) {
             char c = centipede_ramp[b];
