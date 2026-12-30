@@ -19,6 +19,7 @@ NEWS = (
     ('1.9.2', (('App icons', 'Hover to see the original'),)),
     ('1.9.1', (('Calm background', 'Settings → Look → Animate'),)),
     ('1.9.0', (('A scene for every screen', 'Settings → Look'),)),
+    ('1.8.4', (('ASCII files', 'Settings → Look'),)),
 )
 
 
