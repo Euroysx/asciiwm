@@ -17,7 +17,8 @@ wayland-scanner private-code "$stable/xdg-shell/xdg-shell.xml" "$t/shell.c"
 wayland-scanner client-header "$stable/viewporter/viewporter.xml" "$t/viewporter.h"
 wayland-scanner private-code "$stable/viewporter/viewporter.xml" "$t/viewporter.c"
 read -ra flags <<< "$(pkg-config --cflags --libs wayland-client cairo json-c)"
-cc "${tune[@]}" -Wall -fno-math-errno -I"$t" "$here/eye.c" "$t/layer.c" "$t/shell.c" "$t/viewporter.c" "${flags[@]}" -O3 -ffast-math -lm -o "$t/eye-render"
+cc "${tune[@]}" -Wall -fno-math-errno -I"$t" "$here/eye.c" "$t/layer.c" "$t/shell.c" "$t/viewporter.c" "${flags[@]}" -O3 -ffast-math -lm -o "$t/eye-render" &
+jobs=($!)
 cc "${tune[@]}" -Wall -fno-math-errno -fvisibility=hidden -shared -fPIC "$here/strip.c" "${flags[@]}" -lm -o "$t/bar-strip.so"
 session=$(pkg-config --variable=pkgdatadir wayland-protocols)/staging/ext-session-lock/ext-session-lock-v1.xml
 if [[ -f $session ]] && pkg-config --exists xkbcommon wayland-cursor &&
@@ -27,17 +28,24 @@ if [[ -f $session ]] && pkg-config --exists xkbcommon wayland-cursor &&
   read -ra more <<< "$(pkg-config --cflags --libs wayland-client wayland-cursor cairo xkbcommon)"
   words=()
   if pkg-config --exists pangocairo; then read -ra words <<< "-DWORDS $(pkg-config --cflags --libs pangocairo)"; fi
-  cc "${tune[@]}" -Wall -fno-math-errno -I"$t" "$here/lock.c" "$t/lock-protocol.c" "$t/viewporter.c" "${more[@]}" "${words[@]}" -lpam -lm -o "$t/awm-lock"
-  chmod 755 "$t/awm-lock"
-  mv -f "$t/awm-lock" "$root/awm-lock"
+  cc "${tune[@]}" -Wall -fno-math-errno -I"$t" "$here/lock.c" "$t/lock-protocol.c" "$t/viewporter.c" "${more[@]}" "${words[@]}" -lpam -lm -o "$t/awm-lock" &
+  jobs+=($!)
   "$here/colours.sh" > "$t/colours.h"
   cc "${tune[@]}" -Wall -fno-math-errno -DLOGIN -DAWM_LOGIN_RUN='"/usr/local/lib/awm-login/run"' -I"$t" "$here/lock.c" "$t/lock-protocol.c" "$t/viewporter.c" \
-    "${more[@]}" $(pkg-config --cflags --libs json-c) -lm -o "$t/awm-login"
-  chmod 755 "$t/awm-login"
-  mv -f "$t/awm-login" "$root/awm-login"
+    "${more[@]}" $(pkg-config --cflags --libs json-c) -lm -o "$t/awm-login" &
+  jobs+=($!)
 else
   printf '%s\n' 'Lock screen: not built (install the PAM and xkbcommon headers); swaylock, gtklock, waylock or hyprlock is used if present' >&2
 fi
+built=0
+for job in "${jobs[@]}"; do wait "$job" || built=1; done
+((built == 0)) || exit 1
+for name in awm-lock awm-login; do
+  if [[ -f $t/$name ]]; then
+    chmod 755 "$t/$name"
+    mv -f "$t/$name" "$root/$name"
+  fi
+done
 if ! cmp -s "$t/bar-strip.so" "$root/bar-strip.so"; then
   mv -f "$t/bar-strip.so" "$root/bar-strip.so"
 fi
