@@ -23,6 +23,47 @@ LRC = '''\ufeff[ar:Test crew]
 [00:05.05]
 [offset:+100]
 '''
+TIMED = """version: '1.0'
+metadata:
+  title: Test
+lines:
+- text: Don't stop, you
+  start_ms: 1000
+  end_ms: 2600
+  words:
+  - text: 'Don''t '
+    start_ms: 1000
+  - text: 'stop, '
+    start_ms: 1500
+  - text: you
+    start_ms: 2100
+- text: 'Two: lines'
+  start_ms: 9000
+  end_ms: 9900
+  words:
+  - text: 'Two: '
+    start_ms: 9000
+  - text: "lines"
+    start_ms: 9400
+    end_ms: 9900
+plain: |-
+  Don't stop, you
+  - text: no
+"""
+PRIVATE = """lines:
+- text: Start
+  start_ms: 1100
+  end_ms: 1900
+  words:
+  - text: Start
+    start_ms: 1100
+- text: 七色
+  start_ms: 3900
+  end_ms: 4900
+  words:
+  - text: 七色
+    start_ms: 3900
+"""
 A = ('spotify', 'private')
 B = ('browser', 'private')
 C = ('spotify', 'login')
@@ -52,6 +93,40 @@ class Lyrics(unittest.TestCase):
         self.assertEqual(pulse.parse_lrc('[00:02]one\n[00:02]two').at(2), ('', 'one / two', ''))
         self.assertEqual(pulse.parse_lrc('untimed\ntext').plain, 'untimed\ntext')
         self.assertEqual(pulse.parse_lrc('[ar:x]\n[01:78]bad').plain, '')
+
+    def test_word_timing(self):
+        got = pulse.parse_words(TIMED)
+        self.assertEqual(got.lines, ("Don't stop, you", '', 'Two: lines', ''))
+        self.assertEqual(got.words[0], ((1000, 0), (1500, 6), (2100, 12), (2600, 15)))
+        self.assertEqual(got.times, (1000, 3800, 9000, 11100))
+        self.assertEqual([pulse.sung(got.words[0], ms) for ms in (0, 1000, 1250, 1500, 2600, 9999)], [0, 0, 3, 6, 15, 15])
+        for bad in ('', 'lines:', 'lines:\n- text: x\n  start_ms: 5', TIMED.replace('start_ms: 9000', 'start_ms: 10'), 'x' * 9):
+            self.assertEqual(pulse.parse_words(bad), pulse.EMPTY)
+        local = pulse.parse_lrc('[offset:+100]\n[00:01.00]<00:01.00>One <00:01.50>two\n[00:03]plain')
+        self.assertEqual(local.lines, ('One two', 'plain'))
+        self.assertEqual(local.words, (((900, 0), (1400, 4), (1900, 7)), ()))
+        self.assertEqual(local.scene(1)['words'], local.words[0])
+
+    def test_what_the_bar_shows(self):
+        got = pulse.parse_lrc('[00:05]one\n[00:08]\n[00:09]two\n[00:12]\n[00:30]three\n[00:34]')
+        line = lambda at: (scene := got.scene(at)) and (scene['line'], scene['next'])
+        self.assertIsNone(line(2))
+        self.assertEqual(line(5), ('one', 'two'))
+        self.assertEqual(line(8.5), ('one', 'two'))
+        self.assertEqual(line(9), ('two', 'three'))
+        self.assertEqual(line(20), ('♪', 'three'))
+        self.assertEqual(line(31), ('three', ''))
+        self.assertIsNone(line(35))
+        self.assertIsNone(got.scene(None))
+        self.assertIsNone(pulse.EMPTY.scene(4))
+
+    def test_titles(self):
+        for title, want in (('One Dance (feat. Wizkid & Kyla)', 'One Dance'), ('Song - Remastered 2011', 'Song'),
+                            ('Song - 2011 Remaster', 'Song'), ('Song [Official Video]', 'Song'), ('Song ft. Two', 'Song'),
+                            ('Heat Waves - Slowed', 'Heat Waves - Slowed'), ('Song (Live)', 'Song (Live)'), ('(feat. X)', '(feat. X)')):
+            self.assertEqual(pulse.plainer(title), want)
+        for artist, want in (('Drake, Wizkid', 'Drake'), ('A & B', 'A'), ('X feat. Y', 'X'), ('MGMT', 'MGMT'), ('Lil Nas X', 'Lil Nas X')):
+            self.assertEqual(pulse.lead_artist(artist), want)
 
     def test_local_paths(self):
         for url in ('file://host/song.mp3', 'https://example.org/song.mp3', 'file:../relative',
@@ -122,7 +197,7 @@ class Clock(unittest.TestCase):
         with patch.object(t, '_load') as load, patch.object(pulse.time, 'monotonic', return_value=12):
             t._publish()
             self.assertEqual(received[-1], dict(player=A, players=[A], title='Test & turn', artist='Test crew',
-                status='Paused', position=1.25, length=185.25, line='', previous='', next='', plain=''))
+                status='Paused', position=1.25, length=185.25, line='', previous='', next='', plain='', scene=None))
             first = load.call_args.args[0]
             t.players[A].update({'Metadata': {**META, 'xesam:title': 'New'}, 'Position': 1_250_000}, 12)
             t._publish()
@@ -155,12 +230,20 @@ class Online(unittest.TestCase):
         self.addCleanup(request.stop)
 
     def reply_with(self, **changes):
-        self.urlopen.return_value = io.BytesIO(json.dumps({**self.reply, **changes}).encode())
+        self.serve({**self.reply, **changes}, [])
+
+    def serve(self, exact, found):
+        def answer(request, timeout):
+            reply = found if '/api/search?' in request.full_url else exact
+            if isinstance(reply, Exception):
+                raise reply
+            return io.BytesIO(json.dumps(reply).encode())
+        self.urlopen.side_effect = answer
 
     def test_exact_lookup(self):
         self.reply_with()
         self.assertEqual(self.provider.lookup(self.query).at(4), ('Start', '七色', ''))
-        request = self.urlopen.call_args.args[0]
+        request = self.urlopen.call_args_list[0].args[0]
         self.assertIn('AsciiWm/', request.get_header('User-agent'))
         self.assertLessEqual(self.urlopen.call_args.kwargs['timeout'], 5)
         url = urlsplit(request.full_url)
@@ -168,11 +251,36 @@ class Online(unittest.TestCase):
         self.assertEqual(parse_qs(url.query), dict(track_name=['Test & turn'], artist_name=['Test crew'],
                                                  album_name=['Blue'], duration=['185']))
         self.assertNotIn('secret', request.full_url)
+        self.assertEqual(self.urlopen.call_count, 2)
         self.provider.lookup(self.query)
-        self.urlopen.assert_called_once()
+        self.assertEqual(self.urlopen.call_count, 2)
+
+    def test_search_finds_what_the_exact_match_misses(self):
+        miss = HTTPError('', 404, '', {}, None)
+        song = {**self.reply, 'trackName': 'Test & Turn (Remastered 2011)', 'artistName': 'Test Crew, Someone'}
+        self.serve(miss, [{**song, 'duration': 200}, {**song, 'trackName': 'Test & turn (Slowed)'},
+                          {**song, 'artistName': 'Else'}, 7, song])
+        got = self.provider.lookup(('Test & turn - 2011 Remaster', 'Test crew & Guest', 'Blue', 185))
+        self.assertEqual(got.at(4), ('Start', '七色', ''))
+        self.assertIn('track_name=Test+%26+turn&artist_name=Test+crew', self.urlopen.call_args.args[0].full_url)
+        self.serve(miss, [{**song, 'trackName': 'Test & turn (Slowed)'}])
+        self.assertEqual(pulse.Provider().lookup(self.query), pulse.EMPTY)
+
+    def test_word_timing_wins_and_the_exact_lines_stay_without_it(self):
+        other = {**self.reply, 'syncedLyrics': '[00:01]other'}
+        self.serve(self.reply, [other])
+        self.assertEqual(pulse.Provider().lookup(self.query).lines[0], 'Start')
+        self.serve(self.reply, [other, {**other, 'hasWordSync': True, 'lyricsfile': TIMED}])
+        self.assertEqual(pulse.Provider().lookup(self.query).lines[0], "Don't stop, you")
+        self.serve(self.reply, ConnectionResetError())
+        self.assertEqual(pulse.Provider().lookup(self.query).lines[0], 'Start')
 
     def test_ineligible(self):
-        self.assertIsNone(pulse.query_for(B, player()))
+        self.assertIsNotNone(pulse.query_for(B, player()))
+        bare = player()
+        bare.update({'Metadata': {k: v for k, v in META.items() if k != 'xesam:album'}}, 11)
+        self.assertIsNone(pulse.query_for(B, bare))
+        self.assertEqual(pulse.query_for(A, bare), ('Test & turn', 'Test crew', '', 185))
         for field, bad in [('xesam:artist', []), ('xesam:title', 'https://example.org'),
                            ('xesam:album', '/home/guest/private'), ('mpris:length', 0)]:
             p = player()
@@ -185,17 +293,17 @@ class Online(unittest.TestCase):
         for changes in (dict(artistName='Different'), dict(duration=194), dict(instrumental=True)):
             self.reply_with(**changes)
             self.assertEqual(pulse.Provider().lookup(self.query), pulse.EMPTY)
-        self.urlopen.return_value = io.BytesIO(b'x' * (pulse.LIMIT + 1))
+        self.urlopen.side_effect = lambda *_, **__: io.BytesIO(b'x' * (8*pulse.LIMIT + 1))
         self.assertEqual(pulse.Provider().lookup(self.query), pulse.EMPTY)
 
     def test_negative_cache_disconnect_and_rate_limit(self):
-        for error in (HTTPError('', 404, '', {}, None), ConnectionResetError()):
+        for error, calls in (HTTPError('', 404, '', {}, None), 2), (ConnectionResetError(), 1):
             self.urlopen.reset_mock()
             self.urlopen.side_effect = error
             provider = pulse.Provider()
             for _ in range(2):
                 self.assertEqual(provider.lookup(self.query), pulse.EMPTY)
-            self.urlopen.assert_called_once()
+            self.assertEqual(self.urlopen.call_count, calls)
         self.urlopen.reset_mock()
         self.urlopen.side_effect = HTTPError('', 429, '', {'Retry-After': '120'}, None)
         with patch.object(pulse.time, 'monotonic', return_value=1):
@@ -239,8 +347,9 @@ class PrivateBus(unittest.TestCase):
         # Restrict discovery to the temporary session, never the login bus.
         with patch.object(pulse, 'addresses', return_value=[address]), patch.object(pulse, 'read_local', return_value=''), \
                 patch.object(pulse, 'PROVIDER', pulse.Provider()), patch.object(pulse, 'urlopen') as mock:
-            mock.return_value = io.BytesIO(json.dumps(dict(trackName='Test & turn', artistName='Test crew',
-                albumName='Blue', duration=185, syncedLyrics=LRC)).encode())
+            reply = dict(trackName='Test & turn', artistName='Test crew', albumName='Blue', duration=185,
+                         syncedLyrics=LRC, hasWordSync=True, lyricsfile=PRIVATE)
+            mock.side_effect = lambda *_, **__: io.BytesIO(json.dumps(reply).encode())
             first.configure('online')
             second.configure('online')
             self.addCleanup(first.stop)
@@ -258,6 +367,8 @@ class PrivateBus(unittest.TestCase):
             pump(200)
             self.assertEqual(b[-1]['line'], 'Start')
             self.assertIsNotNone(second.answer)
+            self.assertEqual(second.lyrics, first.lyrics)
+            self.assertTrue(second.lyrics.words)
             mock.assert_called_once()
             count, start, pos = len(a), time.monotonic(), a[-1]['position']
             pump(650)

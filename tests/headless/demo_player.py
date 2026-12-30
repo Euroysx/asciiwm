@@ -1,6 +1,9 @@
 """MPRIS discovery fixture for check.py's private jump session."""
+import json
 import os
 from pathlib import Path
+import sys
+import time
 
 from gi.repository import Gio, GLib
 
@@ -16,7 +19,20 @@ v = GLib.Variant
 props = {'PlaybackStatus': v('s', 'Paused'), 'Position': v('x', 30_000_000),
          'Metadata': v('a{sv}', {'xesam:title': v('s', 'Demo song'), 'xesam:artist': v('as', ['Artist']),
                                  'mpris:length': v('x', 120_000_000)})}
-bus.register_object('/org/mpris/MediaPlayer2', info.interfaces[0], None, lambda *args: props[args[-1]], None)
+if len(sys.argv) > 1:
+    song, begun = json.loads(sys.argv[1]), time.monotonic()
+    props = {'PlaybackStatus': v('s', 'Playing'),
+             'Metadata': v('a{sv}', {'xesam:title': v('s', song['title']), 'xesam:artist': v('as', [song['artist']]),
+                                     'xesam:url': v('s', song['url']), 'mpris:length': v('x', 60_000_000)})}
+
+
+def answer(*args):
+    if len(sys.argv) > 1 and args[-1] == 'Position':
+        return v('x', int((song['at'] + time.monotonic() - begun) * 1e6))
+    return props[args[-1]]
+
+
+bus.register_object('/org/mpris/MediaPlayer2', info.interfaces[0], None, answer, None)
 Gio.bus_own_name_on_connection(bus, 'org.mpris.MediaPlayer2.demo', Gio.BusNameOwnerFlags.NONE,
                                lambda *_: (rt/'player-ready').touch(), None)
 GLib.MainLoop().run()
