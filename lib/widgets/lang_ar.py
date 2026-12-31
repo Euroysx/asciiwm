@@ -451,6 +451,8 @@ WORDS = {
     'Full motion': 'كامل',
     'Reduce motion': 'تقليل الحركة',
     'Skip ripples and lyric fades': 'إلغاء التموجات وتلاشي الكلمات',
+    'Window titles follow the beat': 'عناوين النوافذ تتبع الإيقاع',
+    'Title bars of your windows light up with the music': 'تضيء أشرطة عناوين النوافذ مع الموسيقى',
     'Lyrics': 'كلمات الأغنية',
     'Local': 'محلي',
     'Local + online': 'محلي + إنترنت',

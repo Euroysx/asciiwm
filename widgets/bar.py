@@ -778,7 +778,7 @@ class Bar:
 
     def right(self):
         self.media_ring = Ring(self, 'music_note', 'PLAY')
-        self.pulse = Pulse(self, TALL)
+        self.pulse = Pulse(self, TALL, SOCK)
         media = line(6)
         media.append(self.media_ring)
         media.append(self.pulse)

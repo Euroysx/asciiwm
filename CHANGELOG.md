@@ -1,5 +1,10 @@
 # Changelog
 
+Unreleased
+----------
+
+The title bars of your windows follow the beat. While music plays, their characters swell and light up from the middle to the ends, together with the glow around the mouse. Turn it off with *Window titles follow the beat* in Settings → Bar → Music, under Lyrics. It needs *Title bars* in characters and starts after you log out and back in.
+
 1.11.0
 ------
 

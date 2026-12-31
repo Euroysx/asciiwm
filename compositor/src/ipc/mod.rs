@@ -252,6 +252,7 @@ pub(crate) fn dispatch(request: Request, state: &mut AsciiWm) -> Reply {
             scale,
             path,
         } => cmd_screenshot(&target, scale, &path, state),
+        Request::Beat { levels, hit, color } => cmd_beat(&levels, hit, color, state),
     }
 }
 
@@ -328,6 +329,20 @@ fn cmd_landing(state: &AsciiWm) -> Response {
     let (camera, zoom) = state.landing_view();
     let (x, y) = asciiwm::canvas::viewport_center(camera, zoom, state.get_viewport_size());
     Response::Landing { x, y, zoom }
+}
+
+fn cmd_beat(levels: &[f32], hit: f32, color: Option<String>, state: &mut AsciiWm) -> Reply {
+    if levels.len() > 64 || !hit.is_finite() || !levels.iter().all(|l| l.is_finite()) {
+        return Err("a beat is at most 64 finite levels and a finite hit".to_string());
+    }
+    let color = match color {
+        Some(text) => {
+            Some(asciiwm::config::parse_color(&text).ok_or("the color must be like #9fe8ff")?)
+        }
+        None => None,
+    };
+    state.hear_beat(levels, hit, color);
+    Ok(Response::Ok)
 }
 
 fn cmd_cursor(state: &mut AsciiWm) -> Reply {

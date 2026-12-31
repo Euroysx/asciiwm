@@ -51,6 +51,7 @@ A window is its `id` as a number, or a part of its `app_id` as a string, see
 | bookmark          | `{"Bookmark":{}}` (list) / `{"Bookmark":{"name":"mail"}}` (get) / `{"Bookmark":{"name":"mail","to":[500,300]}}` (set) / `{"Bookmark":{"name":"mail","delete":true}}` (delete) |
 | screenshot        | `{"Screenshot":{"target":"Viewport","scale":1.0,"path":"/abs/shot.png"}}` (all three fields required; `path` must be absolute) |
 | screenshot target | `"Viewport"` / `"All"` / `{"Window":{}}` / `{"Window":{"window":5}}` (selector optional) / `{"Region":{"x":0,"y":0,"w":640,"h":480,"from_screen":false}}` (all five required) |
+| beat              | `{"Beat":{"levels":[0.8,0.4,0.1],"hit":1.0,"color":"#9fe8ff"}}` (all optional)         |
 | state             | `"State"`                                                                           |
 | bindings          | `"Bindings"`                                                                        |
 | subscribe         | `"Subscribe"`                                                                       |
@@ -68,6 +69,12 @@ Limits, beyond which the reply is an `Err`:
   zoomed far out can be larger.
 - Bookmarks: 256, with names of up to 256 bytes.
 - `Layout`: needs `short`, so `{"Layout":{}}` is wrong.
+- `Beat`: up to 64 `levels`, of which the first 16 count, from the bass up. `levels` and `hit` go from
+  0 to 1.
+
+`Beat` makes the characters of `"ascii"` title bars swell with music: a `hit` runs from the middle of
+each bar to its ends, `levels` move them in between, and they come to rest soon after the last one.
+`color` is used only while `title_bar_glow` is `"none"`. Without either nothing glows.
 
 asciiwm closes a connection that sends a line of over 1 MiB, or that doesn't read a reply within a
 second. It takes up to 1024 connections.

@@ -989,6 +989,7 @@ def pulse_prefs() -> dict:
         'pulse_lyrics': lyrics if lyrics in ('off', 'local', 'online') else 'local',
         'pulse_offset': offset if type(offset) is int and abs(offset) <= PULSE_LIMIT else 0,
         'pulse_reduce': p.get('pulse_reduce') is True,
+        'pulse_frames': p.get('pulse_frames') is not False,
         'pulse_style': style if isinstance(style, str) and style in LYRIC_STYLES else 'blocks',
     }
 

@@ -279,7 +279,7 @@ The [guide](docs/GUIDE.md) covers every tool, what each one reads, and what it n
 
 ### Music and lyrics
 
-In **Settings → Bar → Music**, switch **ASCII spectrum** on or off, adjust its intensity, or reduce motion. Only the characters beside the lyric line on a horizontal ASCII bar react to the beat. Hover to see the title, click to play or pause, right-click to skip, or middle-click for Now Playing and player selection.
+In **Settings → Bar → Music**, switch **ASCII spectrum** on or off, adjust its intensity, or reduce motion. The characters beside the lyric line on a horizontal ASCII bar react to the beat, and so do the title bars of your windows. **Window titles follow the beat**, under Lyrics, turns that off. Hover to see the title, click to play or pause, right-click to skip, or middle-click for Now Playing and player selection.
 
 Use an MPRIS player and install `playerctl` for the transport buttons. By default lyrics come from a matching `.lrc` file beside the track. **Local + online** optionally sends the title, artist, album and duration to LRCLIB, and also finds songs whose title says *feat.* or *Remastered*. In a browser it asks only for music that names an album, never for videos or pages.
 

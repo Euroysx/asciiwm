@@ -451,6 +451,8 @@ WORDS = {
     'Full motion': 'Intense',
     'Reduce motion': 'Réduire les animations',
     'Skip ripples and lyric fades': 'Sans ondulations ni fondu des paroles',
+    'Window titles follow the beat': 'Titres des fenêtres en rythme',
+    'Title bars of your windows light up with the music': 'Les barres de titre s’illuminent avec la musique',
     'Lyrics': 'Paroles',
     'Local': 'Local',
     'Local + online': 'Local + Web',

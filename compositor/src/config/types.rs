@@ -1089,6 +1089,7 @@ pub struct DecorationConfig {
     pub title_align: TitleAlign,
     pub title_bar_style: TitleBarStyle,
     pub title_bar_glow: Option<[u8; 4]>,
+    pub beat_glow: Option<[u8; 4]>,
     pub app_background: AppBackground,
     pub app_background_strength: f64,
 }
@@ -1114,6 +1115,7 @@ impl Default for DecorationConfig {
             title_align: TitleAlign::Center,
             title_bar_style: TitleBarStyle::Plain,
             title_bar_glow: None,
+            beat_glow: None,
             app_background: AppBackground::Plain,
             app_background_strength: 0.3,
         }

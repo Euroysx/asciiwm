@@ -452,6 +452,8 @@ WORDS = {
     'Full motion': 'В полную силу',
     'Reduce motion': 'Уменьшить движение',
     'Skip ripples and lyric fades': 'Без волн и плавной смены строк',
+    'Window titles follow the beat': 'Заголовки окон в такт музыке',
+    'Title bars of your windows light up with the music': 'Заголовки окон светятся в такт музыке',
     'Lyrics': 'Текст песни',
     'Local': 'Локально',
     'Local + online': 'Файл + сеть',

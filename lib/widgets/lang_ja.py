@@ -451,6 +451,8 @@ WORDS = {
     'Full motion': 'フルモーション',
     'Reduce motion': '動きを減らす',
     'Skip ripples and lyric fades': '波紋と歌詞のフェードをオフにします',
+    'Window titles follow the beat': 'ウィンドウのタイトルをビートに合わせる',
+    'Title bars of your windows light up with the music': 'ウィンドウのタイトルバーが音楽に合わせて光ります',
     'Lyrics': '歌詞',
     'Local': 'ローカル',
     'Local + online': 'ローカル＋ネット',
