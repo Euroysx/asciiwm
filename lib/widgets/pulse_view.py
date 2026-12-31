@@ -98,6 +98,7 @@ class Pulse(Gtk.DrawingArea):
         bar = self.bar
         previous, self.state = self.state, state
         bar.player = state.get('player')
+        bar.sung(state)
         playing = state.get('status') == 'Playing'
         visible = bool(bar.player and state.get('status') in ('Paused', 'Playing'))
         if visible != bar.wanted.get('media', False):

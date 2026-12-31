@@ -6,6 +6,7 @@ live config.toml after the compositor has checked them, and render_config keeps
 them across a re-install. Esc, × or the bar's gear closes the panel.
 """
 from concurrent.futures import ThreadPoolExecutor
+import difflib
 import fcntl
 import os
 from pathlib import Path
@@ -83,6 +84,11 @@ SHAPES = {'default': 'Arrow', 'pointer': 'Links', 'text': 'Text', 'wait': 'Busy'
           'crosshair': 'Exact spot', 'not-allowed': 'Not allowed'}
 SIZES = {24: 'Small', 32: 'Medium', 48: 'Large', 64: 'Huge'}
 POWER = {'power-saver': 'Saver', 'balanced': 'Balanced', 'performance': 'Fast'}
+MEANS = {'dark': 'light mode', 'theme': 'light mode', 'wallpaper': 'background', 'transparent': 'see-through', 'transparency': 'see-through',
+         'opacity': 'see-through', 'cursor': 'pointer', 'sound': 'volume', 'audio': 'volume', 'blue light': 'night light', 'warm': 'night light',
+         'osd': 'island', 'popup': 'island', 'dnd': 'do not disturb', 'notification': 'do not disturb', 'silent': 'do not disturb', 'mute': 'volume',
+         'suspend': 'sleep', 'charger': 'battery', 'wifi': 'wi-fi', 'time': 'clock', 'animation': 'motion', 'speed': 'flight', 'round': 'corners',
+         'song': 'music', 'screen lock': 'sleep screen', 'password': 'ask for password', 'glass': 'see-through', 'monitor': 'brightness'}
 PULSE = {'pulse_mode': {'subtle': 'Subtle', 'full': 'Full motion'},
          'pulse_lyrics': {'off': 'Off', 'local': 'Local', 'online': 'Local + online'}}
 
@@ -94,6 +100,9 @@ window {{ background: transparent; }}
 .body {{ padding: 12px 16px 16px; }}
 .panel label {{ color: {p['text']}; font-family: 'Google Sans Flex','Inter','Noto Sans',sans-serif; font-size: 12px; }}
 .panel .title {{ font-size: 17px; font-weight: 700; }}
+.panel entry {{ background: alpha({p['raised']}, .75); color: {p['text']}; border: 0; box-shadow: none; outline: none;
+               border-radius: 12px; min-height: 26px; padding: 0 8px; font-size: 12px; }}
+.panel .spot {{ outline: 2px solid {accent}; outline-offset: 2px; border-radius: 8px; }}
 .panel button.repository label {{ color: {accent}; }}
 .panel .section {{ font-size: 12px; font-weight: 700; color: {accent}; }}
 .panel .dim {{ color: {p['dim']}; }}
@@ -152,6 +161,8 @@ def ascii_css(accent):
 .panel button:hover label, .panel button.lit label {{ color: mix({accent}, white, .35); }}
 .panel button.thumb, .panel button.thumb:hover, .panel button.thumb.lit {{ box-shadow: none; padding: 4px; }}
 .panel .place, .panel .marker, .panel .ghost {{ border-radius: 0; }}
+.panel entry {{ background: transparent; border-radius: 0; font-family: {chars.MONO}; font-size: 11px; }}
+.panel .spot {{ outline: none; }}
 .panel scale trough, .panel scale highlight, .panel scale slider,
 .panel switch, .panel switch:checked, .panel switch slider, .panel switch:checked slider {{ background: transparent; }}
 """
@@ -212,6 +223,7 @@ class Settings:
         self.waiting = {}
         self.controls = {}
         self.outputs, self.output = [], None
+        self.night_times = {}
         self.syncing = False
         self.wake = threading.Event()
         self.accent, self.colors = dl.STILL_ACCENT, dl.shell_palette()
@@ -229,11 +241,12 @@ class Settings:
         Gtk.StyleContext.add_provider_for_display(win.get_display(), self.style,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         keys = Gtk.EventControllerKey()
-        keys.connect('key-pressed', lambda _c, val, *_: val == Gdk.KEY_Escape and self.quit())
+        keys.connect('key-pressed', self.key)
         win.add_controller(keys)
 
         self.body = self.outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, css_classes=['body'])
         self.polls = 0
+        self.index, self.building, self.heading, self.spot = [], None, '', None
         self.power = None
         scroll = Gtk.ScrolledWindow(child=self.body, hscrollbar_policy=Gtk.PolicyType.NEVER,
                                     css_classes=['panel'])
@@ -318,6 +331,9 @@ class Settings:
         """Everything the character painter has to know, in its own coordinates."""
         Item, high = skin.Item, area.get_height()
         found = [Item(skin.PANEL, 0, 0, 0, area.get_width(), high)] + skin.items_of(area, self.scroll, self.accent)
+        ok, b = self.spot.compute_bounds(area) if self.spot and self.spot.get_mapped() else (False, None)
+        if ok:
+            found.append(Item(skin.BUTTON, skin.LIT | skin.HELD, b.get_x(), b.get_y(), b.get_width(), b.get_height()))
         ok, b = self.name.compute_bounds(area)
         if ok and self.name.dots:
             found.append(Item(skin.QUIET, 0, b.get_x(), b.get_y(), b.get_width(), b.get_height(), .10))
@@ -325,11 +341,120 @@ class Settings:
                               skin.rgb(self.colors['text']), b'SETTINGS'))
         return found
 
+    def key(self, _c, val, _code, state):
+        if val == Gdk.KEY_Escape:
+            if self.search.get_text():
+                self.search.set_text('')
+                return True
+            return self.quit()
+        letter = Gdk.keyval_to_unicode(val)
+        held = state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)
+        if val in (Gdk.KEY_f, Gdk.KEY_F) and state & Gdk.ModifierType.CONTROL_MASK:
+            self.search.grab_focus()
+            return True
+        if letter > 32 and chr(letter).isalnum() and not held and not self.search.has_focus() and not isinstance(self.win.get_focus(), Gtk.Text):
+            self.search.grab_focus()
+            self.search.set_text(self.search.get_text() + chr(letter))
+            self.search.set_position(-1)
+            return True
+        return False
+
+    def note(self, text, tip, widget):
+        if self.building and text and not isinstance(text, lang.Own):
+            self.index.append(dict(text=text, tip=tip or '', at=widget, page=self.building[0], view=self.building[1], section=self.heading))
+
+    @staticmethod
+    def rank(query, entry):
+        best = 9
+        for words in (query, MEANS.get(query, '')):
+            if not words:
+                continue
+            late = 0 if words == query else 2
+            for n, field in enumerate(('text', 'section', 'tip')):
+                for text in {entry[field].lower(), str(lang.t(entry[field])).lower()}:
+                    if text == words:
+                        best = min(best, late + n * 1.5)
+                    elif text.startswith(words) or ' ' + words in text:
+                        best = min(best, late + .5 + n * 1.5)
+                    elif len(words) > 2 and words in text:
+                        best = min(best, late + 1 + n * 1.5)
+        if best == 9 and len(query) > 3 and difflib.get_close_matches(query, entry['text'].lower().split(), 1, .74):
+            best = 6
+        return best
+
+    def look_up(self, *_):
+        query = ' '.join(self.search.get_text().lower().split())
+        while child := self.found.get_first_child():
+            self.found.remove(child)
+        self.hits = []
+        if not query:
+            self.pages.set_visible_child_name(self.page)
+            self.controls['tab-' + self.page].add_css_class('lit')
+            self.touch(.2)
+            return
+        seen = set()
+        for score, n in sorted((self.rank(query, entry), n) for n, entry in enumerate(self.index)):
+            entry = self.index[n]
+            same = entry['text'], entry['page'], entry['section']
+            if score < 9 and same not in seen and len(self.hits) < 12:
+                seen.add(same)
+                self.hits.append(entry)
+        for name in PAGES:
+            self.controls['tab-' + name].remove_css_class('lit')
+        for entry in self.hits:
+            row = Gtk.Box(spacing=10)
+            row.append(label(entry['text'], hexpand=True, ellipsize=Pango.EllipsizeMode.END))
+            place = [PAGES[entry['page']], *([entry['section']] if entry['section'] != entry['text'] else [])]
+            row.append(label(' · '.join(map(str, map(lang.t, place))), 'dim', xalign=1, ellipsize=Pango.EllipsizeMode.END))
+            b = Gtk.Button(child=row, tooltip_text=entry['tip'] or None)
+            b.connect('clicked', lambda *_, e=entry: self.visit(e))
+            self.found.append(b)
+        if not self.hits:
+            self.found.append(label('Nothing here has that name', 'dim'))
+        self.pages.set_visible_child_name('found')
+        self.scroll.get_vadjustment().set_value(0)
+        self.touch(.2)
+
+    def visit(self, entry):
+        self.search.set_text('')
+        self.turn(entry['page'])
+        if entry['view']:
+            self.bar_view(entry['view'])
+        if entry['at'] in self.thumbs.values() and not entry['at'].get_parent():
+            self.show_group('all')
+        self.win.set_focus(None)
+        GLib.timeout_add(60, self.point_at, entry['at'])
+
+    def point_at(self, widget):
+        ok, b = widget.compute_bounds(self.outer)
+        if ok:
+            slide = self.scroll.get_vadjustment()
+            slide.set_value(b.get_y() + b.get_height()/2 - slide.get_page_size()/2)
+        if self.spot:
+            self.spot.remove_css_class('spot')
+        self.spot = widget
+        widget.add_css_class('spot')
+        self.touch(.3)
+
+        def leave():
+            if self.spot is widget:
+                self.spot = None
+                self.touch(.2)
+            widget.remove_css_class('spot')
+            return False
+        GLib.timeout_add(2200, leave)
+        return False
+
     def section(self, text, *extra):
         row = Gtk.Box(spacing=6, margin_top=3)
         row.append(label(text, 'section'))
+        self.heading = text
+        self.note(text, '', row)
         for child in extra:
             row.append(child)
+            for entry in self.index:
+                if entry['at'] is child:
+                    entry['section'] = text
         self.body.append(row)
 
     def button(self, name, text, action, glyph='', cls='', tip=None):
@@ -342,6 +467,7 @@ class Settings:
         b = Gtk.Button(child=child, css_classes=cls.split(), tooltip_text=tip)
         b.connect('clicked', lambda *_: action())
         self.controls[name] = b
+        self.note(text, tip, b)
         return b
 
     def even(self, widgets, columns, gap=6, row_gap=4):
@@ -367,6 +493,7 @@ class Settings:
         row.append(value)
         self.body.append(row)
         self.controls[name] = scale
+        self.note(caption, tip, row)
 
         def moved(_):
             self.caption(name)
@@ -390,6 +517,7 @@ class Settings:
         s.connect('notify::active', lambda *_: self.touch(.4))
         box.append(s)
         self.controls[name] = s
+        self.note(caption, tip, box)
         return box
 
     def switches(self, items):
@@ -428,6 +556,11 @@ class Settings:
             self.name = chars.heading('SETTINGS', self.skin.lib, self.colors['text'])
             self.name.set_hexpand(True)
             handle.append(self.name)
+        self.search = Gtk.Entry(placeholder_text='Search', width_chars=14, max_width_chars=14, tooltip_text='Type to find a setting · Ctrl+F')
+        self.search.connect('changed', self.look_up)
+        self.search.connect('activate', lambda *_: self.hits and self.visit(self.hits[0]))
+        self.hits = []
+        head.append(self.search)
         repo = self.button('repository', lang.own('GitHub ↗'), self.open_repository,
                            cls='quiet repository', tip=lang.own(REPOSITORY))
         repo.set_cursor_from_name('pointer')
@@ -454,8 +587,12 @@ class Settings:
         self.pages = Gtk.Stack(vhomogeneous=False, hhomogeneous=True)
         for key in PAGES:
             self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+            self.building, self.heading = (key, None), ''
             getattr(self, 'page_' + key)()
             self.pages.add_named(self.body, key)
+        self.building = None
+        self.found = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        self.pages.add_named(self.found, 'found')
         self.outer.append(self.pages)
         page = dl.prefs().get('page')
         self.turn(page if page in PAGES else 'look', False)
@@ -546,6 +683,7 @@ class Settings:
             pic.set_overflow(Gtk.Overflow.HIDDEN)
             b = Gtk.Button(child=pic, css_classes=['thumb'], tooltip_text=lang.own(name.capitalize()))
             b.connect('clicked', lambda *_, n=name: self.background(n))
+            self.note(name.capitalize(), '', b)
             self.controls['bg-' + name] = b
             self.pictures[path] = pic
             self.thumbs[name] = b
@@ -637,6 +775,25 @@ class Settings:
                                       'Speaker volume', side=mute)
         self.light_row = self.slider('brightness', 'Brightness', 5, 100, 1, lambda v: dd.level('brightness', v),
                                      'Screen brightness')
+        self.section('Night light',
+                     self.switch('night', 'Warmer colours', lambda on: dl.set_night(on=on), 'Less blue light in the evening, easier on the eyes'))
+        self.night_head = self.body.get_last_child()
+        self.night_row = self.slider('night-warmth', 'Warmth', 0, 100, 5, lambda v: dl.set_night(kelvin=round(6000 - 40 * v)),
+                                     'From a hint of warmth to candle light')
+        times = Gtk.Box(spacing=6)
+        times.append(self.button('night-always', 'All day', lambda: self.do(lambda: dl.set_night(always=not dl.night()['always'])),
+                                 tip='Warm at every hour, not only in the evening'))
+        times.append(Gtk.Box(hexpand=True))
+        for key, text in (('from', 'From'), ('until', 'Until')):
+            times.append(label(text, 'dim'))
+            times.append(self.button(f'night-{key}-less', '−', lambda k=key: self.night_step(k, -30), cls='quiet'))
+            self.night_times[key] = label('', 'value', xalign=.5, width_chars=8)
+            times.append(self.night_times[key])
+            times.append(self.button(f'night-{key}-more', '+', lambda k=key: self.night_step(k, 30), cls='quiet'))
+        self.body.append(times)
+        self.night_box = times
+        for row in (self.night_head, self.night_row, self.night_box):
+            row.set_visible(dl.is_session() and os.access(ROOT / 'awm-night', os.X_OK))
         self.section('Power')
         self.power_head = self.body.get_last_child()
         tips = {'power-saver': 'Longest battery life', 'balanced': 'The everyday setting',
@@ -705,8 +862,11 @@ class Settings:
                    self.button('bar-music', 'Music', lambda: choose('music'), cls='tab quiet')], 3)
         for name, build in (('parts', self.bar_parts), ('arrange', self.bar_arrange), ('music', self.music)):
             self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5 if name == 'parts' else 7)
+            self.building = 'bar', name
             build()
             views.add_named(self.body, name)
+        self.building = 'bar', None
+        self.bar_view = choose
         self.body = outer
         outer.append(views)
         choose('parts')
@@ -731,6 +891,11 @@ class Settings:
                         dl.keys('Show the status bar · Alt+`')),
             self.switch('bar-ascii', 'ASCII, follows mouse', lambda on: dl.set_pref('bar_ascii', on),
                         'Draw the bar from characters that follow the pointer')])
+        self.switches([
+            self.switch('island', 'Living island', lambda on: dl.set_pref('island', on),
+                        'Volume, brightness, the next song and short messages open in the middle of the bar for a moment'),
+            self.switch('quiet', 'Do not disturb', lambda on: run(AWM, 'quiet', 'on' if on else 'off'),
+                        'Only urgent notifications show. The others wait behind the bell')])
         self.output_controls('bar')
         self.section('Position', Gtk.Box(hexpand=True),
                      self.switch('ascii-icons', 'ASCII icons', lambda on: dl.set_pref('ascii_icons', on),
@@ -995,6 +1160,21 @@ class Settings:
     def awake_lid(self, on):
         dd.set_awake_lid(on, self.canvas_pid())
 
+    def night_step(self, key, minutes):
+        self.do(lambda: dl.set_night(**{key: (dl.night()[key] + minutes) % 1440}))
+
+    def show_night(self):
+        now = dl.night()
+        dl.show_switch(self.controls['night'], now['on'])
+        if 'night-warmth' not in self.waiting:
+            self.controls['night-warmth'].set_value((6000 - now['kelvin']) / 40)
+            self.caption('night-warmth')
+        (self.controls['night-always'].add_css_class if now['always'] else self.controls['night-always'].remove_css_class)('lit')
+        for key, text in self.night_times.items():
+            text.set_text(dl.clock_text(time.struct_time((2026, 1, 1, *divmod(now[key], 60), 0, 3, 1, 0))))
+            for name in ('less', 'more'):
+                self.controls[f'night-{key}-{name}'].set_sensitive(not now['always'])
+
     def set_power(self, name):
         def change():
             dd.set_power(name)
@@ -1193,6 +1373,9 @@ class Settings:
                 b = self.controls['part-' + key]
                 (b.remove_css_class if key in hidden else b.add_css_class)('lit')
             dl.show_switch(self.controls['bar-ascii'], dl.bar_ascii())
+            dl.show_switch(self.controls['island'], dl.island())
+            dl.show_switch(self.controls['quiet'], dl.quiet())
+            self.show_night()
             dl.show_switch(self.controls['ascii-icons'], dl.prefs().get('ascii_icons', True) is not False)
             dl.show_switch(self.controls['file-icons'], file_icons.enabled())
             self.show_music()

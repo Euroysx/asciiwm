@@ -40,6 +40,8 @@
   awm pan        edge pan: off | on   (moving the mouse never pans)
   awm icons on|off|toggle|status   ASCII files and folders for this user
   awm light on|off|toggle|status   light colours for AsciiWm, terminals and the apps that can follow
+  awm night on|off|toggle|status   warmer colours in the evening; awm night warmth 2000-6000 | from 20:00 to 07:00 | always
+  awm quiet on|off|toggle|status   do not disturb: only urgent notifications show
   awm bg         show the canvas background
   awm bg list    built-in presets and where they live
   awm bg motion on|off
@@ -718,6 +720,8 @@ def cmd_helpers():
         if daemon:
             _start(daemon)
     _watch_idle()
+    if _dl().night()['on']:
+        _dl().start_night()
     return 0
 
 
@@ -732,6 +736,56 @@ def cmd_light(argv):
         print('usage: awm light on|off|toggle|status', file=sys.stderr)
         return 2
     print('light mode:', 'on' if dl.light(True) else 'off')
+    return 0
+
+
+def _minutes(text):
+    hour, _, minute = text.partition(':')
+    if not (hour.isdecimal() and (minute or '0').isdecimal() and int(hour) < 24 and int(minute or 0) < 60):
+        raise ValueError(text)
+    return int(hour) * 60 + int(minute or 0)
+
+
+def cmd_night(argv):
+    """Night light: the screen gets warmer in the evening."""
+    dl, what = _dl(), argv[2:] or ['status']
+    try:
+        if what[0] in ('on', 'off', 'toggle') and len(what) == 1:
+            change = {'on': not dl.night()['on'] if what[0] == 'toggle' else what[0] == 'on'}
+        elif what[0] == 'warmth' and len(what) == 2:
+            change = {'kelvin': max(2000, min(6000, int(what[1])))}
+        elif what == ['always']:
+            change = {'on': True, 'always': True}
+        elif what[0] == 'from' and len(what) == 4 and what[2] == 'to':
+            change = {'on': True, 'always': False, 'from': _minutes(what[1]), 'until': _minutes(what[3])}
+        elif what == ['status']:
+            change = None
+        else:
+            raise ValueError
+    except ValueError:
+        print('usage: awm night on|off|toggle|status | warmth 2000-6000 | from 20:00 to 07:00 | always', file=sys.stderr)
+        return 2
+    if change and not dl.set_night(**change):
+        print('Saved, but this screen cannot change its colours now' if dl.is_session() else
+              'Saved. It works when AsciiWm is the window manager')
+    now = dl.night()
+    when = 'always' if now['always'] else '%02d:%02d to %02d:%02d' % (*divmod(now['from'], 60), *divmod(now['until'], 60))
+    print(f'night light: {"on" if now["on"] else "off"}, {now["kelvin"]} K, {when}')
+    return 0
+
+
+def cmd_quiet(argv):
+    """Do not disturb."""
+    what, dl = (argv[2:3] or ['status'])[0], _dl()
+    if what not in ('on', 'off', 'toggle', 'status'):
+        print('usage: awm quiet on|off|toggle|status', file=sys.stderr)
+        return 2
+    if what != 'status':
+        on = not dl.quiet() if what == 'toggle' else what == 'on'
+        dl.set_pref('quiet', on)
+        run('gdbus', 'call', '--session', '-d', 'org.freedesktop.Notifications', '-o', '/org/freedesktop/Notifications', '-m',
+            'io.github.euroysx.AsciiWm.Notices.Quiet', str(on).lower(), check=False)
+    print('do not disturb:', 'on' if dl.quiet() else 'off')
     return 0
 
 
@@ -1982,6 +2036,8 @@ def main(argv):
              'sign': lambda: cmd_sign(sys.argv),
              'icons': lambda: _tool('widgets/file_icons.py'),
              'light': lambda: cmd_light(sys.argv),
+             'night': lambda: cmd_night(sys.argv),
+             'quiet': lambda: cmd_quiet(sys.argv),
              'bg': lambda: cmd_bg(sys.argv),
              'layout': lambda: cmd_layout(sys.argv),
              'arrange': lambda: cmd_arrange(sys.argv),

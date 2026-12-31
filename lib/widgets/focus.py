@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Focus timer: 25/5 pomodoro with a canvas ring and a daily session count."""
 import math
+import os
 import shutil
 import subprocess as sp
 import sys
@@ -10,7 +11,7 @@ from pathlib import Path
 import cairo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kit import ASCII, Card, chars, figure, label, row, cairo_rgba, TEAL, ORANGE, MUTED  # noqa: E402
+from kit import ASCII, Card, chars, dl, figure, label, row, cairo_rgba, TEAL, ORANGE, MUTED  # noqa: E402
 from gi.repository import GLib, Gtk, Gdk  # noqa: E402
 
 SOUND = '/usr/share/sounds/freedesktop/stereo/complete.oga'
@@ -121,6 +122,11 @@ def main():
     else:
         ring.set_draw_func(draw)
 
+    def publish():
+        now = dict(pid=os.getpid(), mode=state['mode'],
+                   ends=time.clock_gettime(time.CLOCK_BOOTTIME) + state['deadline'] - time.monotonic()) if state['running'] else {}
+        dl.write_json(dl.runtime() / 'awm/focus.json', now)
+
     def refresh():
         rem = max(0, int(math.ceil(state['remaining'])))
         time_l.set_text(f'{rem // 60:02d}:{rem % 60:02d}')
@@ -146,6 +152,7 @@ def main():
             switch_mode('break')
         else:
             switch_mode('work')
+        publish()
         refresh()
 
     def tick():
@@ -165,21 +172,25 @@ def main():
                 state['remaining'] = total_for(state['mode'])
             state['deadline'] = time.monotonic() + state['remaining']
             state['running'] = True
+        publish()
         refresh()
 
     def reset(*_):
         state['running'] = False
         state['remaining'] = total_for(state['mode'])
+        publish()
         refresh()
 
     def skip(*_):
         switch_mode()
+        publish()
         refresh()
 
     def cycle(*_):
         state['preset'] = (state['preset'] + 1) % len(PRESETS)
         state['running'] = False
         state['remaining'] = total_for(state['mode'])
+        publish()
         refresh()
 
     start_b.connect('clicked', toggle)
