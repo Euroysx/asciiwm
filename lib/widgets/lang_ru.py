@@ -21,6 +21,7 @@ WORDS = {
     'All': 'Все',
     'Animals': 'Животные',
     'Magic': 'Магия',
+    'Illusions': 'Иллюзии',
     'Legends': 'Легенды',
     'Anime': 'Аниме',
     'Nature': 'Природа',

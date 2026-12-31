@@ -20,6 +20,7 @@ WORDS = {
     'All': '全部',
     'Animals': '动物',
     'Magic': '魔法',
+    'Illusions': '幻象',
     'Legends': '传说',
     'Anime': '动漫',
     'Nature': '自然',

@@ -561,6 +561,9 @@ BACKDROPS = {
     'diamond': ('awm-diamond', '#9fe8ff'),
     'katana': ('awm-katana', '#ff5a6a'),
     'crane': ('awm-crane', '#ffe9c8'),
+    'statue': ('awm-statue', '#e8dcc4'),
+    'worlds': ('awm-worlds', '#ff9ec4'),
+    'sleeper': ('awm-sleeper', '#ffc98a'),
 }
 SCENE_GROUPS = {
     'animals': ('Animals', ('whale', 'swarm', 'spider', 'owl', 'koi', 'fox', 'jelly', 'angler', 'shark', 'python',
@@ -568,6 +571,7 @@ SCENE_GROUPS = {
                             'cuttlefish', 'turtle', 'horse')),
     'machines': ('Machines', ('gears', 'train', 'highway', 'jet', 'helicopter', 'driftcar', 'submarine', 'mechspider')),
     'magic': ('Magic', ('plasma', 'hourglass', 'ferro', 'pawn', 'diamond', 'katana', 'crane')),
+    'illusions': ('Illusions', ('statue', 'worlds', 'sleeper')),
     'legends': ('Legends', ('skull', 'dragon', 'kraken', 'dungeon', 'kaiju', 'phoenix')),
     'anime': ('Anime', ('castle', 'shrine', 'titan', 'hollow', 'thunder', 'clash')),
     'nature': ('Nature', ('peaks', 'wheat', 'forest', 'sakura', 'tornado', 'bamboo', 'dandelion', 'frost', 'bloom',

@@ -20,6 +20,7 @@ WORDS = {
     'All': 'الكل',
     'Animals': 'حيوانات',
     'Magic': 'سحر',
+    'Illusions': 'أوهام',
     'Legends': 'أساطير',
     'Anime': 'أنمي',
     'Nature': 'طبيعة',
