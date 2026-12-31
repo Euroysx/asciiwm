@@ -25,6 +25,7 @@ def _spots(s):
     b = s.board
     found = {**{n: at(c) for n, c in b.chips.items()}, **{f'place-{n}': at(c.get_parent()) for n, c in enumerate(b.columns)},
              **{n: at(getattr(b, n)) for n in ('off', 'back', 'on', 'switch', 'reset')}, 'tab': at(s.controls['bar-arrange']),
+             'chosen': b.chosen if b.on.get_sensitive() else None,
              'high': [s.outer.measure(Gtk.Orientation.VERTICAL, s.scroll.get_width())[0], s.scroll.get_height()]}
     out = os.environ['SPOTS']
     Path(out + '.new').write_text(json.dumps(found))
@@ -84,7 +85,12 @@ def exercise(s, side, pictures):
         return json.loads(spots.read_text())[name]
 
     def middle(name):
-        x, y, w, h = at(name)
+        seen = [None, at(name)]
+        while not seen[-1] or seen[-1] != seen[-2]:
+            assert len(seen) < 40, name + ' does not come to rest'
+            time.sleep(.4)
+            seen.append(at(name))
+        x, y, w, h = seen[-1]
         return round(x + w/2), round(y + h/2)
 
     def click(name):
@@ -140,6 +146,7 @@ def exercise(s, side, pictures):
 
         before = layout()
         click('snip')
+        until(lambda: at('chosen') == 'snip', 'the snip is picked')
         time.sleep(.5)
         click('on')
         until(lambda: layout() == dl.bar_step(before, 'snip', 1), 'one step on')
