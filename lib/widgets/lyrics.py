@@ -535,6 +535,8 @@ class Stage(Gtk.DrawingArea):
         return True
 
     def draw(self, _a, cr, w, h):
+        cr.set_source_rgba(*chars.tone('#141b2a'), .9)
+        cr.paint()
         self.floor(cr, w, h)
         self.shown = []
         if not self.rows:
