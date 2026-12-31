@@ -1,3 +1,4 @@
+#include <stddef.h>
 #define LOCKS 320
 #define KNOTS 13
 #define HEAD .88f

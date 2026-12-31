@@ -138,6 +138,8 @@ def exercise(box, package, old):
     box.key('f4')
     time.sleep(2)
     box.key('o')
+    time.sleep(1)
+    box.key('o')
     time.sleep(3)
     box.picture('1-list')
     box.key('ret')

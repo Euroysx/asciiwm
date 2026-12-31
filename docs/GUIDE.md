@@ -106,6 +106,9 @@ default, so nothing is special-cased for anyone.
 - `network` starts paused. Router checks the local gateway; Internet pings Cloudflare (1.1.1.1) every two seconds until paused or closed. Missing ICMP replies do not necessarily mean a lost connection. Requires `ip` and `ping`.
 - `mixer` adjusts individual audio streams with `pactl`. `services` shows local systemd units (user/system) and optional Docker containers, read-only. No remote Docker contexts or elevation.
 - Try `calendar` (days until a date), `calc` (decimal arithmetic and percentages), `stopwatch` (laps and splits) or `world` (compare time zones). None starts automatically. From a shell inside AsciiWm, run `awmw pick` or `awmw toggle calc`.
+- In `statue`, look for the one spot from which the stones become a lion. Shake to make him roar and hide the spot somewhere else.
+- In `worlds`, carry the line between blossom and embers across the cherry tree. Shake to swap the sides.
+- In `sleeper`, hang the moon where the hills show their face. Shake and the giant opens an eye.
 - Try `awm bg set unseam`. Move sideways to carry the opening across the sky and up to widen it. Shake the mouse to send the sailboat flying as a paper plane.
 - In `address`, use the lens to look for streets in the fingerprint. Shake to turn out all the lights except one window.
 - In `orchard`, move up and down to turn ribs into branches or sideways to tilt the cut. Shake and a pear falls upwards.

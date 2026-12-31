@@ -916,11 +916,11 @@ class Settings:
             self.switch('island', 'Living island', lambda on: dl.set_pref('island', on),
                         'Volume, brightness, the next song and short messages open in the middle of the bar for a moment'),
             self.switch('quiet', 'Do not disturb', lambda on: run(AWM, 'quiet', 'on' if on else 'off'),
-                        'Only urgent notifications show. The others wait behind the bell'),
-            self.switch('claude-meter', 'Claude limits', lambda on: dl.set_pref('claude_meter', on),
-                        'How much of your Claude plan is used. Asks Anthropic every 5 minutes with the login of Claude Code')])
+                        'Only urgent notifications show. The others wait behind the bell')])
         self.controls['quiet'].get_parent().set_visible(dl.is_session())
-        self.section('Eye breaks')
+        self.section('Eye breaks', Gtk.Box(hexpand=True),
+                     self.switch('claude-meter', 'Claude limits', lambda on: dl.set_pref('claude_meter', on),
+                                 'How much of your Claude plan is used. Asks Anthropic every 5 minutes with the login of Claude Code'))
         self.even([self.button(f'eyes-{n}', f'{n} min' if n else 'Off', lambda n=n: self.do(lambda: dl.set_pref('eye_breaks', n)),
                                tip=f'After {n} minutes at the PC, a word to look far away for 20 seconds' if n else 'No eye breaks')
                    for n in EYE_BREAKS], len(EYE_BREAKS))
@@ -935,18 +935,20 @@ class Settings:
                                tip='On the bar, the clock cards, the lock and the sleep screen'),
                    self.button('clock-12', 'AM/PM · 1:07 PM', lambda: self.clock(True),
                                tip='On the bar, the clock cards, the lock and the sleep screen')], 2)
-        for group, parts in dl.BAR_GROUPS.items():
-            self.section(group, *([label('lit = shown', 'dim')] if group == 'Tools' else []))
-            self.even([self.button('part-' + key, text, lambda k=key: self.part(k)) for key, text in parts.items()], 4)
+        for n, (group, parts) in enumerate(dl.BAR_GROUPS.items()):
+            extra = [label('lit = shown', 'dim')] if group == 'Tools' else []
+            if n == 0:
+                extra += [Gtk.Box(hexpand=True),
+                          self.button('bar-all', 'Everything', lambda: self.do(lambda: dl.set_pref('bar_hide', [])),
+                                      tip='Show every part'),
+                          self.button('bar-few', 'Essentials', lambda: self.do(lambda: dl.set_pref(
+                              'bar_hide', sorted(set(dl.BAR_PARTS) - dl.BAR_FEW))),
+                              tip='Only the parts you need every day')]
+            self.section(group, *extra)
+            self.even([self.button('part-' + key, text, lambda k=key: self.part(k)) for key, text in parts.items()], 6)
         self.controls['part-fullscreen'].set_visible(bool(dl.canvas_fullscreen_key()))
-        self.even([self.button('bar-all', 'Everything', lambda: self.do(lambda: dl.set_pref('bar_hide', [])),
-                               tip='Show every part'),
-                   self.button('bar-few', 'Essentials', lambda: self.do(lambda: dl.set_pref(
-                       'bar_hide', sorted(set(dl.BAR_PARTS) - dl.BAR_FEW))),
-                       tip='Only the parts you need every day')], 2)
-        self.body.append(label('Parts with nothing to show hide themselves, like media when nothing plays. '
-                               'If the bar gets too long, the least important go first. '
-                               'At the left or right it has no title.', 'dim',
+        self.body.append(label('Parts with nothing to show hide themselves. '
+                               'If the bar gets too long, the least important go first.', 'dim',
                                wrap=True, max_width_chars=48))
 
     def music(self):

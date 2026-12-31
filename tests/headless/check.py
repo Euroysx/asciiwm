@@ -673,8 +673,8 @@ s.run()
                             return bytes(cairo.ImageSurface.create_from_png(str(out)).get_data())
                         drag(f'move:{x},{y}')
                         time.sleep(1)
-                        seen = [photo(), photo()]
-                        until(lambda: seen[-1] == seen[-2] or seen.append(photo()), 'the panel comes to rest')
+                        seen = [photo(), photo(), photo()]
+                        until(lambda: seen[-1] == seen[-2] == seen[-3] or seen.append(photo()), 'the panel comes to rest', 20)
                         return seen[-1]
                     far = panel_look(300, 700)
                     assert far == panel_look(300, 700), 'the panel moves while the mouse is still'
