@@ -34,6 +34,8 @@ export PYTHONDONTWRITEBYTECODE=1
 /usr/bin/python3 tests/headless/bar.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/arrange.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/lyrics.py "$root/asciiwm"
+/usr/bin/python3 tests/headless/island.py "$root/asciiwm"
+/usr/bin/python3 tests/headless/find.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/tray.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/dock.py "$root/asciiwm"
 AWM_THROWAWAY=1 AWM_LOCK_REAL=1 /usr/bin/python3 tests/headless/lock.py "$root/asciiwm"
