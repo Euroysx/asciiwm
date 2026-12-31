@@ -48,7 +48,8 @@ OUR_XML = f"""<node><interface name="{OURS}">
 <method name="List"><arg type="s" direction="out"/></method>
 <method name="Drop"><arg type="u" direction="in"/></method>
 <method name="Open"><arg type="u" direction="in"/></method>
-<method name="Seen"/><method name="Follow"/>
+<method name="Seen"/>
+<method name="Follow"><arg type="s" direction="in"/></method>
 <method name="Quiet"><arg type="b" direction="in"/></method>
 <signal name="Changed"><arg type="u"/><arg type="b"/></signal>
 <signal name="Came"><arg type="u"/><arg type="s"/><arg type="s"/><arg type="s"/></signal>
@@ -149,7 +150,7 @@ class Past:
         self.last += 1
         entry = dict(key=self.last, id=notice.id, live=True, app=notice.app, title=notice.title, body=notice.body, at=notice.at,
                      when=time.time() if now is None else now, level=notice.level, new=True, pid=0,
-                     entry=str(notice.hints.get('desktop-entry') or ''), acts='default' in dict(notice.actions))
+                     entry=str(notice.hints.get('desktop-entry') or '')[:200], acts='default' in dict(notice.actions))
         self.items.insert(0, entry)
         del self.items[KEPT:]
         return entry
@@ -461,7 +462,11 @@ def main():
     import awmlib as dl
     if os.environ.get('XDG_CURRENT_DESKTOP') != 'asciiwm':
         sys.exit('awm-notices: start this inside AsciiWm')
-    stack, past, loop, bus, resting, followers, cards = Stack(), Past(), GLib.MainLoop(), None, 0, {}, set()
+    stack, past, loop, bus, resting, followers, cards, told = Stack(), Past(), GLib.MainLoop(), None, 0, {}, set(), set()
+    private = Gio.DBusConnection.new_for_address_sync(
+        Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None),
+        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+    private.set_exit_on_close(False)
     signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(loop.quit))
 
     def tell(name, values):
@@ -470,12 +475,27 @@ def main():
         if name == 'NotificationClosed':
             past.closed(values[0])
             cards.discard(values[0])
+            told.discard(values[0])
         bus.emit_signal(None, PATH, NAME, name, GLib.Variant('(us)' if name == 'ActionInvoked' else '(uu)', values))
         rest()
 
     def changed():
-        if bus:
-            bus.emit_signal(None, PATH, OURS, 'Changed', GLib.Variant('(ub)', (past.unread, dl.quiet())))
+        for follower in followers:
+            private.emit_signal(follower, PATH, OURS, 'Changed', GLib.Variant('(ub)', (past.unread, dl.quiet())))
+
+    def put_away(number):
+        if number in cards:
+            window.send('take', number)
+
+    def island(notice):
+        """The bar that can tell this now: the one on the screen in use, with nothing over it or in it."""
+        able = {output: name for name, (_watch, output) in followers.items() if output}
+        if not able or not dl.island() or not brief(notice) or cards or told - {notice.id}:
+            return None
+        st = dl.state() or {}
+        if len(st.get('outputs') or []) > 1:
+            return able.get(dl.eyes_on(st))
+        return None if st.get('fullscreen') else next(iter(able.values()))
 
     def expire(notice):
         if notice in stack.items:
@@ -499,7 +519,7 @@ def main():
         if entry['live'] and entry['acts']:
             tell('ActionInvoked', (entry['id'], 'default'))
         if entry['live']:
-            window.send('take', entry['id'])
+            put_away(entry['id'])
             tell('NotificationClosed', (entry['id'], DISMISSED))
         entry['new'] = False
         changed()
@@ -529,13 +549,14 @@ def main():
             dl.set_pref('quiet', args.unpack()[0])
             changed()
         elif method == 'Follow':
-            if sender not in followers:
-                followers[sender] = Gio.bus_watch_name_on_connection(bus, sender, Gio.BusNameWatcherFlags.NONE, None, left)
+            left(private, sender)
+            watch = Gio.bus_watch_name_on_connection(private, sender, Gio.BusNameWatcherFlags.NONE, None, left)
+            followers[sender] = watch, args.unpack()[0][:80]
             changed()
         call.return_value(reply)
 
     def left(_bus, name):
-        watch = followers.pop(name, None)
+        watch, _output = followers.pop(name, (0, ''))
         if watch:
             Gio.bus_unwatch_name(watch)
 
@@ -574,12 +595,17 @@ def main():
             notice = stack.add(replaces, *what)
             entry = remember(notice)
             notice.hints = {k: v for k, v in hints.items() if k in SAME}
-            if dl.quiet() and notice.level < 2:
+            hushed = dl.quiet() and notice.level < 2
+            there = island(notice) if entry and not hushed else None
+            if hushed:
+                put_away(notice.id)
                 GLib.idle_add(expire, notice)
-            elif entry and followers and dl.island() and brief(notice) and not cards.intersection(n.id for n in stack.items):
-                bus.emit_signal(None, PATH, OURS, 'Came', GLib.Variant('(usss)', (entry['key'], notice.app, notice.title, notice.body)))
+            elif there:
+                told.add(notice.id)
+                private.emit_signal(there, PATH, OURS, 'Came', GLib.Variant('(usss)', (entry['key'], notice.app, notice.title, notice.body)))
                 GLib.timeout_add(int(ISLAND_STAY * 1000), expire, notice)
             else:
+                told.discard(notice.id)
                 cards.add(notice.id)
                 window.send('put', notice.id, *what)
             rest()
@@ -587,7 +613,7 @@ def main():
         elif method == 'CloseNotification':
             number = args.unpack()[0]
             if any(n.id == number for n in stack.items):
-                window.send('take', number)
+                put_away(number)
                 tell('NotificationClosed', (number, CLOSED))
         call.return_value(reply)
 
@@ -595,12 +621,12 @@ def main():
         nonlocal bus
         bus = connection
         bus.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], called, None, None)
-        bus.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(OUR_XML).interfaces[0], asked, None, None)
 
     def got_name(*_):
         dl.write_pid('notices', os.getpid())
         atexit.register(dl.clear_pid, 'notices')
-        changed()
+        private.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(OUR_XML).interfaces[0], asked, None, None)
+        Gio.bus_own_name_on_connection(private, OURS, Gio.BusNameOwnerFlags.REPLACE | Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT, None, None)
     Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.REPLACE | Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
                      got_bus, got_name, lambda *_: loop.quit())
     loop.run()

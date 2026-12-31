@@ -1121,6 +1121,13 @@ def start_night() -> bool:
         return True
 
 
+def eyes_on(st) -> str | None:
+    """The screen in use, or None while an app fills it: the bar is behind that app then."""
+    outputs = (st or {}).get('outputs') or []
+    name = next((o.get('name') for o in outputs if o.get('active')), outputs[0].get('name') if outputs else '')
+    return None if any(f.get('output', name) == name for f in (st or {}).get('fullscreen') or []) else name or ''
+
+
 def quiet() -> bool:
     """Do not disturb: only urgent notifications show."""
     return prefs().get('quiet') is True
