@@ -1,11 +1,15 @@
 # Changelog
 
-Unreleased
-----------
+1.11.0
+------
+
+The bar sings along. It shows the current line with the next one under it, and fills in the words as they are sung when the song has word timing. Long lines glide instead of being cut, and ♪ marks a break. Online lyrics now also find songs whose title says *feat.* or *Remastered*, and songs played on music sites in a browser. Online lyrics stay off until you choose **Local + online** in Settings → Bar → Music. `.lrc` files with word times work too.
+
+Click the lyrics on the bar to open them in their own window. The current line is written in big letters made of characters that fill in as it is sung, take the colours of the cover and fall apart when the line is over. Click any line to jump there, or scroll to read ahead. Space plays and pauses, the arrow keys skip, and Esc closes. The button beside the lyrics on the bar still plays and pauses.
 
 Nine styles for the lyrics window: Blocks, Clean, One word, Terminal, Wave, Neon, Rain, Space crawl and Flip board. Switch with `<` and `>` at the top of the window, press S, or choose one in Settings → Bar → Music. Turn on *Reduce motion* there to keep them still.
 
-Click the lyrics on the bar to open them in their own window. The current line is written in big letters made of characters that fill in as it is sung, take the colours of the cover and fall apart when the line is over. Click any line to jump there, or scroll to read ahead. Space plays and pauses, the arrow keys skip, and Esc closes. The button beside the lyrics on the bar still plays and pauses.
+Put every tool on the bar where you want it. Open Settings → Bar → Arrange and drag a tool into any of the five groups, in any order. The bar changes as you drop it. You can also click a tool, then click a place or use the arrows. Drag it to *Not on the bar* to take it off, and back to add it again. *Original places* undoes it all.
 
 The bar has a living island. Change the volume or the brightness, with keys, the wheel or any app, and it opens over the middle of the bar, shows the new level and closes again. The next song and short messages show there too. Click it to open what it tells you about. Nothing on the bar moves. Turn it off with *Living island* in Settings → Bar. A bar at the left or right does not have it.
 
@@ -25,17 +29,17 @@ See how much of your Claude plan is used, and when it starts over. Turn on *Clau
 
 Night light makes the screen warmer in the evening and fades in and out. Turn it on in Settings → Control, or right-click the sun or moon on the bar. Choose how warm and between which hours. `awm night off` turns it off. It needs AsciiWm as the window manager.
 
-Find any setting by typing. Open Settings and start to type, or press Ctrl+F. Enter goes to the first match and marks it.
-
-The bar sings along. It shows the current line with the next one under it, and fills in the words as they are sung when the song has word timing. Long lines glide instead of being cut, and ♪ marks a break. Online lyrics now also find songs whose title says *feat.* or *Remastered*, and songs played on music sites in a browser. Online lyrics stay off until you choose **Local + online** in Settings → Bar → Music. `.lrc` files with word times work too.
-
-Put every tool on the bar where you want it. Open Settings → Bar → Arrange and drag a tool into any of the five groups, in any order. The bar changes as you drop it. You can also click a tool, then click a place or use the arrows. Drag it to *Not on the bar* to take it off, and back to add it again. *Original places* undoes it all.
+Eight new backgrounds, 86 in all, in the new group *Illusions*. They hold still when the mouse does. In statue, floating stones line up into a lion from one hidden spot. In worlds, the mouse is the border between a cherry tree in bloom and the same tree on fire. In sleeper, it is the moon over hills that turn out to be a sleeping face. Pull the sky apart in unseam, look for a city in a fingerprint in address, or grow a pear tree out of a rib cage in orchard. In lowtide the moon casts a jellyfish for a reflection. Pull left in loosethread to unravel the stag, then right to stitch it back together. Give the mouse a quick shake in each one.
 
 When AsciiWm is your window manager, it can now put the PC to sleep after a while without mouse and keys. Choose the time in Settings → Control → PC sleep, or run `awm sleep pc 10`. Keep awake, the coffee cup on the bar, holds it off, and so do recordings and videos that ask the screen to stay on. It is off until you choose a time; `awm sleep pc off` switches it off again.
 
 A notification now asks for the charger when the battery is down to 8%, and stays until you plug it in. Change the level in Settings → Control → Battery warning, or with `awm battery warn 15`; `awm battery warn off` stops it.
 
-Five backgrounds that sit still when you do. Pull the sky apart in Unseam, look for a city in a fingerprint in The Last Address, or grow a pear tree out of a rib cage in Bone Orchard. In Low Tide the moon casts a jellyfish for a reflection. Pull left in Loose Thread to unravel the stag, then right to stitch it back together. Give the mouse a quick shake in each one.
+The lock screen covers your windows and shows the password box first, and draws its background after that. A background that takes long to prepare no longer leaves the desktop in view.
+
+Find any setting by typing. Open Settings and start to type, or press Ctrl+F. Enter goes to the first match and marks it.
+
+If you use AsciiWm's login screen, run `awm login update` once after updating, so it knows the new backgrounds.
 
 1.10.0
 ------

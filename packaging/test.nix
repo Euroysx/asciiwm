@@ -9,7 +9,7 @@ pkgs.testers.runNixOSTest {
       enable = true;
       settings.default_session = { command = "asciiwm --session"; user = "alice"; };
     };
-    environment.systemPackages = [ pkgs.jq ];
+    environment.systemPackages = [ pkgs.jq pkgs.libnotify ];
     virtualisation = { memorySize = 3072; cores = 4; qemu.options = [ "-vga none" "-device virtio-gpu-pci,xres=1440,yres=900" ]; };
   };
   testScript = ''
@@ -32,6 +32,10 @@ pkgs.testers.runNixOSTest {
         machine.succeed(alice("awm doctor"))
         assert "drawn by AsciiWm" in machine.succeed(alice("awm notices status"))
         machine.succeed(alice("awm notices test"))
+        machine.sleep(2)
+        machine.screenshot("island")
+        assert "awm-notices" not in layers(), layers()
+        machine.succeed(alice('notify-send "A long one" "This message says more than fits on the bar, so it has to open a card of its own."'))
         machine.sleep(2)
         assert "awm-notices" in layers(), layers()
         machine.succeed(alice("asciiwm msg action exec foot"))

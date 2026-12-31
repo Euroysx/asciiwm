@@ -1039,7 +1039,7 @@ BAR_GROUPS = {
     'Status': {'media': 'Media', 'stats': 'CPU, RAM', 'gpu': 'GPU', 'speed': 'Net speed', 'wifi': 'Wi-Fi', 'bluetooth': 'Bluetooth',
                'weather': 'Weather', 'updates': 'Updates', 'awake': 'Keep awake', 'volume': 'Volume', 'mic': 'Mic',
                'brightness': 'Brightness', 'battery': 'Battery', 'date': 'Date', 'power': 'Power', 'tray': 'System tray',
-               'bell': 'Notifications', 'timer': 'Running timer', 'privacy': 'Mic and camera in use', 'usb': 'USB drives',
+               'bell': 'Notifications', 'timer': 'Running timer', 'privacy': 'Mic, camera use', 'usb': 'USB drives',
                'claude': 'Claude limits', 'cat': 'Cat'},
 }
 BAR_PARTS = {name: text for group in BAR_GROUPS.values() for name, text in group.items()}

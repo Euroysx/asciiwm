@@ -13,6 +13,10 @@ import awmlib as dl  # noqa: E402
 CHANGES = 'https://github.com/Euroysx/asciiwm/blob/main/CHANGELOG.md'
 MOST = 5
 NEWS = (
+    ('1.11.0', (('Lyrics', 'Click them on the bar for a big window'),
+                ('Your bar, your order', 'Settings → Bar → Arrange'),
+                ('Living island', 'Volume, songs and messages on the bar'),
+                ('Eight new backgrounds', 'Settings → Look → Illusions'))),
     ('1.10.0', (('Fifteen new backgrounds', 'Settings → Look → Machines or Magic'),
                 ('Auto-change', 'A new background every few minutes'),
                 ('Settings window', 'Drag it by its title'))),

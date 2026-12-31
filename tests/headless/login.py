@@ -139,7 +139,7 @@ def exercise(tmp, binary, log, pictures):
             keys('-k', 'F4')
             time.sleep(.5)
             picture('login-list')
-            keys('o')
+            keys('oo')
             keys('-k', 'Return')
             until(lambda: (state/'scene').exists(), 'the picked background')
             assert (state/'scene').read_text() == 'owl 77\n', (state/'scene').read_text()
@@ -164,7 +164,7 @@ def exercise(tmp, binary, log, pictures):
             picture('login-first')
             click(720 - 18 * 9 + 40, 309)
             until(lambda: (state/'scene').exists(), 'a background picked with the mouse')
-            assert (state/'scene').read_text() == 'angler 77\n', (state/'scene').read_text()
+            assert (state/'scene').read_text() == 'address 77\n', (state/'scene').read_text()
             assert greetd.types().count('create_session') == 1, 'nothing typed in the list is a password'
             assert awm.poll() is None and 'starting again' not in said.read_text(), said.read_text()
             keys('-k', 'Escape')

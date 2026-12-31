@@ -1420,6 +1420,7 @@ static int draw(void) {
         cover(s);
     init_font();
     int64_t next = 0, drawn = 0, moved = now();
+    bool covered = false;
     int minute = -1;
     freely = kind() == 's';
     drowsy = dream;
@@ -1511,6 +1512,13 @@ static int draw(void) {
             if (box ? aim(.5f, (face_y + 200.f) / here->h) : aim(ax + (wx - ax) * far, ay + (wy - ay) * far))
                 redraw = true, moved = t;
             next = t + (far > 0 ? MAX(pace, 40000) : mode == EYE ? 16667 : t - moved < SECOND ? pace : 100000);
+        }
+        if (!covered && here) {
+            covered = true;
+            draw_face();
+            drawn = t;
+            if (wl_display_flush(display) < 0 && errno != EAGAIN)
+                return GONE;
         }
         if (!plain && !repaint())
             return FAILED;
