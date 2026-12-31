@@ -31,6 +31,10 @@ The bar sings along. It shows the current line with the next one under it, and f
 
 Put every tool on the bar where you want it. Open Settings → Bar → Arrange and drag a tool into any of the five groups, in any order. The bar changes as you drop it. You can also click a tool, then click a place or use the arrows. Drag it to *Not on the bar* to take it off, and back to add it again. *Original places* undoes it all.
 
+When AsciiWm is your window manager, it can now put the PC to sleep after a while without mouse and keys. Choose the time in Settings → Control → PC sleep, or run `awm sleep pc 10`. Keep awake, the coffee cup on the bar, holds it off, and so do recordings and videos that ask the screen to stay on. It is off until you choose a time; `awm sleep pc off` switches it off again.
+
+A notification now asks for the charger when the battery is down to 8%, and stays until you plug it in. Change the level in Settings → Control → Battery warning, or with `awm battery warn 15`; `awm battery warn off` stops it.
+
 1.10.0
 ------
 
