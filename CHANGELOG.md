@@ -35,6 +35,8 @@ When AsciiWm is your window manager, it can now put the PC to sleep after a whil
 
 A notification now asks for the charger when the battery is down to 8%, and stays until you plug it in. Change the level in Settings → Control → Battery warning, or with `awm battery warn 15`; `awm battery warn off` stops it.
 
+Five backgrounds that sit still when you do. Pull the sky apart in Unseam, look for a city in a fingerprint in The Last Address, or grow a pear tree out of a rib cage in Bone Orchard. In Low Tide the moon casts a jellyfish for a reflection. Pull left in Loose Thread to unravel the stag, then right to stitch it back together. Give the mouse a quick shake in each one.
+
 1.10.0
 ------
 

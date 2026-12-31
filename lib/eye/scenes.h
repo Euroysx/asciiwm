@@ -11,7 +11,8 @@ enum scene { EYE, SKULL, INK, MATRIX, TORII, PEAKS, KNOT,
              CENTIPEDE, HUMMINGBIRD, CUTTLEFISH, TURTLE, HORSE,
              JET, HELICOPTER, DRIFTCAR, SUBMARINE, MECHSPIDER,
              FERRO, PAWN, DIAMOND, KATANA, CRANE,
-             STATUE, WORLDS, SLEEPER, SCENES };
+             STATUE, WORLDS, SLEEPER,
+             UNSEAM, ADDRESS, ORCHARD, LOWTIDE, LOOSE_THREAD, SCENES };
 static enum scene mode = EYE;
 static const char *names[] = {"eye", "skull", "ink", "matrix", "torii", "peaks", "knot",
                               "blackhole", "whale", "wheat", "forest", "swarm", "city",
@@ -26,7 +27,8 @@ static const char *names[] = {"eye", "skull", "ink", "matrix", "torii", "peaks",
                               "centipede", "hummingbird", "cuttlefish", "turtle", "horse",
                               "jet", "helicopter", "driftcar", "submarine", "mechspider",
                               "ferro", "pawn", "diamond", "katana", "crane",
-                              "statue", "worlds", "sleeper"};
+                              "statue", "worlds", "sleeper",
+                              "unseam", "address", "orchard", "lowtide", "loosethread"};
 static const char *layers[] = {"awm-vermilion", "awm-skull", "awm-ink",  "awm-matrix",
                                "awm-torii",     "awm-peaks", "awm-knot",
                                "awm-blackhole", "awm-whale", "awm-wheat", "awm-forest", "awm-swarm", "awm-city",
@@ -44,7 +46,8 @@ static const char *layers[] = {"awm-vermilion", "awm-skull", "awm-ink",  "awm-ma
                                "awm-centipede", "awm-hummingbird", "awm-cuttlefish", "awm-turtle", "awm-horse",
                                "awm-jet", "awm-helicopter", "awm-driftcar", "awm-submarine", "awm-mechspider",
                                "awm-ferro", "awm-pawn", "awm-diamond", "awm-katana", "awm-crane",
-                               "awm-statue", "awm-worlds", "awm-sleeper"};
+                               "awm-statue", "awm-worlds", "awm-sleeper",
+                               "awm-unseam", "awm-address", "awm-orchard", "awm-lowtide", "awm-loosethread"};
 static bool choose(const char *path) {
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
@@ -72,8 +75,10 @@ static float after(float keep) { return tempo == 1 ? keep : powf(keep, tempo); }
 static float ease(float part) { return tempo == 1 ? part : 1 - powf(1 - part, tempo); }
 static bool started;
 static float W, H, S;
+static Point im_pointer;
 static bool track(float x, float y) {
     Point p = P(sat(x), sat(y));
+    im_pointer = p;
     if (!started) {
         for (int i = 0; i < 20; i++)
             tail[i] = p;

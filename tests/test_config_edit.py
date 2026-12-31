@@ -172,6 +172,13 @@ class RenderCarryOver(unittest.TestCase):
         self.assertEqual(glow(text.replace('#86e0d1', 'none')), 'none')
         self.assertIsNone(glow(text.replace('title_bar_glow', '#next title_bar_glow')))
 
+    def test_mouse_scenes_have_matching_layers_and_readable_accents(self):
+        for name in ('unseam', 'address', 'orchard', 'lowtide', 'loosethread'):
+            layer, colour = dl.BACKDROPS[name]
+            self.assertEqual(layer, 'awm-' + name)
+            self.assertEqual(dl.scene_accent(f'[background]\npath = "{name}.jpg"'), colour)
+            self.assertLess(dl.brightness(dl.paler(colour)), .155)
+
     def test_every_shipped_background_has_a_tile(self):
         shipped = {p.stem for p in (ROOT / 'config' / 'backgrounds').glob('*.jpg')}
         self.assertEqual(shipped, set(dl.BACKDROPS))

@@ -564,6 +564,11 @@ BACKDROPS = {
     'statue': ('awm-statue', '#e8dcc4'),
     'worlds': ('awm-worlds', '#ff9ec4'),
     'sleeper': ('awm-sleeper', '#ffc98a'),
+    'unseam': ('awm-unseam', '#76e4dc'),
+    'address': ('awm-address', '#ffbb68'),
+    'orchard': ('awm-orchard', '#e2e8bd'),
+    'lowtide': ('awm-lowtide', '#97adff'),
+    'loosethread': ('awm-loosethread', '#ff6864'),
 }
 SCENE_GROUPS = {
     'animals': ('Animals', ('whale', 'swarm', 'spider', 'owl', 'koi', 'fox', 'jelly', 'angler', 'shark', 'python',
@@ -571,7 +576,7 @@ SCENE_GROUPS = {
                             'cuttlefish', 'turtle', 'horse')),
     'machines': ('Machines', ('gears', 'train', 'highway', 'jet', 'helicopter', 'driftcar', 'submarine', 'mechspider')),
     'magic': ('Magic', ('plasma', 'hourglass', 'ferro', 'pawn', 'diamond', 'katana', 'crane')),
-    'illusions': ('Illusions', ('statue', 'worlds', 'sleeper')),
+    'illusions': ('Illusions', ('statue', 'worlds', 'sleeper', 'unseam', 'address', 'orchard', 'lowtide', 'loosethread')),
     'legends': ('Legends', ('skull', 'dragon', 'kraken', 'dungeon', 'kaiju', 'phoenix')),
     'anime': ('Anime', ('castle', 'shrine', 'titan', 'hollow', 'thunder', 'clash')),
     'nature': ('Nature', ('peaks', 'wheat', 'forest', 'sakura', 'tornado', 'bamboo', 'dandelion', 'frost', 'bloom',
