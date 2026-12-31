@@ -122,7 +122,8 @@ class Updates(unittest.TestCase):
                      'centipede.jpg', 'hummingbird.jpg', 'cuttlefish.jpg', 'turtle.jpg', 'horse.jpg',
                      'jet.jpg', 'helicopter.jpg', 'driftcar.jpg', 'submarine.jpg', 'mechspider.jpg',
                      'ferro.jpg', 'pawn.jpg', 'diamond.jpg', 'katana.jpg', 'crane.jpg',
-                     'statue.jpg', 'worlds.jpg', 'sleeper.jpg'):
+                     'statue.jpg', 'worlds.jpg', 'sleeper.jpg',
+                     'unseam.jpg', 'address.jpg', 'orchard.jpg', 'lowtide.jpg', 'loosethread.jpg'):
             (folder / name).touch()
         renderer = self.root / 'eye-render'
         renderer.touch(mode=0o755)
@@ -144,13 +145,14 @@ class Updates(unittest.TestCase):
                            'centipede', 'hummingbird', 'cuttlefish', 'turtle', 'horse',
                            'jet', 'helicopter', 'driftcar', 'submarine', 'mechspider',
                            'ferro', 'pawn', 'diamond', 'katana', 'crane',
-                           'statue', 'worlds', 'sleeper'):
+                           'statue', 'worlds', 'sleeper',
+                           'unseam', 'address', 'orchard', 'lowtide', 'loosethread'):
                 self.assertEqual(bg(['awm', 'bg', 'cycle']), 0)
                 self.assertIn(preset + '.jpg', self.config.read_text())
-            self.assertEqual(dispatch.call_count, 81)
+            self.assertEqual(dispatch.call_count, 86)
             self.assertEqual(bg(['awm', 'bg', 'cycle']), 0)
             self.assertIn('eye.jpg', self.config.read_text())
-        self.assertEqual(dispatch.call_count, 82)
+        self.assertEqual(dispatch.call_count, 87)
         dispatch.assert_called_with('action', 'exec', str(self.root / 'eye-start'))
 
     def test_background_never_restarts(self):

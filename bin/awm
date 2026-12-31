@@ -61,7 +61,8 @@
                hollow|thunder|clash|angler|
                shark|python|scorpion|crocodile|eagle|manta|tiger|centipede|hummingbird|cuttlefish|turtle|horse|jet|helicopter|driftcar|submarine|mechspider|
                ferro|pawn|diamond|katana|crane|
-               statue|worlds|sleeper
+               statue|worlds|sleeper|
+               unseam|address|orchard|lowtide|loosethread
   awm bg cycle  next preset
   awm bg image ~/Pictures/x.png [--fixed|--mirror]
   awm bg shader ~/my.glsl     |   awm bg off (layer-shell wallpaper)
@@ -937,7 +938,9 @@ TRACKING = {'eye': 'awm-vermilion', 'skull': 'awm-skull', 'ink': 'awm-ink', 'mat
             'centipede': 'awm-centipede', 'hummingbird': 'awm-hummingbird', 'cuttlefish': 'awm-cuttlefish', 'turtle': 'awm-turtle', 'horse': 'awm-horse',
             'jet': 'awm-jet', 'helicopter': 'awm-helicopter', 'driftcar': 'awm-driftcar', 'submarine': 'awm-submarine', 'mechspider': 'awm-mechspider',
             'ferro': 'awm-ferro', 'pawn': 'awm-pawn', 'diamond': 'awm-diamond', 'katana': 'awm-katana', 'crane': 'awm-crane',
-            'statue': 'awm-statue', 'worlds': 'awm-worlds', 'sleeper': 'awm-sleeper'}
+            'statue': 'awm-statue', 'worlds': 'awm-worlds', 'sleeper': 'awm-sleeper',
+            'unseam': 'awm-unseam', 'address': 'awm-address', 'orchard': 'awm-orchard',
+            'lowtide': 'awm-lowtide', 'loosethread': 'awm-loosethread'}
 WALLPAPERS = tuple(TRACKING)
 PRESETS = SHADERS + WALLPAPERS
 
