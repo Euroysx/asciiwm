@@ -15,6 +15,7 @@
 [![ci](https://github.com/Euroysx/asciiwm/actions/workflows/ci.yml/badge.svg)](https://github.com/Euroysx/asciiwm/actions/workflows/ci.yml)
 [![distributions](https://github.com/Euroysx/asciiwm/actions/workflows/distros.yml/badge.svg)](#what-it-runs-on)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-86e0d1)](LICENSE)
+[![Join the AsciiWm Discord](https://img.shields.io/badge/Discord-Join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/n373Fsc4sZ)
 
 </div>
 
@@ -345,6 +346,8 @@ To run it: a Linux with pidfd, system Python 3.11+, GTK 4.12+, PyGObject with Ca
 `lib/deps.sh` holds the package names; to add a distribution, add its list there.
 
 ## Contributing
+
+[Join us on Discord](https://discord.gg/n373Fsc4sZ) to get help with setup, share your desktop or pitch a new scene.
 
 Scenes are the easiest way in: one C function that fills a grid of characters. See [CONTRIBUTING](CONTRIBUTING.md).
 
