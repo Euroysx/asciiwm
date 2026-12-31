@@ -987,8 +987,17 @@ class Song:
         if self.pages.get_visible_child_name() != page:
             self.pages.set_visible_child_name(page)
 
+    def solid(self):
+        for _ in range(20):
+            own = dl.widget_running('lyrics')
+            if own:
+                dl.msg_ok('opacity', '--id', str(own['id']), '1')
+                return
+            time.sleep(.05)
+
     def run(self):
         self.tracker.start()
+        self.card.win.connect('map', lambda *_: threading.Thread(target=self.solid, daemon=True).start())
         try:
             self.card.present(GLib.MainLoop())
         finally:
