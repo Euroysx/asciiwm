@@ -263,6 +263,10 @@ Tours follow the [van Wijk and Nuij](https://doi.org/10.1109/INFVIS.2003.1249004
 
 The [guide](docs/GUIDE.md) covers every tool, what each one reads, and what it never touches.
 
+### Island, bell and night light
+
+Change the volume or brightness and the bar opens an island over its middle for a moment. The next song and short messages show there too, and a click opens them. The bell keeps the notifications you missed; right-click it for *Do not disturb*. Both have a switch in Settings → Bar. Night light is in Settings → Control: choose the warmth and the hours, or right-click the sun or moon on the bar. Messages, the bell and night light need AsciiWm as the window manager.
+
 ### Music and lyrics
 
 In **Settings → Bar → Music**, switch **ASCII spectrum** on or off, adjust its intensity, or reduce motion. Only the characters beside the lyric line on a horizontal ASCII bar react to the beat. Hover to see the title, click to play or pause, right-click to skip, or middle-click for Now Playing and player selection.

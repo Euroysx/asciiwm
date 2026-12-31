@@ -767,3 +767,71 @@ EXPORT void strip_paint(uint32_t *out) {
         }
     }
 }
+
+struct live {
+    float x0, x1, mx, my, age, level, g0, g1, digits, fade;
+    uint32_t ink;
+    char text[8];
+};
+
+EXPORT void strip_live(uint32_t *out, int w, int h, const struct live *q) {
+    if (!atlas[0] || w < 1 || h < 1)
+        return;
+    int was[4] = {width, height, cols, rows};
+    float *kept = heat;
+    width = w * scale, height = h * scale, cols = (w + CW - 1) / CW, rows = (h + CH - 1) / CH;
+    memset(out, 0, (size_t)width * height * 4);
+    heat = calloc(cols * rows, sizeof *heat);
+    struct item pill = {.kind = ISLAND, .x = q->x0, .y = 0, .w = q->x1 - q->x0, .h = h, .value = 21};
+    if (heat && pill.w > 8) {
+        float r = fminf(21, fminf(pill.w, pill.h) / 2), mid = (q->x0 + q->x1) / 2, front = q->age * 620;
+        for (int j = 0; j < height; j++)
+            for (int i = MAX(0, (int)((q->x0 - 14) * scale)); i < MIN(width, ceilf((q->x1 + 14) * scale)); i++) {
+                float d = inside(&pill, (i + .5f) / scale, (j + .5f) / scale, r);
+                int a = (d > 0 ? 1 : .96f * sq(sat(1 + d / (pale ? 4 : 14)))) * 255;
+                uint32_t c = d > 0 ? colour[GROUND] : mix(colour[GROUND], 0, pale ? 0 : .55f);
+                out[j * width + i] = (uint32_t)a << 24 | (c >> 16 & 255) * a / 255 << 16 | (c >> 8 & 255) * a / 255 << 8 | (c & 255) * a / 255;
+            }
+        for (int n = 0; n < rows; n++)
+            for (int c = 0; c < cols; c++) {
+                float x = (c + .5f) * CW, y = (n + .5f) * CH;
+                float near = .8f * expf(-sq((x - q->mx) / 46) - sq((y - q->my) / 34));
+                float wave = expf(-sq((fabsf(x - mid) - front) / 22)) * expf(-q->age * 2.6f);
+                heat[n * cols + c] = sat(near + wave);
+            }
+        int beat = q->age < .6f ? q->age * 30 : 18;
+        for (int n = 0; n < rows; n++)
+            for (int c = 0; c < cols; c++) {
+                float x = (c + .5f) * CW, y = (n + .5f) * CH, lit = heat[n * cols + c];
+                if (inside(&pill, x, y, r) < 5)
+                    continue;
+                float grain = noise(n * 7919u + c + beat * 104729u * (lit > .3f));
+                put(out, 0, MIN(GL - 1, (int)((.10f + .16f * grain + lit * .8f) * 14)), x, y,
+                    mix(colour[LINE], q->ink, .2f + lit), .16f + .5f * lit);
+            }
+        for (int n = 0; n < cols * rows; n++)
+            heat[n] = fmaxf(heat[n], .30f);
+        rim(out, &pill);
+        if (q->level >= 0 && q->g1 > q->g0) {
+            int n = (q->g1 - q->g0) / FW;
+            for (int i = 0; i < n; i++) {
+                float at = (i + .5f) / n, x = q->g0 + (i + .5f) * FW, part = sat(q->level * n - i), tip = expf(-sq((q->level * n - i - .5f) / 1.6f));
+                float shut = sat((q->age - .05f - .22f * fabsf(at - .5f)) / .16f);
+                for (int k = -1; k <= 1; k++) {
+                    float grain = noise(i * 131u + k * 17u + (shut < 1 ? beat * 7717u : 0)), lift = heat[MIN(rows - 1, MAX(0, (int)((h / 2.f + k * FH) / CH))) * cols + MIN(cols - 1, (int)(x / CW))] - .3f;
+                    int glyph = shut < 1 ? (part > 0 ? 7 : 1) + grain * (part > 0 ? 8 : 5) : part > 0 ? 10 + 3 * grain + 2 * tip : k ? 1 : 3;
+                    put(out, 1, MIN(glyph, GL - 1), x, h / 2.f + k * FH, part > 0 ? bright(q->ink, .5f * tip + .3f * lift) : mix(colour[DIM], q->ink, lift),
+                        (part > 0 ? .55f + .45f * MAX(at, tip) : .30f + .5f * lift) * q->fade);
+                }
+            }
+        }
+        if (q->text[0] && q->fade > .5f) {
+            struct item d = {.kind = DATE, .x = q->digits, .y = 0, .w = 90, .h = h, .colour = colour[TEXT]};
+            memcpy(d.text, q->text, sizeof d.text);
+            date(out, &d);
+        }
+    }
+    free(heat);
+    heat = kept;
+    width = was[0], height = was[1], cols = was[2], rows = was[3];
+}

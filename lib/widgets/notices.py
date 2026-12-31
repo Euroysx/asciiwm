@@ -8,6 +8,7 @@ characters keeps one picture per program.
 import atexit
 import html
 import io
+import json
 import os
 from pathlib import Path
 import pickle
@@ -42,6 +43,17 @@ XML = """<node><interface name="org.freedesktop.Notifications">
 <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
 <signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
 </interface></node>"""
+OURS = 'io.github.euroysx.AsciiWm.Notices'
+OUR_XML = f"""<node><interface name="{OURS}">
+<method name="List"><arg type="s" direction="out"/></method>
+<method name="Drop"><arg type="u" direction="in"/></method>
+<method name="Open"><arg type="u" direction="in"/></method>
+<method name="Seen"/><method name="Follow"/>
+<method name="Quiet"><arg type="b" direction="in"/></method>
+<signal name="Changed"><arg type="u"/><arg type="b"/></signal>
+<signal name="Came"><arg type="u"/><arg type="s"/><arg type="s"/><arg type="s"/></signal>
+</interface></node>"""
+KEPT, ISLAND_STAY = 60, 6.0
 TAGS = re.compile(r'</?(?:b|i|u|a|p|tt|big|small|span|img)\b[^<>]*>', re.I)
 SAME = 'x-canonical-private-synchronous', 'x-dunst-stack-tag'
 
@@ -121,6 +133,51 @@ class Stack:
         if found:
             self.items.remove(found)
         return found
+
+
+class Past:
+    """What came since the login, newest first. Only in memory: it is gone when you log out."""
+    def __init__(self):
+        self.items, self.last = [], 0
+
+    def add(self, notice, now=None):
+        if notice.tag or notice.hints.get('transient') or not (notice.title or notice.body):
+            return None
+        old = next((e for e in self.items if e['id'] == notice.id and e['live']), None)
+        if old:
+            self.items.remove(old)
+        self.last += 1
+        entry = dict(key=self.last, id=notice.id, live=True, app=notice.app, title=notice.title, body=notice.body, at=notice.at,
+                     when=time.time() if now is None else now, level=notice.level, new=True, pid=0,
+                     entry=str(notice.hints.get('desktop-entry') or ''), acts='default' in dict(notice.actions))
+        self.items.insert(0, entry)
+        del self.items[KEPT:]
+        return entry
+
+    def closed(self, number):
+        for e in self.items:
+            if e['id'] == number:
+                e['live'] = False
+
+    def drop(self, key):
+        self.items = [e for e in self.items if key and e['key'] != key]
+
+    def seen(self):
+        for e in self.items:
+            e['new'] = False
+
+    def find(self, key):
+        return next((e for e in self.items if e['key'] == key), None)
+
+    @property
+    def unread(self):
+        return sum(e['new'] for e in self.items)
+
+
+def brief(notice):
+    """Short enough for the island, with nothing to answer: a card would only be bigger."""
+    return (notice.level < 2 and not notice.forever and notice.value is None and '\n' not in notice.body and
+            len(notice.title) <= 48 and len(notice.body) <= 60 and all(k == 'default' or not v for k, v in notice.actions))
 
 
 def owner(windows, notice, pid):
@@ -404,14 +461,83 @@ def main():
     import awmlib as dl
     if os.environ.get('XDG_CURRENT_DESKTOP') != 'asciiwm':
         sys.exit('awm-notices: start this inside AsciiWm')
-    stack, loop, bus, resting = Stack(), GLib.MainLoop(), None, 0
+    stack, past, loop, bus, resting, followers, cards = Stack(), Past(), GLib.MainLoop(), None, 0, {}, set()
     signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(loop.quit))
 
     def tell(name, values):
         if name == 'NotificationClosed' and not stack.take(values[0]):
             return
+        if name == 'NotificationClosed':
+            past.closed(values[0])
+            cards.discard(values[0])
         bus.emit_signal(None, PATH, NAME, name, GLib.Variant('(us)' if name == 'ActionInvoked' else '(uu)', values))
         rest()
+
+    def changed():
+        if bus:
+            bus.emit_signal(None, PATH, OURS, 'Changed', GLib.Variant('(ub)', (past.unread, dl.quiet())))
+
+    def expire(notice):
+        if notice in stack.items:
+            tell('NotificationClosed', (notice.id, EXPIRED))
+        return False
+
+    def remember(notice):
+        entry = past.add(notice)
+        if entry:
+            def found(connection, result):
+                try:
+                    entry['pid'] = connection.call_finish(result).unpack()[0]
+                except GLib.Error:
+                    pass
+            bus.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetConnectionUnixProcessID',
+                     GLib.Variant('(s)', (notice.sender,)), None, Gio.DBusCallFlags.NONE, 500, None, found)
+            changed()
+        return entry
+
+    def visit(entry):
+        if entry['live'] and entry['acts']:
+            tell('ActionInvoked', (entry['id'], 'default'))
+        if entry['live']:
+            window.send('take', entry['id'])
+            tell('NotificationClosed', (entry['id'], DISMISSED))
+        entry['new'] = False
+        changed()
+
+        def fly():
+            sender = Notice(0, '', '', '', '', [], {'desktop-entry': entry['entry']}, -1)
+            there = owner((dl.state() or {}).get('windows', []), sender, entry['pid'])
+            if there:
+                dl.focus_window(there)
+        threading.Thread(target=fly, daemon=True).start()
+
+    def asked(_bus, sender, _path, _iface, method, args, call):
+        reply = None
+        if method == 'List':
+            reply = GLib.Variant('(s)', (json.dumps(past.items),))
+        elif method == 'Drop':
+            past.drop(args.unpack()[0])
+            changed()
+        elif method == 'Seen':
+            past.seen()
+            changed()
+        elif method == 'Open':
+            entry = past.find(args.unpack()[0])
+            if entry:
+                visit(entry)
+        elif method == 'Quiet':
+            dl.set_pref('quiet', args.unpack()[0])
+            changed()
+        elif method == 'Follow':
+            if sender not in followers:
+                followers[sender] = Gio.bus_watch_name_on_connection(bus, sender, Gio.BusNameWatcherFlags.NONE, None, left)
+            changed()
+        call.return_value(reply)
+
+    def left(_bus, name):
+        watch = followers.pop(name, None)
+        if watch:
+            Gio.bus_unwatch_name(watch)
 
     def rest():
         nonlocal resting
@@ -446,8 +572,16 @@ def main():
                     hints[key] = (*hints[key][:6], bytes(hints[key][6]))
             what = app, icon, title, text, actions, hints, wait, sender
             notice = stack.add(replaces, *what)
+            entry = remember(notice)
             notice.hints = {k: v for k, v in hints.items() if k in SAME}
-            window.send('put', notice.id, *what)
+            if dl.quiet() and notice.level < 2:
+                GLib.idle_add(expire, notice)
+            elif entry and followers and dl.island() and brief(notice) and not cards.intersection(n.id for n in stack.items):
+                bus.emit_signal(None, PATH, OURS, 'Came', GLib.Variant('(usss)', (entry['key'], notice.app, notice.title, notice.body)))
+                GLib.timeout_add(int(ISLAND_STAY * 1000), expire, notice)
+            else:
+                cards.add(notice.id)
+                window.send('put', notice.id, *what)
             rest()
             reply = GLib.Variant('(u)', (notice.id,))
         elif method == 'CloseNotification':
@@ -461,10 +595,12 @@ def main():
         nonlocal bus
         bus = connection
         bus.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], called, None, None)
+        bus.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(OUR_XML).interfaces[0], asked, None, None)
 
     def got_name(*_):
         dl.write_pid('notices', os.getpid())
         atexit.register(dl.clear_pid, 'notices')
+        changed()
     Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.REPLACE | Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
                      got_bus, got_name, lambda *_: loop.quit())
     loop.run()

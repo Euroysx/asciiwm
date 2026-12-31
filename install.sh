@@ -60,7 +60,7 @@ mkdir -p "$root/widgets"
 for f in hud.py dock.py bar.py; do put "$here/widgets/$f" "$root/widgets/$f" 755; done
 put "$here/lib/eye/eye-start" "$root/eye-start" 755
 if [[ -d $here/prebuilt ]]; then
-  for f in eye-render bar-strip.so awm-lock awm-login; do put "$here/prebuilt/$f" "$root/$f" 755; done
+  for f in eye-render bar-strip.so awm-lock awm-login awm-night; do put "$here/prebuilt/$f" "$root/$f" 755; done
 else bash "$here/lib/eye/build.sh" "$root"; fi
 put "$here/bin/awm"  "$root/awm"  755
 mkdir -p "$root/greeter"
