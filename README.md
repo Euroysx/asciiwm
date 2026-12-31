@@ -263,9 +263,18 @@ Tours follow the [van Wijk and Nuij](https://doi.org/10.1109/INFVIS.2003.1249004
 
 The [guide](docs/GUIDE.md) covers every tool, what each one reads, and what it never touches.
 
-### Island, bell and night light
+### A bar that tells you things
 
-Change the volume or brightness and the bar opens an island over its middle for a moment. The next song and short messages show there too, and a click opens them. The bell keeps the notifications you missed; right-click it for *Do not disturb*. Both have a switch in Settings → Bar. Night light is in Settings → Control: choose the warmth and the hours, or right-click the sun or moon on the bar. Messages, the bell and night light need AsciiWm as the window manager.
+![The middle of the bar opens for the volume, a message, a program that uses the microphone, a USB drive and the end of a focus timer, while a cat runs beside it](docs/media/island.webp)
+
+- **Island.** Change the volume or brightness and the bar opens over its middle for a moment. The next song and short messages show there too. Click one to open it.
+- **Bell.** It counts the notifications you missed. Click to read them, right-click for *Do not disturb*.
+- **Who is listening.** A red microphone or camera shows while a program uses it, and names the program.
+- **USB drives.** Click to open, right-click to eject.
+- **Night light.** Warmer colours in the evening, at the hours you choose: Settings → Control, or right-click the sun or moon.
+- **A cat.** It runs as fast as your processor works, and sleeps when there is nothing to do.
+
+*Claude limits* and *Eye breaks* are off until you turn them on in Settings → Bar. *Claude limits* asks Anthropic every 5 minutes with the login of Claude Code, which it only reads. Every part can be moved or taken off. Messages, the bell and night light need AsciiWm as the window manager.
 
 ### Music and lyrics
 
@@ -275,7 +284,19 @@ Use an MPRIS player and install `playerctl` for the transport buttons. By defaul
 
 The bar sings along: the current line with the next one under it. Songs with word timing fill in word by word, long lines glide, and ♪ marks a break. Hover to see the title. Click the lyrics to open the lyrics window, and the button beside them to play or pause.
 
-The lyrics window shows the current line in big letters made of characters, filled in as it is sung, with the cover as characters beside it. Click a line to jump there, scroll to read ahead, and move the mouse over the cover to see the real picture. Space plays and pauses, Left and Right skip five seconds, Up and Down jump a line, and Esc closes. With **Local + online** it loads the cover from the address your player gives.
+The lyrics window shows the current line in big letters made of characters, filled in as it is sung, with the cover as characters beside it. Click a line to jump there, scroll to read ahead, and move the mouse over the cover to see the real picture. Choose one of nine styles with `<` and `>` at the top, with S, or in Settings → Bar → Music:
+
+- **Blocks**: big letters of characters that fall apart after each line.
+- **Clean**: smooth letters.
+- **One word**: one huge word at a time.
+- **Terminal**: each line is typed out.
+- **Wave**: letters on a wave that grows with the bass.
+- **Neon**: a sign on a brick wall that lights up word by word.
+- **Rain**: falling characters behind and inside the letters.
+- **Space crawl**: lines that fly off into space.
+- **Flip board**: a departure board. Songs with letters it does not have, such as Arabic or Japanese, show Blocks instead.
+
+Space plays and pauses, Left and Right skip five seconds, Up and Down jump a line, and Esc closes. With **Local + online** it loads the cover from the address your player gives.
 
 A positive timing offset shows lines earlier. Without timed lyrics the bar shows the track title.
 

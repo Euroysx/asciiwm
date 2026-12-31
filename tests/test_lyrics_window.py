@@ -10,6 +10,7 @@ import awmlib as dl  # noqa: E402
 import pulse_track as pulse  # noqa: E402
 try:
     import lyrics
+    import verses
 except (ImportError, ValueError):
     lyrics = None
 
@@ -48,7 +49,7 @@ class Window(unittest.TestCase):
                 self.assertTrue(left < right and edge in (left, right))
                 self.assertEqual(edge == left, rtl)
                 self.assertTrue(any(bytes(s.hot.get_data())))
-                self.assertEqual(len(s.scraps), lyrics.SCRAPS if characters else 1)
+                self.assertEqual(len(s.scraps), verses.SCRAPS if characters else 1)
 
     def test_colour_of_the_cover(self):
         def found(*colour):
@@ -65,6 +66,75 @@ class Window(unittest.TestCase):
             net.assert_not_called()
             net.return_value.__enter__.return_value.read.return_value = b'x' * (lyrics.COVER + 1)
             self.assertIsNone(lyrics.read_cover('https://a/b.png', True))
+
+
+@unittest.skipUnless(lyrics, 'needs GTK for Python')
+class Styles(unittest.TestCase):
+    TEXTS = 'Sing it slow and sing it loud, again', 'غدا نغني معا', '七色の文字が歌う', ''
+
+    def stage(self, reduced=False, rows=None, wide=640, high=460):
+        import cairo
+        rows = rows or [verses.Row(t, 5000 * n, 5000 * n + 5000, ()) for n, t in enumerate(self.TEXTS)]
+        s = mock.Mock(rows=rows, now=None, was=None, hover=None, scroll=0, aim=0, flow=3.2, changed=0, accent='#e08fc0', reduced=reduced,
+                      playing=True, bands=[.4] * 64, sprites={}, wanted=set(), heights={}, words={}, shown=[], style=None)
+        s.name = 'blocks'
+        s.get_width.return_value, s.get_height.return_value, s.get_scale_factor.return_value = wide, high, 1
+        for name in ('sizes', 'margin', 'look', 'text', 'height', 'small', 'line', 'under'):
+            setattr(s, name, getattr(lyrics.Stage, name).__get__(s))
+
+        def want(key, kind, text, size, room):
+            if key not in s.sprites:
+                s.sprites[key] = kind(text, size, room, 1, s.look(), True, False)
+            return s.sprites[key]
+        s.want = want
+        return s, cairo.ImageSurface(cairo.FORMAT_ARGB32, wide, high)
+
+    def test_all_styles_draw_every_script_at_every_moment(self):
+        import cairo
+        self.assertEqual(set(lyrics.STYLES) | {'blocks', 'clean'}, set(dl.LYRIC_STYLES))
+        for name, kind in lyrics.STYLES.items():
+            for reduced in (False, True):
+                s, surface = self.stage(reduced)
+                s.style = kind(s)
+                s.style.reset()
+                for now, was, clock, part in ((None, None, None, 1.), (0, None, 100, .2), (0, None, 2600, 1.), (1, 0, 5100, .3), (1, 0, 9000, 1.),
+                                              (2, 1, 10060, .1), (2, 1, 14000, 1.), (3, 2, 17000, 1.)):
+                    s.now, s.was, s.shown = now, was, []
+                    cr = cairo.Context(surface)
+                    cr.set_operator(cairo.OPERATOR_CLEAR)
+                    cr.paint()
+                    cr.set_operator(cairo.OPERATOR_OVER)
+                    s.style.draw(cr, 640, 460, clock, 50 + part, part, part, 1.)
+                    surface.flush()
+                    self.assertTrue(any(bytes(surface.get_data())), (name, now))
+                    if now is not None:
+                        self.assertIn(now, [i for i, _top, _bottom in s.shown], (name, now))
+
+    def test_the_board_knows_its_letters(self):
+        for text, fits in (('Où vas-tu, été ?', True), ('Привет мир', True), ('غدا', False), ('七色', False)):
+            s, _surface = self.stage(rows=[verses.Row(text, 0, 5000, ())])
+            board = lyrics.STYLES['flap'](s)
+            board.reset()
+            self.assertEqual(board.suits(), fits, text)
+        line = 'now the whole wide canvas hums along with me until the morning comes'
+        s, _surface = self.stage(rows=[verses.Row(line, 0, 5000, ())])
+        board = lyrics.STYLES['flap'](s)
+        board.reset()
+        cells, _spots = board.page(0, 22, 11)
+        self.assertEqual(sorted((where, ch) for ch, _n, where in cells.values()), [(n, ch.upper()) for n, ch in enumerate(line) if ch != ' '])
+
+    def test_when_each_word_starts(self):
+        rows = lyrics.rows_of(SONG)
+        self.assertEqual([(w.first, w.last, w.start) for w in verses.words_of(rows[1])], [(0, 3, 5000), (4, 7, 5500)])
+        words = verses.words_of(verses.Row('one two three', 1000, 9000, ()))
+        self.assertEqual([w.start for w in words], sorted(w.start for w in words))
+        self.assertLess(words[-1].start, 9000)
+        self.assertEqual(len(verses.words_of(verses.Row('七色の文字が歌う', 0, 4000, ()))), 2)
+
+    def test_a_strange_choice(self):
+        for wrong in ('xx', 5, None, ['neon']):
+            with mock.patch.object(dl, 'prefs', return_value={'pulse_style': wrong}):
+                self.assertEqual(dl.pulse_prefs()['pulse_style'], 'blocks')
 
 
 class Place(unittest.TestCase):
