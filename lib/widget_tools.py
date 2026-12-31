@@ -235,6 +235,7 @@ WIDGET_TITLES = {
     'weather': 'Weather · now and the next five days',
     'risk': 'Risk calculator · lot size from your stop',
     'inbox': 'Notifications · what you missed, do not disturb',
+    'claude': 'Claude · how much of your plan is used',
     'power': 'Power · lock, log out, sleep, restart, shut down',
     'clipboard': 'Clipboard · history and favorites',
     'ocr': 'OCR · copy text from screen',

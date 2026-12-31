@@ -9,6 +9,16 @@ A bell on the bar counts the notifications you missed. Click it to read them, op
 
 A running recording, focus timer or stopwatch counts on the bar.
 
+A red microphone or camera appears on the bar while a program listens or watches, and the hint names it.
+
+Plug in a USB drive and it shows on the bar. Click it to open the drive, right-click it to eject.
+
+A small cat lives on the bar. It runs faster when the PC works harder and sleeps when there is nothing to do.
+
+See how much of your Claude plan is used, and when it starts over. Turn on *Claude limits* in Settings → Bar. It needs Claude Code and asks Anthropic every 5 minutes with the login Claude Code keeps on this PC. The login is only read. The bar tells you at 75, 90 and 100%.
+
+*Eye breaks* in Settings → Bar reminds you to look far away for 20 seconds, every 20 to 60 minutes at the PC. It is off until you choose a time.
+
 Night light makes the screen warmer in the evening and fades in and out. Turn it on in Settings → Control, or right-click the sun or moon on the bar. Choose how warm and between which hours. `awm night off` turns it off. It needs AsciiWm as the window manager.
 
 Find any setting by typing. Open Settings and start to type, or press Ctrl+F. Enter goes to the first match and marks it.

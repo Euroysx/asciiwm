@@ -267,6 +267,8 @@ The [guide](docs/GUIDE.md) covers every tool, what each one reads, and what it n
 
 Change the volume or brightness and the bar opens an island over its middle for a moment. The next song and short messages show there too, and a click opens them. The bell keeps the notifications you missed; right-click it for *Do not disturb*. Both have a switch in Settings → Bar. Night light is in Settings → Control: choose the warmth and the hours, or right-click the sun or moon on the bar. Messages, the bell and night light need AsciiWm as the window manager.
 
+The bar also shows a program that uses your microphone or camera, USB drives to open or eject, and a cat that runs with your processor. *Claude limits* and *Eye breaks* are off until you turn them on in Settings → Bar. *Claude limits* asks Anthropic every 5 minutes with the login of Claude Code, which it only reads.
+
 ### Music and lyrics
 
 In **Settings → Bar → Music**, switch **ASCII spectrum** on or off, adjust its intensity, or reduce motion. Only the characters beside the lyric line on a horizontal ASCII bar react to the beat. Hover to see the title, click to play or pause, right-click to skip, or middle-click for Now Playing and player selection.
