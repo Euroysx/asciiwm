@@ -24,9 +24,9 @@ from pathlib import Path
 HOME = Path.home()
 UNIT = 'asciiwm.service'
 SCENE_VERSION = 1
-WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power')
+WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power', 'inbox')
 WIDGET_SCRIPTS = {n: ('month.py' if n == 'calendar' else 'jump.py' if n == 'mission' else f'{n}.py') for n in WIDGET_NAMES}
-INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power')
+INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power', 'inbox')
 CARDS = tuple(n for n in INTERACTIVE if n not in ('focus', 'notes', 'todo'))
 
 WIDGET_SIZES = {
@@ -52,7 +52,7 @@ WIDGET_SIZES = {
     'procs': (392, 440), 'layouts': (360, 420), 'watch': (600, 400),
     'colors': (340, 372), 'updates': (408, 440),
     'wifi': (372, 440), 'bluetooth': (352, 372), 'weather': (352, 356), 'risk': (352, 440),
-    'power': (300, 292),
+    'power': (300, 292), 'inbox': (384, 480),
 }
 
 
@@ -1012,7 +1012,8 @@ BAR_GROUPS = {
     'Canvas': {'radar': 'Radar', 'title': 'Title', 'apps': 'App icons', 'background': 'Background'},
     'Status': {'media': 'Media', 'stats': 'CPU, RAM', 'gpu': 'GPU', 'speed': 'Net speed', 'wifi': 'Wi-Fi', 'bluetooth': 'Bluetooth',
                'weather': 'Weather', 'updates': 'Updates', 'awake': 'Keep awake', 'volume': 'Volume', 'mic': 'Mic',
-               'brightness': 'Brightness', 'battery': 'Battery', 'date': 'Date', 'power': 'Power', 'tray': 'System tray'},
+               'brightness': 'Brightness', 'battery': 'Battery', 'date': 'Date', 'power': 'Power', 'tray': 'System tray',
+               'bell': 'Notifications', 'timer': 'Running timer'},
 }
 BAR_PARTS = {name: text for group in BAR_GROUPS.values() for name, text in group.items()}
 
@@ -1022,8 +1023,8 @@ BAR_FLOORS = ('Top', 'Upper', 'Middle', 'Lower', 'Bottom')
 BAR_HOMES = (
     ('zoom', 'radar'),
     ('launcher', 'picker', 'snip', 'record', 'clipboard', 'ocr', 'colors', 'notes', 'calc', 'theme', 'zen', 'fullscreen'),
-    ('title', 'apps'),
-    ('tray', 'weather', 'speed', 'wifi', 'bluetooth', 'awake', 'updates'),
+    ('timer', 'title', 'apps'),
+    ('tray', 'weather', 'speed', 'wifi', 'bluetooth', 'awake', 'updates', 'bell'),
     ('media', 'stats', 'gpu', 'volume', 'mic', 'brightness', 'battery', 'background', 'clock', 'settings', 'power'),
 )
 
@@ -1074,6 +1075,54 @@ def set_bar_layout(places) -> None:
 
 
 BAR_FEW = {'launcher', 'snip', 'apps', 'tray', 'volume', 'battery', 'wifi', 'date', 'power'}
+
+
+def island() -> bool:
+    """May the bar open its island for a moment? On unless switched off."""
+    return prefs().get('island', True) is not False
+
+
+NIGHT = {'on': False, 'kelvin': 4000, 'from': 20 * 60, 'until': 7 * 60, 'always': False}
+
+
+def night() -> dict:
+    """Warmer colours in the evening: on or off, how warm, and between which minutes of the day."""
+    kept = prefs().get('night')
+    kept = kept if isinstance(kept, dict) else {}
+    got = {key: kept[key] if type(kept.get(key)) is type(usual) else usual for key, usual in NIGHT.items()}
+    return got | {'kelvin': max(2000, min(6000, got['kelvin'])), 'from': got['from'] % 1440, 'until': got['until'] % 1440}
+
+
+def set_night(**change) -> bool:
+    """Keep the choice and tell awm-night, which fades to it. False where the screen cannot do it."""
+    now = night() | change
+    set_pref('night', now)
+    return start_night()
+
+
+def start_night() -> bool:
+    now, wish = night(), awm_state() / 'night-light'
+    wish.parent.mkdir(parents=True, exist_ok=True)
+    fresh = wish.with_name('night-light.new')
+    fresh.write_text('%d %d %d %d\n' % (now['on'], now['kelvin'], *((0, 0) if now['always'] else (now['from'], now['until']))))
+    os.replace(fresh, wish)
+    if not now['on']:
+        return True
+    program, lock = root() / 'awm-night', runtime() / 'awm/night.lock'
+    if not is_session() or not os.access(program, os.X_OK):
+        return False
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    started = sp.Popen([str(program), str(wish), str(lock)], start_new_session=True, stdin=sp.DEVNULL,
+                               stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    try:
+        return started.wait(timeout=.4) == 0
+    except sp.TimeoutExpired:
+        return True
+
+
+def quiet() -> bool:
+    """Do not disturb: only urgent notifications show."""
+    return prefs().get('quiet') is True
 
 
 def bar_hidden() -> set:
