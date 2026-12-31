@@ -20,6 +20,11 @@ read -ra flags <<< "$(pkg-config --cflags --libs wayland-client cairo json-c)"
 cc "${tune[@]}" -Wall -fno-math-errno -I"$t" "$here/eye.c" "$t/layer.c" "$t/shell.c" "$t/viewporter.c" "${flags[@]}" -O3 -ffast-math -lm -o "$t/eye-render" &
 jobs=($!)
 cc "${tune[@]}" -Wall -fno-math-errno -fvisibility=hidden -shared -fPIC "$here/strip.c" "${flags[@]}" -lm -o "$t/bar-strip.so"
+wayland-scanner client-header "$here/gamma.xml" "$t/gamma.h"
+wayland-scanner private-code "$here/gamma.xml" "$t/gamma.c"
+read -ra wire <<< "$(pkg-config --cflags --libs wayland-client)"
+cc "${tune[@]}" -Wall -fno-math-errno -I"$t" "$here/night.c" "$t/gamma.c" "${wire[@]}" -lm -o "$t/awm-night" &
+jobs+=($!)
 session=$(pkg-config --variable=pkgdatadir wayland-protocols)/staging/ext-session-lock/ext-session-lock-v1.xml
 if [[ -f $session ]] && pkg-config --exists xkbcommon wayland-cursor &&
    printf '%s\n' '#include <security/pam_appl.h>' | cc -E - >/dev/null 2>&1; then
@@ -40,7 +45,7 @@ fi
 built=0
 for job in "${jobs[@]}"; do wait "$job" || built=1; done
 ((built == 0)) || exit 1
-for name in awm-lock awm-login; do
+for name in awm-lock awm-login awm-night; do
   if [[ -f $t/$name ]]; then
     chmod 755 "$t/$name"
     mv -f "$t/$name" "$root/$name"

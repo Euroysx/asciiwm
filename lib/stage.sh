@@ -14,7 +14,7 @@ if [[ -n ${3:-} ]]; then
   install -Dm644 "$3.LICENSE" "$dest/usr/share/doc/asciiwm/xwayland-satellite.LICENSE"
 fi
 bash "$here/lib/eye/build.sh" "$share/prebuilt"
-for f in eye-render bar-strip.so awm-lock awm-login; do
+for f in eye-render bar-strip.so awm-lock awm-login awm-night; do
   [[ -f $share/prebuilt/$f ]] || { echo "not built: $f" >&2; exit 1; }
 done
 chmod 755 "$share/lib/packaged.sh"

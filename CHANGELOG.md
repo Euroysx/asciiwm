@@ -3,6 +3,16 @@
 Unreleased
 ----------
 
+The bar has a living island. Change the volume or the brightness, with keys, the wheel or any app, and it opens over the middle of the bar, shows the new level and closes again. The next song and short messages show there too. Click it to open what it tells you about. Nothing on the bar moves. Turn it off with *Living island* in Settings → Bar. A bar at the left or right does not have it.
+
+A bell on the bar counts the notifications you missed. Click it to read them, open one or clear them. Right-click it for *Do not disturb*: then only urgent ones show, and the others wait behind the bell. The list stays in memory and is gone when you log out. `awm quiet on|off` does the same. This works when AsciiWm is the window manager.
+
+A running recording, focus timer or stopwatch counts on the bar.
+
+Night light makes the screen warmer in the evening and fades in and out. Turn it on in Settings → Control, or right-click the sun or moon on the bar. Choose how warm and between which hours. `awm night off` turns it off. It needs AsciiWm as the window manager.
+
+Find any setting by typing. Open Settings and start to type, or press Ctrl+F. Enter goes to the first match and marks it.
+
 The bar sings along. It shows the current line with the next one under it, and fills in the words as they are sung when the song has word timing. Long lines glide instead of being cut, and ♪ marks a break. Online lyrics now also find songs whose title says *feat.* or *Remastered*, and songs played on music sites in a browser. Online lyrics stay off until you choose **Local + online** in Settings → Bar → Music. `.lrc` files with word times work too.
 
 Put every tool on the bar where you want it. Open Settings → Bar → Arrange and drag a tool into any of the five groups, in any order. The bar changes as you drop it. You can also click a tool, then click a place or use the arrows. Drag it to *Not on the bar* to take it off, and back to add it again. *Original places* undoes it all.
