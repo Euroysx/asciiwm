@@ -575,6 +575,10 @@ class Bar:
         except OSError:
             return None
 
+    def touch_media(self, x):
+        ok, b = self.pulse.compute_bounds(self.media)
+        self.on_words = ok and self.pulse.get_mapped() and x >= b.get_x()
+
     def flip_awake(self):
         dd.keep_awake(not dd.awake_pid(), self.canvas_pid())
 
@@ -584,7 +588,11 @@ class Bar:
         media = line(6)
         media.append(self.media_ring)
         media.append(self.pulse)
-        self.media = button(media, '', lambda: self.play('play-pause'))
+        self.media = button(media, '', lambda: self.card('lyrics')() if self.on_words else self.play('play-pause'))
+        self.on_words = False
+        touch = Gtk.GestureClick(button=1, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        touch.connect('pressed', lambda _g, _n, x, _y: self.touch_media(x))
+        self.media.add_controller(touch)
         on_press(self.media, 3, lambda *_: self.play('next'))
         on_press(self.media, 2, lambda *_: self.card('media')())
         motion = Gtk.EventControllerMotion()
