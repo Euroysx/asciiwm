@@ -263,11 +263,18 @@ Tours follow the [van Wijk and Nuij](https://doi.org/10.1109/INFVIS.2003.1249004
 
 The [guide](docs/GUIDE.md) covers every tool, what each one reads, and what it never touches.
 
-### Island, bell and night light
+### A bar that tells you things
 
-Change the volume or brightness and the bar opens an island over its middle for a moment. The next song and short messages show there too, and a click opens them. The bell keeps the notifications you missed; right-click it for *Do not disturb*. Both have a switch in Settings → Bar. Night light is in Settings → Control: choose the warmth and the hours, or right-click the sun or moon on the bar. Messages, the bell and night light need AsciiWm as the window manager.
+![The middle of the bar opens for the volume, a message, a program that uses the microphone, a USB drive and the end of a focus timer, while a cat runs beside it](docs/media/island.webp)
 
-The bar also shows a program that uses your microphone or camera, USB drives to open or eject, and a cat that runs with your processor. *Claude limits* and *Eye breaks* are off until you turn them on in Settings → Bar. *Claude limits* asks Anthropic every 5 minutes with the login of Claude Code, which it only reads.
+- **Island.** Change the volume or brightness and the bar opens over its middle for a moment. The next song and short messages show there too. Click one to open it.
+- **Bell.** It counts the notifications you missed. Click to read them, right-click for *Do not disturb*.
+- **Who is listening.** A red microphone or camera shows while a program uses it, and names the program.
+- **USB drives.** Click to open, right-click to eject.
+- **Night light.** Warmer colours in the evening, at the hours you choose: Settings → Control, or right-click the sun or moon.
+- **A cat.** It runs as fast as your processor works, and sleeps when there is nothing to do.
+
+*Claude limits* and *Eye breaks* are off until you turn them on in Settings → Bar. *Claude limits* asks Anthropic every 5 minutes with the login of Claude Code, which it only reads. Every part can be moved or taken off. Messages, the bell and night light need AsciiWm as the window manager.
 
 ### Music and lyrics
 
