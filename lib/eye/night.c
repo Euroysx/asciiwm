@@ -79,6 +79,7 @@ static void failed(void *data, struct zwlr_gamma_control_v1 *control) {
     struct screen *s = data;
     zwlr_gamma_control_v1_destroy(control);
     s->control = NULL;
+    s->size = 0;
     refused = true;
 }
 static const struct zwlr_gamma_control_v1_listener controls = {sized, failed};
@@ -134,6 +135,17 @@ static bool wish(const char *path, int *kelvin, int *from, int *until) {
     return whole && on;
 }
 
+static void zone(void) {
+    static bool ours;
+    if (getenv("TZ") && !ours)
+        return;
+    ours = true;
+    setenv("TZ", ":/etc/localtime", 1);
+    tzset();
+    unsetenv("TZ");
+    tzset();
+}
+
 static double seconds(void) {
     struct timespec t;
     clock_gettime(CLOCK_BOOTTIME, &t);
@@ -181,9 +193,16 @@ int main(int argc, char **argv) {
     bool on = wish(argv[1], &kelvin, &from, &until);
     float pace = 1.2f, shown = -1, begun = warmth, goal = warmth;
     double start = seconds();
+    time_t looked = 0;
     while (!stopped) {
         time_t clock = time(NULL);
         struct tm at;
+        if (clock / 60 != looked / 60) {
+            looked = clock;
+            zone();
+            for (struct screen *s = screens; s; s = s->next)
+                take(s);
+        }
         localtime_r(&clock, &at);
         int minute = at.tm_hour * 60 + at.tm_min;
         bool dark = from == until || (from < until ? minute >= from && minute < until : minute >= from || minute < until);

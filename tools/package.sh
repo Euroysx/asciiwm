@@ -80,14 +80,14 @@ if [[ $(lib/deps.sh command) == apt-get* ]]; then
 else
   lib/stage.sh ~/dest ~/cache/out/asciiwm
 fi
-strip ~/dest/usr/lib/asciiwm/prebuilt/{asciiwm,eye-render,awm-lock,awm-login,bar-strip.so}
+strip ~/dest/usr/lib/asciiwm/prebuilt/{asciiwm,eye-render,awm-lock,awm-login,awm-night,bar-strip.so}
 JOB
 chmod 644 $work/job.sh
 su -s /bin/bash you -c "env -i HOME=$work USER=you PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 ${AWM_BUILD_JOBS:+AWM_BUILD_JOBS=$AWM_BUILD_JOBS} bash $work/job.sh"
 dest=$work/dest
 chown -R root:root $dest
 chmod -R u=rwX,go=rX $dest
-programs=("$dest"/usr/lib/asciiwm/prebuilt/{asciiwm,eye-render,awm-lock,awm-login,bar-strip.so})
+programs=("$dest"/usr/lib/asciiwm/prebuilt/{asciiwm,eye-render,awm-lock,awm-login,awm-night,bar-strip.so})
 docs(){
   install -Dm644 -t "$dest$1" "$src/README.md" "$src/CHANGELOG.md" "$src/docs/GUIDE.md" "$src/NOTICE" "$src/LICENSE"
 }

@@ -35,7 +35,7 @@ def _tell(s):
     if flag.exists():
         names = flag.read_text().split()
         flag.unlink()
-        s.plugged(names, names)
+        s.plugged(names, [object()])
     out, i = os.environ['SPOTS'], s.island
     Path(out + '.new').write_text(json.dumps(dict(
         open=bool(i and i.get_visible()), what=i and i.now and {k: v for k, v in i.now.items() if k != 'action'}, unread=s.bell_ring.text.get_text() if s.bell_ring.text.get_visible() else '',
@@ -145,7 +145,7 @@ def main():
                     shot('inbox', 1080)
                     until(lambda: shown()['unread'] == '', 'seen', 5)
 
-                    call = lambda method, *a: s.run('gdbus', 'call', '-a', bus['DBUS_SESSION_BUS_ADDRESS'], '-d', 'org.freedesktop.Notifications', '-o',
+                    call = lambda method, *a: s.run('gdbus', 'call', '-a', bus['DBUS_SESSION_BUS_ADDRESS'], '-d', 'io.github.euroysx.AsciiWm.Notices', '-o',
                                                     '/org/freedesktop/Notifications', '-m', 'io.github.euroysx.AsciiWm.Notices.' + method, *a)
                     call('Quiet', 'true')
                     until(lambda: shown()['quiet'], 'do not disturb', 3)
@@ -153,10 +153,31 @@ def main():
                     time.sleep(1)
                     assert not shown()['open'] and 'awm-notices' not in s.state()['layers'], 'quiet means quiet'
                     assert b'hello?' in call('List')
-                    note('-u', 'critical', '-a', 'System', 'Battery nearly empty', 'Plug in the charger')
+                    urgent = sp.run(['notify-send', '-p', '-u', 'critical', '-a', 'System', 'Battery nearly empty', 'Plug in the charger'],
+                                    env=dict(s.env, **bus), check=True, timeout=5, capture_output=True, text=True).stdout.strip()
                     until(lambda: 'awm-notices' in s.state()['layers'], 'an urgent one still shows', 5)
                     shot('quiet', 260)
+                    note('-r', urgent, '-a', 'System', 'Charging')
+                    until(lambda: 'awm-notices' not in s.state()['layers'], 'the urgent one goes when it is no longer true', 5)
                     call('Quiet', 'false')
+                    until(lambda: not shown()['quiet'], 'quiet ends', 3)
+                    seen = sp.run(['gdbus', 'call', '-a', bus['DBUS_SESSION_BUS_ADDRESS'], '-d', 'org.freedesktop.Notifications', '-o',
+                                   '/org/freedesktop/Notifications', '-m', 'io.github.euroysx.AsciiWm.Notices.List'], env=s.env, capture_output=True)
+                    assert seen.returncode, 'an app that may only notify can read everything'
+
+                    note('-a', 'Discord', 'Mia', 'first')
+                    until(lambda: (shown()['what'] or {}).get('detail') == 'first', 'the first of two', 4)
+                    note('-a', 'Discord', 'Mia', 'second')
+                    until(lambda: 'awm-notices' in s.state()['layers'], 'the second gets a card, so both can be read', 5)
+                    assert shown()['what']['detail'] == 'first', shown()['what']
+                    until(lambda: 'awm-notices' not in s.state()['layers'] and not shown()['open'], 'both gone', 14)
+                    s.msg('action', 'exec', 'foot --fullscreen sleep 7')
+                    until(lambda: s.state()['fullscreen'], 'an app fills the screen', 8)
+                    time.sleep(.5)
+                    note('-a', 'Discord', 'Mia', 'over a film')
+                    until(lambda: 'awm-notices' in s.state()['layers'], 'a card over the app that fills the screen', 5)
+                    assert not shown()['open']
+                    until(lambda: not s.state()['fullscreen'] and 'awm-notices' not in s.state()['layers'], 'back to the desktop', 16)
 
                     until(lambda: 'claude' in shown()['shown'], 'the Claude limits', 5)
                     until(lambda: not shown()['open'], 'closed', 9)
