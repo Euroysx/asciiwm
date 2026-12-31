@@ -360,7 +360,7 @@ esac"""}.items():
                 until(lambda: 'awm-settings' not in state()['layers'], 'settings closes')
                 print(f'Bar: up in {took:.1f}s, centred, scroll zoom, radar flight, map and settings clicks OK')
 
-                def islands(count=5):
+                def sections():
                     row = grab()
                     on = [row[i:i+4] != empty[i:i+4] for i in range(0, len(row), 4)]
                     edges = [i for i in range(1, len(on)) if on[i] != on[i-1]]
@@ -370,8 +370,12 @@ esac"""}.items():
                             runs[-1][1] = z
                         else:
                             runs.append([a, z])
-                    assert len(runs) == count, (f'expected {count} islands', runs)
                     return runs
+
+                def islands(count=5):
+                    seen = [sections()]
+                    until(lambda: len(seen[-1]) == count or time.sleep(.3) or seen.append(sections()), f'{count} islands, not {seen[-1]}', 12)
+                    return seen[-1]
 
                 def clear_view():
                     msg('zoom', '1')
