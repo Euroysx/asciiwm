@@ -13,11 +13,12 @@ from gi.repository import Gio, GLib, Gtk, Pango, PangoCairo
 import awmlib as dl
 import bar_skin as skin
 import desktop_data as dd
+import senses
 from kit import cairo_rgba, rounded_rect
 
 WIDE, LEAST, METER = 470, 230, 318
 OPEN, CLOSE = .20, .17
-STAY = {'meter': 1.5, 'song': 3.2, 'notice': 6.0, 'timer': 4.0}
+STAY = {'meter': 1.5, 'song': 3.2, 'notice': 6.0, 'timer': 4.0, 'eyes': 20.0}
 NOISE = '#%&8@x+=:7$*'
 PLAIN = 0x250
 
@@ -209,8 +210,8 @@ class Island(Gtk.DrawingArea):
 
 class Ears:
     """Hears the volume, the microphone and the brightness change, whoever changed them. Costs nothing in between."""
-    def __init__(self, heard, screens=Path('/sys/class/backlight')):
-        self.heard, self.screens = heard, screens
+    def __init__(self, heard, recorded=None, screens=Path('/sys/class/backlight')):
+        self.heard, self.recorded, self.screens = heard, recorded, screens
         self.stopped, self.process = False, None
         self.known, self.files = {}, []
 
@@ -237,6 +238,10 @@ class Ears:
         for name, target in (('speaker', dd.SINK), ('mic', dd.MIC)):
             GLib.idle_add(self.compare, name, dd.audio(target))
 
+    def recording(self):
+        if self.recorded:
+            GLib.idle_add(self.recorded, senses.listeners())
+
     def listen(self):
         import os
         while not self.stopped:
@@ -246,7 +251,10 @@ class Ears:
                                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             except OSError:
                 return
+            self.recording()
             for line in self.process.stdout:
+                if ' source-output #' in line:
+                    self.recording()
                 if "'change' on s" in line and (' sink #' in line or ' source #' in line or ' server' in line):
                     self.sound()
             self.process.wait()

@@ -22,11 +22,20 @@ case $1 in
 esac
 """
 PACTL = """#!/bin/bash
-[[ $1 == subscribe ]] || exit 1
-exec tail -n0 -f "$SPY/events" | while read -r _; do echo "Event 'change' on sink #7"; done
+case "$*" in
+  "-f json list source-outputs") cat "$SPY/listeners";;
+  "-f json list sources") echo '[{"index": 1, "name": "mic"}]';;
+  subscribe) exec tail -n0 -f "$SPY/events" | while read -r w; do if [[ $w == mic ]]; then echo "Event 'new' on source-output #9"; else echo "Event 'change' on sink #7"; fi; done;;
+  *) exit 1;;
+esac
 """
 PROBE = """
 def _tell(s):
+    flag = Path(os.environ['SPY'], 'stick')
+    if flag.exists():
+        names = flag.read_text().split()
+        flag.unlink()
+        s.plugged(names, names)
     out, i = os.environ['SPOTS'], s.island
     Path(out + '.new').write_text(json.dumps(dict(
         open=bool(i and i.get_visible()), what=i and i.now and {k: v for k, v in i.now.items() if k != 'action'}, unread=s.bell_ring.text.get_text() if s.bell_ring.text.get_visible() else '',
@@ -59,10 +68,13 @@ def main():
         (spy/'speaker').write_text('Volume: 0.40')
         (spy/'mic').write_text('Volume: 0.60')
         (spy/'events').touch()
+        (spy/'listeners').write_text('[]')
         s.env |= dict(PATH=f'{spy}:/usr/bin:/bin', SPY=str(spy))
         state = s.home/'.local/state/awm'
         state.mkdir(parents=True, exist_ok=True)
-        (state/'panel.json').write_text(json.dumps(more))
+        (state/'panel.json').write_text(json.dumps({'claude_meter': True} | more))
+        (state/'claude.json').write_text(json.dumps(dict(time=time.time(), wait=time.time() + 9000, limits=[
+            ['Session', 20, time.time() + 9000], ['Week', 47, time.time() + 400000]])))
         spots = s.tmp/'spots.json'
         shown = lambda: json.loads(spots.read_text())
 
@@ -146,6 +158,28 @@ def main():
                     shot('quiet', 260)
                     call('Quiet', 'false')
 
+                    until(lambda: 'claude' in shown()['shown'], 'the Claude limits', 5)
+                    until(lambda: not shown()['open'], 'closed', 9)
+                    (spy/'listeners').write_text('[{"source": 1, "properties": {"application.name": "Discord"}}]')
+                    with (spy/'events').open('a') as f:
+                        f.write('mic\n')
+                    until(lambda: 'privacy' in shown()['shown'], 'someone listens', 4)
+                    time.sleep(.8)
+                    shot('privacy')
+                    (spy/'listeners').write_text('[]')
+                    with (spy/'events').open('a') as f:
+                        f.write('mic\n')
+                    until(lambda: 'privacy' not in shown()['shown'], 'nobody listens', 4)
+                    (spy/'stick').write_text('KINGSTON')
+                    until(lambda: 'usb' in shown()['shown'], 'a stick', 4)
+                    time.sleep(.8)
+                    shot('usb')
+                    s.msg('action', 'exec', f'env AWM_ROOT={s.root} {s.root}/awmw open claude')
+                    until(lambda: any(w['app_id'] == 'awm-claude' for w in s.state()['windows']), 'the Claude card', 12)
+                    until(lambda: not shown()['open'], 'closed again', 9)
+                    time.sleep(1)
+                    shot('claude', 1080)
+
                     now = time.clock_gettime(time.CLOCK_BOOTTIME)
                     (s.rt/'awm').mkdir(exist_ok=True)
                     (s.rt/'awm/focus.json').write_text(json.dumps(dict(pid=1, mode='work', ends=now + 9)))
@@ -161,7 +195,7 @@ def main():
             print(*[t for t in text.split("\n") if "portal" not in t and "INFO" not in t and "pipewire" not in t][-70:], sep="\n")
             print(spots.read_text() if spots.exists() else 'no bar')
             raise
-    print('Island: volume, mute, messages, the bell, do not disturb and the timer OK')
+    print('Island: volume, mute, messages, the bell, do not disturb, the timer, Claude, the microphone and a USB drive OK')
 
 
 if __name__ == '__main__':
