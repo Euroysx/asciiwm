@@ -4,9 +4,12 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 import urllib.error
+from http.client import IncompleteRead
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT/'lib'), str(ROOT/'lib/widgets')]
@@ -80,6 +83,40 @@ class Claude(unittest.TestCase):
         senses.dl.write_json(senses.claude_file(), {'limits': [['Session', 80, NOW - 1], ['Week', 50, NOW + 9], 'junk']})
         self.assertEqual(senses.claude_known(NOW)['limits'], [['Session', 0., 0], ['Week', 50, NOW + 9]])
 
+    def test_a_broken_answer_or_file_or_clock_does_not_end_it(self):
+        def cut(_token):
+            raise IncompleteRead(b'{')
+        senses.claude_ask(NOW, cut)
+        self.assertEqual(senses.claude_known(NOW)['problem'], 'offline')
+        senses.claude_file().write_text('[1, 2]')
+        senses.claude_ask(NOW + 400, self.answer)
+        self.assertEqual(len(self.asked), 1)
+        senses.dl.write_json(senses.claude_file(), {'wait': NOW + 10 ** 9})
+        senses.claude_ask(NOW + 800, self.answer)
+        self.assertEqual(len(self.asked), 2)
+
+    def test_the_login_does_not_follow_a_redirect(self):
+        got = []
+
+        class Server(BaseHTTPRequestHandler):
+            def do_GET(self):
+                got.append(self.path)
+                self.send_response(302 if self.path == '/first' else 200)
+                self.send_header('Location', '/second')
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+        server = HTTPServer(('127.0.0.1', 0), Server)
+        self.addCleanup(server.server_close)
+        thread = threading.Thread(target=server.handle_request, daemon=True)
+        thread.start()
+        with self.assertRaises(urllib.error.HTTPError) as seen:
+            senses.claude_fetch('secret-token', f'http://127.0.0.1:{server.server_port}/first')
+        seen.exception.close()
+        thread.join(5)
+        self.assertEqual(got, ['/first'])
+
 
 class Spies(unittest.TestCase):
     def test_only_real_listeners(self):
@@ -121,6 +158,17 @@ class Eyes(unittest.TestCase):
             eyes.look(start + 9000)
             self.assertEqual(told, [1])
 
+    def test_the_users_own_idle_rules_stay_out(self):
+        with mock.patch.object(senses.shutil, 'which', lambda _n: '/bin/x'), mock.patch.object(senses.subprocess, 'Popen') as popen:
+            popen.return_value.stdout = []
+            popen.return_value.poll.return_value = None
+            eyes = senses.Eyes(lambda: None)
+            eyes.follow(20)
+            self.assertEqual(popen.call_args.args[0][:3], ['swayidle', '-C', '/dev/null'])
+            eyes.stop()
+            popen.return_value.terminate.assert_called_once()
+            popen.return_value.wait.assert_called_once()
+
 
 @unittest.skipUnless(cat, 'needs GTK')
 class Bar(unittest.TestCase):
@@ -135,18 +183,25 @@ class Bar(unittest.TestCase):
         def volume(name, out):
             drive = mock.Mock(**{'is_removable.return_value': out, 'can_eject.return_value': out, 'can_stop.return_value': False})
             return mock.Mock(**{'get_name.return_value': name, 'get_drive.return_value': drive})
-        monitor, seen, gone = mock.Mock(), [], []
-        monitor.get_volumes.return_value = [volume('Disk', False)]
+        monitor, seen, gone, backup = mock.Mock(), [], [], volume('BACKUP', True)
+        monitor.get_volumes.return_value = [volume('Disk', False), backup]
         d = drives.Drives(lambda names, fresh: seen.append((names, fresh)), lambda *a: gone.append(a), monitor)
         d.look()
-        stick = volume('STICK', True)
-        monitor.get_volumes.return_value.append(stick)
-        d.look()
-        self.assertEqual(seen, [([], []), (['STICK'], ['STICK'])])
-        d.eject()
+        stick, twin = volume('STICK', True), volume('STICK', True)
+        for new in (stick, twin):
+            monitor.get_volumes.return_value.append(new)
+            d.look()
+        self.assertEqual(seen, [(['BACKUP'], []), (['STICK', 'BACKUP'], [stick]), (['STICK', 'STICK', 'BACKUP'], [twin])])
+        with mock.patch.object(drives.Gtk, 'MountOperation'):
+            d.eject(stick)
         call = stick.get_drive().eject_with_operation
         call.call_args.args[3](stick.get_drive(), None)
         self.assertEqual(gone, [('STICK', True)])
+        for other in (backup, twin):
+            other.get_drive().eject_with_operation.assert_not_called()
+        with mock.patch.object(drives.Gtk, 'MountOperation'):
+            d.eject()
+        twin.get_drive().eject_with_operation.assert_called_once()
 
 
 if __name__ == '__main__':

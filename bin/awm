@@ -783,7 +783,7 @@ def cmd_quiet(argv):
     if what != 'status':
         on = not dl.quiet() if what == 'toggle' else what == 'on'
         dl.set_pref('quiet', on)
-        run('gdbus', 'call', '--session', '-d', 'org.freedesktop.Notifications', '-o', '/org/freedesktop/Notifications', '-m',
+        run('gdbus', 'call', '--session', '-d', 'io.github.euroysx.AsciiWm.Notices', '-o', '/org/freedesktop/Notifications', '-m',
             'io.github.euroysx.AsciiWm.Notices.Quiet', str(on).lower(), check=False)
     print('do not disturb:', 'on' if dl.quiet() else 'off')
     return 0

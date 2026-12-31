@@ -1,5 +1,6 @@
 """What the bar notices by itself: the Claude plan, who listens or watches, drives that come and go, and tired eyes."""
 from datetime import datetime
+import http.client
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ import urllib.request
 import awmlib as dl
 
 USAGE = 'https://api.anthropic.com/api/oauth/usage'
-EVERY = 300
+EVERY, LONGEST = 300, 21600
 NAMES = {'session': 'Session', 'weekly_all': 'Week'}
 
 
@@ -62,8 +63,10 @@ def claude_known(now=None):
 def claude_ask(now=None, fetch=None):
     """One question to Anthropic with the login Claude Code keeps. It is only read: renewing it could log Claude out."""
     now = now or time.time()
-    kept = dl.read_json(claude_file(), {}) or {}
-    if now < kept.get('wait', 0):
+    kept = dl.read_json(claude_file(), {})
+    kept = kept if isinstance(kept, dict) else {}
+    wait = kept.get('wait')
+    if isinstance(wait, (int, float)) and now < wait <= now + LONGEST + 5:
         return
     kept['wait'] = now + EVERY - 10
     try:
@@ -77,16 +80,22 @@ def claude_ask(now=None, fetch=None):
         kept['problem'] = 'login' if exc.code in (401, 403) else 'busy'
         later = exc.headers.get('retry-after', '') if exc.headers else ''
         if later.isdecimal():
-            kept['wait'] = now + max(EVERY, min(21600, int(later) + 5))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            kept['wait'] = now + max(EVERY, min(LONGEST, int(later[:9]) + 5))
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError):
         kept['problem'] = 'offline' if claude_login().is_file() else 'login'
     dl.write_json(claude_file(), kept)
 
 
-def claude_fetch(token):
-    ask = urllib.request.Request(USAGE, headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json',
+class Stay(urllib.request.HTTPRedirectHandler):
+    """The login goes to Anthropic and nowhere else, whatever the answer says."""
+    def redirect_request(self, *_):
+        return None
+
+
+def claude_fetch(token, url=USAGE):
+    ask = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json',
                                                  'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': 'claude-code/2.1.0'})
-    with urllib.request.urlopen(ask, timeout=15) as reply:
+    with urllib.request.build_opener(Stay).open(ask, timeout=15) as reply:
         return json.loads(reply.read(1 << 20))
 
 
@@ -134,6 +143,17 @@ def watchers(devices=Path('/sys/class/video4linux'), proc=Path('/proc')):
     return sorted(names)
 
 
+def end(process):
+    """Stop a helper and collect it, so no zombie is left when the bar starts itself again."""
+    if process and process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
 class Eyes:
     """Every so many minutes at the PC, a word to look away. Time without mouse and keys counts as a rest."""
     REST = 180
@@ -146,11 +166,11 @@ class Eyes:
         if every == self.every:
             return
         self.every, self.since, self.away = every, time.monotonic(), False
-        if self.process and self.process.poll() is None:
-            self.process.terminate()
+        end(self.process)
         self.process = None
         if every and shutil.which('swayidle'):
-            self.process = subprocess.Popen(['swayidle', '-w', 'timeout', str(self.REST), 'echo away', 'resume', 'echo back'], text=True, bufsize=1,
+            self.process = subprocess.Popen(['swayidle', '-C', '/dev/null', '-w', 'timeout', str(self.REST), 'echo away', 'resume', 'echo back'],
+                                            text=True, bufsize=1,
                                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             threading.Thread(target=self.listen, args=(self.process,), daemon=True).start()
 
