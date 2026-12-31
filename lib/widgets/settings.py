@@ -899,6 +899,7 @@ class Settings:
                         'Only urgent notifications show. The others wait behind the bell'),
             self.switch('claude-meter', 'Claude limits', lambda on: dl.set_pref('claude_meter', on),
                         'How much of your Claude plan is used. Asks Anthropic every 5 minutes with the login of Claude Code')])
+        self.controls['quiet'].get_parent().set_visible(dl.is_session())
         self.section('Eye breaks')
         self.even([self.button(f'eyes-{n}', f'{n} min' if n else 'Off', lambda n=n: self.do(lambda: dl.set_pref('eye_breaks', n)),
                                tip=f'After {n} minutes at the PC, a word to look far away for 20 seconds' if n else 'No eye breaks')

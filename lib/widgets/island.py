@@ -262,8 +262,7 @@ class Ears:
 
     def stop(self):
         self.stopped = True
-        if self.process and self.process.poll() is None:
-            self.process.terminate()
+        senses.end(self.process)
 
 
 def timers(now=None, runtime=None, state=None):

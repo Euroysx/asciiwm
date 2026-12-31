@@ -419,6 +419,7 @@ class Bar:
         if self.island:
             stack.add_overlay(self.island)
         self.running, self.beat, self.song = None, 0, None
+        self.alone, self.eyes_on, self.active, self.ears, self.eyes = True, '', OUTPUT, None, None
         self.restyle()
         self.units = {}
         for build in (self.middle, self.connections, self.toolbox, self.left, self.right):
@@ -499,7 +500,7 @@ class Bar:
         self.backlight = None
         self.day()
         tint.changed(self.day)
-        on_press(self.kit['theme'], 3, lambda *_: run(AWM, 'night', 'toggle'))
+        on_press(self.kit['theme'], 3, lambda *_: dl.is_session() and run(AWM, 'night', 'toggle'))
         on_press(self.kit['snip'], 3, lambda *_: run(AWM, 'shot', '--copy'))
         return self.kit
 
@@ -606,12 +607,20 @@ class Bar:
         return bool(now)
 
     def tell(self, kind, *what, **more):
-        if self.island and dl.island() and self.in_use():
+        """True when the island could show it."""
+        shown = bool(self.island and dl.island() and self.in_use() and self.eyes_on is not None)
+        if shown:
             self.island.say(kind, *what, **more)
+        return shown
 
     def in_use(self):
-        outputs = [o for o in self.st.get('outputs', []) if o.get('name')]
-        return len(outputs) < 2 or any(o.get('active') and o['name'] == OUTPUT for o in outputs)
+        """Is this the bar of the screen in use? With one screen it always is."""
+        return self.alone or self.active == OUTPUT
+
+    def insist(self, kind, glyph, title, detail='', **more):
+        """What must not get lost: a notification when there is no island, or an app covers it."""
+        if not self.tell(kind, glyph, title, detail, **more):
+            run('notify-send', '-a', 'AsciiWm', '--', str(title), str(detail))
 
     def heard(self, name, level, muted):
         glyph = {'speaker': 'volume_off' if muted else 'volume_down' if level < 40 else 'volume_up',
@@ -650,23 +659,28 @@ class Bar:
         self.want(usb=names)
         if names:
             self.usb.set_tooltip_text(lang.own(', '.join(names) + '\n' + lang.t('Click to open · right-click to eject')))
-        for name in fresh[:1]:
-            self.tell('timer', 'usb', name, lang.t('Click to open'), action=lambda left: self.drives.open() if left else self.drives.eject())
+        for volume in fresh[:1]:
+            self.tell('timer', 'usb', names[0], lang.t('Click to open'),
+                      action=lambda left: self.drives.open(volume) if left else self.drives.eject(volume))
         self.fit()
 
     def unplugged(self, name, done):
-        self.tell('timer', 'check_circle' if done else 'usb', name, lang.t('Safe to unplug' if done else 'Still in use, try again'), warn=not done)
+        self.insist('timer', 'check_circle' if done else 'usb', name,
+                    lang.t('Safe to unplug' if done else 'Still in use, try again'), warn=not done)
 
     def rest_eyes(self):
-        GLib.idle_add(lambda: self.tell('eyes', 'visibility', lang.t('Rest your eyes'), lang.t('Look far away for 20 seconds'),
-                                        action=lambda _left: None) and False)
+        GLib.idle_add(lambda: self.insist('eyes', 'visibility', lang.t('Rest your eyes'), lang.t('Look far away for 20 seconds'),
+                                          action=lambda _left: None) and False)
 
     def claude_poll(self):
         while True:
             on = dl.claude_meter() and 'claude' not in self.hidden
-            if on and not SECONDARY:
-                senses.claude_ask()
-            GLib.idle_add(self.claude_show, senses.claude_known() if on else {})
+            try:
+                if on and not SECONDARY:
+                    senses.claude_ask()
+                GLib.idle_add(self.claude_show, senses.claude_known() if on else {})
+            except Exception as exc:
+                print('Claude limits:', type(exc).__name__, file=sys.stderr)
             self.claude_wake.wait(60)
             self.claude_wake.clear()
 
@@ -684,9 +698,10 @@ class Bar:
                 lines.append(f'{lang.t(name)} {used:.0f}%' + (f' · {lang.t("starts over")} {at}' if again > now else ''))
             self.claude.set_tooltip_text(lang.own('Claude\n' + '\n'.join(lines)))
             step = next((s for s in (100, 90, 75) if most >= s), 0)
-            if self.claude_step is not None and step > self.claude_step:
+            if self.claude_step is not None and step > self.claude_step and self.in_use():
                 name = max(limits, key=lambda row: row[1])[0]
-                self.tell('timer', 'spark', f'Claude · {most:.0f}%', lang.t(name), warn=step >= 90, action=lambda _left: self.card('claude')())
+                self.insist('timer', 'spark', f'Claude · {most:.0f}%', lang.t(name), warn=step >= 90,
+                            action=lambda _left: self.card('claude')())
             self.claude_step = step
         self.fit()
         return False
@@ -993,6 +1008,10 @@ class Bar:
         return False
 
     def show(self, st):
+        if st is not self.st:
+            outputs = [o for o in st.get('outputs') or [] if o.get('name')]
+            self.alone, self.eyes_on = len(outputs) < 2, dl.eyes_on(st)
+            self.active = next((o['name'] for o in outputs if o.get('active')), OUTPUT)
         st = dl.monitor_view(st, OUTPUT)
         self.st = st
         self.windows = sorted((w for w in st.get('windows', []) if not w.get('is_widget') and w.get('size')
@@ -1225,7 +1244,8 @@ class Bar:
                 light = dd.backlight()
             self.wake.clear()
             GLib.idle_add(lambda seen: self.spied(camera=seen), senses.watchers())
-            self.eyes.look()
+            if self.eyes:
+                self.eyes.look()
             GLib.idle_add(self.system, dd.cpu_times(), dd.memory(), dd.battery(), dd.audio(dd.SINK),
                           dd.audio(dd.MIC), light, dd.recording(), (RUNTIME / ZEN_MARK).exists(),
                           None if 'gpu' in self.hidden else card.look(time.monotonic()))
@@ -1319,8 +1339,9 @@ class Bar:
         for name in list(self.bars):
             self.stop_bar(name)
         self.pulse.stop()
-        self.ears.stop()
-        self.eyes.stop()
+        for helper in (self.ears, self.eyes):
+            if helper:
+                helper.stop()
 
     def refresh_bars(self):
         live = connected()
@@ -1365,7 +1386,8 @@ class Bar:
             self.link_wake.set()
 
         self.pulse.configure()
-        self.eyes.follow(0 if SECONDARY else dl.eye_breaks())
+        if self.eyes:
+            self.eyes.follow(0 if SECONDARY else dl.eye_breaks())
         self.claude_wake.set()
 
     @staticmethod
@@ -1483,9 +1505,9 @@ class Bar:
         self.ears.start()
         self.eyes = senses.Eyes(self.rest_eyes)
         self.eyes.follow(0 if SECONDARY else dl.eye_breaks())
-        self.drives = Drives(self.plugged, self.unplugged)
+        self.drives = Drives(self.plugged, self.unplugged, env=CHILD_ENV)
         self.drives.look()
-        self.line = bell.Line(self.rang, None if TALL else self.came)
+        self.line = bell.Line(self.rang, None if TALL else self.came, OUTPUT or 'screen')
         if not SECONDARY and any((ROOT / f).is_file() for f in ('.config-pending', '.file-icons-pending')):
             start(sys.executable, ROOT / 'widgets/icon_offer.py', 'gui')
         if not SECONDARY:

@@ -90,6 +90,13 @@ class Night(unittest.TestCase):
         self.assertTrue(dl.set_night(on=False))
         self.assertEqual(self.wish()[0], '0')
 
+    def test_the_screen_in_use(self):
+        two = [dict(name='A', active=False), dict(name='B', active=True)]
+        self.assertEqual(dl.eyes_on(dict(outputs=two)), 'B')
+        self.assertEqual(dl.eyes_on(dict(outputs=two, fullscreen=[dict(output='A')])), 'B')
+        self.assertIsNone(dl.eyes_on(dict(outputs=two, fullscreen=[dict(output='B')])))
+        self.assertEqual(dl.eyes_on(None), '')
+
     def test_damaged_choices(self):
         for wrong in (None, 5, {'on': 'yes', 'kelvin': '9', 'from': True}, []):
             dl.set_pref('night', wrong)
