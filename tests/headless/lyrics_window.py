@@ -10,8 +10,11 @@ import time
 
 import cairo
 
-from check import HERE, child, until, verify_peer
+from check import HERE, REPO, child, until, verify_peer
 from rig import Stage, quiet_config
+
+sys.path.insert(0, str(REPO/'lib'))
+import awmlib as dl  # noqa: E402
 
 SIZE = 1440, 944
 
@@ -40,7 +43,8 @@ def _spots():
     ok, b = g.compute_bounds(s.card.win)
     out = os.environ['WORDS']
     Path(out + '.n').write_text(json.dumps(dict(now=g.now, clock=s.tracker.lyric_time(), rows=[r.line for r in g.rows], ticks=g.count,
-        shown=g.shown, stage=[b.get_x(), b.get_y(), b.get_width(), b.get_height()], accent=g.accent, ready=sorted(g.sprites),
+        shown=g.shown, stage=[b.get_x(), b.get_y(), b.get_width(), b.get_height()], accent=g.accent, ready=len(g.sprites),
+        style=g.name, pick=(lambda b: [b.get_x(), b.get_y(), b.get_width(), b.get_height()])(s.worn.compute_bounds(s.card.win)[1]),
         page=s.pages.get_visible_child_name(), size=[s.card.win.get_width(), s.card.win.get_height()])))
     os.replace(out + '.n', out)
     return True
@@ -171,6 +175,14 @@ def main():
                         drag(f'click:{round(ox + sx + sw*.3)},{round(oy + sy + (top + bottom)/2)}')
                         until(lambda: seen()['now'] == target, 'a click on a line jumps there', 8)
                         shoot('jumped')
+                        px, py, pw, ph = seen()['pick']
+                        for name in [*list(dl.LYRIC_STYLES)[1:], 'blocks']:
+                            drag(f'click:{round(ox + px + pw/2)},{round(oy + py + ph/2)}')
+                            until(lambda: seen()['style'] == name, f'the style {name}', 5)
+                            time.sleep(.7)
+                            assert seen()['shown'], name
+                            shoot('style-' + name)
+                        until(lambda: json.loads((state/'panel.json').read_text()).get('pulse_style') == 'blocks', 'the style is kept', 5)
                         drag(f'click:{round(left + x + w/2)},{round(8 + y + h/2)}')
                         until(lambda: not window(), 'a second click closes it', 10)
         except Exception:
@@ -181,7 +193,7 @@ def main():
             raise
         said = (state/'widgets/lyrics.log').read_text()
         assert 'Traceback' not in said and 'CRITICAL' not in said, said[-3000:]
-    print('Lyrics window: opens from the bar, sings, jumps to a clicked line and closes OK')
+    print('Lyrics window: opens from the bar, sings, jumps to a clicked line, changes its style and closes OK')
 
 
 def tool(s):

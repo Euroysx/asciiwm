@@ -1,5 +1,4 @@
 #!/usr/bin/python3
-from collections import namedtuple
 import colorsys
 import io
 import math
@@ -21,11 +20,12 @@ import lang  # noqa: E402
 import tint  # noqa: E402
 from desktop_data import playback  # noqa: E402
 from pulse_pcm import PCM  # noqa: E402
-from pulse_track import EMPTY, LEAD, SHORT_GAP, Tracker, sung  # noqa: E402
+from pulse_track import Tracker  # noqa: E402
+from lyric_styles import STYLES  # noqa: E402
+from verses import DOTS, Sprite, blank_context, clamp, composed, ease, grain, reach, row_at, rows_of  # noqa: E402
 
 ACCENT, INK, DIM = '#86e0d1', '#edf2ff', '#93a2bd'
-DOTS = '● ● ●'
-INTRO, SCRAPS, HOLD = 3500, 5, 3.0
+HOLD = 3.0
 ENTER, LEAVE = .62, .5
 COVER = 8 * 1024 * 1024
 CSS = """
@@ -36,60 +36,11 @@ CSS = """
 .card button.key { min-width: 30px; padding: 1px 4px; font-weight: 700; }
 """
 
-Row = namedtuple('Row', 'line start end words')
-Lane = namedtuple('Lane', 'first last left right top bottom rtl')
-
-
-def grain(size):
-    ch = max(4, size / 13)
-    return ch * .62, ch
-
-
-def clamp(v, low=0., high=1.):
-    return max(low, min(high, v))
-
-
-def ease(v):
-    return 1 - (1 - clamp(v)) ** 3
 
 
 def stamp(seconds):
     minutes, seconds = divmod(max(0, int(seconds or 0)), 60)
     return f'{minutes}:{seconds:02d}'
-
-
-def rows_of(lyrics):
-    if not lyrics.times:
-        return [Row(line.strip(), None, None, ()) for line in lyrics.plain.splitlines()]
-    found = []
-    for i, start in enumerate(lyrics.times):
-        end = lyrics.times[i+1] if i + 1 < len(lyrics.times) else None
-        if lyrics.lines[i] or end is not None and end - start >= SHORT_GAP:
-            found.append(Row(lyrics.lines[i], start, end, lyrics.words[i] if lyrics.words else ()))
-    if found and found[0].line and found[0].start > INTRO:
-        found.insert(0, Row('', 0, found[0].start, ()))
-    return found
-
-
-def row_at(rows, now):
-    at = None
-    if now is not None:
-        for i, r in enumerate(rows):
-            if r.start is None or r.start > now + LEAD:
-                break
-            at = i
-    return at
-
-
-def reach(r, now, reduced=False):
-    if now is None:
-        return 0.
-    if not r.line:
-        return len(DOTS) * clamp((now - r.start) / max(1, r.end - r.start))
-    if r.words:
-        at = sung(r.words, now)
-        return float(next((n for _, n in r.words if n >= at), at)) if reduced else at
-    return len(r.line) * (1. if reduced else ease((now + LEAD - r.start) / 520))
 
 
 def accent_of(pixels, stride, wide, high, channels):
@@ -157,180 +108,6 @@ def record():
     return s
 
 
-def composed(cr, text, size, wide, face='DejaVu Sans Bold', gap=0):
-    layout = PangoCairo.create_layout(cr)
-    font = Pango.FontDescription.from_string(face)
-    font.set_absolute_size(size * Pango.SCALE)
-    layout.set_font_description(font)
-    layout.set_width(int(max(40, wide) * Pango.SCALE))
-    layout.set_wrap(Pango.WrapMode.WORD_CHAR)
-    layout.set_spacing(round(gap * Pango.SCALE))
-    layout.set_text(text, -1)
-    return layout
-
-
-def balanced(layout, wide):
-    many = layout.get_line_count()
-    if many < 2 or any(layout.get_line_readonly(n).get_resolved_direction() == Pango.Direction.RTL for n in range(many)):
-        return layout
-    low, high = wide / many * .7, wide
-    while high - low > 6:
-        middle = (low + high) / 2
-        layout.set_width(int(middle * Pango.SCALE))
-        if layout.get_line_count() > many or layout.get_pixel_size()[0] > middle + 1:
-            low = middle
-        else:
-            high = middle
-    layout.set_width(int(high * Pango.SCALE))
-    return layout
-
-
-def blank_context():
-    cr = cairo.Context(cairo.ImageSurface(cairo.FORMAT_A8, 1, 1))
-    options = cairo.FontOptions()
-    options.set_hint_style(cairo.HINT_STYLE_NONE)
-    options.set_hint_metrics(cairo.HINT_METRICS_OFF)
-    cr.set_font_options(options)
-    return cr
-
-
-class Sprite:
-    def __init__(self, text, size, wide, scale, look, ascii=True, scraps=True):
-        self.cw, self.ch = grain(size) if ascii else (1, 1)
-        self.scale = scale
-        back = chars.DEPTH if ascii else 0
-        room = wide - back * self.cw - 2
-        layout = balanced(composed(blank_context(), text, size, room, gap=size * .12), room)
-        self.lanes, self.at = self.measure(layout, text)
-        high = layout.get_pixel_size()[1]
-        self.wide = wide
-        self.high = high + (back + 1) // 2 * self.ch + 2
-        self.pad = back * self.cw
-        self.drop = (back + 1) // 2 * self.ch
-        cold, hot, flash, up = look
-        if ascii:
-            cells = self.cells(layout, room, high)
-            self.cold, self.hot, self.flash = (self.paint(cells, c, up) for c in (cold, hot, flash))
-            self.scraps = []
-            if scraps:
-                piles = [{} for _ in range(SCRAPS)]
-                for at, cell in cells.items():
-                    piles[random.Random(at[0] * 991 + at[1] * 13).randrange(SCRAPS)][at] = cell
-                self.scraps = [(self.paint(p, cold, up), self.paint(p, hot, up)) for p in piles]
-        else:
-            self.cold, self.hot, self.flash = (self.plain(layout, c) for c in (cold, hot, flash))
-            self.scraps = [(self.cold, self.hot)] if scraps else []
-
-    @staticmethod
-    def measure(layout, text):
-        offsets = [0]
-        for ch in text:
-            offsets.append(offsets[-1] + len(ch.encode()))
-        index = {b: n for n, b in enumerate(offsets)}
-        lanes, places, walk = [], [0.] * (len(text) + 1), layout.get_iter()
-        while True:
-            line, (_ink, box) = walk.get_line_readonly(), walk.get_line_extents()
-            first, last = index[line.start_index], index[line.start_index + line.length]
-            rtl = line.get_resolved_direction() == Pango.Direction.RTL
-            left = box.x / Pango.SCALE
-            for n in range(first, last + 1):
-                places[n] = left + line.index_to_x(offsets[n], False) / Pango.SCALE
-            lanes.append([first, last, left, left + box.width / Pango.SCALE, box.y / Pango.SCALE,
-                          (box.y + box.height) / Pango.SCALE, rtl, places[first:last + 1]])
-            if not walk.next_line():
-                break
-        return [Lane(*lane[:7]) for lane in lanes], [lane[7] for lane in lanes]
-
-    def cells(self, layout, wide, high):
-        cols, rows = math.ceil(wide / self.cw) + 1, math.ceil(high / self.ch) + 1
-        img = cairo.ImageSurface(cairo.FORMAT_A8, cols, rows)
-        cr = cairo.Context(img)
-        cr.scale(1 / self.cw, 1 / self.ch)
-        PangoCairo.layout_path(cr, layout)
-        cr.fill()
-        img.flush()
-        data, stride = bytes(img.get_data()), img.get_stride()
-        cover = {(c, r): v for r in range(rows) for c, v in enumerate(data[r*stride:r*stride + cols]) if v > 96}
-        top = len(chars.RAMP) - 1
-        out = {(c, r): (min(top, v * len(chars.RAMP) // 255), 'face' if (c, r-1) in cover else 'roof')
-               for (c, r), v in cover.items()}
-        for d in range(1, chars.DEPTH + 1):
-            for c, r in cover:
-                if d == 1 and (c, r + 2) in cover and (c, r + 1) not in cover:
-                    continue
-                out.setdefault((c + d, r + (d + 1) // 2), (top + (1 if d < chars.DEPTH else 2), 'wall'))
-        return out
-
-    def surface(self):
-        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, math.ceil(self.wide * self.scale), math.ceil(self.high * self.scale))
-        s.set_device_scale(self.scale, self.scale)
-        return s
-
-    def paint(self, cells, colour, up):
-        s = self.surface()
-        cr = cairo.Context(s)
-        cr.select_font_face(chars.FACE, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-        cr.set_font_size(self.ch * 1.06)
-        signs = [cr.get_scaled_font().text_to_glyphs(0, 0, ch, False)[0].index for ch in chars.RAMP + '/:']
-        shades = {'wall': (chars.mix(colour, (0, 0, 0) if sum(up) else (1, 1, 1), .52), .62), 'face': (colour, .5),
-                  'roof': (chars.mix(colour, up, .55), .5)}
-        for part, (tone, ground) in shades.items():
-            mine = [(c * self.cw, r * self.ch, n) for (c, r), (n, p) in cells.items() if p == part]
-            cr.set_source_rgba(*tone, ground)
-            for x, y, _n in mine:
-                cr.rectangle(x, y, self.cw + .4, self.ch + .4)
-            cr.fill()
-            cr.set_source_rgb(*tone)
-            cr.show_glyphs([cairo.Glyph(signs[n], x, y + self.ch * .82) for x, y, n in mine])
-        return s
-
-    def plain(self, layout, colour):
-        s = self.surface()
-        cr = cairo.Context(s)
-        cr.set_source_rgb(*colour)
-        PangoCairo.show_layout(cr, layout)
-        return s
-
-    def swept(self, at):
-        found = []
-        for lane, places in zip(self.lanes, self.at):
-            if at >= lane.last:
-                found.append((lane, lane.left - 2, lane.right + self.pad + 2, None))
-            elif at > lane.first:
-                n = int(at) - lane.first
-                x = places[n] + (places[n+1] - places[n]) * (at - int(at))
-                found.append((lane, x, lane.right + self.pad + 2, x) if lane.rtl else (lane, lane.left - 2, x, x))
-        return found
-
-    def fill(self, cr, x, y, at, alpha=1., soft=16):
-        edges = []
-        for lane, left, right, edge in self.swept(at):
-            top, high = y + lane.top, lane.bottom - lane.top + self.drop
-            cr.save()
-            if edge is None:
-                cr.rectangle(x + left, top, right - left, high)
-                cr.clip()
-                cr.set_source_surface(self.hot, x, y)
-                cr.paint_with_alpha(alpha)
-            else:
-                cr.rectangle(x + left - (soft if lane.rtl else 0), top, right - left + soft, high)
-                cr.clip()
-                fade = cairo.LinearGradient(x + edge - soft, 0, x + edge + soft, 0)
-                fade.add_color_stop_rgba(0, 0, 0, 0, 0 if lane.rtl else alpha)
-                fade.add_color_stop_rgba(1, 0, 0, 0, alpha if lane.rtl else 0)
-                cr.set_source_surface(self.hot, x, y)
-                cr.mask(fade)
-                middle = y + (lane.top + lane.bottom) / 2
-                glow = cairo.RadialGradient(x + edge, middle, 0, x + edge, middle, high * .8)
-                glow.add_color_stop_rgba(0, 0, 0, 0, .85 * alpha)
-                glow.add_color_stop_rgba(1, 0, 0, 0, 0)
-                cr.set_source_surface(self.flash, x, y)
-                cr.mask(glow)
-                edges.append((x + edge, top, lane.bottom - lane.top))
-            cr.restore()
-        return edges
-
-
 class Stage(Gtk.DrawingArea):
     def __init__(self, clock, jump):
         super().__init__(hexpand=True, vexpand=True)
@@ -340,9 +117,11 @@ class Stage(Gtk.DrawingArea):
         self.scroll = self.aim = 0.
         self.hover = self.ticking = None
         self.playing = self.reduced = self.stale = False
+        self.name, self.style, self.flow, self.era = 'blocks', None, 0., 0
         self.drawn = None
         self.accent = ACCENT
         self.sprites, self.wanted, self.heights, self.words = {}, set(), {}, {}
+        self.connect('notify::scale-factor', lambda *_: self.forget())
         self.shown, self.sparks, self.edge, self.spent = [], [], None, 0.
         self.bands, self.target, self.heard = [0.] * 64, (0.,) * 64, 0.
         self.lock = threading.Condition()
@@ -370,6 +149,9 @@ class Stage(Gtk.DrawingArea):
     def forget(self):
         with self.lock:
             self.queue.clear()
+        self.era += 1
+        if self.style:
+            self.style.reset()
         self.sprites.clear()
         self.wanted.clear()
         self.heights.clear()
@@ -382,6 +164,15 @@ class Stage(Gtk.DrawingArea):
         self.appeared = time.monotonic()
         self.sparks.clear()
         self.forget()
+
+    def wear(self, name):
+        if name != self.name:
+            self.name = name
+            self.style = STYLES[name](self) if name in STYLES else None
+            self.appeared = time.monotonic()
+            self.scroll = self.aim = 0.
+            self.sparks.clear()
+            self.forget()
 
     def dye(self, accent):
         if accent != self.accent:
@@ -408,7 +199,7 @@ class Stage(Gtk.DrawingArea):
             size = self.sizes()[0 if big else 1]
             wide = self.get_width() - 2 * self.margin()
             if big:
-                back = chars.DEPTH if ASCII else 0
+                back = chars.DEPTH if ASCII and self.name != 'clean' else 0
                 cw, ch = grain(size)
                 got = composed(blank_context(), self.text(i), size, wide - back * cw - 2, gap=size * .12)
                 self.heights[key] = got.get_pixel_size()[1] + (back + 1) // 2 * ch + size * .5
@@ -421,18 +212,21 @@ class Stage(Gtk.DrawingArea):
             text = self.rows[i].line or ('♪' if self.rows[i].start is not None else ' ')
             self.words[i] = composed(blank_context(), text, self.sizes()[1],
                                      self.get_width() - 2 * self.margin() - 52, 'DejaVu Sans Mono Bold')
+            if self.style and self.style.centre:
+                self.words[i].set_alignment(Pango.Alignment.CENTER)
         return self.words[i]
 
     def sprite(self, i):
         if i is None or not 0 <= i < len(self.rows):
             return None
-        got = self.sprites.get(i)
-        if not got and i not in self.wanted:
-            self.wanted.add(i)
-            job = (i, self.text(i), self.sizes()[0], self.get_width() - 2 * self.margin(),
-                   max(1, self.get_scale_factor()), self.look())
+        return self.want(('base', i), None, self.text(i), self.sizes()[0], self.get_width() - 2 * self.margin())
+
+    def want(self, key, kind, text, size, wide):
+        got = self.sprites.get(key)
+        if not got and key not in self.wanted:
+            self.wanted.add(key)
             with self.lock:
-                self.queue.append(job)
+                self.queue.append((self.era, key, kind, text, size, wide, max(1, self.get_scale_factor()), self.look()))
                 self.lock.notify()
         return got
 
@@ -443,17 +237,18 @@ class Stage(Gtk.DrawingArea):
                     self.lock.wait()
                 if self.done:
                     return
-                i, text, size, wide, scale, look = self.queue.pop(0)
-            made = Sprite(text, size, wide, scale, look, ASCII, not self.reduced)
-            GLib.idle_add(self.made, i, (size, wide, scale, look), made)
+                era, key, kind, text, size, wide, scale, look = self.queue.pop(0)
+            if kind:
+                made = kind(text, size, wide, scale, look, True, False)
+            else:
+                made = Sprite(text, size, wide, scale, look, ASCII and self.name != 'clean', not self.reduced)
+            GLib.idle_add(self.made, era, key, made)
 
-    def made(self, i, key, sprite):
-        if i in self.wanted and key == (self.sizes()[0], self.get_width() - 2 * self.margin(),
-                                        max(1, self.get_scale_factor()), self.look()) \
-                and i < len(self.rows):
-            self.sprites[i] = sprite
-            self.wanted.discard(i)
-            for old in [k for k in self.sprites if self.now is not None and k not in (self.was, *range(self.now - 1, self.now + 4))]:
+    def made(self, era, key, sprite):
+        if era == self.era:
+            self.sprites[key] = sprite
+            self.wanted.discard(key)
+            for old in list(self.sprites)[:-(self.style.keep if self.style else 7)]:
                 del self.sprites[old]
             self.animate()
         return False
@@ -493,8 +288,8 @@ class Stage(Gtk.DrawingArea):
             self.was, self.now = self.now if near else None, at
             self.changed = time.monotonic()
             self.edge = None
-        for i in (at, None if at is None else at + 1, 0 if at is None else at + 2):
-            if self.rows and self.rows[0].start is not None:
+        if self.rows[0].start is not None and not (self.style and self.style.suits()):
+            for i in (at, None if at is None else at + 1, 0 if at is None else at + 2):
                 self.sprite(i)
         return now
 
@@ -506,12 +301,14 @@ class Stage(Gtk.DrawingArea):
 
     def tick(self, _w, clock):
         now = time.monotonic()
-        fast = now - self.changed < 1 or abs(self.aim - self.scroll) > .5 or now - self.appeared < 1
+        fast = now - self.changed < (1.6 if self.name == 'flap' else 1) or abs(self.aim - self.scroll) > .5 or now - self.appeared < 1
         gap = now - self.last if self.last else .016
         if not fast and gap < 1 / 42:
             return True
         self.last = now
         dt = min(.06, gap)
+        if self.playing and not self.reduced:
+            self.flow += dt
         if self.scroll and now - self.touched > HOLD and self.rows and self.rows[0].start is not None:
             self.aim = 0.
         self.scroll = self.aim if self.reduced else self.scroll + (self.aim - self.scroll) * (1 - math.exp(-dt * 12))
@@ -526,7 +323,8 @@ class Stage(Gtk.DrawingArea):
             self.bands = [0.] * 64
         at = row_at(self.rows, self.clock())
         drawn = at, None if at is None else round(reach(self.rows[at], self.clock(), self.reduced) * 6)
-        if fast or loud or self.sparks or self.scroll or self.stale or drawn != self.drawn:
+        steady = self.style and self.style.steady and self.playing and not self.reduced
+        if fast or loud or steady or self.sparks or self.scroll or self.stale or drawn != self.drawn:
             self.stale, self.drawn = False, drawn
             self.queue_draw()
         if not (fast or loud or self.sparks or self.playing or self.scroll):
@@ -537,12 +335,18 @@ class Stage(Gtk.DrawingArea):
     def draw(self, _a, cr, w, h):
         cr.set_source_rgba(*chars.tone('#141b2a'), .9)
         cr.paint()
-        self.floor(cr, w, h)
+        style = self.style if self.rows and self.rows[0].start is not None and not (self.scroll or self.aim) else None
+        if not style or style.floor:
+            self.floor(cr, w, h)
         self.shown = []
         if not self.rows:
             return
         now, clock = self.follow(), time.monotonic()
         since = clock - self.changed
+        if style and style.suits():
+            style.draw(cr, w, h, now, clock, clamp(since / ENTER) if not self.reduced else 1.,
+                       clamp(since / LEAVE) if not self.reduced else 1., 1. if self.reduced else ease((clock - self.appeared) / .7))
+            return
         come = 1. if self.reduced else clamp(since / ENTER)
         go = 1. if self.reduced else clamp(since / LEAVE)
         slide = ease(come)
@@ -589,7 +393,7 @@ class Stage(Gtk.DrawingArea):
             over = self.under(self.hover)
         for i, y, bottom in self.shown:
             s = share(i)
-            ready = self.sprites.get(i)
+            ready = self.sprites.get(('base', i))
             if s < 1 or not ready:
                 self.line(cr, i, y, bottom, w, h, anchor, (1 - min(1, s * 2.2) if ready else 1) * fresh, over == i)
             if ready and i == self.now:
@@ -598,7 +402,7 @@ class Stage(Gtk.DrawingArea):
                 self.leave(cr, ready, self.margin(), y, go)
         self.sprinkle(cr, clock)
 
-    def line(self, cr, i, y, bottom, w, h, anchor, alpha, over):
+    def line(self, cr, i, y, bottom, w, h, anchor, alpha, over, centre=False):
         layout, r = self.small(i), self.rows[i]
         size = self.sizes()[1]
         middle = (y + bottom) / 2
@@ -608,10 +412,10 @@ class Stage(Gtk.DrawingArea):
         alpha *= edge * (.95 if over else (.16 + .62 * near) * (.62 if past else 1))
         if alpha <= .01:
             return
-        wide, high = layout.get_pixel_size()
+        high = layout.get_pixel_size()[1]
         top = middle - high / 2
         cr.set_source_rgba(*chars.tone(self.accent if over and r.start is not None else INK), alpha)
-        cr.move_to(self.margin(), top)
+        cr.move_to((w - layout.get_width() / Pango.SCALE) / 2 if centre else self.margin(), top)
         PangoCairo.show_layout(cr, layout)
         if over and r.start is not None:
             cr.select_font_face(chars.FACE, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
@@ -775,6 +579,22 @@ class Song:
         self.stage = Stage(lambda: self.tracker.lyric_time(), self.jump)
         self.tracker = Tracker(self.show)
 
+        pick = row(2)
+        pick.set_direction(Gtk.TextDirection.LTR)
+        self.saving = None
+        self.worn = Gtk.Button(label='Blocks', tooltip_text='Next lyric style', focusable=False)
+        self.worn.set_size_request(118, -1)
+        self.worn.connect('clicked', lambda *_: self.restyle(1))
+        for sign, step in (('<', -1), ('>', 1)):
+            b = Gtk.Button(label=lang.own(sign), css_classes=['ghost'], focusable=False,
+                           tooltip_text='Previous lyric style' if step < 0 else 'Next lyric style')
+            b.get_child().set_direction(Gtk.TextDirection.LTR)
+            b.connect('clicked', lambda _b, n=step: self.restyle(n))
+            pick.append(b)
+            if step < 0:
+                pick.append(self.worn)
+        self.card.action(pick)
+
         body = row(20)
         body.set_vexpand(True)
         body.append(self.side())
@@ -879,10 +699,12 @@ class Song:
 
     def configure(self):
         p = dl.pulse_prefs()
-        if p == self.prefs:
+        if p == self.prefs or self.saving:
             return
         old, self.prefs = self.prefs, p
         self.stage.reduced = p['pulse_reduce']
+        self.stage.wear(p['pulse_style'])
+        self.worn.set_label(dl.LYRIC_STYLES[p['pulse_style']])
         offset = p['pulse_offset']
         self.offset.set_text(lang.own(f'{offset:+d} ms' if offset else '0 ms'))
         self.less.set_sensitive(offset > -dl.PULSE_LIMIT)
@@ -896,6 +718,19 @@ class Song:
     def listen(self):
         self.levels.set_listening(bool(self.lib) and self.status == 'Playing' and self.prefs['pulse_spectrum']
                                   and not self.prefs['pulse_reduce'])
+
+    def restyle(self, step):
+        names = list(dl.LYRIC_STYLES)
+        name = names[(names.index(self.stage.name) + step) % len(names)]
+        self.saving = name
+        self.stage.wear(name)
+        self.worn.set_label(dl.LYRIC_STYLES[name])
+
+        def saved(_):
+            if self.saving == name:
+                self.saving = None
+                self.configure()
+        task(lambda: dl.set_pref('pulse_style', name), saved)
 
     def adjust(self, step):
         value = max(-dl.PULSE_LIMIT, min(dl.PULSE_LIMIT, self.prefs['pulse_offset'] + step))
@@ -920,6 +755,8 @@ class Song:
             return False
         if key == Gdk.KEY_Escape:
             self.card.win.close()
+        elif key in (Gdk.KEY_s, Gdk.KEY_S):
+            self.restyle(-1 if key == Gdk.KEY_S else 1)
         elif key == Gdk.KEY_space:
             self.control('play-pause')
         elif key in (Gdk.KEY_Left, Gdk.KEY_Right):

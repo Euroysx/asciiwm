@@ -71,6 +71,9 @@ import desktop_data as dd  # noqa: E402
 import gadgets  # noqa: E402
 import bell  # noqa: E402
 import island as live  # noqa: E402
+import senses  # noqa: E402
+from cat import Cat  # noqa: E402
+from drives import Drives  # noqa: E402
 import bar_date  # noqa: E402
 from pulse_view import Pulse  # noqa: E402
 import app_icons  # noqa: E402
@@ -108,8 +111,8 @@ MOST_ICONS = 40
 ZEN_MARK = 'awm-zen.json'
 CAN_UPDATE = bool(shutil.which('checkupdates'))
 # On a narrow screen the first of these go first. 'wide date' is the date in characters: after it comes the plain one.
-DROP_ORDER = ('title', 'speed', 'ocr', 'colors', 'calc', 'theme', 'brightness', 'compact media', 'notes', 'zen', 'weather', 'stats',
-              'gpu', 'mic', 'background', 'updates', 'mini media', 'clipboard', 'wide date', 'media', 'date', 'radar', 'record', 'awake', 'bluetooth',
+DROP_ORDER = ('title', 'speed', 'cat', 'ocr', 'colors', 'calc', 'theme', 'brightness', 'compact media', 'notes', 'zen', 'weather', 'stats',
+              'claude', 'gpu', 'mic', 'background', 'updates', 'mini media', 'clipboard', 'wide date', 'media', 'date', 'radar', 'record', 'awake', 'bluetooth',
               'picker', 'bell')
 WIDE_PARTS = {'zoom', 'radar', 'title', 'apps'}
 LAST_RESORT = ('battery', 'volume', 'wifi', 'snip')
@@ -429,9 +432,10 @@ class Bar:
                       'stats': self.stats, 'gpu': self.gpu, 'speed': self.speed, 'volume': self.volume, 'battery': self.battery,
                       'weather': self.weather, 'wifi': self.wifi, 'bluetooth': self.bluetooth, 'awake': self.awake,
                       'updates': self.updates, 'background': self.swatch, 'date': self.date, 'mic': self.mic,
-                      'brightness': self.light, 'power': self.power, 'bell': self.bell, 'timer': self.timer, **self.kit}
+                      'brightness': self.light, 'power': self.power, 'bell': self.bell, 'timer': self.timer, 'privacy': self.privacy, 'usb': self.usb,
+                      'claude': self.claude, 'cat': self.cat, **self.kit}
         self.parts['tray'] = self.tray.box
-        self.want(power=True, **dict.fromkeys(self.kit, True))
+        self.want(power=True, cat=True, **dict.fromkeys(self.kit, True))
         self.dress()
 
     def corner(self):
@@ -550,7 +554,11 @@ class Bar:
         timer.append(self.timer_text)
         self.timer = button(timer, '', self.timer_click)
         self.timer.set_visible(False)
-        return {'timer': self.timer, 'title': self.focus_button, 'apps': self.icon_row}
+        self.privacy_glyph = skin.symbol(self.symbols, 'mic')
+        self.privacy = button(self.privacy_glyph, '', self.card('mixer'), 'hot')
+        self.privacy.set_visible(False)
+        self.spies = {'mic': [], 'camera': []}
+        return {'privacy': self.privacy, 'timer': self.timer, 'title': self.focus_button, 'apps': self.icon_row}
 
     def timer_click(self):
         name = self.running and self.running[0]
@@ -619,6 +627,70 @@ class Bar:
                           action=lambda left: self.card('media')() if left else self.play('next'))
             self.song = song
 
+    def spied(self, **now):
+        """Someone started or stopped listening or watching."""
+        old, self.spies = self.spies, {**self.spies, **now}
+        if old == self.spies:
+            return False
+        lines = []
+        for kind, words in (('camera', 'Camera in use'), ('mic', 'Microphone in use')):
+            names = ', '.join(filter(None, self.spies[kind]))
+            if self.spies[kind]:
+                lines.append(lang.t(words) + (f' · {names}' if names else ''))
+            if set(self.spies[kind]) - set(old[kind]):
+                self.tell('timer', 'videocam' if kind == 'camera' else 'mic', lang.t(words), names, warn=True)
+        if lines:
+            self.privacy_glyph.set_text('videocam' if self.spies['camera'] else 'mic')
+            self.privacy.set_tooltip_text(lang.own('\n'.join(lines)))
+        self.want(privacy=lines)
+        self.fit()
+        return False
+
+    def plugged(self, names, fresh):
+        self.want(usb=names)
+        if names:
+            self.usb.set_tooltip_text(lang.own(', '.join(names) + '\n' + lang.t('Click to open · right-click to eject')))
+        for name in fresh[:1]:
+            self.tell('timer', 'usb', name, lang.t('Click to open'), action=lambda left: self.drives.open() if left else self.drives.eject())
+        self.fit()
+
+    def unplugged(self, name, done):
+        self.tell('timer', 'check_circle' if done else 'usb', name, lang.t('Safe to unplug' if done else 'Still in use, try again'), warn=not done)
+
+    def rest_eyes(self):
+        GLib.idle_add(lambda: self.tell('eyes', 'visibility', lang.t('Rest your eyes'), lang.t('Look far away for 20 seconds'),
+                                        action=lambda _left: None) and False)
+
+    def claude_poll(self):
+        while True:
+            on = dl.claude_meter() and 'claude' not in self.hidden
+            if on and not SECONDARY:
+                senses.claude_ask()
+            GLib.idle_add(self.claude_show, senses.claude_known() if on else {})
+            self.claude_wake.wait(60)
+            self.claude_wake.clear()
+
+    def claude_show(self, known):
+        limits = known.get('limits') or []
+        self.want(claude=limits)
+        if limits:
+            most = max(used for _, used, _ in limits)
+            self.claude_ring.number(str(min(99, round(limits[0][1]))))
+            self.claude_ring.update(limits[0][1] / 100, most >= 90)
+            now, lines = time.time(), []
+            for name, used, again in limits:
+                when = time.localtime(again)
+                at = dl.clock_text(when) if again - now < 86400 else f'{when.tm_mday}/{when.tm_mon} {dl.clock_text(when)}'
+                lines.append(f'{lang.t(name)} {used:.0f}%' + (f' · {lang.t("starts over")} {at}' if again > now else ''))
+            self.claude.set_tooltip_text(lang.own('Claude\n' + '\n'.join(lines)))
+            step = next((s for s in (100, 90, 75) if most >= s), 0)
+            if self.claude_step is not None and step > self.claude_step:
+                name = max(limits, key=lambda row: row[1])[0]
+                self.tell('timer', 'spark', f'Claude · {most:.0f}%', lang.t(name), warn=step >= 90, action=lambda _left: self.card('claude')())
+            self.claude_step = step
+        self.fit()
+        return False
+
     def came(self, key, app, title, body):
         def answer(left):
             if left:
@@ -664,11 +736,13 @@ class Bar:
         self.bell_ring, self.hush = Ring(self, 'notifications', 'NEWS'), False
         self.bell = button(self.bell_ring, '', toggle('inbox'))
         on_press(self.bell, 3, lambda *_: self.line.ask('Quiet', not self.hush))
+        self.usb = button(skin.symbol(self.symbols, 'usb'), '', lambda: self.drives.open())
+        on_press(self.usb, 3, lambda *_: self.drives.eject())
         self.cards.update(inbox=self.bell, weather=self.weather, network=self.speed, wifi=self.wifi, bluetooth=self.bluetooth,
                           updates=self.updates)
         self.tray = tray.Tray(self, line(1), SIDE)
         units = {'tray': self.tray.box, 'weather': self.weather, 'speed': self.speed, 'wifi': self.wifi,
-                 'bluetooth': self.bluetooth, 'awake': self.awake, 'updates': self.updates, 'bell': self.bell}
+                 'bluetooth': self.bluetooth, 'awake': self.awake, 'updates': self.updates, 'usb': self.usb, 'bell': self.bell}
         for w in units.values():
             w.set_visible(False)
         return units
@@ -712,6 +786,11 @@ class Bar:
         stats.append(self.cpu_ring)
         stats.append(self.ram_ring)
         self.stats = button(stats, '', lambda: run(AWMW, 'toggle', 'sysmon'))
+        self.claude_ring, self.claude_step, self.claude_wake = Ring(self, 'spark', 'CLAUDE'), None, threading.Event()
+        self.claude = button(self.claude_ring, '', self.card('claude'))
+        self.claude.set_visible(False)
+        self.running_cat = Cat(self, 1.3 if TALL else 1.55)
+        self.cat = button(self.running_cat, '', lambda: run(AWMW, 'toggle', 'sysmon'))
         self.gpu_ring = Ring(self, 'developer_board', 'GPU')
         self.gpu = button(self.gpu_ring, '', self.card('thermal'))
         self.gpu.set_visible(False)
@@ -744,8 +823,8 @@ class Bar:
         day = button(clock, 'Calendar', self.card('calendar'))
         gear = button(gear, 'Settings', self.card('settings'))
         self.cards.update(sysmon=self.stats, quick=self.light, thermal=self.battery, power=self.power,
-                          calendar=day, settings=gear)
-        return {'media': self.media, 'stats': self.stats, 'gpu': self.gpu, 'volume': self.volume, 'mic': self.mic,
+                          claude=self.claude, calendar=day, settings=gear)
+        return {'media': self.media, 'claude': self.claude, 'cat': self.cat, 'stats': self.stats, 'gpu': self.gpu, 'volume': self.volume, 'mic': self.mic,
                 'brightness': self.light, 'battery': self.battery, 'background': self.swatch, 'clock': day,
                 'settings': gear, 'power': self.power}
 
@@ -1153,6 +1232,8 @@ class Bar:
             if turn % 2 == 0 or self.wake.is_set():
                 light = dd.backlight()
             self.wake.clear()
+            GLib.idle_add(lambda seen: self.spied(camera=seen), senses.watchers())
+            self.eyes.look()
             GLib.idle_add(self.system, dd.cpu_times(), dd.memory(), dd.battery(), dd.audio(dd.SINK),
                           dd.audio(dd.MIC), light, dd.recording(), (RUNTIME / ZEN_MARK).exists(),
                           None if 'gpu' in self.hidden else card.look(time.monotonic()))
@@ -1181,6 +1262,8 @@ class Bar:
         if self.cpu and cpu and cpu[1] > self.cpu[1]:
             busy = 1 - (cpu[0]-self.cpu[0]) / (cpu[1]-self.cpu[1])
             self.cpu_ring.update(busy, busy > .9)
+            self.running_cat.work(busy)
+            self.cat.set_tooltip_text(f'CPU {busy*100:.0f}%')
             self.stats.set_tooltip_text(f'CPU {busy*100:.0f}% · memory {(ram or 0)*100:.0f}%')
         self.cpu = cpu
         self.ram_ring.update(ram or 0, (ram or 0) > .9)
@@ -1245,6 +1328,7 @@ class Bar:
             self.stop_bar(name)
         self.pulse.stop()
         self.ears.stop()
+        self.eyes.stop()
 
     def refresh_bars(self):
         live = connected()
@@ -1289,6 +1373,8 @@ class Bar:
             self.link_wake.set()
 
         self.pulse.configure()
+        self.eyes.follow(0 if SECONDARY else dl.eye_breaks())
+        self.claude_wake.set()
 
     @staticmethod
     def news():
@@ -1401,8 +1487,12 @@ class Bar:
         self.tick()
         self.win.present()
         self.pulse.start()
-        self.ears = live.Ears(self.heard)
+        self.ears = live.Ears(self.heard, lambda names: self.spied(mic=names))
         self.ears.start()
+        self.eyes = senses.Eyes(self.rest_eyes)
+        self.eyes.follow(0 if SECONDARY else dl.eye_breaks())
+        self.drives = Drives(self.plugged, self.unplugged)
+        self.drives.look()
         self.line = bell.Line(self.rang, None if TALL else self.came)
         if not SECONDARY and any((ROOT / f).is_file() for f in ('.config-pending', '.file-icons-pending')):
             start(sys.executable, ROOT / 'widgets/icon_offer.py', 'gui')
@@ -1413,7 +1503,7 @@ class Bar:
             start('/usr/bin/python3', ROOT / 'widgets/apps.py')
         self.prefs_file = Gio.File.new_for_path(str(dl.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.prefs_file.connect('changed', self.prefs_changed)
-        tasks = (self.follow, self.poll, self.link_poll)
+        tasks = (self.follow, self.poll, self.link_poll, self.claude_poll)
         for work in tasks if SECONDARY else tasks + (self.remember, self.outside):
             threading.Thread(target=work, daemon=True).start()
         self.loop.run()

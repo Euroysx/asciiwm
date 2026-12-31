@@ -3,6 +3,8 @@
 Unreleased
 ----------
 
+Nine styles for the lyrics window: Blocks, Clean, One word, Terminal, Wave, Neon, Rain, Space crawl and Flip board. Switch with `<` and `>` at the top of the window, press S, or choose one in Settings → Bar → Music. Turn on *Reduce motion* there to keep them still.
+
 Click the lyrics on the bar to open them in their own window. The current line is written in big letters made of characters that fill in as it is sung, take the colours of the cover and fall apart when the line is over. Click any line to jump there, or scroll to read ahead. Space plays and pauses, the arrow keys skip, and Esc closes. The button beside the lyrics on the bar still plays and pauses.
 
 The bar has a living island. Change the volume or the brightness, with keys, the wheel or any app, and it opens over the middle of the bar, shows the new level and closes again. The next song and short messages show there too. Click it to open what it tells you about. Nothing on the bar moves. Turn it off with *Living island* in Settings → Bar. A bar at the left or right does not have it.
@@ -10,6 +12,16 @@ The bar has a living island. Change the volume or the brightness, with keys, the
 A bell on the bar counts the notifications you missed. Click it to read them, open one or clear them. Right-click it for *Do not disturb*: then only urgent ones show, and the others wait behind the bell. The list stays in memory and is gone when you log out. `awm quiet on|off` does the same. This works when AsciiWm is the window manager.
 
 A running recording, focus timer or stopwatch counts on the bar.
+
+A red microphone or camera appears on the bar while a program listens or watches, and the hint names it.
+
+Plug in a USB drive and it shows on the bar. Click it to open the drive, right-click it to eject.
+
+A small cat lives on the bar. It runs faster when the PC works harder and sleeps when there is nothing to do.
+
+See how much of your Claude plan is used, and when it starts over. Turn on *Claude limits* in Settings → Bar. It needs Claude Code and asks Anthropic every 5 minutes with the login Claude Code keeps on this PC. The login is only read. The bar tells you at 75, 90 and 100%.
+
+*Eye breaks* in Settings → Bar reminds you to look far away for 20 seconds, every 20 to 60 minutes at the PC. It is off until you choose a time.
 
 Night light makes the screen warmer in the evening and fades in and out. Turn it on in Settings → Control, or right-click the sun or moon on the bar. Choose how warm and between which hours. `awm night off` turns it off. It needs AsciiWm as the window manager.
 

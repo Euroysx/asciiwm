@@ -89,8 +89,10 @@ MEANS = {'dark': 'light mode', 'theme': 'light mode', 'wallpaper': 'background',
          'osd': 'island', 'popup': 'island', 'dnd': 'do not disturb', 'notification': 'do not disturb', 'silent': 'do not disturb', 'mute': 'volume',
          'suspend': 'sleep', 'charger': 'battery', 'wifi': 'wi-fi', 'time': 'clock', 'animation': 'motion', 'speed': 'flight', 'round': 'corners',
          'song': 'music', 'screen lock': 'sleep screen', 'password': 'ask for password', 'glass': 'see-through', 'monitor': 'brightness'}
+EYE_BREAKS = (0, 20, 30, 45, 60)
 PULSE = {'pulse_mode': {'subtle': 'Subtle', 'full': 'Full motion'},
-         'pulse_lyrics': {'off': 'Off', 'local': 'Local', 'online': 'Local + online'}}
+         'pulse_lyrics': {'off': 'Off', 'local': 'Local', 'online': 'Local + online'},
+         'pulse_style': dl.LYRIC_STYLES}
 
 
 def css(p, accent):
@@ -895,7 +897,13 @@ class Settings:
             self.switch('island', 'Living island', lambda on: dl.set_pref('island', on),
                         'Volume, brightness, the next song and short messages open in the middle of the bar for a moment'),
             self.switch('quiet', 'Do not disturb', lambda on: run(AWM, 'quiet', 'on' if on else 'off'),
-                        'Only urgent notifications show. The others wait behind the bell')])
+                        'Only urgent notifications show. The others wait behind the bell'),
+            self.switch('claude-meter', 'Claude limits', lambda on: dl.set_pref('claude_meter', on),
+                        'How much of your Claude plan is used. Asks Anthropic every 5 minutes with the login of Claude Code')])
+        self.section('Eye breaks')
+        self.even([self.button(f'eyes-{n}', f'{n} min' if n else 'Off', lambda n=n: self.do(lambda: dl.set_pref('eye_breaks', n)),
+                               tip=f'After {n} minutes at the PC, a word to look far away for 20 seconds' if n else 'No eye breaks')
+                   for n in EYE_BREAKS], len(EYE_BREAKS))
         self.output_controls('bar')
         self.section('Position', Gtk.Box(hexpand=True),
                      self.switch('ascii-icons', 'ASCII icons', lambda on: dl.set_pref('ascii_icons', on),
@@ -924,7 +932,7 @@ class Settings:
     def music(self):
         def choices(name):
             self.even([self.button(name + '-' + key, text, lambda k=key: self.do(lambda: dl.set_pref(name, k)))
-                       for key, text in PULSE[name].items()], len(PULSE[name]))
+                       for key, text in PULSE[name].items()], min(5, len(PULSE[name])))
 
         self.section(lang.own('Pulse'), Gtk.Box(hexpand=True),
                      self.button('music-words', 'Lyrics window', lambda: self.start(AWMW, 'toggle', 'lyrics')),
@@ -942,6 +950,8 @@ class Settings:
         self.body.append(label('Local uses a matching .lrc file next to the song. '
                                'Online sends artist, title, album and duration to LRCLIB.',
                                'dim', wrap=True, max_width_chars=48))
+        self.section('Lyrics window style')
+        choices('pulse_style')
         self.section('Lyric timing', Gtk.Box(hexpand=True),
                      self.button('reset-pulse', 'Reset', lambda: self.controls['pulse_offset'].set_value(0), cls='quiet'))
         hint = 'Positive values show lyrics earlier, negative values later.'
@@ -1375,6 +1385,10 @@ class Settings:
             dl.show_switch(self.controls['bar-ascii'], dl.bar_ascii())
             dl.show_switch(self.controls['island'], dl.island())
             dl.show_switch(self.controls['quiet'], dl.quiet())
+            dl.show_switch(self.controls['claude-meter'], dl.claude_meter())
+            for n in EYE_BREAKS:
+                b = self.controls[f'eyes-{n}']
+                (b.add_css_class if n == dl.eye_breaks() else b.remove_css_class)('lit')
             self.show_night()
             dl.show_switch(self.controls['ascii-icons'], dl.prefs().get('ascii_icons', True) is not False)
             dl.show_switch(self.controls['file-icons'], file_icons.enabled())

@@ -24,9 +24,9 @@ from pathlib import Path
 HOME = Path.home()
 UNIT = 'asciiwm.service'
 SCENE_VERSION = 1
-WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power', 'inbox')
+WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power', 'inbox', 'claude')
 WIDGET_SCRIPTS = {n: ('month.py' if n == 'calendar' else 'jump.py' if n == 'mission' else f'{n}.py') for n in WIDGET_NAMES}
-INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power', 'inbox')
+INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power', 'inbox', 'claude')
 CARDS = tuple(n for n in INTERACTIVE if n not in ('focus', 'notes', 'todo'))
 
 WIDGET_SIZES = {
@@ -52,7 +52,7 @@ WIDGET_SIZES = {
     'procs': (392, 440), 'layouts': (360, 420), 'watch': (600, 400),
     'colors': (340, 372), 'updates': (408, 440),
     'wifi': (372, 440), 'bluetooth': (352, 372), 'weather': (352, 356), 'risk': (352, 440),
-    'power': (300, 292), 'inbox': (384, 480),
+    'power': (300, 292), 'inbox': (384, 480), 'claude': (340, 300),
 }
 
 
@@ -965,10 +965,14 @@ def set_pref(key: str, value) -> None:
 PULSE_LIMIT = 5000  # lyric timing correction, in either direction (ms)
 
 
+LYRIC_STYLES = {'blocks': 'Blocks', 'clean': 'Clean', 'word': 'One word', 'type': 'Terminal', 'wave': 'Wave', 'neon': 'Neon',
+                'rain': 'Rain', 'crawl': 'Space crawl', 'flap': 'Flip board'}
+
+
 def pulse_prefs() -> dict:
     """One snapshot for the bar and card. Online lookup always needs an explicit opt-in."""
     p = prefs()
-    mode, lyrics, offset = (p.get('pulse_' + key) for key in ('mode', 'lyrics', 'offset'))
+    mode, lyrics, offset, style = (p.get('pulse_' + key) for key in ('mode', 'lyrics', 'offset', 'style'))
     return {
         # Older previews used an Off intensity instead of a separate switch.
         'pulse_spectrum': p.get('pulse_spectrum', mode != 'off') is True,
@@ -976,6 +980,7 @@ def pulse_prefs() -> dict:
         'pulse_lyrics': lyrics if lyrics in ('off', 'local', 'online') else 'local',
         'pulse_offset': offset if type(offset) is int and abs(offset) <= PULSE_LIMIT else 0,
         'pulse_reduce': p.get('pulse_reduce') is True,
+        'pulse_style': style if isinstance(style, str) and style in LYRIC_STYLES else 'blocks',
     }
 
 
@@ -1013,7 +1018,8 @@ BAR_GROUPS = {
     'Status': {'media': 'Media', 'stats': 'CPU, RAM', 'gpu': 'GPU', 'speed': 'Net speed', 'wifi': 'Wi-Fi', 'bluetooth': 'Bluetooth',
                'weather': 'Weather', 'updates': 'Updates', 'awake': 'Keep awake', 'volume': 'Volume', 'mic': 'Mic',
                'brightness': 'Brightness', 'battery': 'Battery', 'date': 'Date', 'power': 'Power', 'tray': 'System tray',
-               'bell': 'Notifications', 'timer': 'Running timer'},
+               'bell': 'Notifications', 'timer': 'Running timer', 'privacy': 'Mic and camera in use', 'usb': 'USB drives',
+               'claude': 'Claude limits', 'cat': 'Cat'},
 }
 BAR_PARTS = {name: text for group in BAR_GROUPS.values() for name, text in group.items()}
 
@@ -1023,9 +1029,9 @@ BAR_FLOORS = ('Top', 'Upper', 'Middle', 'Lower', 'Bottom')
 BAR_HOMES = (
     ('zoom', 'radar'),
     ('launcher', 'picker', 'snip', 'record', 'clipboard', 'ocr', 'colors', 'notes', 'calc', 'theme', 'zen', 'fullscreen'),
-    ('timer', 'title', 'apps'),
-    ('tray', 'weather', 'speed', 'wifi', 'bluetooth', 'awake', 'updates', 'bell'),
-    ('media', 'stats', 'gpu', 'volume', 'mic', 'brightness', 'battery', 'background', 'clock', 'settings', 'power'),
+    ('privacy', 'timer', 'title', 'apps'),
+    ('tray', 'weather', 'speed', 'wifi', 'bluetooth', 'awake', 'updates', 'usb', 'bell'),
+    ('media', 'claude', 'cat', 'stats', 'gpu', 'volume', 'mic', 'brightness', 'battery', 'background', 'clock', 'settings', 'power'),
 )
 
 
@@ -1123,6 +1129,17 @@ def start_night() -> bool:
 def quiet() -> bool:
     """Do not disturb: only urgent notifications show."""
     return prefs().get('quiet') is True
+
+
+def claude_meter() -> bool:
+    """May the bar ask Anthropic how much of the Claude plan is used? Off unless switched on."""
+    return prefs().get('claude_meter') is True
+
+
+def eye_breaks() -> int:
+    """Minutes at the PC until a word to look away; 0 for never."""
+    got = prefs().get('eye_breaks', 0)
+    return got if type(got) is int and 0 <= got <= 240 else 0
 
 
 def bar_hidden() -> set:
