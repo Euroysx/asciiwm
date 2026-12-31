@@ -115,7 +115,8 @@ impl AsciiWm {
         camera_active
             || velocity_settling
             || self.output_shows_window_animations(output, camera, zoom, None)
-            || (self.title_glow.alive && self.active_output().as_ref() == Some(output))
+            || (self.title_glow.alive
+                && (self.title_glow.beat.alive() || self.active_output().as_ref() == Some(output)))
     }
 
     pub fn background_animation_due(&self, output_name: &str) -> bool {

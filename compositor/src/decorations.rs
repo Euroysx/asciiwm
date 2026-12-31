@@ -5,6 +5,7 @@ use smithay::utils::{Logical, Point, Rectangle, Size, Transform};
 
 use asciiwm::config::{DecorationConfig, TitleAlign, TitleBarStyle};
 
+use crate::beat::TitleBeat;
 use crate::title_glow::TitleGlow;
 
 pub struct WindowDecoration {
@@ -126,11 +127,18 @@ impl WindowDecoration {
         );
     }
 
-    pub fn follow(&mut self, at: Point<f64, Logical>, zoom: f64, stir: f32, dt: f32) -> bool {
+    pub fn follow(
+        &mut self,
+        at: Point<f64, Logical>,
+        zoom: f64,
+        stir: f32,
+        dt: f32,
+        beat: Option<&TitleBeat>,
+    ) -> bool {
         let Some(glow) = self.glow.as_mut() else {
             return false;
         };
-        let Some(columns) = glow.follow(at, zoom, stir, dt) else {
+        let Some(columns) = glow.follow(at, zoom, stir, dt, beat) else {
             return false;
         };
         let glow = &*glow;
@@ -144,7 +152,7 @@ impl WindowDecoration {
             Some(glow) if !glow.is_dark() => glow.leave(),
             _ => return false,
         }
-        self.follow(TitleGlow::AWAY.into(), 1.0, 0.0, dt)
+        self.follow(TitleGlow::AWAY.into(), 1.0, 0.0, dt, None)
     }
 
     pub fn glows_on(&self) -> bool {

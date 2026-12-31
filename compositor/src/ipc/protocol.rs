@@ -77,6 +77,14 @@ pub enum Request {
         scale: f64,
         path: String,
     },
+    Beat {
+        #[serde(default)]
+        levels: Vec<f32>,
+        #[serde(default)]
+        hit: f32,
+        #[serde(default)]
+        color: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -339,6 +347,11 @@ mod tests {
             Request::State,
             Request::Bindings,
             Request::DebugCounters,
+            Request::Beat {
+                levels: vec![0.5, 0.25],
+                hit: 1.0,
+                color: Some("#9fe8ff".into()),
+            },
             Request::Subscribe,
             Request::Focus(None),
             Request::Focus(Some(WindowSelector::AppId("alacritty".into()))),

@@ -138,6 +138,7 @@ mod suspend_flows;
 mod suspended;
 mod system_keyboard;
 mod tablet;
+mod title_beat;
 mod toggle_decoration;
 mod touch_drag;
 mod touch_layer_chrome;

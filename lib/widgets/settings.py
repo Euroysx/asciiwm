@@ -972,6 +972,8 @@ class Settings:
         self.body.append(label('Local uses a matching .lrc file next to the song. '
                                'Online sends artist, title, album and duration to LRCLIB.',
                                'dim', wrap=True, max_width_chars=48))
+        self.body.append(self.switch('pulse_frames', 'Window titles follow the beat', lambda on: dl.set_pref('pulse_frames', on),
+                                     'Title bars of your windows light up with the music'))
         self.section('Lyrics window style')
         choices('pulse_style')
         self.section('Lyric timing', Gtk.Box(hexpand=True),
@@ -988,10 +990,10 @@ class Settings:
             for key in choices:
                 b = self.controls[name + '-' + key]
                 (b.add_css_class if key == prefs[name] else b.remove_css_class)('lit')
-        for name in ('pulse_spectrum', 'pulse_reduce'):
+        for name in ('pulse_spectrum', 'pulse_reduce', 'pulse_frames'):
             dl.show_switch(self.controls[name], prefs[name])
         for key in PULSE['pulse_mode']:
-            self.controls['pulse_mode-' + key].set_sensitive(prefs['pulse_spectrum'] and not prefs['pulse_reduce'])
+            self.controls['pulse_mode-' + key].set_sensitive((prefs['pulse_spectrum'] or prefs['pulse_frames']) and not prefs['pulse_reduce'])
         if 'pulse_offset' not in self.waiting:
             self.controls['pulse_offset'].set_value(prefs['pulse_offset'])
             self.caption('pulse_offset')
@@ -1345,6 +1347,7 @@ class Settings:
         waits = '\n#next title_bar_glow' in text
         dl.show_switch(self.controls['titles'], frame.get('title_bar_glow', 'none') != 'none')
         self.controls['titles'].set_sensitive(not waits and frame.get('title_bar_style') == 'ascii')
+        self.controls['pulse_frames'].set_sensitive(frame.get('title_bar_style') == 'ascii' and not dl.pulse_prefs()['pulse_reduce'])
         self.controls['titles'].get_parent().set_tooltip_text(
             'Starts working when the canvas is next opened' if waits else TITLES)
         if 'apps-strength' not in self.waiting:

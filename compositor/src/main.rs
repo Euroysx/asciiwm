@@ -1,3 +1,4 @@
+mod beat;
 mod backend;
 mod decorations;
 mod grabs;

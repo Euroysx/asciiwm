@@ -4,6 +4,7 @@ use smithay::utils::{Buffer, Logical, Point, Rectangle};
 
 use asciiwm::config::DecorationConfig;
 
+use crate::beat::TitleBeat;
 use crate::decorations::{TitlePart, bar_fill, blend};
 
 const RAMP: [char; 7] = ['=', '+', '*', 'x', '%', '#', '@'];
@@ -63,7 +64,7 @@ impl TitleGlow {
         parts: &[TitlePart],
         config: &DecorationConfig,
     ) -> Option<Self> {
-        let glow = config.title_bar_glow?;
+        let glow = config.title_bar_glow.or(config.beat_glow)?;
         let font_px = crate::decorations::title_font_px(config, scale);
         let measure =
             |text: &str| asciiwm::text::measure(text, &config.font, font_px, config.font_weight);
@@ -167,8 +168,10 @@ impl TitleGlow {
         zoom: f64,
         stir: f32,
         dt: f32,
+        beat: Option<&TitleBeat>,
     ) -> Option<(usize, usize)> {
-        if !self.alive && self.at == Some(at) && self.zoom == zoom {
+        let beat = beat.filter(|b| b.alive());
+        if beat.is_none() && !self.alive && self.at == Some(at) && self.zoom == zoom {
             return None;
         }
         let from = self.at.replace(at).unwrap_or(at);
@@ -182,6 +185,7 @@ impl TitleGlow {
         let (lo, hi) = (from.x.min(at.x) as f32, from.x.max(at.x) as f32);
         let fade = (-dt / 0.38).exp();
         self.alive = false;
+        let columns = self.heat.len().max(1) as f32;
         let mut dirty: Option<(usize, usize)> = None;
         for c in 0..self.heat.len() {
             let x = ((c as f64 + 0.5) * self.step / f64::from(self.scale)) as f32;
@@ -195,7 +199,11 @@ impl TitleGlow {
                 self.alive = true;
             }
             self.heat[c] = heat;
-            let shade = (heat * SHADES) as u8;
+            let pulse = beat.map_or(0.0, |b| {
+                b.heat((2.0 * (c as f32 + 0.5) / columns - 1.0).abs())
+            });
+            self.alive |= beat.is_some();
+            let shade = (heat.max(pulse) * SHADES) as u8;
             if shade != self.shade[c] {
                 self.shade[c] = shade;
                 dirty = Some(dirty.map_or((c, c), |(a, _)| (a, c)));
@@ -311,7 +319,7 @@ mod tests {
 
     fn settle(glow: &mut TitleGlow, at: (f64, f64)) {
         for _ in 0..400 {
-            glow.follow(at.into(), 1.0, 0.0, 0.015);
+            glow.follow(at.into(), 1.0, 0.0, 0.015, None);
         }
     }
 
@@ -320,7 +328,7 @@ mod tests {
         let Some(mut glow) = bar() else { return };
         settle(&mut glow, (100.0, 15.0));
         assert!(!glow.is_alive());
-        assert_eq!(glow.follow((100.0, 15.0).into(), 1.0, 0.0, 0.015), None);
+        assert_eq!(glow.follow((100.0, 15.0).into(), 1.0, 0.0, 0.015, None), None);
         let hottest = |g: &TitleGlow| {
             let top = (0..g.heat.len()).max_by(|&a, &b| g.heat[a].total_cmp(&g.heat[b]));
             (top.unwrap() as f64 + 0.5) * g.step
@@ -340,7 +348,7 @@ mod tests {
         glow.paint_all(&mut pixels);
         for step in 0..90 {
             let at = (f64::from(step) * 7.0 - 20.0, 15.0).into();
-            if let Some(columns) = glow.follow(at, 1.0, 0.8, 0.015) {
+            if let Some(columns) = glow.follow(at, 1.0, 0.8, 0.015, None) {
                 glow.paint(&mut pixels, columns);
             }
             let mut whole = vec![0u8; pixels.len()];
@@ -358,11 +366,41 @@ mod tests {
         let mut steps = 0;
         while !glow.is_dark() {
             glow.leave();
-            glow.follow(TitleGlow::AWAY.into(), 1.0, 0.0, 0.015);
+            glow.follow(TitleGlow::AWAY.into(), 1.0, 0.0, 0.015, None);
             assert!(glow.heat.iter().zip(&before).all(|(now, was)| now <= was));
             steps += 1;
             assert!(steps < 200);
         }
+    }
+
+    #[test]
+    fn a_beat_starts_in_the_middle_and_leaves_no_trace() {
+        let Some(mut glow) = bar() else { return };
+        let away: Point<f64, Logical> = TitleGlow::AWAY.into();
+        settle(&mut glow, TitleGlow::AWAY);
+        let mut pixels = vec![0u8; (SIZE.0 * SIZE.1 * 4) as usize];
+        glow.paint_all(&mut pixels);
+        let still = pixels.clone();
+        let mut beat = TitleBeat::default();
+        beat.hear(&[], 1.0);
+        let (middle, edge) = (glow.shade.len() / 2, 0);
+        let mut first = [None; 2];
+        for step in 0..80 {
+            beat.step(0.015);
+            if let Some(columns) = glow.follow(away, 1.0, 0.0, 0.015, Some(&beat)) {
+                glow.paint(&mut pixels, columns);
+            }
+            let mut whole = vec![0u8; pixels.len()];
+            glow.paint_all(&mut whole);
+            assert!(whole == pixels, "step {step}");
+            for (seen, column) in first.iter_mut().zip([middle, edge]) {
+                if seen.is_none() && glow.shade[column] > 4 {
+                    *seen = Some(step);
+                }
+            }
+        }
+        assert!(first[0].is_some() && first[0] < first[1], "{first:?}");
+        assert!(!glow.is_alive() && still == pixels);
     }
 
     #[test]

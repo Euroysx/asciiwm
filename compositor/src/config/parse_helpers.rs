@@ -166,7 +166,7 @@ pub(super) fn non_negative_or_inf(
     }
 }
 
-pub(super) fn parse_color(s: &str) -> Option<[u8; 4]> {
+pub fn parse_color(s: &str) -> Option<[u8; 4]> {
     let hex = s.strip_prefix('#')?;
     if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
@@ -400,6 +400,7 @@ pub(super) fn parse_decoration_config(
         title_align,
         title_bar_style,
         title_bar_glow,
+        beat_glow: None,
         app_background,
         app_background_strength: clamp_warn(
             raw.app_background_strength

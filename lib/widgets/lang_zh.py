@@ -451,6 +451,8 @@ WORDS = {
     'Full motion': '完整动效',
     'Reduce motion': '减少动态效果',
     'Skip ripples and lyric fades': '关闭波纹和歌词淡入淡出效果',
+    'Window titles follow the beat': '窗口标题跟随节拍',
+    'Title bars of your windows light up with the music': '窗口标题栏随音乐发光',
     'Lyrics': '歌词',
     'Local': '本地',
     'Local + online': '本地 + 在线',

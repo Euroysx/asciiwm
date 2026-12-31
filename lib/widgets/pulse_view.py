@@ -6,6 +6,7 @@ import time
 import cairo
 from gi.repository import Gtk, Pango, PangoCairo, GLib
 import awmlib as dl
+from frame_beat import Frames
 from kit import cairo_rgba
 from pulse_pcm import PCM
 from pulse_track import MUSIC, Tracker, sung
@@ -20,11 +21,12 @@ def stamp(seconds):
 
 
 class Pulse(Gtk.DrawingArea):
-    def __init__(self, bar, tall):
+    def __init__(self, bar, tall, sock):
         super().__init__(content_height=30, valign=Gtk.Align.CENTER)
         self.bar, self.tall = bar, tall
         self.options, self.state, self.layouts = {}, {}, {}
-        self.active = self.stopped = self.over = False
+        self.active = self.stopped = self.over = self.glow = self.shakes = False
+        self.frames = Frames(sock, self.schedule)
         self.target = self.bands = SILENT
         self.current = self.old = ('', None)
         self.loud, self.beat, self.reached = False, 0, None
@@ -74,9 +76,11 @@ class Pulse(Gtk.DrawingArea):
         self.pending = 0
         if self.stopped:
             return False
-        active = (not self.tall and self.get_mapped() and self.bar.ascii and bool(self.send)
-                  and self.options['pulse_spectrum'] and not self.reduced
-                  and self.state.get('status') == 'Playing')
+        awake = bool(self.send) and not self.reduced and self.state.get('status') == 'Playing'
+        self.glow = (awake and not self.tall and self.get_mapped() and self.bar.ascii
+                     and self.options['pulse_spectrum'])
+        self.shakes = awake and self.options['pulse_frames'] and not self.frames.deaf
+        active = self.glow or self.shakes
         if active != self.active:
             self.active = active
             self.levels.set_listening(active)
@@ -157,6 +161,12 @@ class Pulse(Gtk.DrawingArea):
     def signal(self, frame, hit):
         if self.stopped or not self.active:
             return
+        if self.shakes:
+            self.frames.play(frame, hit, dl.shade(self.bar.accent), 1. if self.options['pulse_mode'] == 'full' else .55)
+        if not self.glow:
+            if self.loud:
+                self.animate()
+            return
         self.samples = frame if len(frame) == 64 else (0.,)*64
         bands = tuple(max(self.samples[i:i+4]) for i in range(0,64,4))
         self.target, self.sampled = bands, time.monotonic()
@@ -190,7 +200,7 @@ class Pulse(Gtk.DrawingArea):
             self.loud = moving
             skin = self.bar.skin
             gain = 1. if full else .48
-            if not self.active or now-self.sampled > .15 or not moving:
+            if not self.glow or now-self.sampled > .15 or not moving:
                 gain = 0.
             self.send((ct.c_float * 64)(*self.samples), gain)
             if self.bar.ascii:
