@@ -244,6 +244,7 @@ WIDGET_TITLES = {
     'services': 'Services · systemd and Docker',
     'quick': 'Quick controls · volume, mic, brightness',
     'media': 'Media · Spotify and playback',
+    'lyrics': 'Lyrics · sing along in a big window',
     'jump': 'Window Jump · overview and previews',
     'mission': 'Mission Control · all windows with previews',
     'settings': 'Settings · canvas, widgets and scratchpads',

@@ -1183,7 +1183,7 @@ runpy.run_path(script, run_name='__main__')
                     assert all(size < room for size, room in zip(w['size'], now['outputs'][0]['size'])), ('too big', w)
                 if sp.run([root/'start'], env=env, timeout=3, stderr=log).returncode == 0:
                     raise RuntimeError('duplicate startup accepted')
-                for name in ('clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs',
+                for name in ('clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs',
                              'layouts', 'watch', 'colors', 'updates'):
                     app = ('awm-' + name).encode()
                     run(root/'awmw', 'open', name)

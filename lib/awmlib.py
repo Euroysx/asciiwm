@@ -24,9 +24,9 @@ from pathlib import Path
 HOME = Path.home()
 UNIT = 'asciiwm.service'
 SCENE_VERSION = 1
-WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power')
+WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power')
 WIDGET_SCRIPTS = {n: ('month.py' if n == 'calendar' else 'jump.py' if n == 'mission' else f'{n}.py') for n in WIDGET_NAMES}
-INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power')
+INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power')
 CARDS = tuple(n for n in INTERACTIVE if n not in ('focus', 'notes', 'todo'))
 
 WIDGET_SIZES = {
@@ -47,7 +47,7 @@ WIDGET_SIZES = {
     'clipboard': (384, 560), 'ocr': (380, 340), 'pin': (390, 328),
     'shelf': (380, 374), 'network': (378, 324),
     'mixer': (386, 376), 'services': (390, 410),
-    'quick': (344, 320), 'media': (414, 416),
+    'quick': (344, 320), 'media': (414, 416), 'lyrics': (960, 600),
     'radar': (370, 392), 'thermal': (358, 374),
     'procs': (392, 440), 'layouts': (360, 420), 'watch': (600, 400),
     'colors': (340, 372), 'updates': (408, 440),
@@ -1661,6 +1661,8 @@ def widget_target(name: str, st: dict | None = None) -> tuple[float, float]:
             top += ch + 16
         return round(cx - hw + left + w / 2), round(cy + hh - top - h / 2)
 
+    if name == 'lyrics':
+        return round(cx + (bar_l - bar_r) / 2), round(cy - (bar_t - bar_b) / 2)
     ws = windows(st)
     if name in CARDS:
         def rank(point):

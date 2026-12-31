@@ -505,6 +505,40 @@ class Tracker:
         if self.manual in self.players:
             self._read(self.manual)
 
+    def cover(self):
+        p = self.players.get(choose(self.players, self.manual))
+        url = p.meta.get('mpris:artUrl') if p else None
+        return url if isinstance(url, str) and len(url) < 4096 else ''
+
+    def searching(self):
+        return bool(self.topic) and self.answer is None and self.lyrics == EMPTY
+
+    def seek(self, seconds):
+        pair = choose(self.players, self.manual)
+        p = self.players.get(pair)
+        if not self.running or not p or p.status == 'Stopped':
+            return
+        where, track = max(0, round(min(seconds, p.length or seconds) * 1e6)), p.meta.get('mpris:trackid')
+        if isinstance(track, str) and self.glib.Variant.is_object_path(track):
+            method, args = 'SetPosition', self.glib.Variant('(ox)', (track, where))
+        else:
+            now = p.position(time.monotonic())
+            if now is None:
+                return
+            method, args = 'Seek', self.glib.Variant('(x)', (where - round(now * 1e6),))
+
+        def moved(_reply):
+            self.glib.timeout_add(260, again)
+
+        def again():
+            if self.running and self.players.get(pair) is p:
+                self._read(pair)
+            return False
+        self._call(self.buses[pair[1]], MPRIS + pair[0], PATH, PLAYER, method, args, '()', moved)
+        p.update({'Position': where}, time.monotonic())
+        self.sync = time.monotonic() + 1
+        self._publish()
+
     def refresh(self):
         if not self.running:
             return

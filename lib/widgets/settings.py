@@ -762,6 +762,7 @@ class Settings:
                        for key, text in PULSE[name].items()], len(PULSE[name]))
 
         self.section(lang.own('Pulse'), Gtk.Box(hexpand=True),
+                     self.button('music-words', 'Lyrics window', lambda: self.start(AWMW, 'toggle', 'lyrics')),
                      self.button('music-card', 'Now playing', lambda: self.start(AWMW, 'toggle', 'media')))
         self.body.append(label('The bar reacts to all desktop audio, not the microphone.', 'dim',
                                wrap=True, max_width_chars=48))

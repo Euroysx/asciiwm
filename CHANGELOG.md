@@ -3,6 +3,8 @@
 Unreleased
 ----------
 
+Click the lyrics on the bar to open them in their own window. The current line is written in big letters made of characters that fill in as it is sung, take the colours of the cover and fall apart when the line is over. Click any line to jump there, or scroll to read ahead. Space plays and pauses, the arrow keys skip, and Esc closes. The button beside the lyrics on the bar still plays and pauses.
+
 The bar sings along. It shows the current line with the next one under it, and fills in the words as they are sung when the song has word timing. Long lines glide instead of being cut, and ♪ marks a break. Online lyrics now also find songs whose title says *feat.* or *Remastered*, and songs played on music sites in a browser. Online lyrics stay off until you choose **Local + online** in Settings → Bar → Music. `.lrc` files with word times work too.
 
 Put every tool on the bar where you want it. Open Settings → Bar → Arrange and drag a tool into any of the five groups, in any order. The bar changes as you drop it. You can also click a tool, then click a place or use the arrows. Drag it to *Not on the bar* to take it off, and back to add it again. *Original places* undoes it all.
