@@ -60,12 +60,14 @@ int main(int argc, char **argv) {
         step(x, y);
         step(-button, 1);
         step(-button, 0);
-    } else if (sscanf(argv[2], "drag:%d,%d,%d,%d", &x, &y, &end_x, &end_y) == 4) {
+    } else if (sscanf(argv[2], "drag:%d,%d,%d,%d", &x, &y, &end_x, &end_y) == 4 ||
+               sscanf(argv[2], "carry:%d,%d,%d,%d", &x, &y, &end_x, &end_y) == 4) {
+        int button = argv[2][0] == 'c' ? BTN_RIGHT : BTN_LEFT;
         step(x, y);
-        step(-BTN_LEFT, 1);
+        step(-button, 1);
         step((x + end_x) / 2, (y + end_y) / 2);
         step(end_x, end_y);
-        step(-BTN_LEFT, 0);
+        step(-button, 0);
     } else if (sscanf(argv[2], "move:%d,%d", &x, &y) == 2) {
         step(x - 1, y);
         step(x, y);

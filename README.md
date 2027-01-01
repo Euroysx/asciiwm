@@ -209,6 +209,7 @@ These are the shortcuts in a window. As the window manager, read **Super** for *
 | **Alt + N** | name this place |
 | **Alt + T** | take the tour, press again to stop |
 | **Alt + Shift + J** | Mission Control |
+| **Alt + Shift + A** | arrange every window, from pictures of each layout |
 | **Alt + Shift + R** | film the canvas, press again to save |
 | **Alt + Shift + B** | next scene |
 | **Alt + /** | every other shortcut |

@@ -13,6 +13,9 @@ import awmlib as dl  # noqa: E402
 CHANGES = 'https://github.com/Euroysx/asciiwm/blob/main/CHANGELOG.md'
 MOST = 5
 NEWS = (
+    ('1.12.0', (('Arrange windows', 'Alt+Shift+A to preview layouts'),
+                ('Return to layout', 'Alt+W keeps manual resizes'),
+                ('Sound and microphone', 'Right-click either icon on the bar'))),
     ('1.11.0', (('Lyrics', 'Click them on the bar for a big window'),
                 ('Your bar, your order', 'Settings → Bar → Arrange'),
                 ('Living island', 'Volume, songs and messages on the bar'),

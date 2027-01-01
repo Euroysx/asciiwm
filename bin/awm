@@ -32,6 +32,7 @@
   awm bench      idle CPU, driven-IPC cost, RSS
   awm fetch      this computer on one card of characters [--help]
   awm zen        dim everything except the focused window (again to undo)
+  awm fit --all          restore the arrangement or show all windows
   awm fit [q | --id N]   fit a window (no toggle: safe to repeat)
   awm center     put the focused window in the middle, clear of the status bar
                  (twice in a row, or --max: as big as fits there, and back)
@@ -1055,28 +1056,34 @@ def fit_flight(wid, centre, zoom):
 
     Sent back to back these three requests compose into a single flight:
     `msg focus --id` focuses and raises the window (its reveal starts the view
-    toward 100%, the activation policy), `msg camera` aims the landing view at
-    the window centre, and `msg zoom` re-anchors that same landing view at the
-    fit zoom. Which is what makes Alt+X animate: reading the zoom back and
+    toward 100%, the activation policy), `msg zoom` sets the zoom of the
+    landing view, and `msg camera` aims that same landing view at the window
+    centre. The camera goes last: a zoom turns around the middle of the space
+    the bar leaves, so after the camera it would push the view off its aim.
+    The second focus keeps the window in use: after a camera request the window
+    that slides under a resting mouse would take the focus. It moves nothing,
+    since the window is in the landing view by then.
+    One flight is what makes Alt+X animate: reading the zoom back and
     applying it only after the focus had settled is what made it jump -
     15% -> 88% (camera frozen) -> 100% (the reveal) -> 88% (the fit), about a
     second in three visible stages.
     """
     x, y = centre
     msg('focus', '--id', wid)
-    msg('camera', '%.2f' % x, '%.2f' % y)
     msg('zoom', '%.4f' % zoom)
+    msg('camera', '%.2f' % x, '%.2f' % y)
+    msg('focus', '--id', wid)
 
 
 def fit_settle(wid, zoom, wait=0.4, aside=(0.0, 0.0), stop=None):
     """Check the composed flight landed, and re-aim once if it drifted.
 
-    A correction is camera+zoom only: re-sending `focus` would re-apply the
-    activation policy and bounce the zoom to 100%, the jump the composed
-    flight exists to avoid. An ordinary fit lands within a pixel and sends
+    A correction is camera+zoom only: re-sending `focus` while the window is
+    not in the landing view would bounce the zoom to 100%, the jump the composed
+    flight exists to avoid. Once it landed, a focus lost on the way comes back. An ordinary fit lands within a pixel and sends
     nothing; a client that resizes mid-flight is what this catches.
     """
-    for _ in range(2):
+    for turn in range(3):
         time.sleep(wait)
         if stop and stop():
             return
@@ -1088,11 +1095,72 @@ def fit_settle(wid, zoom, wait=0.4, aside=(0.0, 0.0), stop=None):
         at = win['position'][0] + aside[0], win['position'][1] + aside[1]
         dx, dy = cam[0] - at[0], cam[1] - at[1]
         if abs(dx) <= 1 and abs(dy) <= 1 and abs(float(now.get('zoom', zoom)) - zoom) <= 0.005:
+            if turn and win.get('is_focused') is False:
+                msg('focus', '--id', wid)
             return
-        msg('camera', '%.2f' % at[0], '%.2f' % at[1])
+        if turn == 2:
+            return
         msg('zoom', '%.4f' % zoom)
+        msg('camera', '%.2f' % at[0], '%.2f' % at[1])
 
 
+
+
+def _overview():
+    """What keeps the arrangement of Alt+Shift+A."""
+    _dl()
+    sys.path.insert(0, str(ROOT / 'widgets'))
+    try:
+        import overview
+    finally:
+        sys.path.remove(str(ROOT / 'widgets'))
+    return overview
+
+
+def center_resize(win, size):
+    """Lend a window a size. Alt+W gives an arranged one its own back."""
+    size = [int(v) for v in size]
+    _overview().give(win, size)
+    msg('resize', '--id', str(win['id']), *map(str, size))
+
+
+def lent(wid, before, asked, stop=lambda: False, wait=0.35):
+    """The size a window took after center_resize, or None while it has not. Read at once: a moment later
+    it may be a size made by hand."""
+    until = time.monotonic() + wait
+    size = None
+    while not stop():
+        now = next((w['size'] for w in (canvas_state() or {}).get('windows', []) if str(w['id']) == wid), None)
+        if now is None:
+            return None
+        size = now if now != list(before) else None
+        if now == [int(v) for v in asked] or time.monotonic() >= until:
+            break
+        time.sleep(0.03)
+    if size and not stop():
+        _overview().got(wid, size)
+        return size
+    return None
+
+
+def fit_all():
+    """Alt+W: back to the arrangement, or every window in view when there is none."""
+    now = time.monotonic()
+    session = center_session()
+
+    def pressed(kept):
+        if kept.get('session') != session:
+            kept.clear()
+            kept['session'] = session
+        kept['tap'] = [None, now]
+    center_memory(pressed)
+    try:
+        if _overview().show_all(lambda: (center_memory().get('tap') or [None, now])[1] != now):
+            return 0
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print('arrangement:', exc, file=sys.stderr)
+        _overview().forget()
+    return 0 if msg('action', 'zoom-to-fit') is not None else 1
 
 
 def outgrown(size, view, bar):
@@ -1208,7 +1276,8 @@ def cmd_center(argv):
             return 0
     size, zoom, aside = center_plan(win, view, bar)
     if size:
-        msg('resize', '--id', wid, '%d' % size[0], '%d' % size[1])
+        center_resize(win, size)
+        lent(wid, win['size'], size)
         win = next((w for w in (canvas_state() or st)['windows'] if str(w['id']) == wid), win)
     x, y = win['position']
     fit_flight(wid, (x + aside[0], y + aside[1]), zoom)
@@ -1221,7 +1290,8 @@ def center_max(win, wid, view, bar, newer, grow=False):
     room = [view[0] - bar[0] - bar[2], view[1] - bar[1] - bar[3]]
     own = center_memory().get('own', {}).get(wid, {})
     maximized = win.get('mode', '').lower() == 'fit'
-    back = maximized or not grow and is_big(win['size'], room, own.get('big'))
+    larger = any(a > b + 2 for a, b in zip(win['size'], view))
+    back = maximized or not grow and not larger and is_big(win['size'], room, own.get('big'))
     if maximized:
         msg('action', 'maximize-window')
         time.sleep(0.15)
@@ -1232,20 +1302,24 @@ def center_max(win, wid, view, bar, newer, grow=False):
         size = [min(a, b) for a, b in zip(size, room)]
         if not back:
             center_memory(lambda kept: kept.setdefault('own', {}).update({wid: own if grow else {'size': win['size']}}))
-        msg('resize', '--id', wid, '%d' % size[0], '%d' % size[1])
+        center_resize(win, size)
     _, zoom, aside = center_plan({'size': size}, view, bar)
     x, y = win['position']
     fit_flight(wid, (x + aside[0], y + aside[1]), zoom)
+    took = None if maximized else lent(wid, win['size'], size, newer)
     fit_settle(wid, zoom, aside=aside, stop=newer)
+    if not maximized and not took:
+        took = lent(wid, win['size'], size, newer, 0)
     if back:
         center_memory(lambda kept: kept.get('own', {}).pop(wid, None))
-    else:
-        got = next((w['size'] for w in (canvas_state() or {}).get('windows', []) if str(w['id']) == wid), room)
-        center_memory(lambda kept: kept.get('own', {}).get(wid, {}).update(big=got))
+    elif not newer():
+        center_memory(lambda kept: kept.get('own', {}).get(wid, {}).update(big=took or room))
     return 0
 
 
 def cmd_fit(argv):
+    if argv[2:] == ['--all']:
+        return fit_all()
     """Fly the view onto a window in one camera+zoom animation.
 
     No upstream fit toggle, so a repeat press is a no-op instead of restoring
@@ -1704,6 +1778,7 @@ def cmd_layout(argv):
         placed = []
         marker = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'awm-no-cascade'
         marker.write_text('layout load\n')
+        _overview().forget()
         import atexit
         atexit.register(marker.unlink, missing_ok=True)
         for want, w in zip(wanted, pairs):
@@ -1756,6 +1831,7 @@ def cmd_arrange(argv):
     if not wins:
         print('no windows to arrange')
         return 0
+    _overview().forget()
     mode = argv[2] if len(argv) > 2 else 'grid'
     gap = 40
     cam = st['camera']

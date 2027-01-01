@@ -584,8 +584,10 @@ class Settings:
             self.button('fit', 'Fit', lambda: self.start(AWM, 'fit'), 'fit_screen', tip='Fit the focused window'),
             self.button('mission', 'Windows', lambda: self.start(AWMW, 'toggle', 'mission'), 'grid_view',
                         tip='Mission Control'),
+            self.button('arrange-windows', 'Arrange', lambda: self.start(AWMW, 'toggle', 'arrange'), 'dashboard',
+                        tip='Arrange windows'),
             self.button('keys', 'Keys', lambda: self.start(AWM, 'sheet'), 'keyboard', tip='Keyboard shortcuts'),
-        ], 4)
+        ], 5)
         self.even([self.button('tab-' + key, text, lambda k=key: self.turn(k), cls='tab')
                    for key, text in PAGES.items()], len(PAGES))
         self.pages = Gtk.Stack(vhomogeneous=False, hhomogeneous=True)
@@ -851,7 +853,7 @@ class Settings:
         self.switches([self.switch('dock', 'Dock', part('dock'), 'Show the app dock'),
                        self.switch('hud', 'Small clock', part('hud'), 'Show the pinned clock')])
         self.section('Widgets', label('lit = open', 'dim'))
-        self.cards = sorted((n for n in dl.WIDGET_NAMES if n not in ('settings', 'jump', 'mission')),
+        self.cards = sorted((n for n in dl.WIDGET_NAMES if n not in ('settings', 'jump', 'mission', 'arrange')),
                             key=self.card_title)
         buttons = []
         for name in self.cards:

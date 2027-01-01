@@ -37,6 +37,8 @@ export PYTHONDONTWRITEBYTECODE=1
 /usr/bin/python3 tests/headless/frames.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/lyrics_window.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/island.py "$root/asciiwm"
+/usr/bin/python3 tests/headless/arrange_windows.py "$root/asciiwm"
+/usr/bin/python3 tests/headless/back_to_arranged.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/find.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/tray.py "$root/asciiwm"
 /usr/bin/python3 tests/headless/dock.py "$root/asciiwm"

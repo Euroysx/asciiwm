@@ -92,5 +92,5 @@ label(box,'Super + L locks the screen. Super + Shift + E logs out.' if session e
 box.append(Gtk.Separator())
 table([('Move / resize a window','Alt + left / right drag'),('Show all windows','Alt + W'),('Reset zoom','Alt + 0'),('Overview 25% / map 10%','Alt + 9 / Alt + 8'),('Fit / pin / suspend','Alt + X / P / S'),('Text editor','Alt + M'),('Bookmarks 1-4','Alt + 1…4'),('Tour / record / name a place','Alt + T / Shift + R / N'),('Snip / full capture','Alt + Shift + S / P'),('Full keyboard sheet','Alt + /'),('Recent captures','Alt + Shift + G')])
 box.append(Gtk.Separator())
-table([('Save / load a layout','awm layout save W  ·  awm layout load W'),('Tidy the windows','awm arrange'),('Window Jump / previews','Alt + J  ·  Tab'),('Change the backdrop','Alt + Shift + B  ·  awm bg list'),('Widget picker / dock + clock','Alt + Shift + I  /  Alt + I')])
+table([('Save / load a layout','awm layout save W  ·  awm layout load W'),('Arrange windows','Alt + Shift + A'),('Window Jump / previews','Alt + J  ·  Tab'),('Change the backdrop','Alt + Shift + B  ·  awm bg list'),('Widget picker / dock + clock','Alt + Shift + I  /  Alt + I')])
 w.present(); loop.run()

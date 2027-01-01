@@ -46,11 +46,12 @@ class FitFlight(unittest.TestCase):
         self.sent = []
         self.awm.msg = lambda *a: self.sent.append(a) or ''
 
-    def test_the_flight_is_focus_then_camera_then_zoom(self):
+    def test_the_flight_is_zoom_then_camera_between_two_focuses(self):
         self.awm.fit_flight('21', (756.0, 174.0), 0.8842)
         self.assertEqual(self.sent, [('focus', '--id', '21'),
+                                     ('zoom', '0.8842'),
                                      ('camera', '756.00', '174.00'),
-                                     ('zoom', '0.8842')])
+                                     ('focus', '--id', '21')])
 
     def test_a_landed_view_is_left_alone(self):
         self.awm.canvas_state = lambda: dict(self.WORLD)
@@ -59,7 +60,7 @@ class FitFlight(unittest.TestCase):
 
     def test_settle_reaims_without_focusing_again(self):
         world = {'zoom': 1.0, 'camera': [0.0, 0.0],
-                 'windows': [win(7, 500.0, 500.0)],
+                 'windows': [win(7, 500.0, 500.0, focused=True)],
                  'outputs': [{'active': True, 'size': [1920, 1036], 'camera': [0.0, 0.0]}]}
 
         def fake_msg(*a):
@@ -75,7 +76,11 @@ class FitFlight(unittest.TestCase):
         self.awm.canvas_state = lambda: world
         self.awm.fit_settle('7', 0.5, wait=0)
         self.assertNotIn('focus', [c[0] for c in self.sent])
-        self.assertEqual(self.sent, [('camera', '500.00', '500.00'), ('zoom', '0.5000')])
+        self.assertEqual(self.sent, [('zoom', '0.5000'), ('camera', '500.00', '500.00')])
+        world['outputs'][0]['camera'], world['windows'][0]['is_focused'] = [0.0, 0.0], False
+        self.sent.clear()
+        self.awm.fit_settle('7', 0.5, wait=0)
+        self.assertEqual(self.sent, [('zoom', '0.5000'), ('camera', '500.00', '500.00'), ('focus', '--id', '7')])
 
     def test_cmd_fit_sends_one_flight(self):
         self.awm.canvas_state = lambda: {
@@ -85,8 +90,9 @@ class FitFlight(unittest.TestCase):
         self.awm.fit_settle = lambda *a, **k: None
         self.assertEqual(self.awm.cmd_fit(['awm', 'fit', '--id', '7']), 0)
         self.assertEqual(self.sent, [('focus', '--id', '7'),
+                                     ('zoom', '1.0000'),
                                      ('camera', '300.00', '200.00'),
-                                     ('zoom', '1.0000')])
+                                     ('focus', '--id', '7')])
 
 
 class FitTarget(unittest.TestCase):

@@ -110,7 +110,7 @@ def _spawn(name: str) -> int:
     env['NO_AT_BRIDGE'] = '1'
     if dl.cards_ascii():
         env.setdefault('GSK_RENDERER', 'cairo')
-    p = sp.Popen([PY, str(script)] + (['--mission'] if name == 'mission' else []), start_new_session=True, env=env,
+    p = sp.Popen([PY, str(script)] + (['--' + name] if name in ('mission', 'mic') else []), start_new_session=True, env=env,
                  stdin=sp.DEVNULL, stdout=log, stderr=log, close_fds=True)
     if name == 'map':
         dl.write_pid(name, p.pid)
@@ -138,8 +138,30 @@ def _place(name: str, wid: int, st: dict) -> None:
     dl.canvas_msg('move', '--id', str(wid), str(int(x)), str(int(y)))
 
 
+def _place_under(wid: int, x: float) -> None:
+    """Against the bar, centred on x of the screen, and pinned there so that moving the view leaves it alone.
+    A pin keeps the top left corner, whatever the zoom."""
+    for _ in range(4):
+        st = dl.state() or {}
+        w = next((w for w in st.get('windows', []) if w.get('id') == wid), None)
+        if not w:
+            return
+        (wide, high), (w_, h_), (cx, cy), z = dl.viewport(st), w['size'], dl.camera(st), dl.zoom(st)
+        _, top, _, low = dl.bar_room(st)
+        half = w_ / 2 + 8
+        px = min(max(x, half), max(half, wide - half)) - wide / 2
+        py = low + h_ / 2 - high / 2 if low else high / 2 - top - h_ / 2
+        dl.canvas_msg('move', '--id', str(wid),
+                      str(round(cx + (px - w_ / 2) / z + w_ / 2)), str(round(cy + (py + h_ / 2) / z - h_ / 2)))
+        dl.canvas_msg('pin', '--id', str(wid), 'true')
+        at = next((w['position'] for w in (dl.state() or {}).get('pinned', []) if w.get('id') == wid), None)
+        if at and abs(at[0] - px) < 4 and abs(at[1] - py) < 4:
+            return
+        dl.canvas_msg('pin', '--id', str(wid), 'false')
+
+
 OVERLAYS = {'hud': 'Small clock · pinned HUD', 'dock': 'Dock · app shortcuts'}
-LAYERS = ('map', 'jump', 'mission', 'settings')
+LAYERS = ('map', 'jump', 'mission', 'arrange', 'settings')
 ALL_NAMES = (*dl.WIDGET_NAMES, *OVERLAYS)
 
 
@@ -157,7 +179,7 @@ def wait_layer(name):
     return 1
 
 
-def open_widget(name: str) -> int:
+def open_widget(name: str, under=None) -> int:
     if name in OVERLAYS:
         return _overlay(name, 'on')
     if name not in dl.WIDGET_NAMES:
@@ -192,7 +214,10 @@ def open_widget(name: str) -> int:
         if not w:
             print(f'{name} did not map — see {_log(name)}', file=sys.stderr)
             return 1
-        _place(name, w['id'], dl.state() or st)
+        if under is None:
+            _place(name, w['id'], dl.state() or st)
+        else:
+            _place_under(w['id'], under)
         print(f'{name} open #{w["id"]}')
         return 0
     if not ensure_canvas():
@@ -225,6 +250,9 @@ def close_widget(name: str) -> int:
 
 
 WIDGET_TITLES = {
+    'arrange': 'Arrange windows · see each layout before it happens',
+    'volume': 'Sound · output, balance and apps',
+    'mic': 'Microphone · input, level and who listens',
     'procs': 'Processes · what is using CPU and memory',
     'layouts': 'Places and layouts · save a view or your windows',
     'watch': 'Watch · your own status commands',
@@ -280,7 +308,7 @@ def picker_rows(st):
     return names, rows
 
 
-def toggle_widget(name):
+def toggle_widget(name, under=None):
     if name not in ALL_NAMES:
         print('unknown widget:', name, file=sys.stderr)
         return 2
@@ -288,7 +316,7 @@ def toggle_widget(name):
         return _overlay(name, 'toggle')
     if name in LAYERS:
         return layer_cmd(name, ['toggle'])
-    return close_widget(name) if dl.widget_running(name) else open_widget(name)
+    return close_widget(name) if dl.widget_running(name) else open_widget(name, under)
 
 
 def widget_menu():
@@ -673,6 +701,8 @@ def main(argv) -> int:
     if cmd == 'pick':
         return widget_menu()
     if cmd == 'toggle':
+        if args[1:2] == ['--under'] and args[2:3] and args[2].isdigit():
+            return toggle_widget(args[0], int(args[2]))
         return toggle_widget(args[0]) if args else 2
     if cmd == 'open':
         return open_widget(args[0]) if args else 2

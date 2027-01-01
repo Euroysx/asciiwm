@@ -180,8 +180,17 @@ def label(cls, text='', chars=0):
 
 def button(child, tip, action, cls=''):
     b = Gtk.Button(child=child, css_classes=cls.split(), valign=Gtk.Align.CENTER, tooltip_text=tip)
+    b.connect('query-tooltip', hushed)
     b.connect('clicked', lambda *_: action())
     return b
+
+
+def hushed(b, *_):
+    """No hint while a message hangs below the bar: they would cover each other."""
+    talking = getattr(b.get_root(), 'talking', None)
+    if talking and talking() or getattr(b, 'opened', False):
+        b.stop_emission_by_name('query-tooltip')
+    return False
 
 
 def on_press(widget, number, action):
@@ -464,10 +473,29 @@ class Bar:
                 for w in widgets:
                     island.append(w)
 
+    def card_under(self, name, part):
+        """Open or close a card right below its button."""
+        ok, at = part.compute_bounds(self.win)
+        if TALL or not ok or not part.get_mapped():
+            return self.card(name)()
+        x = (self.screen()[0] - self.win.get_width()) / 2 + at.get_x() + at.get_width() / 2
+        self.hush_hint(part)
+        run(AWMW, 'toggle', name, '--under', round(x))
+
+    @staticmethod
+    def hush_hint(part):
+        """The card now hangs where the hint would be. The hint is back once the mouse has left the button."""
+        if not hasattr(part, 'opened'):
+            away = Gtk.EventControllerMotion()
+            away.connect('leave', lambda *_: setattr(part, 'opened', False))
+            part.add_controller(away)
+        part.opened = True
+        part.trigger_tooltip_query()
+
     def left(self):
         self.zoom_ring = Ring(self, size=30)
         self.zoom_button = button(self.zoom_ring, 'Zoom · click for everything / back, scroll to zoom',
-                                  lambda: run(ASCIIWM, 'msg', 'action', 'zoom-to-fit'))
+                                  lambda: run(AWM, 'fit', '--all'))
         on_scroll(self.zoom_button, self.zoom_step)
         self.radar = Radar(self)
         return {'zoom': self.zoom_button, 'radar': self.radar}
@@ -811,10 +839,12 @@ class Bar:
         self.gpu.set_visible(False)
         self.vol_ring = Ring(self, 'volume_up', 'VOL')
         self.volume = button(self.vol_ring, '', self.mute)
+        on_press(self.volume, 3, lambda *_: self.card_under('volume', self.volume))
         on_scroll(self.volume, lambda up: self.act(lambda: dd.change('louder' if up else 'quieter')))
         self.volume.set_visible(False)
         self.mic_ring = Ring(self, 'mic', 'MIC')
         self.mic = button(self.mic_ring, '', self.mute_mic)
+        on_press(self.mic, 3, lambda *_: self.card_under('mic', self.mic))
         on_scroll(self.mic, lambda up: self.act(lambda: dd.change('mic-louder' if up else 'mic-quieter')))
         self.light_ring = Ring(self, 'brightness_6', 'LUX')
         self.light = button(self.light_ring, '', self.card('quick'))
@@ -1268,8 +1298,8 @@ class Bar:
         if mic:
             self.mic_ring.symbol('mic_off' if mic[1] else 'mic', 'OFF' if mic[1] else 'MIC')
             self.mic_ring.update(1 if mic[1] else mic[0]/100, mic[1])
-            self.mic.set_tooltip_text(f'Microphone {mic[0]}% · muted · scroll, click to unmute' if mic[1] else
-                                      f'Microphone {mic[0]}% · scroll, click to mute')
+            self.mic.set_tooltip_text(f'Microphone {mic[0]}% · muted · scroll, click to unmute, right-click for settings' if mic[1] else
+                                      f'Microphone {mic[0]}% · scroll, click to mute, right-click for settings')
         if light is not None:
             self.light_ring.update(light/100)
             self.light.set_tooltip_text(f'Brightness {light}% · scroll to change, click for more')
@@ -1297,7 +1327,7 @@ class Bar:
             self.vol_ring.symbol('volume_off' if muted else 'volume_down' if level < 40 else 'volume_up',
                                  'MUTE' if muted else 'VOL')
             self.vol_ring.update(0 if muted else level/100)
-            self.volume.set_tooltip_text(f'Volume {level}%' + (' · muted' if muted else '') + ' · scroll, click to mute')
+            self.volume.set_tooltip_text(f'Volume {level}%' + (' · muted' if muted else '') + ' · scroll, click to mute, right-click for settings')
         self.want(battery=battery)
         if battery:
             pct, plugged = battery

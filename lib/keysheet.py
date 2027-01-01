@@ -226,6 +226,8 @@ def describe(action):
         return ('window', 'Mission Control · all windows with previews, Esc to cancel')
     if '/awm scratchpad ' in a:
         return ('window', 'Scratchpad · ' + a.rsplit(' ', 1)[-1] + ' (summon or hide)')
+    if a.endswith('/awmw toggle arrange'):
+        return ('window', 'Arrange windows · pick a layout from pictures, U puts them back')
     if a.endswith('/awmw toggle jump'):
         return ('window', 'Window Jump · letter or click to fit, Esc to cancel')
     if a.endswith('/awm tour'):
@@ -236,6 +238,8 @@ def describe(action):
         return ('canvas', 'Name this place · a sign you can read from far out')
     if a.endswith('/awm center'):
         return ('window', 'Center it clear of the status bar · Tap twice: maximize, and back')
+    if a.endswith('/awm fit --all'):
+        return ('canvas', 'Every window on screen, arranged as you chose · again: back')
     if a.endswith('/awm fit'):
         return ('window', 'Fly the view onto this window in one animation')
     if a.endswith('/awm bg cycle'):

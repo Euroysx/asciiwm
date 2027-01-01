@@ -390,7 +390,7 @@ class Map:
     def right_click(self, _g, _n, x, y):
         mx, my, mw, mh = self.map_rect
         if mx <= x <= mx + mw and my <= y <= my + mh:
-            dl.canvas_msg('action', 'zoom-to-fit')
+            dl.canvas_msg('action', 'exec', str(dl.root()/'awm'), 'fit', '--all')
 
     def scroll(self, _c, _dx, dy):
         z = dl.zoom(self.st)

@@ -1,7 +1,13 @@
 # Changelog
 
-Unreleased
-----------
+1.12.0
+------
+
+Press Alt + Shift + A to arrange every open window. You see each layout first, drawn in characters with your own windows in it, and nothing moves until you choose: 2 × 2, 4 × 4, 4 × 2 × 2, a large window with the rest around it, a spiral, an orbit and more. Tab changes the main window, dragging swaps two, and U puts everything back.
+
+Right-click the speaker or the microphone on the bar to open its settings right below it: level, device, the apps that use it, balance and a sound test, or a meter to try the microphone.
+
+An arrangement stays known. Centre one window with Alt + C or maximize it with two taps, then press Alt + W: every window is back in its arranged place and size. Alt + W again returns to the window you were on. Only a window you resized by hand keeps the place and size you gave it.
 
 The title bars of your windows follow the beat. While music plays, their characters swell and light up from the middle to the ends, together with the glow around the mouse. Turn it off with *Window titles follow the beat* in Settings → Bar → Music, under Lyrics. It needs *Title bars* in characters and starts after you log out and back in.
 
