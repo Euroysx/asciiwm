@@ -69,18 +69,35 @@ static bool allocate(struct slot *s) {
         munmap(s->ptr, (size_t)s->w * s->h * 4);
         free(s->cells);
     }
+    *s = (struct slot){0};
+    if (bw <= 0 || bh <= 0 || (unsigned)bw > 16384 || (unsigned)bh > 16384 || (uint64_t)bw * bh > 33554432)
+        return false;
     size_t bytes = (size_t)bw * bh * 4;
     int fd = memfd_create("awm-eye", MFD_CLOEXEC);
-    if (fd < 0 || ftruncate(fd, bytes))
+    if (fd < 0)
         return false;
-    *s = (struct slot){.w = bw, .h = bh};
-    s->ptr = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    if (s->ptr == MAP_FAILED)
+    if (ftruncate(fd, bytes)) {
+        close(fd);
         return false;
+    }
+    void *ptr = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (ptr == MAP_FAILED) {
+        close(fd);
+        return false;
+    }
     struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, bytes);
+    struct wl_buffer *buf = pool ? wl_shm_pool_create_buffer(pool, 0, bw, bh, bw * 4, WL_SHM_FORMAT_XRGB8888) : NULL;
+    if (pool)
+        wl_shm_pool_destroy(pool);
     close(fd);
-    s->buf = wl_shm_pool_create_buffer(pool, 0, bw, bh, bw * 4, WL_SHM_FORMAT_XRGB8888);
-    wl_shm_pool_destroy(pool);
+    if (!buf) {
+        munmap(ptr, bytes);
+        return false;
+    }
+    s->ptr = ptr;
+    s->buf = buf;
+    s->w = bw;
+    s->h = bh;
     wl_buffer_add_listener(s->buf, &release, s);
     return true;
 }
