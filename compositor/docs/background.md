@@ -68,7 +68,6 @@ An animated shader keeps the GPU busy. `animate_fps = 30` limits it. A shader
 that isn't animated and moves exactly with the canvas costs less with
 [`cache_shader = true`](shaders.md#drawing-only-once).
 
-More are in the [gallery](https://github.com/malbiruk/driftwm/discussions/143).
 [Writing shaders](shaders.md) explains how to make one.
 
 ## Another program's wallpaper
