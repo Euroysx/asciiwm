@@ -912,6 +912,8 @@ static void move_to(struct screen *s) {
 static void sized(void *p, struct ext_session_lock_surface_v1 *role, uint32_t serial, uint32_t w, uint32_t h) {
     struct screen *s = p;
     ext_session_lock_surface_v1_ack_configure(role, serial);
+    if (!w || !h || w > 16384 || h > 16384 || (uint64_t)w * h > 33554432)
+        return;
     bool same = s->w == (int)w && s->h == (int)h;
     s->w = w, s->h = h;
     if (!same || !s->dark)
