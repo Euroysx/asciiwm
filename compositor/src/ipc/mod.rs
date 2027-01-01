@@ -82,6 +82,7 @@ impl IpcServer {
         std::fs::remove_file(&socket_path).ok();
         if let Some(parent) = socket_path.parent() {
             std::fs::create_dir_all(parent)?;
+            std::fs::set_permissions(parent, PermissionsExt::from_mode(0o700))?;
         }
 
         let listener = UnixListener::bind(&socket_path)?;
