@@ -164,6 +164,11 @@ def bare(text):
     return ''.join(c for c in unicodedata.normalize('NFKD', text) if not unicodedata.combining(c))
 
 
+def alpha(text):
+    """Text for alphabetical order: no accents and no letter case."""
+    return bare(text).casefold()
+
+
 def script(code):
     """What a label needs so that its characters get the shapes and the size of this language."""
     from gi.repository import Pango

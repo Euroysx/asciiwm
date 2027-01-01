@@ -114,6 +114,11 @@ class Languages(unittest.TestCase):
         for name in DATES['fr']['days'] + DATES['fr']['short']:
             self.assertLessEqual(set(lang.bare(name.upper().replace('.', ''))), set(letters), name)
 
+    def test_alpha_ignores_accents_and_case(self):
+        self.assertEqual(lang.alpha('Éclair'), 'eclair')
+        self.assertEqual(lang.alpha('über'), 'uber')
+        self.assertEqual(sorted(['Zèbre', 'apple', 'Éclair', 'b'], key=lang.alpha), ['apple', 'b', 'Éclair', 'Zèbre'])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -480,6 +480,7 @@ class Settings:
             w.set_hexpand(True)
             grid.attach(w, i % columns, i // columns, 1, 1)
         self.body.append(grid)
+        return grid
 
     def slider(self, name, caption, low, high, step, change, tip, side=None):
         """`change(value)` runs shortly after the last movement."""
@@ -852,14 +853,14 @@ class Settings:
                        self.switch('hud', 'Small clock', part('hud'), 'Show the pinned clock')])
         self.section('Widgets', label('lit = open', 'dim'))
         self.cards = sorted((n for n in dl.WIDGET_NAMES if n not in ('settings', 'jump', 'mission')),
-                            key=self.card_title)
+                            key=self.card_order)
         buttons = []
         for name in self.cards:
             b = self.button('card-' + name, self.card_title(name), lambda n=name: self.start(AWMW, 'toggle', n),
                             tip=wt.WIDGET_TITLES[name].partition(' · ')[2].capitalize() or None)
             b.get_child().set_ellipsize(Pango.EllipsizeMode.END)
             buttons.append(b)
-        self.even(buttons, 3)
+        self.cards_grid = self.even(buttons, 3)
         self.section('Scratchpads', label('lit = in view', 'dim'))
         icons = {'terminal': 'terminal', 'calc': 'calculate', 'files': 'folder', 'notes': 'edit_note'}
         self.even([self.button('pad-' + n, n.capitalize(), lambda n=n: self.start(AWM, 'scratchpad', n),
@@ -1012,6 +1013,23 @@ class Settings:
                  'layouts': 'Places', 'clock': 'Big clock', 'sysmon': 'System'}
         return short.get(name) or wt.WIDGET_TITLES[name].partition(' · ')[0]
 
+    def card_order(self, name):
+        return lang.alpha(lang.t(self.card_title(name)))
+
+    def order_cards(self):
+        """Order the widget cards by their names in the language now chosen."""
+        grid = getattr(self, 'cards_grid', None)
+        if grid is None:
+            return
+        order = sorted(self.cards, key=self.card_order)
+        if order == self.cards:
+            return
+        for name in self.cards:
+            grid.remove(self.controls['card-' + name])
+        for i, name in enumerate(order):
+            grid.attach(self.controls['card-' + name], i % 3, i // 3, 1, 1)
+        self.cards = order
+
     def page_system(self):
         self.section('Language')
         self.even([self.button('lang-' + code, lang.own(name), lambda c=code: self.speak(c)) for code, name in lang.LANGUAGES.items()], 3)
@@ -1084,6 +1102,7 @@ class Settings:
         self.syncing = True
         lang.use(code)
         self.syncing = False
+        self.order_cards()
         self.mark_language()
         self.touch(.2)
 
