@@ -1,5 +1,10 @@
 # Changelog
 
+Unreleased
+----------
+
+The widget buttons in Settings → Widgets follow the alphabet of the language you chose. Before, they kept the English order in every language. Thanks to staglib.
+
 1.12.1
 ------
 
