@@ -4,8 +4,7 @@
 
 A shader is a small program that runs on the GPU and returns a color for every pixel of the
 screen. This page is about writing one for the background.
-[Background](background.md#a-shader) has the ones that come with asciiwm, and the
-[gallery](https://github.com/malbiruk/driftwm/discussions/143) has more.
+[Background](background.md#a-shader) has the ones that come with asciiwm.
 
 ## The smallest shader
 

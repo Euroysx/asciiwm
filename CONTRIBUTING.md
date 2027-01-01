@@ -46,4 +46,4 @@ Copy `lib/widgets/stopwatch.py`. Register its name and size in `lib/awmlib.py` a
 
 ## Compositor changes
 
-The source is in `compositor/`; `./setup.sh --rebuild` builds what is there. It is a fork of [driftwm](https://github.com/malbiruk/driftwm), so a fix that would help its users too is worth sending there as well.
+The source is in `compositor/`; `./setup.sh --rebuild` builds what is there.

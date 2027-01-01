@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.88"
 license = "GPL-3.0-or-later"
 authors = ["Klim Kostiuk <2601074@gmail.com>", "Euroysx"]
-description = "Infinite canvas compositor that runs as a window of your desktop. A fork of driftwm 0.24.0"
+description = "Infinite canvas compositor that runs as a window of your desktop"
 repository = "https://github.com/Euroysx/asciiwm"
 
 [dependencies]
