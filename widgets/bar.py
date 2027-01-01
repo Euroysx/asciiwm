@@ -1171,9 +1171,9 @@ class Bar:
     def link_poll(self):
         from package_notice import PackageNotice
         updates = PackageNotice(ROOT)
-        turn, last, wifi, bt, cable = 0, None, None, None, False
+        turn, last, wifi, bt, cable, due = 0, None, None, None, False, True
         while True:
-            if turn % 4 == 0:
+            if due or turn % 10 == 0:
                 if not SECONDARY:
                     updates.poll()
                 wifi, bt, cable = dd.wifi(), dd.bluetooth(), dd.wired()
@@ -1190,7 +1190,7 @@ class Bar:
             waiting = (pending.get('rows') or []) if pending.get('time') else None
             GLib.idle_add(self.link_show, wifi, bt, cable, speed, known, waiting, bool(dd.awake_pid()))
             turn += 1
-            self.link_wake.wait(3)
+            due = self.link_wake.wait(3)
             self.link_wake.clear()
 
     def link_show(self, wifi, bt, cable, speed, known, waiting, awake):
