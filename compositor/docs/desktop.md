@@ -22,7 +22,7 @@ don't show asciiwm-specific things, such as the position on the canvas. Start th
 
 [`extras/`](../extras/) in the repository is a ready setup made for asciiwm: a config, helper
 scripts, a sheet of shortcuts, a lock screen, a launcher theme and wallpapers, and if wanted
-[flotsam](https://github.com/malbiruk/flotsam), an island with a control center and
+[flotsam](../extras/README.md#flotsam), an island with a control center and
 notifications. [A full desktop](getting-started.md#a-full-desktop) shows how to install
 it. [Its README](../extras/README.md) lists what is in it and which programs it needs.
 

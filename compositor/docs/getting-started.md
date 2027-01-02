@@ -92,7 +92,7 @@ app again there. [Restore after a restart](session.md) describes how to change t
 asciiwm alone is a bare canvas. [`extras/`](../extras/) in the repository is a setup made for
 it: a config, a lock screen that also locks before sleep, a launcher that finds open and
 suspended windows too, frosted terminals, a photo of the sea as the background, and a sheet of
-shortcuts at home. [flotsam](https://github.com/malbiruk/flotsam), an island at the top of the
+shortcuts at home. [flotsam](../extras/README.md#flotsam), an island at the top of the
 screen with a control center and notifications, comes with it if wanted.
 
 ```bash

@@ -4,7 +4,7 @@ version = "1.12.1"
 edition = "2024"
 rust-version = "1.88"
 license = "GPL-3.0-or-later"
-authors = ["Klim Kostiuk <2601074@gmail.com>", "Euroysx"]
+authors = ["Euroysx"]
 description = "Infinite canvas compositor that runs as a window of your desktop"
 repository = "https://github.com/Euroysx/asciiwm"
 

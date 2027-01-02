@@ -2,7 +2,7 @@
 
 A Wayland compositor with an infinite canvas, made to run as a window of another desktop. Build and install it with `./setup.sh` in the folder above; that also sets up the bar, tools and scenes.
 
-It is a modified version of an earlier compositor, under the same GPL-3.0-or-later [license](LICENSE); the origin and copyright are in [NOTICE](../NOTICE). What changed, besides the name:
+License: GPL-3.0-or-later, see [LICENSE](LICENSE) and [NOTICE](../NOTICE). Made to run as a window:
 
 - frames follow the host desktop's pace, and a hidden canvas keeps answering commands
 - held keys are released when the window loses focus
