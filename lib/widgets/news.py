@@ -13,6 +13,11 @@ import awmlib as dl  # noqa: E402
 CHANGES = 'https://github.com/Euroysx/asciiwm/blob/main/CHANGELOG.md'
 MOST = 5
 NEWS = (
+    ('1.12.1', (('Music styles', 'Settings → Bar → Music'),
+                ('Flower rings and clock', 'Settings → Bar'),
+                ('Keyboard languages', 'Settings → System → Keyboard'),
+                ('Network controls', 'Wi-Fi → VPN, DNS or hotspot'),
+                ('Hardware controls', 'Fans, power and keyboard light'))),
     ('1.12.0', (('Arrange windows', 'Alt+Shift+A to preview layouts'),
                 ('Return to layout', 'Alt+W keeps manual resizes'),
                 ('Sound and microphone', 'Right-click either icon on the bar'))),

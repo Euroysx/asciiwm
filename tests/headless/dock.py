@@ -140,6 +140,7 @@ def main(binary, pictures=None):
             press(0, 'launch alt+return')
             mouse('click:{},{}'.format(*now()['at'][8]))
             until(lambda: 'asciiwm-dock' not in s.state()['layers'], 'the dock hides itself')
+            assert json.loads((s.home/'.local/state/awm/panel.json').read_text())['shell'] == {'dock': False}, 'closed for good'
             print('Dock: plain look, clear of a bar at the bottom, and its close button OK')
 
 

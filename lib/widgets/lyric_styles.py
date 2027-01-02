@@ -88,7 +88,7 @@ class Tube(Sprite):
 
 
 class Style:
-    kind, floor, steady, keep, centre = Middle, True, False, 10, True
+    kind, floor, steady, keep, centre, before = Middle, True, False, 10, True, 1
 
     def __init__(self, stage):
         self.s = stage
@@ -146,7 +146,7 @@ class Style:
         top, bottom = middle - tall / 2, middle + tall / 2
         if s.now is not None:
             s.shown.append((s.now, top, bottom))
-        self.around(cr, w, h, top - 8, bottom + 12, come, fresh)
+        self.around(cr, w, h, top - 8, bottom + 12, come, fresh, self.before)
         if old and go < 1:
             self.leave(cr, old, (w - old.wide) / 2, middle - old.high / 2, s.was, go, fresh)
         if sprite:
@@ -784,4 +784,313 @@ class Flap(Style):
         cr.fill()
 
 
-STYLES = {'word': Word, 'type': Terminal, 'wave': Wave, 'neon': Neon, 'rain': Rain, 'crawl': Crawl, 'flap': Flap}
+class Sung(Style):
+    """For styles that know which word is being sung, and where it stands."""
+    steady = True
+
+    def word(self, sprite, i, now):
+        """(words, number of the word being sung or -1, its start)."""
+        words = words_of(self.s.rows[i])
+        n = max((k for k, word in enumerate(words) if word.start <= (now or 0) + 40), default=-1)
+        return words, n
+
+    @staticmethod
+    def spot(sprite, word):
+        """(middle, top, bottom) of a word, seen from the corner of its line."""
+        lane, left, right = next(iter(sprite.spans(word.first, word.last)), (sprite.lanes[0], 0, sprite.wide))
+        return (left + right) / 2, lane.top, lane.bottom
+
+    def between(self, sprite, i, now, ms):
+        """Where the voice is, gliding from the last word to this one."""
+        words, n = self.word(sprite, i, now)
+        here = self.spot(sprite, words[max(0, n)])
+        if n < 1 or self.s.reduced:
+            return here
+        t = ease(((now or 0) + 40 - words[n].start) / ms)
+        return tuple(a + (b - a) * t for a, b in zip(self.spot(sprite, words[n-1]), here))
+
+    def enter(self, cr, sprite, x, y, i, now, come, fresh):
+        cr.set_source_surface(sprite.cold, x, y)
+        cr.paint_with_alpha(ease(come) * fresh)
+        sprite.fill(cr, x, y, reach(self.s.rows[i], now, self.s.reduced), clamp(come * 1.5) * fresh)
+
+    def leave(self, cr, sprite, x, y, i, part, fresh):
+        cr.set_source_surface(sprite.hot, x, y - 34 * part * part)
+        cr.paint_with_alpha((1 - part) ** 2 * fresh)
+
+
+class Ball(Sung):
+    before = 0
+
+    def enter(self, cr, sprite, x, y, i, now, come, fresh):
+        super().enter(cr, sprite, x, y, i, now, come, fresh)
+        s, size = self.s, sprite.size
+        words, n = self.word(sprite, i, now)
+        mid, top, _low = self.spot(sprite, words[max(0, n)])
+        up, flat, r = 0., 0., clamp(size * .25, 9, 26)
+        if n + 1 < len(words) and not s.reduced:
+            start = words[n].start if n >= 0 else words[0].start - 500
+            leap = min(700, max(1, words[n+1].start - start))
+            part = clamp(((now or 0) + 40 - words[n+1].start + leap) / leap)
+            to, high, _ = self.spot(sprite, words[n+1])
+            if n < 0:
+                mid, top = mid - size, top
+            mid, top = mid + (to - mid) * part, top + (high - top) * part
+            up = 4 * part * (1 - part)
+            flat = .3 * clamp(1 - up * 6)
+        seen, hot, lifted = fresh * ease(come), chars.tone(s.accent), chars.lifted()
+        cr.save()
+        cr.translate(x + mid, y + top - r * (1 - flat) - size * .85 * up)
+        cr.scale(1 + flat * .6, 1 - flat)
+        cr.set_source_rgba(*chars.tone(GROUND), .9 * seen)
+        cr.arc(0, 0, r + 3, 0, math.tau)
+        cr.fill()
+        skin = cairo.RadialGradient(-r * .35, -r * .4, 0, -r * .2, -r * .2, r * 1.25)
+        for at, colour in ((0, chars.mix(hot, lifted, .95)), (.45, chars.mix(hot, lifted, .35)), (1, chars.mix(hot, (0, 0, 0), .35))):
+            skin.add_color_stop_rgba(at, *colour, seen)
+        cr.arc(0, 0, r, 0, math.tau)
+        cr.set_source(skin)
+        cr.fill_preserve()
+        cr.clip()
+        mono(cr, 7)
+        cr.set_source_rgba(*chars.mix(hot, (0, 0, 0), .7), .5 * seen)
+        for row in range(-4, 5):
+            cr.move_to(-r - 2, row * 6 + 2)
+            cr.show_text('#%&@*#%@&#*%@#&'[row + 4:][:int(r / 2) + 2])
+        cr.restore()
+
+
+class Beat(Sung):
+    def enter(self, cr, sprite, x, y, i, now, come, fresh):
+        s, at = self.s, reach(self.s.rows[i], now, self.s.reduced)
+        size, strength = sprite.size, ease(come) * fresh
+        kick = 0 if s.reduced else clamp((self.bass() - .55) * 2.2)
+        cr.save()
+        cr.translate(x + sprite.wide / 2, y + sprite.high / 2)
+        cr.scale(1 + .045 * kick, 1 + .045 * kick)
+        cr.translate(-sprite.wide / 2, -sprite.high / 2)
+        text = s.text(i)
+        for first, last in ((n, n + 1) for n in range(len(text))) if all(ord(c) < 0x590 for c in text) else \
+                ((w.first, w.last) for w in words_of(s.rows[i])):
+            for lane, left, right in sprite.spans(first, last):
+                if text[first:last].isspace():
+                    continue
+                spot = abs(2 * (left + right) / 2 / max(1, sprite.wide) - 1) * 52
+                level = 0 if s.reduced else s.bands[min(63, int(spot))]
+                dy = round(-size * .42 * clamp(level) ** 1.5)
+                face = sprite.hot if last <= at else sprite.flash if first < at else sprite.cold
+                cr.save()
+                cr.rectangle(left, lane.top + dy - 1, right - left + (sprite.pad if last == lane.last else 0), lane.bottom - lane.top + sprite.drop)
+                cr.clip()
+                cr.set_source_surface(face, 0, dy)
+                cr.paint_with_alpha(strength)
+                cr.restore()
+        cr.restore()
+
+
+class Glitch(Sung):
+    def reset(self):
+        self.hit = 0.
+
+    def enter(self, cr, sprite, x, y, i, now, come, fresh):
+        s = self.s
+        words, n = self.word(sprite, i, now)
+        since = (now or 0) + 40 - words[n].start if n >= 0 else 999
+        odd = noise(int(s.flow * 5), 9) > .95
+        force = 0 if s.reduced else max(1 - come * 1.3, .6 * clamp(1 - since / 130), .8 if self.bass() > .93 else 0, .5 if odd else 0)
+        if force <= .02:
+            return super().enter(cr, sprite, x, y, i, now, 1., fresh)
+        step, top, size = int(s.flow * 24) + int(come * 20), 0., sprite.size
+        k = 0
+        while top < sprite.high:
+            high = size * (.10 + .42 * noise(step, k, 1))
+            dx = round((noise(step, k, 2) - .5) * size * 1.5 * force) if noise(step, k, 3) < .7 else 0
+            cr.save()
+            cr.rectangle(0, y + top, s.get_width(), high)
+            cr.clip()
+            for colour, away in (((1., .16, .36), -1), ((.1, .82, 1.), 1)):
+                cr.set_source_rgba(*colour, .75 * force * fresh)
+                cr.mask_surface(sprite.hot, x + dx + away * size * .11 * (.4 + force), y)
+            super().enter(cr, sprite, x + dx, y, i, now, 1., fresh)
+            cr.restore()
+            top, k = top + high, k + 1
+
+    def leave(self, cr, sprite, x, y, i, part, fresh):
+        if part > .55:
+            return
+        step = int(part * 22)
+        for k in range(8):
+            high = sprite.high / 8
+            if noise(step, k, i) < part * 1.6:
+                continue
+            cr.save()
+            cr.rectangle(0, y + k * high, self.s.get_width(), high)
+            cr.clip()
+            cr.set_source_surface(sprite.hot, x + (noise(step, k, 5) - .5) * sprite.size * 3 * part, y)
+            cr.paint_with_alpha((1 - part) * fresh)
+            cr.restore()
+
+
+class Fire(Sung):
+    floor, CW, CH = False, 10, 12
+    SIGNS = " .:^*x%#&@"
+
+    def reset(self):
+        self.field, self.size_, self.fed, self.edge = None, None, 0., None
+
+    def burn(self, w, h):
+        cols, rows = int(w // self.CW) + 1, int(h // self.CH) + 1
+        if self.size_ != (cols, rows):
+            self.size_, self.field, self.fed = (cols, rows), [[0.] * cols for _ in range(rows)], self.s.flow - 1.2
+        flow = self.s.flow
+        if flow - self.fed > 2:
+            self.fed = flow - 1.2
+        while self.fed + 1 / 22 <= flow:
+            self.fed += 1 / 22
+            self.turn(cols, rows)
+
+    def turn(self, cols, rows):
+        bands, field, chance = self.s.bands, self.field, random.random
+        for c in range(cols):
+            level = bands[int(abs(2 * c / cols - 1) * 50)]
+            field[-1][c] = clamp(.62 + .55 * level + .35 * (chance() - .5))
+        if self.edge:
+            c, r = int(self.edge[0] / self.CW), int(self.edge[1] / self.CH)
+            for d in range(-1, 2):
+                if 0 <= c + d < cols and 0 <= r < rows - 1:
+                    field[r][c + d] = .62 + .3 * chance()
+        cool = 2.35 / rows
+        for r in range(rows - 1):
+            under, mine = field[r+1], field[r]
+            if max(under) <= 0:
+                if max(mine) > 0:
+                    field[r] = [0.] * cols
+                continue
+            for c in range(cols):
+                heat = under[min(cols - 1, max(0, c + int(chance() * 3) - 1))] - chance() * cool * 2
+                mine[c] = heat if heat > 0 else 0.
+
+    def behind(self, cr, w, h, middle, now, fresh):
+        if self.s.reduced:
+            return
+        self.burn(w, h)
+        marks, levels, top = signs(mono(cr, 11.5), self.SIGNS), {}, len(self.SIGNS) - 1
+        for r, line in enumerate(self.field):
+            for c, heat in enumerate(line):
+                n = int(heat * top + .5)
+                if n > 0:
+                    levels.setdefault(min(top, n), []).append(cairo.Glyph(marks[min(top, n)], c * self.CW, r * self.CH + 10))
+        accent, lifted, ground = chars.tone(self.s.accent), chars.lifted(), chars.tone(GROUND)
+        for n, glyphs in levels.items():
+            part = n / top
+            colour = chars.mix(ground, accent, clamp(.25 + part * 1.1)) if part < .7 else chars.mix(accent, lifted, (part - .7) * 1.8)
+            cr.set_source_rgba(*colour, (.35 + .45 * part) * fresh)
+            cr.show_glyphs(glyphs)
+
+    def enter(self, cr, sprite, x, y, i, now, come, fresh):
+        mid, top, low = self.between(sprite, i, now, 140)
+        self.edge = (x + mid, y + top + (low - top) * .3) if self.s.rows[i].line and self.word(sprite, i, now)[1] >= 0 else None
+        super().enter(cr, sprite, x, y, i, now, come, fresh)
+
+    def leave(self, cr, sprite, x, y, i, part, fresh):
+        """Burns away from the bottom."""
+        edge = sprite.high * (1 - part)
+        fade = cairo.LinearGradient(0, y + edge - 24, 0, y + edge)
+        fade.add_color_stop_rgba(0, 0, 0, 0, fresh)
+        fade.add_color_stop_rgba(1, 0, 0, 0, 0)
+        cr.set_source_surface(sprite.hot, x, y)
+        cr.mask(fade)
+
+
+class Warp(Sung):
+    floor = False
+
+    def reset(self):
+        self.gone, self.flow = 0., None
+
+    def behind(self, cr, w, h, middle, now, fresh):
+        flow = self.s.flow
+        self.gone += 0 if self.flow is None else (flow - self.flow) * (.16 + .5 * self.bass() ** 2)
+        self.flow = flow
+        marks, far = signs(mono(cr, 12), '.:+*#'), math.hypot(w / 2, max(middle, h - middle))
+        levels, stretch = [[] for _ in range(5)], .012 + .03 * self.bass()
+        for n in range(210):
+            z = (self.gone * (.6 + .8 * noise(n, 2)) + noise(n, 3)) % 1
+            angle = noise(n, 1) * math.tau
+            dx, dy = math.cos(angle), math.sin(angle)
+            for k in range(4 if z > .45 else 2 if z > .2 else 1):
+                back = max(0., z - k * stretch * (1 + z))
+                away = (.05 + .95 * back ** 2.2) * far * 1.05
+                px, py = w / 2 + dx * away, middle + dy * away
+                if 0 <= px < w and 0 <= py < h:
+                    level = min(4, int(z * 5))
+                    levels[max(0, level - k)].append(cairo.Glyph(marks[max(0, level - k)], px - 4, py + 4))
+        accent, lifted = chars.tone(self.s.accent), chars.lifted()
+        for n, glyphs in enumerate(levels):
+            cr.set_source_rgba(*chars.mix(accent, lifted, n * .17), (.24 + .17 * n) * fresh)
+            cr.show_glyphs(glyphs)
+
+    def around(self, cr, w, h, top, bottom, come, fresh, before=1, after=2):
+        super().around(cr, w, h, top, bottom, come, fresh, 0, 1)
+
+    @staticmethod
+    def flown(cr, sprite, x, y, grow):
+        cr.translate(x + sprite.wide / 2, y + sprite.high / 2)
+        cr.scale(grow, grow)
+        cr.translate(-sprite.wide / 2, -sprite.high / 2)
+
+    def enter(self, cr, sprite, x, y, i, now, come, fresh):
+        grow = 1. if self.s.reduced else .12 + .88 * ease(come) + .03 * self.bass() * (come >= 1)
+        cr.save()
+        self.flown(cr, sprite, x, y, grow)
+        super().enter(cr, sprite, 0, 0, i, now, come, fresh)
+        cr.restore()
+
+    def leave(self, cr, sprite, x, y, i, part, fresh):
+        cr.save()
+        self.flown(cr, sprite, x, y, 1 if self.s.reduced else 1 + 2.6 * part * part)
+        cr.set_source_surface(sprite.hot, 0, 0)
+        cr.paint_with_alpha((1 - part) ** 2 * fresh)
+        cr.restore()
+
+
+class Spot(Sung):
+    floor = False
+
+    def enter(self, cr, sprite, x, y, i, now, come, fresh):
+        s, strength = self.s, ease(come) * fresh
+        mid, top, low = self.between(sprite, i, now, 240)
+        px, py = x + mid, y + (top + low) / 2
+        reach_ = sprite.size * 2.3 * (1 + .12 * self.bass())
+        accent, lamp = chars.tone(s.accent), s.get_width() / 2
+        cr.save()
+        beam = cairo.LinearGradient(0, 0, 0, py + sprite.size)
+        beam.add_color_stop_rgba(0, *accent, .34 * strength)
+        beam.add_color_stop_rgba(1, *accent, .07 * strength)
+        cr.move_to(lamp - 9, -4)
+        cr.line_to(lamp + 9, -4)
+        cr.line_to(px + reach_ * .78, py + sprite.size * .5)
+        cr.curve_to(px + reach_ * .5, py + sprite.size * .95, px - reach_ * .5, py + sprite.size * .95, px - reach_ * .78, py + sprite.size * .5)
+        cr.close_path()
+        cr.set_source(beam)
+        cr.fill()
+        cr.restore()
+        cr.set_source_surface(sprite.cold, x, y)
+        cr.paint_with_alpha(.34 * strength)
+        sprite.fill(cr, x, y, reach(s.rows[i], now, s.reduced), .42 * strength)
+        pool = cairo.RadialGradient(px, py, reach_ * .35, px, py, reach_)
+        pool.add_color_stop_rgba(0, 0, 0, 0, strength)
+        pool.add_color_stop_rgba(1, 0, 0, 0, 0)
+        cr.set_source_surface(sprite.hot, x, y)
+        cr.mask(pool)
+        mono(cr, 11)
+        cr.set_source_rgba(*chars.mix(accent, chars.lifted(), .5), .5 * strength)
+        for n in range(0 if s.reduced else 26):
+            part = (noise(n, 1) + s.flow * (.03 + .05 * noise(n, 2))) % 1
+            side = (noise(n, 3) - .5) * 1.3 * reach_ * part
+            cr.move_to(lamp + (px - lamp) * part + side, py * part)
+            cr.show_text('.' if n % 3 else '*')
+
+
+STYLES = {'word': Word, 'type': Terminal, 'wave': Wave, 'neon': Neon, 'rain': Rain, 'crawl': Crawl, 'flap': Flap,
+          'ball': Ball, 'beat': Beat, 'glitch': Glitch, 'fire': Fire, 'warp': Warp, 'spot': Spot}

@@ -22,7 +22,7 @@ enabled = true
 path = "__AWM_ROOT__/xwayland-satellite"
 
 [decorations]
-bg_color = "#202638"
+bg_color = "#000000"
 fg_color = "#e5e9f7"
 corner_radius = 16
 title_bar_height = 30
@@ -48,9 +48,6 @@ size = 32
 camera_speed = 0.42
 
 [navigation.edge_pan]
-# Never pan just because the pointer reaches a screen edge: moving the mouse
-# must not move the workspace. Pan explicitly with mod + Ctrl + drag, or
-# mod + Shift + arrow keys. mod + Z re-enables edge glide for this session.
 cursor_pan = false
 
 [zoom]
@@ -79,7 +76,6 @@ path = "__AWM_ROOT__/backgrounds/torii.jpg"
 disable_defaults = ["keys", "mouse", "gestures"]
 
 [keybindings]
-"mod+shift+a" = "exec __AWM_ROOT__/awmw toggle arrange"
 # ---- apps -------------------------------------------------------------------
 "mod+d" = "exec __AWM_ROOT__/launch alt+d"
 "mod+shift+g" = "exec __AWM_ROOT__/awm captures"
@@ -104,7 +100,7 @@ disable_defaults = ["keys", "mouse", "gestures"]
 "mod+w" = "exec __AWM_ROOT__/awm fit --all"
 "mod+shift+w" = "zoom-to-fit-snapped"
 "mod+a" = "home-toggle"
-"mod+z" = "toggle-cursor-pan"
+"mod+z" = "exec __AWM_ROOT__/awm pan toggle"
 "mod+r" = "reload-config"
 "mod+comma" = "switch-layout prev"
 "mod+period" = "switch-layout next"
@@ -137,6 +133,7 @@ disable_defaults = ["keys", "mouse", "gestures"]
 "mod+n" = "exec __AWM_ROOT__/awm sign --ask"
 "mod+j" = "exec __AWM_ROOT__/awmw toggle jump"
 "mod+shift+j" = "exec __AWM_ROOT__/awmw toggle mission"
+"mod+shift+a" = "exec __AWM_ROOT__/awmw toggle arrange"
 "mod+shift+t" = "exec __AWM_ROOT__/awm scratchpad terminal"
 "mod+shift+c" = "exec __AWM_ROOT__/awm scratchpad calc"
 "mod+shift+f" = "exec __AWM_ROOT__/awm scratchpad files"
@@ -164,8 +161,8 @@ disable_defaults = ["keys", "mouse", "gestures"]
 "XF86AudioLowerVolume" = "spawn-locked wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
 "XF86AudioMute" = "spawn-locked wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
 "XF86AudioMicMute" = "spawn-locked wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"
-"XF86MonBrightnessUp" = "spawn-locked brightnessctl set 5%+"
-"XF86MonBrightnessDown" = "spawn-locked brightnessctl set 5%-"
+"XF86MonBrightnessUp" = "spawn-locked /usr/bin/python3 __AWM_ROOT__/widgets/desktop_data.py brighter"
+"XF86MonBrightnessDown" = "spawn-locked /usr/bin/python3 __AWM_ROOT__/widgets/desktop_data.py dimmer"
 "XF86AudioPlay" = "spawn-locked playerctl play-pause"
 "XF86AudioPause" = "spawn-locked playerctl play-pause"
 "XF86AudioNext" = "spawn-locked playerctl next"
@@ -185,12 +182,12 @@ disable_defaults = ["keys", "mouse", "gestures"]
 
 [mouse.on-canvas]
 "left" = "pan-viewport"
+"mod+left" = "pan-viewport"
 "trackpad-scroll" = "pan-viewport"
 "wheel-scroll" = "zoom"
 
 [mouse.anywhere]
 "mod+ctrl+left" = "pan-viewport"
-"mod+left" = "pan-viewport"
 "mod+trackpad-scroll" = "pan-viewport"
 "mod+wheel-scroll" = "zoom"
 
@@ -220,6 +217,7 @@ disable_defaults = ["keys", "mouse", "gestures"]
 # --- AsciiWm's own cards bring their own characters -------------------------
 [[window_rules]]
 app_id = "awm-*"
+opacity = 1.0
 app_background = "plain"
 
 # --- signs: names on the canvas floor, moved with mod + left drag ----------

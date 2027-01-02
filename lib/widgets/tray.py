@@ -57,14 +57,37 @@ class Watcher:
     """The watcher always has at least one host: this bar."""
     def __init__(self, bus):
         self.bus, self.names = bus, {}
+        self.cache = Path(GLib.get_user_runtime_dir()) / ('asciiwm-tray-' + bus.get_guid())
         self.obj = bus.register_object(PATH, INFO.interfaces[0], self.register, self.get, None)
         bus.emit_signal(None, PATH, WATCHER, 'StatusNotifierHostRegistered', None)
+
+        try:
+            previous = self.cache.read_text().splitlines()[:64]
+        except (OSError, ValueError):
+            previous = []
+        for key in previous:
+            name, _, path = key.partition('/')
+            if Gio.dbus_is_unique_name(name) and address(key) == key:
+                call(bus, name, '/' + path, PROPS, 'Get', V('(ss)', (ITEM, 'Id')),
+                     lambda result, k=key: self.add(k) if result else None, '(v)')
+
+    def add(self, key):
+        if key not in self.names:
+            name = key.partition('/')[0]
+            self.names[key] = Gio.bus_watch_name_on_connection(self.bus, name, Gio.BusNameWatcherFlags.NONE,
+                                                              None, lambda *_: self.remove(key))
+            self.changed(key, 'Registered')
 
     def get(self, _bus, _sender, _path, _iface, key):
         return {REGISTERED: V('as', list(self.names)), 'IsStatusNotifierHostRegistered': V('b', True),
                 'ProtocolVersion': V('i', 0)}[key]
 
     def changed(self, key, action):
+        try:
+            kept = '\n'.join(k for k in self.names if k.startswith(':'))
+            GLib.file_set_contents(str(self.cache), kept.encode())
+        except GLib.Error:
+            pass
         self.bus.emit_signal(None, PATH, WATCHER, 'StatusNotifierItem' + action, V('(s)', (key,)))
         self.bus.emit_signal(None, PATH, PROPS, 'PropertiesChanged',
                              V('(sa{sv}as)', (WATCHER, {REGISTERED: V('as', list(self.names))}, [])))
@@ -83,10 +106,7 @@ class Watcher:
             if not result or result[0] != sender:
                 invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied', 'Not the item owner')
                 return
-            if key not in self.names:
-                self.names[key] = Gio.bus_watch_name_on_connection(bus, name, Gio.BusNameWatcherFlags.NONE,
-                                                                   None, lambda *_: self.remove(key))
-                self.changed(key, 'Registered')
+            self.add(key)
             invocation.return_value(None)
         call(bus, 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
              'GetNameOwner', V('(s)', (name,)), owner, '(s)')

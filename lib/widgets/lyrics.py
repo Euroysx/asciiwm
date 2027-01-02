@@ -101,9 +101,10 @@ def record():
         cr.close_path()
         cr.set_source_rgba(.8, .95, 1, .30)
         cr.fill()
-    for r, colour in ((82, ACCENT), (58, '#5fb7aa'), (12, '#0c131c')):
+    label = chars.tone(ACCENT)
+    for r, colour in ((82, label), (58, chars.mix(label, (0, 0, 0), .3)), (12, (.05, .07, .11))):
         cr.arc(size/2, size/2, r, 0, math.tau)
-        cr.set_source_rgb(*chars.rgb(colour))
+        cr.set_source_rgb(*colour)
         cr.fill()
     return s
 
@@ -602,7 +603,8 @@ class Song:
         self.message.set_justify(Gtk.Justification.CENTER)
         self.message.set_max_width_chars(34)
         self.online = Gtk.Button(label='Find lyrics online', css_classes=['primary'], halign=Gtk.Align.CENTER,
-                                 tooltip_text='Sends artist, title, album and duration to LRCLIB')
+                                 tooltip_text='Sends artist, title, album and duration to LRCLIB, artist and title to Deezer, '
+                                              'and to NetEase, QQ Music and lyrics.ovh if needed')
         self.online.connect('clicked', lambda *_: task(lambda: dl.set_pref('pulse_lyrics', 'online'), lambda _: self.configure()))
         note = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, valign=Gtk.Align.CENTER)
         note.append(self.message)
@@ -709,7 +711,7 @@ class Song:
         self.offset.set_text(lang.own(f'{offset:+d} ms' if offset else '0 ms'))
         self.less.set_sensitive(offset > -dl.PULSE_LIMIT)
         self.more.set_sensitive(offset < dl.PULSE_LIMIT)
-        self.tracker.configure(lyrics=p['pulse_lyrics'], offset=offset)
+        self.tracker.configure(lyrics=p['pulse_lyrics'], offset=p['pulse_timing'])
         if old and old['pulse_lyrics'] != p['pulse_lyrics'] and self.art:
             self.paint(self.art)
         self.listen()
@@ -737,7 +739,7 @@ class Song:
         task(lambda: dl.set_pref('pulse_offset', value), lambda _: self.configure())
 
     def jump(self, ms, lyric=True):
-        self.tracker.seek(max(0, ms - (self.prefs['pulse_offset'] if lyric else 0)) / 1000)
+        self.tracker.seek(max(0, ms - (self.prefs['pulse_timing'] if lyric else 0)) / 1000)
         self.stage.animate()
 
     def control(self, action):
@@ -773,6 +775,7 @@ class Song:
 
     def show(self, data):
         self.choice, self.length = data['player'], data['length'] or 0.
+        self.levels.late = self.tracker.late
         status = data['status'] if self.choice else ''
         meta = self.choice, data['title'], data['artist'], status
         if meta != self.meta:

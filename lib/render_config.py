@@ -15,10 +15,11 @@ BACKGROUND = re.compile(r'(?ms)^\[background\][ \t]*\n.*?(?=^\[|\Z)')
 EFFECTS = re.compile(r'(?ms)^\[effects\][ \t]*\n.*?(?=^\[|\Z)')
 KEPT = (('zoom', 'step'), ('', 'mod_key'), ('', 'focus_follows_mouse'), ('navigation.edge_pan', 'cursor_pan'),
         ('decorations', 'bg_color'), ('decorations', 'fg_color'), ('decorations', 'title_bar_height'), ('decorations', 'corner_radius'),
+        *(('input.keyboard', key) for key in ('layout', 'variant', 'options', 'model')),
         ('cursor', 'theme'), ('cursor', 'size'),
         ('decorations', 'opacity'), ('decorations', 'opacity_focused'), ('decorations', 'blur'),
         ('decorations', 'app_background'), ('decorations', 'app_background_strength'),
-        ('decorations', 'title_bar_glow'))
+        ('decorations', 'title_bar_glow'), ('session', 'restore_windows'))
 CAMERA_SPEED = re.compile(r'(?m)^[ \t]*camera_speed[ \t]*=[^\n]*$')
 
 YOUNG = {'app_background': '"ascii"', 'title_bar_glow': '"none"'}
@@ -49,21 +50,41 @@ def let_wait(text, root):
     return text
 
 
-def keep_values(text, old_text):
-    """Copy the switches and steps the settings panel owns, when they differ."""
+def keep_values(text, old_text, base_text=None, keys=KEPT):
+    """Copy the switches and steps the settings panel owns, when they differ. With the defaults of
+    the release before, a value nobody touched follows the new release."""
     def value(data, table, key):
         for part in filter(None, table.split('.')):
             data = data.get(part, {})
         return data.get(key)
     try:
         new, old = tomllib.loads(text), tomllib.loads(old_text)
+        base = None if base_text is None else tomllib.loads(base_text)
     except tomllib.TOMLDecodeError:
         return text
-    for table, key in KEPT:
+    for table, key in keys:
         was = value(old, table, key)
+        if base is not None and was == value(base, table, key):
+            continue
         if isinstance(was, (bool, int, float, str)) and was != value(new, table, key):
             text = set_config_value(text, table, key, was)
+    for key, action in old.get('keybindings', {}).items():
+        if action == 'switch-layout next' and key not in new.get('keybindings', {}):
+            text = set_config_value(text, 'keybindings', json.dumps(key), action)
     return text
+
+
+def carry(text, old_text, base_text=None):
+    """New defaults with everything that was chosen in Settings put back in."""
+    def section(source):
+        found = BACKGROUND.search(source or '')
+        return found.group().strip() if found else None
+    chosen = section(old_text)
+    if chosen and chosen != section(base_text) and BACKGROUND.search(text):
+        picture = re.search(r'(?m)^path[ \t]*=[ \t]*"([^"\n]*)"', chosen)
+        if not picture or Path(picture[1]).is_file():
+            text = BACKGROUND.sub(lambda _: chosen + '\n\n', text, count=1)
+    return keep_values(text, old_text, base_text, (*KEPT, ('navigation', 'camera_speed'), ('effects', 'animation_speed')))
 
 
 def keep_shortcuts(text, old_text, root):

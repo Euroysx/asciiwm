@@ -210,6 +210,10 @@ def describe(action):
     for command, text in DEVICE.items():
         if a.startswith('spawn-locked ' + command):
             return ('system', text)
+    if a.endswith('/widgets/desktop_data.py brighter'):
+        return ('system', 'Screen brighter')
+    if a.endswith('/widgets/desktop_data.py dimmer'):
+        return ('system', 'Screen darker')
     if a.endswith('/awm lock'):
         return ('system', 'Lock the screen')
     if a.endswith('/awm sleep'):
@@ -224,10 +228,10 @@ def describe(action):
         return ('window', 'Show or hide the pinned widgets')
     if a.endswith('/awmw toggle mission'):
         return ('window', 'Mission Control · all windows with previews, Esc to cancel')
-    if '/awm scratchpad ' in a:
-        return ('window', 'Scratchpad · ' + a.rsplit(' ', 1)[-1] + ' (summon or hide)')
     if a.endswith('/awmw toggle arrange'):
         return ('window', 'Arrange windows · pick a layout from pictures, U puts them back')
+    if '/awm scratchpad ' in a:
+        return ('window', 'Scratchpad · ' + a.rsplit(' ', 1)[-1] + ' (summon or hide)')
     if a.endswith('/awmw toggle jump'):
         return ('window', 'Window Jump · letter or click to fit, Esc to cancel')
     if a.endswith('/awm tour'):
@@ -242,6 +246,8 @@ def describe(action):
         return ('canvas', 'Every window on screen, arranged as you chose · again: back')
     if a.endswith('/awm fit'):
         return ('window', 'Fly the view onto this window in one animation')
+    if a.endswith('/awm pan toggle'):
+        return ('canvas', 'Toggle edge panning')
     if a.endswith('/awm bg cycle'):
         return ('canvas', 'Next background preset')
     if a.endswith('/awm captures'):
@@ -405,6 +411,7 @@ def main():
         pass
     if lang:
         import tint
+        tint.wear()
         tint.css(prov, CSS + (ASCII if ascii_look else ''))
     else:
         prov.load_from_string(CSS)

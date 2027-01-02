@@ -31,16 +31,16 @@
   awm widgets    on|off|toggle the clock HUD and dock
   awm bench      idle CPU, driven-IPC cost, RSS
   awm fetch      this computer on one card of characters [--help]
-  awm zen        dim everything except the focused window (again to undo)
-  awm fit --all          restore the arrangement or show all windows
+  awm zen        keep the window in use bright and dim the others (again to undo)
   awm fit [q | --id N]   fit a window (no toggle: safe to repeat)
+  awm fit --all          every window, arranged as chosen with Alt+Shift+A; again: back
   awm center     put the focused window in the middle, clear of the status bar
                  (twice in a row, or --max: as big as fits there, and back)
   awm tour       fly through your places, signs or windows (again to stop)
   awm record [f.mp4|f.gif]   film the canvas (again to stop) [--tour]
   awm sign TEXT  put a big name on the canvas | list | go N | rm N|all
   awm scratchpad [name]   summon or hide a scratchpad (terminal|calc|files|notes)
-  awm pan        edge pan: off | on   (moving the mouse never pans)
+  awm pan        edge pan: off | on | toggle (saved across logins)
   awm icons on|off|toggle|status   ASCII files and folders for this user
   awm light on|off|toggle|status   light colours for AsciiWm, terminals and the apps that can follow
   awm night on|off|toggle|status   warmer colours in the evening; awm night warmth 2000-6000 | from 20:00 to 07:00 | always
@@ -307,7 +307,7 @@ def _fixes():
     if st:
         have = _widget_state(st)
         for app, token in WIDGETS.items():
-            if app not in have:
+            if app not in have and _dl().shell_part(app.split('.')[-1]):
                 msg('action', 'exec', str(ROOT / 'launch'), token)
                 out.append((app, 'relaunched'))
     return out
@@ -729,6 +729,8 @@ def cmd_logout():
 def cmd_helpers():
     """What the desktop around the canvas does otherwise: password questions, notifications, lock on sleep."""
     import shutil
+    if _dl().shell_part('hud') and 'asciiwm.hud' not in _pinned():
+        msg('action', 'exec', str(ROOT / 'launch'), '--hud')
     if not _dl().is_session():
         return 0
     agent = next((p for name in POLKIT for d in ('/usr/lib', '/usr/libexec', '/usr/bin')
@@ -748,6 +750,9 @@ def cmd_helpers():
             _start(daemon)
     _watch_idle()
     _start(ROOT / 'awm', 'battery', 'watch')
+    sys.path[:0] = [str(ROOT / 'widgets')]
+    import gadgets
+    gadgets.record_copies()
     if _dl().night()['on']:
         _dl().start_night()
     return 0
@@ -1104,8 +1109,6 @@ def fit_settle(wid, zoom, wait=0.4, aside=(0.0, 0.0), stop=None):
         msg('camera', '%.2f' % at[0], '%.2f' % at[1])
 
 
-
-
 def _overview():
     """What keeps the arrangement of Alt+Shift+A."""
     _dl()
@@ -1237,9 +1240,43 @@ def is_big(size, room, big=None):
     return size[0] >= room[0] - 40 and size[1] >= room[1] - 40
 
 
+def center_on(wid):
+    """What the bar opened, at 100% in the middle of the space the bar leaves."""
+    st = canvas_state() or {}
+    win = next((w for w in st.get('windows', []) if str(w['id']) == wid and not w.get('is_widget')), None)
+    out = next((o for o in st.get('outputs', []) if o.get('active')), None)
+    if not win or not out:
+        print('window no longer available', file=sys.stderr)
+        return 1
+    bar = _dl().bar_room(st)
+    size, zoom, aside = center_plan(win, out['size'], bar)
+    if size and not win.get('suspended') and win.get('mode', '').lower() != 'fit':
+        center_resize(win, size)
+        lent(wid, win['size'], size)
+        win = next((w for w in (canvas_state() or st)['windows'] if str(w['id']) == wid), win)
+    sys.path[:0] = [str(ROOT / 'widgets')]
+    import way_back
+    way_back.flown(wid)
+    x, y = win['position']
+    fit_flight(wid, (x + aside[0], y + aside[1]), zoom)
+    if win.get('suspended'):
+        return 0 if msg('relaunch', '--id', wid) is not None else 1
+    fit_settle(wid, zoom, aside=aside)
+    return 0
+
+
 def cmd_center(argv):
     """Alt+C: the focused window in the middle of the space the status bar leaves.
     Tapped twice: the window takes all of that space, or goes back to its own size."""
+    if argv[2:3] == ['--id'] and len(argv) == 4 and argv[3].isdecimal():
+        return center_on(argv[3])
+    if argv[2:3] == ['--bar']:
+        if argv[3:] not in (['on'], ['off']):
+            print('usage: awm center --bar on|off', file=sys.stderr)
+            return 2
+        _dl().set_pref('bar_fly', argv[3] == 'on')
+        print('the view %s what the bar opens' % ('goes to' if argv[3] == 'on' else 'stays put for'))
+        return 0
     now = time.monotonic()
     st = canvas_state()
     if not st:
@@ -1318,14 +1355,14 @@ def center_max(win, wid, view, bar, newer, grow=False):
 
 
 def cmd_fit(argv):
-    if argv[2:] == ['--all']:
-        return fit_all()
     """Fly the view onto a window in one camera+zoom animation.
 
     No upstream fit toggle, so a repeat press is a no-op instead of restoring
     the previous view; the flight is composed by `fit_flight` and only checked
     (never re-focused) by `fit_settle`."""
     import tomllib
+    if argv[2:] == ['--all']:
+        return fit_all()
     st = canvas_state()
     if not st:
         print('canvas is not running', file=sys.stderr)
@@ -1334,7 +1371,7 @@ def cmd_fit(argv):
     query = ' '.join(argv[2:]).lower().strip()
     if argv[2:3] == ['--id']:
         if len(argv) != 4 or not argv[3].isdecimal():
-            print('usage: awm fit --id N', file=sys.stderr)
+            print('usage: awm fit --id N | --all', file=sys.stderr)
             return 2
         wins = [w for w in wins if str(w['id']) == argv[3] and not w.get('suspended')]
         if not wins:
@@ -1404,8 +1441,8 @@ def cmd_scratchpad(argv):
     w = dl.scratch_window(name, st)
 
     def back_to_view():
-        msg('camera', str(cam[0]), str(cam[1]))
         msg('zoom', str(zoom))
+        msg('camera', str(cam[0]), str(cam[1]))
 
     if w and dl.in_view(w['position'], w['size'], st):
         home = ((dl.read_json(dl.scratch_path(), {}) or {}).get(name) or {}).get('home')
@@ -1436,6 +1473,17 @@ def cmd_scratchpad(argv):
 
 
 def cmd_pan(argv):
+    import fcntl
+
+    with (ROOT / '.pan.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if argv[2:] == ['toggle'] else 0))
+        except BlockingIOError:
+            return 0
+        return _pan(argv)
+
+
+def _pan(argv):
     """Edge glide is a runtime switch seeded from config. Rewriting config with
     the same value does not clear a live Alt+Z toggle, so when the requested
     value already matches, bounce it through the other value first."""
@@ -1446,7 +1494,7 @@ def cmd_pan(argv):
     if not want:
         has = current.group(1) if current else 'false (default)'
         print('cursor_pan = %s' % has)
-        print(_dl().keys('Alt + Z toggles edge glide for this session; Alt + Ctrl + drag pans.'))
+        print(_dl().keys('Alt + Z toggles and saves edge glide; Alt + Ctrl + drag pans.'))
         return 0
     if want not in ('on', 'off', 'toggle'):
         print('usage: awm pan [on|off|toggle]')
@@ -1475,9 +1523,12 @@ def cmd_pan(argv):
     if here == target:
         write('false' if target == 'true' else 'true')
     write(target)
-    print('edge glide %s — moving the mouse no longer pans%s'
-          % ('on' if target == 'true' else 'off',
-             '' if target == 'true' else _dl().keys('; Alt + Ctrl + drag to pan')))
+    print('edge glide on' if want == 'on' else _dl().keys('edge glide off; Alt + Ctrl + drag to pan'))
+    if argv[2] == 'toggle':
+        try:
+            run('notify-send', '-a', 'AsciiWm', '-t', '1800', 'Edge pan: ' + want, check=False)
+        except OSError:
+            pass
     return 0
 
 
@@ -1658,7 +1709,6 @@ def change_background(argv):
     return 0
 
 
-
 def canvas_state():
     return state()
 
@@ -1675,7 +1725,6 @@ def canvas_pid():
                                     '--value'], text=True).strip())
     except Exception:
         return 0
-
 
 
 def free_spot(size, cam, zoom, taken):
@@ -1807,10 +1856,10 @@ def cmd_layout(argv):
                 msg('resize', '--id', w['id'], int(want['size'][0]), int(want['size'][1]))
             msg('move', '--id', w['id'], int(want['position'][0]), int(want['position'][1]))
             placed.append(w)
-        if doc.get('camera'):
-            msg('camera', int(doc['camera'][0]), int(doc['camera'][1]))
         if doc.get('zoom'):
             msg('zoom', doc['zoom'])
+        if doc.get('camera'):
+            msg('camera', int(doc['camera'][0]), int(doc['camera'][1]))
         time.sleep(.8)
         marker.unlink(missing_ok=True)
         print('loaded %s: %d windows placed' % (args[1], len(placed)))
@@ -1917,8 +1966,8 @@ def cmd_sign(argv):
         if not spot:
             print('no such sign on the canvas', file=sys.stderr)
             return 1
-        msg('camera', '%.2f' % spot[0], '%.2f' % spot[1])
         msg('zoom', '%.4f' % spot[2])
+        msg('camera', '%.2f' % spot[0], '%.2f' % spot[1])
         return 0
     if args[0] == '--restore':
         if not items:
@@ -2013,12 +2062,14 @@ def cmd_widgets(argv):
             print('  %-10s %-22s %sx%s at %s' % (app, p.get('title', ''), p['size'][0],
                                                  p['size'][1], p['position']))
         return 0
+    if len(argv) > 3 and action in ('on', 'off'):
+        _dl().set_shell_part(argv[3], action == 'on')
     if action == 'on':
         for app, token in targets.items():
             if app in have:
                 print('  %-10s already there' % app)
                 continue
-            msg('action', 'exec', str(ROOT / 'launch'), token)
+            msg('action', 'exec', str(ROOT / 'launch'), token, 'now')
             print('  %-10s launched' % app)
         deadline = time.monotonic() + 6
         now = have
@@ -2047,7 +2098,6 @@ def cmd_widgets(argv):
     return 2
 
 
-
 ZEN_MARK = 'awm-zen.json'
 
 
@@ -2055,40 +2105,186 @@ def _zen_mark():
     return Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / ZEN_MARK
 
 
+def _zen_read():
+    """{'pid': the process that follows the focus, 'own': how opaque each window was}, or None when focus mode is off."""
+    try:
+        kept = json.loads(_zen_mark().read_text())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        kept = {}
+    kept = kept if isinstance(kept, dict) else {}
+    return {'pid': kept.get('pid'), 'own': kept['own'] if isinstance(kept.get('own'), dict) else {}}
+
+
+def _zen_write(kept):
+    fresh = _zen_mark().with_suffix('.new')
+    fresh.write_text(json.dumps(kept))
+    fresh.replace(_zen_mark())
+
+
+def _zen_follower(pid):
+    try:
+        return type(pid) is int and b'zen\0follow\0' in Path(f'/proc/{pid}/cmdline').read_bytes()
+    except OSError:
+        return False
+
+
+class Zen:
+    """Keeps the window in use bright and fades the others, for as long as focus mode is on."""
+    DIM, STEPS, STEP, REST = .32, 6, .016, .05
+
+    def __init__(self, sock, kept, solid):
+        import socket as net
+        self.kept, self.solid, self.level, self.bright, self.seen = kept, solid, {}, None, (None, set())
+        self.events, self.calls = net.socket(net.AF_UNIX), net.socket(net.AF_UNIX)
+        for s in (self.events, self.calls):
+            s.settimeout(5)
+            s.connect(str(sock))
+        self.replies, self.rest = self.calls.makefile('rb'), b''
+        self.events.sendall(b'"Subscribe"\n')
+
+    def opacity(self, wid, value=None):
+        self.calls.sendall(json.dumps({'Opacity': {'window': wid, 'value': value}}).encode() + b'\n')
+        line = self.replies.readline()
+        if not line:
+            raise ConnectionError('AsciiWm is gone')
+        return (json.loads(line).get('Ok') or {}).get('Opacity')
+
+    def look(self, st):
+        """Who should be bright and who is there. No window in use, for example in a card: the last one stays."""
+        wins = st.get('windows', [])
+        ids = {w['id'] for w in wins if not w.get('suspended')}
+        focused = next((w['id'] for w in wins if w.get('is_focused')), None)
+        full = {w['id'] for w in st.get('fullscreen') or []}
+        if focused is not None:
+            self.bright = focused
+        elif self.bright not in ids | full:
+            self.bright = None
+        return self.bright, ids
+
+    def wanted(self):
+        bright, ids = self.seen
+        goal = {i: 1. if i == bright else self.DIM for i in ids}
+        goal |= {i: self.home(i) for i in self.level if i not in ids}
+        return {i: v for i, v in goal.items() if self.level.get(i) != v}
+
+    def home(self, wid):
+        own = self.kept['own'].get(str(wid))
+        return self.solid() if own is None else own
+
+    def fade(self):
+        goal, start = self.wanted(), {}
+        for wid in list(goal):
+            start[wid] = self.opacity(wid)
+            if start[wid] is None:
+                del goal[wid]
+                if wid not in self.seen[1]:
+                    self.level.pop(wid, None)
+            elif str(wid) not in self.kept['own']:
+                self.kept['own'][str(wid)] = None if abs(start[wid] - self.solid()) < .005 else start[wid]
+        if not goal:
+            return
+        _zen_write(self.kept)
+        for n in range(1, self.STEPS + 1):
+            for wid, end in goal.items():
+                self.opacity(wid, round(start[wid] + (end - start[wid]) * n / self.STEPS, 3))
+            time.sleep(self.STEP)
+        self.level |= goal
+
+    def newest(self, wait):
+        """The latest state that came in, or None after `wait` seconds without one."""
+        import select
+        last = None
+        while select.select([self.events], [], [], wait if last is None else 0)[0]:
+            data = self.events.recv(1 << 18)
+            if not data:
+                raise ConnectionError('AsciiWm is gone')
+            *lines, self.rest = (self.rest + data).split(b'\n')
+            last = next((x for x in reversed(lines) if x.startswith(b'{"State"')), last)
+        return json.loads(last)['State'] if last else None
+
+    def run(self):
+        """A window counts once the mouse stayed on it for a moment, so crossing others does not make them flash."""
+        since = None
+        while True:
+            wait = .5 if self.wanted() else None
+            st = self.newest(wait if since is None else max(0, since + self.REST - time.monotonic()))
+            now = self.look(st) if st else self.seen
+            if now != self.seen:
+                self.seen, since = now, time.monotonic()
+            elif since is None and not st or since is not None and time.monotonic() - since >= self.REST:
+                since = None
+                self.fade()
+            if st:
+                time.sleep(.01)
+
+
+def _zen_follow():
+    import fcntl
+    sock = socket()
+    kept = _zen_read()
+    if not sock or kept is None:
+        return 1
+    with (Path(os.environ['XDG_RUNTIME_DIR']) / 'awm-zen.lock').open('w') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 0
+        kept['pid'] = os.getpid()
+        _zen_write(kept)
+        try:
+            Zen(sock, kept, _dl().solid).run()
+        except (OSError, ValueError):
+            if not Path(sock).is_socket() or canvas_state() is None:
+                _zen_mark().unlink(missing_ok=True)
+        return 0
+
+
+def _zen_off(kept):
+    pid, solid = kept['pid'], _dl().solid()
+    if _zen_follower(pid):
+        os.kill(pid, signal.SIGTERM)
+        end = time.monotonic() + 2
+        while _zen_follower(pid) and time.monotonic() < end:
+            time.sleep(.01)
+    own = (_zen_read() or kept)['own']
+    for wid, value in own.items():
+        msg('opacity', '--id', wid, solid if value is None else value)
+    _zen_mark().unlink(missing_ok=True)
+
+
 def cmd_zen(argv):
+    what, kept = (argv[2:3] or ['toggle'])[0], _zen_read()
+    if what == 'follow':
+        return _zen_follow()
+    if what not in ('on', 'off', 'toggle', 'status'):
+        print('usage: awm zen [on|off|toggle|status]', file=sys.stderr)
+        return 2
     st = canvas_state()
     if not st:
         print('canvas is not running')
         return 1
-    wins = st.get('windows', [])
-    if not wins:
-        print('no windows to dim')
+    on = kept is not None and _zen_follower(kept['pid'])
+    if what == 'status':
+        print('zen', 'on' if on else 'off')
         return 0
-    import awmlib as dl
-    solid = dl.solid()
-    mark = _zen_mark()
-    if mark.is_file() or (len(argv) > 2 and argv[2] == 'off'):
-        saved = {}
-        if mark.is_file():
-            try:
-                saved = json.loads(mark.read_text())
-            except Exception:
-                saved = {}
-        for w in wins:
-            msg('opacity', '--id', w['id'], saved.get(str(w['id']), solid))
-        mark.unlink(missing_ok=True)
-        print('zen off — %d windows back to normal' % len(wins))
+    if what == 'off' or what == 'toggle' and kept is not None:
+        if kept is not None:
+            _zen_off(kept)
+        print('zen off')
         return 0
-    focused = [w for w in wins if w.get('is_focused')]
-    dim = {}
-    for w in wins:
-        op = 1.0 if w in focused else 0.32
-        if op != 1.0:
-            dim[str(w['id'])] = solid
-        msg('opacity', '--id', w['id'], op)
-    mark.write_text(json.dumps(dim))
-    print('zen on — %d windows dimmed, %s kept bright' % (len(dim),
-          ', '.join(w.get('app_id', '?') for w in focused) or 'none focused'))
+    if not on:
+        _zen_write(kept or {'own': {}})
+        _start(ROOT / 'awm', 'zen', 'follow')
+        end = time.monotonic() + 4
+        while not _zen_follower((_zen_read() or {}).get('pid')):
+            if time.monotonic() > end:
+                _zen_mark().unlink(missing_ok=True)
+                print('focus mode did not start', file=sys.stderr)
+                return 1
+            time.sleep(.03)
+    print('zen on: the window in use stays bright, also when the mouse moves to another one')
     return 0
 
 
@@ -2135,8 +2331,8 @@ def cmd_bench(argv):
     for i in range(60):
         msg('zoom', round(1.0 + 0.002 * (i % 20), 3))
         sends += 1
-    msg('camera', int(cam[0]), int(cam[1]))
     msg('zoom', st['zoom'])
+    msg('camera', int(cam[0]), int(cam[1]))
     elapsed = time.time() - t0
     b = _cpu_ticks(pid)
     print('driven   %d IPC moves in %.2f s (%.0f/s), %.1f%% of one core'

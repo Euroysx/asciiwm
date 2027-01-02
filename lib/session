@@ -30,6 +30,12 @@ flock -n 7 || die 'already running'
   echo 'AsciiWm: the update could not be used, starting the version before it' >&2
 
 export XDG_CURRENT_DESKTOP=asciiwm XDG_SESSION_DESKTOP=asciiwm XDG_SESSION_TYPE=wayland
+qt=
+if [[ -z ${QT_QPA_PLATFORMTHEME:-} ]]; then
+  for plugins in /usr/lib/qt6 /usr/lib64/qt6 /usr/lib/*/qt6; do
+    if [[ -e $plugins/plugins/platformthemes/KDEPlasmaPlatformTheme6.so ]]; then export QT_QPA_PLATFORMTHEME=kde; qt=QT_QPA_PLATFORMTHEME; break; fi
+  done
+fi
 unit=asciiwm-session.service
 run=("$root/asciiwm" --backend udev --config "$root/config.toml")
 icons=$root/icons:${XCURSOR_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/icons:$HOME/.icons:/usr/share/icons:/usr/share/pixmaps}
@@ -51,7 +57,7 @@ if command -v systemd-run >/dev/null && systemctl --user show-environment >/dev/
   wait $!; status=$?
   /usr/bin/python3 "$root/widgets/apps.py" leave
   systemctl --user is-active --quiet "$unit" && systemctl --user stop "$unit"
-  systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE
+  systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE $qt
   exit "$status"
 fi
 

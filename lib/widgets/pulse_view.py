@@ -6,6 +6,8 @@ import time
 import cairo
 from gi.repository import Gtk, Pango, PangoCairo, GLib
 import awmlib as dl
+import lang
+from bar_lyrics import LOOKS, Strip, View
 from frame_beat import Frames
 from kit import cairo_rgba
 from pulse_pcm import PCM
@@ -24,8 +26,9 @@ class Pulse(Gtk.DrawingArea):
     def __init__(self, bar, tall, sock):
         super().__init__(content_height=30, valign=Gtk.Align.CENTER)
         self.bar, self.tall = bar, tall
-        self.options, self.state, self.layouts = {}, {}, {}
-        self.active = self.stopped = self.over = self.glow = self.shakes = False
+        self.options, self.state, self.layouts, self.strips = {}, {}, {}, {}
+        self.look = None
+        self.active = self.stopped = self.over = self.glow = self.shakes = self.rides = False
         self.frames = Frames(sock, self.schedule)
         self.target = self.bands = SILENT
         self.current = self.old = ('', None)
@@ -33,6 +36,7 @@ class Pulse(Gtk.DrawingArea):
         self.last = self.changed = self.attack = self.hit = self.sampled = 0.
         self.punch = 0.
         self.ticking = self.pending = 0
+        self.told = 0.
         self.samples = (0.,)*64
         lib = getattr(bar.skin, 'lib', None)
         self.levels = PCM(self.signal, getattr(lib, 'strip_spectrum', None))
@@ -41,6 +45,9 @@ class Pulse(Gtk.DrawingArea):
         if self.send:
             self.send.argtypes = [ct.POINTER(ct.c_float), ct.c_float]
             self.send.restype = None
+        self.form = getattr(lib, 'strip_shape', None)
+        if self.form:
+            self.form.argtypes, self.form.restype = [ct.c_int], None
         self.set_draw_func(self.draw)
         self.compact(0)
         for event in ('map', 'unmap'):
@@ -62,8 +69,18 @@ class Pulse(Gtk.DrawingArea):
     def configure(self):
         self.options = dl.pulse_prefs()
         self.reduced = self.options['pulse_reduce']
+        if self.form:
+            self.form(list(dl.SPECTRUM_STYLES).index(self.options['pulse_shape']))
+        look = LOOKS.get(self.options['pulse_bar_style'])
+        if look is not self.look:
+            self.look, self.changed = look, time.monotonic()
+            self.strips.clear()
+            if self.beat:
+                GLib.source_remove(self.beat)
+                self.beat = 0
+            self.animate()
         self.tracker.configure(lyrics=self.options['pulse_lyrics'] if 'media' not in self.bar.hidden else 'off',
-                               offset=self.options['pulse_offset'])
+                               offset=self.options['pulse_timing'])
         self.schedule()
         self.queue_draw()
 
@@ -80,7 +97,8 @@ class Pulse(Gtk.DrawingArea):
         self.glow = (awake and not self.tall and self.get_mapped() and self.bar.ascii
                      and self.options['pulse_spectrum'])
         self.shakes = awake and self.options['pulse_frames'] and not self.frames.deaf
-        active = self.glow or self.shakes
+        self.rides = awake and not self.tall and self.get_mapped() and bool(self.look and self.look.listens)
+        active = self.glow or self.shakes or self.rides
         if active != self.active:
             self.active = active
             self.levels.set_listening(active)
@@ -100,6 +118,7 @@ class Pulse(Gtk.DrawingArea):
         if self.stopped:
             return
         bar = self.bar
+        self.levels.late = self.tracker.late
         previous, self.state = self.state, state
         bar.player = state.get('player')
         bar.sung(state)
@@ -113,6 +132,8 @@ class Pulse(Gtk.DrawingArea):
             bar.media_ring.symbol('pause' if playing else 'play_arrow', 'STOP' if playing else 'PLAY')
         length = state.get('length') or 0
         bar.media_ring.update((state.get('position') or 0) / length if length else 0)
+        if state.get('missing') != previous.get('missing'):
+            self.told = time.monotonic() if state.get('missing') else 0.
         if visible:
             self.caption()
             if stamp(state.get('position')) != stamp(previous.get('position')) or any(
@@ -122,12 +143,14 @@ class Pulse(Gtk.DrawingArea):
                 if self.reduced:
                     self.queue_draw()
                 elif not self.beat:
-                    self.beat = GLib.timeout_add(66, self.sing)
+                    self.beat = GLib.timeout_add(33 if self.look else 66, self.sing)
 
     def singing(self):
         line, scene = self.current
         if not scene or self.stopped or line == MUSIC or self.state.get('status') != 'Playing' or not self.get_mapped():
             return False
+        if self.look and (self.look.live or (self.tracker.lyric_time() or 0) - scene['start'] < 1500):
+            return True
         wide = self.get_width()
         return bool(scene['words']) or self.layout(line, 13, None).get_pixel_size()[0] > wide - 2*self.padding(wide) - 6
 
@@ -135,7 +158,7 @@ class Pulse(Gtk.DrawingArea):
         if self.singing() and not self.reduced:
             line, scene = self.current
             now = self.tracker.lyric_time() or 0
-            reached = line, round(sung(scene['words'], now) * 3) if scene['words'] else now // 100
+            reached = line, now // 30 if self.look else round(sung(scene['words'], now) * 3) if scene['words'] else now // 100
             if reached != self.reached and not self.ticking:
                 self.reached = reached
                 self.queue_draw()
@@ -152,6 +175,8 @@ class Pulse(Gtk.DrawingArea):
         s = self.state
         title = s.get('title') or s.get('artist') or ''
         scene = None if self.over else s.get('scene')
+        if not scene and not self.over and self.told and time.monotonic() - self.told < 5:
+            title = str(lang.t('No lyrics available'))
         line = (scene['line'], scene) if scene else (title, None)
         if line != self.current:
             self.old, self.current = self.current, line
@@ -163,7 +188,7 @@ class Pulse(Gtk.DrawingArea):
             return
         if self.shakes:
             self.frames.play(frame, hit, dl.shade(self.bar.accent), 1. if self.options['pulse_mode'] == 'full' else .55)
-        if not self.glow:
+        if not self.glow and not self.rides:
             if self.loud:
                 self.animate()
             return
@@ -206,7 +231,7 @@ class Pulse(Gtk.DrawingArea):
             if self.bar.ascii:
                 skin.queue_draw()
         self.queue_draw()
-        if not moving and (self.reduced or now - self.changed > .18):
+        if not moving and (self.reduced or now - self.changed > (self.look.enter if self.look else .18)):
             self.ticking = 0
             return False
         return True
@@ -217,6 +242,9 @@ class Pulse(Gtk.DrawingArea):
             self.write(cr, words, self.bar.colors['text'], 13, mid, wide, y, opacity)
             return
         if not words or opacity <= 0:
+            return
+        if self.look and words != MUSIC:
+            self.dressed(cr, scene, mid, wide, y, opacity)
             return
         layout = self.layout(words, 13, None)
         long, high = layout.get_pixel_size()
@@ -241,7 +269,7 @@ class Pulse(Gtk.DrawingArea):
             if self.reduced:
                 slide = min(long - wide, round(slide / wide * 2) * wide / 2)
         x, top = mid - min(long, wide)/2 - slide, round(y - high/2)
-        left, right = mid - wide/2, mid + wide/2
+        left = mid - wide/2
         cr.save()
         cr.rectangle(left, top - 2, wide, high + 4)
         cr.clip()
@@ -264,6 +292,48 @@ class Pulse(Gtk.DrawingArea):
             cr.restore()
         else:
             ink(self.bar.colors['text'], 1)
+        self.faded(cr, left, wide, long, slide, opacity)
+
+    def strip(self, scene):
+        accent, ink, scale = self.bar.accent, self.bar.colors['text'], self.get_scale_factor()
+        key = scene['line'], scene['start'], accent, ink, scale, self.reduced
+        if key not in self.strips:
+            if len(self.strips) >= 3:
+                del self.strips[next(iter(self.strips))]
+            self.strips[key] = Strip(self.layout(scene['line'], 13, None), scene, scale, self.look, accent, ink, self.reduced)
+        return self.strips[key]
+
+    def dressed(self, cr, scene, mid, wide, y, opacity):
+        s, clock = self.strip(scene), time.monotonic()
+        now = self.tracker.lyric_time()
+        now = scene['start'] if now is None else now
+        long, left, slide = s.long, mid - wide/2, 0
+        if long > wide:
+            paced = scene['words'] or self.look.words
+            aim = s.edge(now) if paced else long * max(0., min(1., ((now - scene['start']) / max(
+                1500, min((scene['end'] or scene['start'] + 4000) - scene['start'], 9000)) - .1) / .75))
+            slide = max(0., min(long - wide, aim - wide * (.5 if paced else aim / long)))
+            if self.reduced:
+                slide = min(long - wide, round(slide / wide * 2) * wide / 2)
+            elif s.rtl and not paced:
+                slide = long - wide - slide
+        current = scene is self.current[1] or self.current[1] and scene['start'] == self.current[1]['start']
+        view = View(now, clock - self.changed if current else 9., left, left + wide, self.get_height(),
+                    self.bands, self.punch, self.reduced, clock)
+        cr.save()
+        cr.rectangle(left, 0, wide, view.high)
+        cr.clip()
+        cr.push_group()
+        if hasattr(self.look, 'word'):
+            self.look.word(cr, self, s, mid, y, 1., view)
+            long = slide = 0
+        else:
+            self.look.paint(cr, s, mid - min(long, wide)/2 - slide, round(y - s.high/2), view)
+        self.faded(cr, left, wide, long, slide, opacity)
+
+    @staticmethod
+    def faded(cr, left, wide, long, slide, opacity):
+        right = left + wide
         cr.pop_group_to_source()
         if long > wide:
             fade = cairo.LinearGradient(left, 0, right, 0)
@@ -280,7 +350,7 @@ class Pulse(Gtk.DrawingArea):
     def layout(self, text, size, wide):
         key = text, size, wide
         if key not in self.layouts:
-            if len(self.layouts) >= 10:
+            if len(self.layouts) >= 40:
                 self.layouts.clear()
             layout = self.create_pango_layout(text[:512])
             layout.set_single_paragraph_mode(True)
@@ -320,12 +390,15 @@ class Pulse(Gtk.DrawingArea):
         if self.over and s.get('length'):
             elapsed += ' / ' + stamp(s['length'])
         detail = '  /  '.join(filter(None, [label, elapsed]))
-        if scene:
+        look = self.look if scene and self.current[0] != MUSIC else None
+        if look and not look.following:
+            pass
+        elif scene:
             self.write(cr, scene['next'], ink, 10, w/2, wide, middle+9, .5)
         else:
             self.write(cr, detail.upper(), accent, 10, w/2, wide, middle-8)
         t = 1. if self.reduced else min(1., (time.monotonic() - self.changed)/(.12 if self.over else .18))
         t = 1 - (1-t)**3
-        y = middle + (-6 if scene else 6 if detail else 0)
+        y = middle + (look.lift if look else -6 if scene else 6 if detail else 0)
         self.verse(cr, self.old, w/2, wide, y-7*t, 1-t)
         self.verse(cr, self.current, w/2, wide, y+7*(1-t), t)

@@ -201,6 +201,7 @@ def gallery(paths):
     css = Gtk.CssProvider()
     sys.path.insert(0, str(ROOT/'widgets'))
     import tint
+    tint.wear()
     tint.css(css, """
         window { background: transparent; }
         .panel { background: #111c2c; color: #e1ebf9; padding: 20px;

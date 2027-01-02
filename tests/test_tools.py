@@ -140,13 +140,50 @@ class Stored(unittest.TestCase):
 
 class Tools(unittest.TestCase):
     def test_brightness_wheel_limits(self):
-        for key, level, target in (('brighter', 98, 100), ('dimmer', 7, 5)):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for name, value in (('runtime', lambda: pathlib.Path(tmp.name)), ('night_gain', lambda: 100)):
+            patch = mock.patch.object(dl, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        for key, level, target in (('brighter', 98, '100%'), ('dimmer', 7, '2%'), ('dimmer', 3, '1'), ('brighter', 0, '5%')):
             with mock.patch.object(dd, 'backlight', return_value=level), mock.patch.object(dd, 'cmd') as cmd:
                 self.assertTrue(dd.change(key))
-                cmd.assert_called_once_with('brightnessctl', '-c', 'backlight', 'set', f'{target}%')
+                cmd.assert_called_once_with('brightnessctl', '-c', 'backlight', 'set', target)
         with mock.patch.object(dd, 'backlight', return_value=None), mock.patch.object(dd, 'cmd') as cmd:
             self.assertFalse(dd.change('brighter'))
             cmd.assert_not_called()
+
+    def test_gamma_goes_on_where_the_backlight_ends(self):
+        screen = dict(light=10, gain=100)
+
+        def cmd(*args):
+            screen['light'] = 0 if args[-1] == '1' else int(args[-1].rstrip('%'))
+            return ''
+
+        def gain(value):
+            screen['gain'] = max(25, min(100, value))
+            return True
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(dl, 'runtime', lambda: pathlib.Path(tmp)), \
+                mock.patch.object(dl, 'night_gain', lambda: screen['gain']), mock.patch.object(dl, 'start_night', gain), \
+                mock.patch.object(dd, 'backlight', lambda: screen['light']), mock.patch.object(dd, 'cmd', cmd):
+            steps = []
+            for key in ['dimmer'] * 4 + ['brighter'] * 4:
+                self.assertTrue(dd.change(key))
+                steps.append((screen['light'], screen['gain']))
+            self.assertEqual(steps, [(5, 100), (0, 100), (0, 95), (0, 90), (0, 95), (0, 100), (5, 100), (10, 100)])
+            for _ in range(30):
+                dd.change('dimmer')
+            self.assertEqual((screen['light'], screen['gain'], dd.screen_level(), dd.screen_text(-75)), (0, 25, -75, 'γ 25%'))
+            dd.level('brightness', 40)
+            self.assertEqual((screen['light'], screen['gain']), (40, 100))
+            dd.level('brightness', -30)
+            self.assertEqual((screen['light'], screen['gain']), (0, 70))
+
+    def test_the_lowest_backlight_step_counts_as_zero(self):
+        for raw, want in (('a,backlight,1,10%,10', 0), ('a,backlight,7680,40%,19200', 40), ('', None)):
+            with mock.patch.object(dd, 'cmd', return_value=raw):
+                self.assertEqual(dd.backlight(), want)
 
     def test_volume_steps_keep_input_and_output_separate(self):
         with mock.patch.object(dd, 'cmd', return_value='') as cmd:
@@ -553,6 +590,9 @@ class TradingTerminal(unittest.TestCase):
                     with mock.patch.object(dl, 'prefs', return_value={'clock_12': twelve}):
                         self.assertEqual(dl.clock_text(t), want)
                         self.assertEqual(dl.clock_text(t, half=False), want.split()[0])
+        for kept, size in ((None, 1), (50, .5), (75, .75), (5, .5), (400, 1), ('50', 1), (True, 1)):
+            with mock.patch.object(dl, 'prefs', return_value={} if kept is None else {'clock_size': kept}):
+                self.assertEqual(dl.clock_size(), size)
         with mock.patch.object(dl, 'prefs', return_value={'clock_12': 'yes'}):
             self.assertEqual(dl.clock_half(at), '')
 

@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 from kit import Card, cairo_rgba, Gtk, GLib, label, clipped, row, dl, scrolling, empty, task
 import lang
-from gadgets import clipboard_entries, copy, decode, picture_box, picture_info, thumbnail
+from gi.repository import Gio
+from gadgets import clear_history, clipboard_entries, copy, decode, history_file, picture_box, picture_info, record_copies, thumbnail
 
 card = Card('clipboard', 'AWM   /   RECENT', 'Clipboard', dl.WIDGET_SIZES['clipboard'], close_escape=True)
 search = Gtk.Entry(placeholder_text='Filter recent text, links or images')
@@ -13,8 +14,28 @@ card.body.append(status)
 entries, favorites = {}, {}
 thumbs, shown = {}, []
 waiting, loading = 0, False
-refresh = Gtk.Button(label='Refresh')
-card.action(refresh)
+reading, again, news, sure, told = False, False, 0, 0, 0
+clear = Gtk.Button(label='Clear all')
+card.action(clear)
+
+
+def tell(text):
+    """Say something for a moment; the number of entries comes back after it."""
+    global told
+    if told:
+        GLib.source_remove(told)
+    status.set_text(text)
+    told = GLib.timeout_add(2500, count)
+
+
+def count():
+    global told
+    told = 0
+    status.set_text(summary)
+    return False
+
+
+summary = ''
 
 
 def select(index, star):
@@ -29,15 +50,15 @@ def select(index, star):
         return payload if star else copy(payload)
     def finish(result):
         if not result:
-            status.set_text('Unavailable or unsupported · try Refresh')
+            tell('Unavailable or unsupported')
         elif star:
             if sum(len(v[1][1]) for v in favorites.values()) + len(result[1]) > 32*1024**2:
-                status.set_text('Favorites full · remove a star first')
+                tell('Favorites full · remove a star first')
                 return
             favorites[index] = (preview, result)
             draw()
         else:
-            status.set_text('Copied to AsciiWm')
+            tell('Copied to AsciiWm')
     task(work, finish)
 
 
@@ -123,6 +144,9 @@ def content(index, preview):
 
 
 def draw(*_):
+    global summary
+    bar = panel.get_vadjustment()
+    place = bar.get_value()
     empty(items)
     shown.clear()
     query = search.get_text().casefold().strip()
@@ -138,27 +162,84 @@ def draw(*_):
         line.append(b)
         line.append(star)
         items.append(line)
-    status.set_text(f'{min(len(hits),80)} of {len(hits)}  ·  Stars last until closed')
+    summary = f'{min(len(hits),80)} of {len(hits)}  ·  Stars last until closed'
+    if not told:
+        status.set_text(summary)
+    if place:
+        GLib.timeout_add(30, lambda: bar.set_value(place) and False)
     if not hits:
         items.append(label('No matches' if choices else 'No cliphist entries yet.', 'dim'))
     soon()
 
 
 def reload(*_):
-    refresh.set_sensitive(False)
+    """Read the history. A change that comes in meanwhile is read right after."""
+    global reading, again, news
+    news = 0
+    if reading:
+        again = True
+        return False
+    reading = True
     def loaded(result):
-        refresh.set_sensitive(True)
-        entries.clear()
-        entries.update(result or {})
-        for key in [k for k in thumbs if entries.get(k[0]) != k[1] and k[0] not in favorites]:
-            del thumbs[key]
-        draw()
+        global reading, again
+        reading = False
+        if again:
+            again = False
+            reload()
         if result is None:
-            status.set_text('Check cliphist and its history database')
+            tell('Check cliphist and its history database')
+        elif list(result.items()) != list(entries.items()) or not items.get_first_child():
+            entries.clear()
+            entries.update(result)
+            for key in [k for k in thumbs if entries.get(k[0]) != k[1] and k[0] not in favorites]:
+                del thumbs[key]
+            draw()
     task(clipboard_entries, loaded)
+    return False
 
 
-refresh.connect('clicked', reload)
+def changed(*_):
+    global news
+    if not news:
+        news = GLib.timeout_add(80, reload)
+
+
+def calm():
+    global sure
+    sure = 0
+    clear.set_label('Clear all')
+    clear.remove_css_class('danger')
+    return False
+
+
+def wipe(*_):
+    """The first click asks, the second one within four seconds clears."""
+    global sure
+    if not sure:
+        sure = GLib.timeout_add_seconds(4, calm)
+        clear.set_label('Sure?')
+        clear.add_css_class('danger')
+        tell('Click again to delete everything, stars too')
+        return
+    GLib.source_remove(sure)
+    calm()
+    def finish(done):
+        if done:
+            favorites.clear()
+            thumbs.clear()
+            entries.clear()
+            draw()
+        tell('History cleared' if done else 'The history could not be cleared')
+        reload()
+    task(clear_history, finish)
+
+
+clear.connect('clicked', wipe)
+folder = history_file().parent
+folder.mkdir(parents=True, exist_ok=True)
+watch = Gio.File.new_for_path(str(folder)).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+watch.connect('changed', changed)
+task(record_copies, lambda _: None)
 panel.get_vadjustment().connect('value-changed', soon)
 search.connect('changed', draw)
 search.connect('activate', lambda *_: items.get_first_child().get_first_child().emit('clicked')

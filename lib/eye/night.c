@@ -33,6 +33,7 @@ struct screen {
 static struct screen *screens;
 static struct zwlr_gamma_control_manager_v1 *manager;
 static float warmth = DAY;
+static int gain = 100;
 static bool refused;
 static volatile sig_atomic_t stopped;
 
@@ -61,7 +62,7 @@ static void apply(struct screen *s) {
         light(DAY, day);
         for (int c = 0; c < 3; c++)
             for (uint32_t i = 0; i < s->size; i++)
-                ramp[c * s->size + i] = lrintf(65535.f * i / MAX(1u, s->size - 1) * fminf(1, now[c] / day[c]));
+                ramp[c * s->size + i] = lrintf(65535.f * (gain / 100.f) * i / MAX(1u, s->size - 1) * fminf(1, now[c] / day[c]));
         munmap(ramp, bytes);
         zwlr_gamma_control_v1_set_gamma(s->control, fd);
     }
@@ -127,12 +128,13 @@ static const struct wl_registry_listener registries = {appeared, vanished};
 
 static bool wish(const char *path, int *kelvin, int *from, int *until) {
     FILE *f = fopen(path, "re");
-    int on = 0;
-    bool whole = f && fscanf(f, "%d %d %d %d", &on, kelvin, from, until) == 4;
+    int on = 0, percent = 100;
+    int count = f ? fscanf(f, "%d %d %d %d %d", &on, kelvin, from, until, &percent) : 0;
+    gain = MIN(100, MAX(25, percent));
     if (f)
         fclose(f);
     *kelvin = MIN(MAX(*kelvin, 1500), DAY);
-    return whole && on;
+    return count >= 4 && on;
 }
 
 static void zone(void) {
@@ -192,6 +194,7 @@ int main(int argc, char **argv) {
     int kelvin = 4000, from = 0, until = 0;
     bool on = wish(argv[1], &kelvin, &from, &until);
     float pace = 1.2f, shown = -1, begun = warmth, goal = warmth;
+    int applied = -1;
     double start = seconds();
     time_t looked = 0;
     while (!stopped) {
@@ -212,13 +215,27 @@ int main(int argc, char **argv) {
             begun = warmth, goal = want, start = now;
         float t = fminf(1, (now - start) / pace);
         warmth = begun + (goal - begun) * t * t * (3 - 2 * t);
-        if (fabsf(warmth - shown) >= 8 || (t >= 1 && warmth != shown)) {
+        if (gain != applied || fabsf(warmth - shown) >= 8 || (t >= 1 && warmth != shown)) {
             shown = warmth;
             for (struct screen *s = screens; s; s = s->next)
                 apply(s);
+            if (gain != applied) {
+                if (wl_display_roundtrip(display) < 0)
+                    return 1;
+                held = false;
+                for (struct screen *s = screens; s; s = s->next)
+                    held |= s->control && s->size;
+                if (!held)
+                    return 1;
+                char status[48];
+                int len = snprintf(status, sizeof status, "%d %03d\n", getpid(), gain);
+                if (pwrite(lock, status, len, 0) != len)
+                    return 1;
+                applied = gain;
+            }
         }
         if (t >= 1) {
-            if (!on)
+            if (!on && gain == 100)
                 break;
             pace = 45;
         }

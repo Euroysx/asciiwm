@@ -1,63 +1,60 @@
 #!/usr/bin/python3
-"""How much of the Claude plan is used, and when each limit starts over."""
 import threading
 import time
 
 from kit import Card, GLib, Gtk, dl, empty, label, row
+import codex_usage
 import lang
 import senses
 
-card = Card('claude', 'AWM   /   CLAUDE', 'Claude limits', dl.WIDGET_SIZES['claude'], close_escape=True)
-rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+card = Card('claude', 'AWM   /   AI', 'AI limits', dl.WIDGET_SIZES['claude'], close_escape=True)
+rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
 card.body.append(rows)
-status = label('', 'small', wrap=True)
-card.body.append(status)
-WORDS = {'login': 'Open Claude Code once to refresh the login', 'offline': 'Claude cannot be reached now', 'busy': 'Claude asks to wait before the next look'}
-
-
-def left(seconds):
-    minutes = max(1, int(seconds // 60))
-    if minutes >= 1440:
-        return f'starts over in {minutes // 1440} d {minutes % 1440 // 60} h'
-    return f'starts over in {minutes // 60} h {minutes % 60} min' if minutes >= 60 else f'starts over in {minutes} min'
+providers = [('Claude', dl.claude_meter, senses.claude_ask, senses.claude_known),
+             ('OpenAI · Codex', dl.codex_meter, codex_usage.ask, codex_usage.known)]
 
 
 def draw():
-    known, now = senses.claude_known(), time.time()
     empty(rows)
-    for name, used, again in known.get('limits') or []:
+    now = time.time()
+    for title, enabled, _, known in providers:
+        if not enabled():
+            continue
+        data = known()
         head = row()
-        head.append(name_of(name))
-        head.append(label(f'{used:.0f}%', 'warn' if used >= 90 else 'title', 1))
+        brand = label(lang.own(title), 'title')
+        brand.set_hexpand(True)
+        head.append(brand)
+        if data.get('time'):
+            minutes = max(0, int(now - data['time']) // 60)
+            head.append(label(f'Seen {minutes} min ago' if minutes else 'Seen just now', 'tiny', 1))
         rows.append(head)
-        rows.append(Gtk.ProgressBar(fraction=min(1, used / 100)))
-        rows.append(label(left(again - now) if again > now else 'not started yet', 'tiny'))
-    seen = known.get('time')
-    if not dl.claude_meter():
-        status.set_text('Turn it on in Settings, Bar')
-    elif known.get('problem') in WORDS:
-        status.set_text(WORDS[known['problem']])
-    elif seen:
-        minutes = int(now - seen) // 60
-        status.set_text(f'Seen {minutes} min ago' if minutes else 'Seen just now')
-    else:
-        status.set_text('Asking Claude')
+        limits = data.get('limits') or []
+        for text, (_, used, _) in zip(codex_usage.describe(limits, lang.t), limits):
+            rows.append(label(lang.own(text), 'warn' if used >= 90 else 'small', wrap=True))
+            rows.append(Gtk.ProgressBar(fraction=max(0, min(1, used / 100))))
+        if data.get('problem') or not limits:
+            rows.append(label(codex_usage.message(title, data), 'tiny', wrap=True))
+    if rows.get_first_child() is None:
+        rows.append(label('Turn it on in Settings, Bar', 'small'))
+    return False
+
+
+def refresh(ask):
+    try:
+        ask()
+    finally:
+        GLib.idle_add(draw)
+
+
+def update():
+    draw()
+    for _, enabled, ask, _ in providers:
+        if enabled():
+            threading.Thread(target=refresh, args=(ask,), daemon=True).start()
     return True
 
 
-def name_of(name):
-    text = label(name if name in senses.NAMES.values() else lang.own(name))
-    text.set_hexpand(True)
-    return text
-
-
-def ask():
-    if dl.claude_meter():
-        senses.claude_ask()
-        GLib.idle_add(lambda: draw() and False)
-
-
-draw()
-threading.Thread(target=ask, daemon=True).start()
-GLib.timeout_add_seconds(15, draw)
+update()
+GLib.timeout_add_seconds(60, update)
 card.present(GLib.MainLoop())

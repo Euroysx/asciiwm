@@ -34,8 +34,9 @@ from gi.repository import Gtk, Gdk, GLib  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chars  # noqa: E402
+import tint  # noqa: E402
 import lang  # noqa: E402
-from kit import rounded_rect, cairo_rgba, TEAL  # noqa: E402
+from kit import rounded_rect, cairo_rgba, TEAL
 
 W, H = 340, 236
 MARGIN = 18
@@ -92,6 +93,7 @@ class Map:
         self.area.set_content_width(W)
         self.area.set_content_height(H)
         self.area.set_draw_func(self.draw)
+        tint.wear()
         self.skin = None
         lib = chars.painter() if dl.cards_ascii() else None
         if lib:

@@ -34,13 +34,58 @@ def audio(target):
 def backlight():
     raw = cmd('brightnessctl', '-c', 'backlight', '-m') or ''
     try:
-        return int(raw.splitlines()[0].split(',')[3].rstrip('%'))
+        now, percent = raw.splitlines()[0].split(',')[2:4]
+        return 0 if now == '1' else int(percent.rstrip('%'))
     except (IndexError, ValueError):
         return None
 
 
+def screen_level(hardware=None):
+    """0 to 100 is the backlight; below that the picture itself gets darker, down to -75 (gamma 25%)."""
+    import awmlib as dl
+    hardware = backlight() if hardware is None else hardware
+    if hardware is None:
+        return None
+    gain = dl.night_gain()
+    return gain - 100 if gain < 100 else hardware
+
+
+def screen_percent(level):
+    return level + 100 if level < 0 else level
+
+
+def screen_text(level):
+    return ('γ ' if level < 0 else '') + f'{screen_percent(level):.0f}%'
+
+
+def adjust_screen(step=0, target=None):
+    import awmlib as dl
+    import fcntl
+    folder = dl.runtime() / 'awm'
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / 'brightness.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        hardware = backlight()
+        if hardware is None:
+            return False
+        gain = dl.night_gain()
+        if target is None:
+            if gain < 100:
+                return dl.start_night(gain + step)
+            if hardware == 0 and step < 0:
+                return dl.start_night(100 + step)
+            target = max(0, hardware + step)
+        target = max(-75, min(100, round(target)))
+        if target >= 0 and gain < 100 and not dl.start_night(100):
+            return False
+        panel = max(0, target)
+        if panel != hardware and cmd('brightnessctl', '-c', 'backlight', 'set', f'{panel}%' if panel else '1') is None:
+            return False
+        return target >= 0 or dl.start_night(100 + target)
+
+
 def controls():
-    return audio(SINK), audio(MIC), backlight()
+    return audio(SINK), audio(MIC), screen_level()
 
 
 def change(key, mute=None):
@@ -51,20 +96,131 @@ def change(key, mute=None):
         step = '5%+' if key.endswith('louder') else '5%-'
         return cmd('wpctl', 'set-volume', '-l', '1.0', target, step) is not None
     if key in ('brighter', 'dimmer'):
-        old = backlight()
-        if old is not None:
-            target = max(5, min(100, old + (5 if key == 'brighter' else -5)))
-            return cmd('brightnessctl', '-c', 'backlight', 'set', f'{target}%') is not None
+        return adjust_screen(step=5 if key == 'brighter' else -5)
     return False
 
 
 def level(key, percent):
-    """Set the volume or the backlight to a percentage; never a black screen."""
-    percent = round(max(5 if key == 'brightness' else 0, min(100, percent)))
+    """Set the volume or the screen; the backlight keeps its lowest step, so it is never switched off."""
+    if key == 'brightness':
+        return adjust_screen(target=percent)
+    percent = round(max(0, min(100, percent)))
     if key == 'volume':
         return cmd('wpctl', 'set-volume', '-l', '1.0', SINK, f'{percent/100:.2f}') is not None
-    if key == 'brightness':
-        return cmd('brightnessctl', '-c', 'backlight', 'set', f'{percent}%') is not None
+    return False
+
+
+def keyboard_lights(root=Path('/sys/class/leds')):
+    return [(p.name, top) for p in sorted(root.glob('*kbd_backlight*')) if (top := number(p/'max_brightness'))]
+
+
+def keyboard_light(root=Path('/sys/class/leds')):
+    found = [(number(root/name/'brightness'), top) for name, top in keyboard_lights(root)]
+    found = [(now, top) for now, top in found if now is not None]
+    return (max(round(100*now/top) for now, top in found), min(top for _, top in found)) if found else None
+
+
+def set_keyboard_light(percent, root=Path('/sys/class/leds')):
+    percent = max(0, min(100, percent))
+    done = [cmd('brightnessctl', '-c', 'leds', '-d', name, 'set', str(round(top*percent/100))) is not None
+            for name, top in keyboard_lights(root)]
+    return bool(done) and all(done)
+
+
+CPU_PACKAGE = Path('/sys/class/powercap/intel-rapl:0')
+CPU_FIRMWARE = Path('/sys/class/powercap/intel-rapl-mmio:0')
+CPU_LIMIT = 'constraint_0_power_limit_uw'
+
+
+def _sustained(zone):
+    if ((zone / 'name').read_text().strip() != 'package-0' or
+            (zone / 'enabled').read_text().strip() != '1' or
+            (zone / 'constraint_0_name').read_text().strip() != 'long_term'):
+        raise ValueError
+    return int((zone / CPU_LIMIT).read_text())
+
+
+def _cap_record():
+    return Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 'awm-cpu-limit'
+
+
+def cpu_power():
+    try:
+        actual = _sustained(CPU_PACKAGE)
+        firmware = _sustained(CPU_FIRMWARE)
+    except (OSError, ValueError):
+        return None
+    if not 5_000_000 <= actual <= firmware <= 500_000_000:
+        return None
+    ceiling = actual
+    try:
+        before, applied, previous = map(int, _cap_record().read_text().split())
+        if applied == actual and actual <= before <= previous:
+            ceiling = min(before, firmware)
+    except (OSError, ValueError):
+        pass
+    if ceiling < 6_000_000:
+        return None
+    return actual, ceiling, firmware
+
+
+def cpu_floor(ceiling):
+    return max(20, (500_000_000 + ceiling - 1) // ceiling)
+
+
+def cpu_target(ceiling, percent):
+    if percent == 100:
+        return ceiling
+    return min(ceiling, max(5_000_000, round(ceiling * percent / 12_500_000) * 125_000))
+
+
+def _write_cap(target):
+    path = CPU_PACKAGE / CPU_LIMIT
+    try:
+        if os.access(path, os.W_OK):
+            path.write_text(f'{target}\n')
+            return True
+        if path != Path('/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw'):
+            return False
+        if Path('/usr/bin/sudo').is_file():
+            proc = sp.run(['/usr/bin/sudo', '-n', '/usr/bin/tee', str(path)], input=f'{target}\n',
+                          text=True, stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=4)
+            return proc.returncode == 0
+    except (OSError, sp.SubprocessError):
+        pass
+    return False
+
+
+def set_cpu_power(percent, expected):
+    if not expected or type(percent) is not int or not cpu_floor(expected[1]) <= percent <= 100:
+        return False
+    if cpu_power() != expected:
+        return False
+    actual, ceiling, firmware = expected
+    target = cpu_target(ceiling, percent)
+    if target == actual:
+        return True
+    record = _cap_record()
+    try:
+        import tempfile
+        with tempfile.NamedTemporaryFile('w', dir=record.parent, delete=False) as pending:
+            pending.write(f'{ceiling} {target} {firmware}\n')
+        try:
+            if cpu_power() != expected or not _write_cap(target):
+                return False
+            applied = _sustained(CPU_PACKAGE)
+            if applied != actual and abs(applied - target) <= 125_000:
+                if applied != target:
+                    Path(pending.name).write_text(f'{ceiling} {applied} {firmware}\n')
+                if applied == ceiling:
+                    record.unlink(missing_ok=True)
+                else:
+                    os.replace(pending.name, record)
+                return True
+        finally:
+            Path(pending.name).unlink(missing_ok=True)
+    except (OSError, ValueError):
+        pass
     return False
 
 
@@ -189,7 +345,16 @@ def battery(root=Path('/sys/class/power_supply')):
 MAKERS = {'0x10de': 'NVIDIA', '0x1002': 'AMD', '0x8086': 'Intel', '0x1af4': 'Virtual', '0x15ad': 'VMware', '0x1a03': 'ASPEED'}
 CHIPS = {'v3d': 'VideoCore', 'msm': 'Adreno', 'adreno': 'Adreno', 'panfrost': 'Mali', 'panthor': 'Mali', 'lima': 'Mali',
          'etnaviv': 'Vivante', 'asahi': 'Apple GPU', 'powervr': 'PowerVR', 'tegra-gr3d': 'Tegra'}
-NOT_CARDS = {'', 'vgem', 'vkms', 'evdi', 'vfio-pci', 'faux_driver'}
+NOT_CARDS = {'', 'vgem', 'vkms', 'evdi', 'vfio-pci', 'pci-stub', 'virtio-pci', 'faux_driver'}
+
+
+def graphics_devices(drm, pci):
+    found = {p.resolve() for p in drm.glob('renderD[0-9]*/device')}
+    found.update(p.resolve() for p in pci.glob('*') if read(p/'class').startswith('0x03'))
+    for dev in sorted(found):
+        driver = (dev/'driver').resolve().name if (dev/'driver').exists() else ''
+        if driver not in NOT_CARDS and 'vfio' not in driver:
+            yield dev, driver
 
 
 def card_name(dev, ids=('/usr/share/hwdata/pci.ids', '/usr/share/misc/pci.ids')):
@@ -267,20 +432,17 @@ class Graphics:
 
     def __init__(self, drm='/sys/class/drm', pci='/sys/bus/pci/devices', proc='/proc', ask=ask_nvidia):
         self.drm, self.pci, self.proc, self.ask = Path(drm), Path(pci), Path(proc), ask
-        self.cards, self.scanned, self.names = {}, None, {}
+        self.cards, self.scanned, self.names, self.models = {}, None, {}, {}
         self.nvidia, self.due = {}, {}
         self.clients, self.counted, self.rested, self.at = {}, set(), {}, None
 
     def scan(self):
-        found = {p.resolve() for p in self.drm.glob('renderD*/device')}
-        found |= {p.resolve() for p in self.pci.glob('*') if read(p/'vendor') == '0x10de' and read(p/'class').startswith('0x03')}
         self.cards = {}
-        for dev in sorted(found):
-            driver = (dev/'driver').resolve().name if (dev/'driver').exists() else ''
-            if driver not in NOT_CARDS:
-                self.cards[dev] = driver, {p.name for p in dev.glob('drm/*')}
-                if dev not in self.names:
-                    self.names[dev] = card_name(dev)
+        for dev, driver in graphics_devices(self.drm, self.pci):
+            self.cards[dev] = driver, {p.name for p in dev.glob('drm/*')}
+            model = driver, read(dev/'vendor'), read(dev/'device')
+            if self.models.get(dev) != model:
+                self.models[dev], self.names[dev] = model, card_name(dev)
 
     def programs(self, cards):
         """{card: how busy its busiest engine is, 0-1} by adding up the programs we may look at."""
@@ -495,19 +657,22 @@ MAC = re.compile(r'([0-9A-F]{2}:){5}[0-9A-F]{2}')
 
 def bluetooth():
     """{'on', 'devices': [{'mac', 'name', 'connected', 'battery'}]}, or None without an adapter."""
+    import bt_charge
     if not any(Path('/sys/class/bluetooth').glob('hci*')):
         return None
     info = cmd('bluetoothctl', 'show') or ''
     if 'Powered:' not in info:
         return None
-    live = {d['mac'] for d in bt_devices('Connected')}
+    live = {d['mac']: d for d in bt_devices('Connected')}
     found = []
-    for d in bt_devices('Paired'):
+    paired = {d['mac']: d for d in bt_devices('Paired')}
+    for d in (paired | live).values():
         d.update(connected=d['mac'] in live, battery=None)
         if d['connected']:
             m = re.search(r'Battery Percentage: \S+ \((\d+)\)', cmd('bluetoothctl', 'info', d['mac']) or '')
-            d['battery'] = int(m[1]) if m else None
+            d['battery'] = int(m[1]) if m and len(m[1]) <= 3 and int(m[1]) <= 100 else None
         found.append(d)
+    bt_charge.apply(found)
     return {'on': 'Powered: yes' in info, 'devices': sorted(found, key=lambda d: (not d['connected'], d['name'].lower()))}
 
 
@@ -723,3 +888,11 @@ def leave(how):
     power = 'systemctl' if shutil.which('systemctl') else 'loginctl'
     return cmd(*{'lock': (awm, 'lock'), 'logout': (awm, 'logout'), 'sleep': (power, 'suspend'),
                  'restart': (power, 'reboot'), 'off': (power, 'poweroff')}[how], timeout=10) is not None
+
+
+if __name__ == '__main__':
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    if len(sys.argv) != 2 or sys.argv[1] not in ('dimmer', 'brighter'):
+        raise SystemExit(2)
+    raise SystemExit(0 if change(sys.argv[1]) else 1)

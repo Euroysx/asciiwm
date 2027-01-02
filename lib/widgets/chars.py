@@ -211,8 +211,6 @@ window {{ background: transparent; }}
 .drawn .pill {{ background: transparent; border-radius: 0; padding: 1px 2px; }}
 .drawn scrollbar, .drawn scrollbar trough {{ background: transparent; border: 0; }}
 .drawn scrollbar slider {{ background: alpha({accent}, .45); border-radius: 0; min-width: 4px; min-height: 4px; }}
-tooltip, tooltip.background {{ background: #0d131d; border: 1px solid #35435a; border-radius: 0; box-shadow: none; }}
-tooltip label {{ font-family: {MONO}; font-size: 11px; color: {text}; }}
 """
 
 
@@ -283,9 +281,10 @@ def dressed(child, colours=COLOURS, word=None, sock=None, lib=None):
         return framed(child)
     import bar_skin
     import tint
+    tint.wear()
     child.add_css_class('drawn')
     style = Gtk.CssProvider()
-    tint.css(style, drawn_css(*colours[:2]))
+    tint.css(style, lambda: drawn_css(*colours[:2]) + bar_skin.tooltip_css(colours[0], colours[1], colours[4]))
     Gtk.StyleContext.add_provider_for_display(child.get_display(), style, Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
     skin = bar_skin.Sheet(lib, child, colours, word, sock)
     skin.switch(True)

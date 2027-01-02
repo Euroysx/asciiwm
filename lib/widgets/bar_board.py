@@ -11,14 +11,19 @@ def label(text, cls=''):
 
 
 class Board(Gtk.Overlay):
-    def __init__(self, store, changed):
+    def __init__(self, store, changed, choices=()):
         super().__init__()
         self.store, self.changed = store, changed
         self.chosen = self.held = self.goal = self.seen = None
         self.chips, self.places, self.hidden, self.absent = {}, [], set(), set()
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.set_child(body)
-        body.append(Gtk.Label(label='Drag a tool to its place. Or click it, then click the place.', xalign=0, css_classes=['dim']))
+        top = Gtk.Box(spacing=6)
+        top.append(Gtk.Label(label='Drag a tool to its place. Or click it, then click the place.', xalign=0, hexpand=True, wrap=True,
+                             css_classes=['dim']))
+        for b in choices:
+            top.append(b)
+        body.append(top)
         row = Gtk.Box(spacing=8, homogeneous=True)
         row.set_direction(Gtk.TextDirection.LTR)
         self.heads, self.columns = [], []
@@ -124,6 +129,10 @@ class Board(Gtk.Overlay):
         tall = self.seen[2]
         self.store(places, sorted(hidden))
         self.show(places, set(hidden), tall, self.absent)
+
+    def only(self, hidden):
+        if self.seen:
+            self.keep(self.places, set(hidden))
 
     def send(self, place):
         if self.chosen:

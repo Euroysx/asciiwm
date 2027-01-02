@@ -1,4 +1,4 @@
-"""The living island: it opens over the middle of the bar for a moment, tells one thing, and closes again."""
+"""The living island: it opens over the middle of the bar, or below one part of it, tells one thing and closes again."""
 import ctypes as ct
 import math
 from pathlib import Path
@@ -8,7 +8,7 @@ import threading
 import time
 
 import cairo
-from gi.repository import Gio, GLib, Gtk, Pango, PangoCairo
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango, PangoCairo
 
 import awmlib as dl
 import bar_skin as skin
@@ -18,6 +18,7 @@ from kit import cairo_rgba, rounded_rect
 
 WIDE, LEAST, METER = 470, 230, 318
 OPEN, CLOSE = .20, .17
+HIGH, GAP, SLIDE = 42, 5, .24
 STAY = {'meter': 1.5, 'song': 3.2, 'notice': 6.0, 'timer': 4.0, 'eyes': 20.0}
 NOISE = '#%&8@x+=:7$*'
 PLAIN = 0x250
@@ -44,6 +45,8 @@ def ease(t):
 
 
 class Island(Gtk.DrawingArea):
+    slides = False
+
     def __init__(self, bar):
         super().__init__(content_width=WIDE, halign=Gtk.Align.CENTER, valign=Gtk.Align.FILL, visible=False, can_target=False)
         self.bar, self.now, self.waiting = bar, None, None
@@ -66,13 +69,13 @@ class Island(Gtk.DrawingArea):
             now['action'](gesture.get_current_button() == 1)
         self.shut()
 
-    def say(self, kind, glyph='', title='', detail='', level=None, warn=False, action=None, stay=None):
+    def say(self, kind, glyph='', title='', detail='', level=None, action=None, stay=None):
         """Show something. A second word about the same thing only moves the needle."""
         clock = time.monotonic()
         if self.now and self.now['kind'] == 'notice' and kind != 'notice' and not self.leaving and self.ends - clock > 1.2:
             self.waiting = dict(self.now, left=self.ends - clock)
         same = self.now and not self.leaving and kind == 'meter' == self.now['kind'] and self.now['name'] == (glyph.split('_')[0])
-        self.now = dict(kind=kind, name=glyph.split('_')[0], glyph=glyph, title=title, detail=detail, warn=warn, action=action)
+        self.now = dict(kind=kind, name=glyph.split('_')[0], glyph=glyph, title=title, detail=detail, action=action)
         if level is not None:
             self.aim = max(0., min(1., level))
             self.now['value'] = str(round(level * 100))
@@ -83,14 +86,32 @@ class Island(Gtk.DrawingArea):
             self.began = clock
         self.leaving = 0.
         room = max(LEAST, min(WIDE, self.bar.win.get_width() - 24))
-        self.goal = min(room, METER if level is not None else max(LEAST, 66 + max(self.long(title, 13), self.long(detail, 10))))
+        padding = 96 if kind == 'song' else 66
+        self.goal = min(room, METER if level is not None else max(LEAST, padding + max(self.long(title, 13), self.long(detail, 10))))
         self.set_can_target(bool(action))
         if not self.get_visible():
-            self.width = 40.
-            self.set_visible(True)
+            self.width = self.goal if self.slides else 40.
+        self.appear()
+        self.bar.win.trigger_tooltip_query()
         if not self.ticking:
             self.last = 0.
             self.ticking = self.add_tick_callback(self.tick)
+
+    def appear(self):
+        self.set_visible(True)
+
+    def vanish(self):
+        self.set_visible(False)
+
+    def busy(self):
+        return bool(self.now and not self.leaving)
+
+    def step_aside(self):
+        """Another message needs this room. What was not read yet comes back afterwards."""
+        left = self.ends - time.monotonic()
+        if self.now['kind'] != 'meter' and left > 1.2:
+            self.bar.parked.append((self, self.now, left))
+        self.shut()
 
     def shut(self):
         if self.now and not self.leaving:
@@ -110,8 +131,12 @@ class Island(Gtk.DrawingArea):
             layout.set_width(int(wide * Pango.SCALE))
         return layout
 
+    def follow(self):
+        pass
+
     def tick(self, _w, _clock):
         clock = time.monotonic()
+        self.follow()
         gap, self.last = min(.05, clock - self.last) if self.last else .016, clock
         if not self.leaving and clock > self.ends:
             back, self.waiting = self.waiting, None
@@ -119,37 +144,47 @@ class Island(Gtk.DrawingArea):
                 self.say(back['kind'], back['glyph'], back['title'], back['detail'], action=back['action'], stay=back['left'])
             else:
                 self.shut()
-        if self.leaving and clock - self.leaving > CLOSE:
+        if self.leaving and self.gone(clock, gap):
             self.now, self.waiting, self.ticking = None, None, 0
-            self.set_visible(False)
+            self.vanish()
+            self.bar.win.trigger_tooltip_query()
             self.set_can_target(False)
             return False
         pull = 1 - math.exp(-gap * 19)
         self.width += (self.goal - self.width) * pull
         self.level += (self.aim - self.level) * (1 - math.exp(-gap * 22))
-        seen = (round(self.width, 1), round(self.level, 3), self.spot(), bool(self.leaving) and clock, min(.9, clock - self.began))
+        seen = (round(self.width, 1), round(self.level, 3), self.bar.accent, self.spot(), bool(self.leaving) and clock, min(.9, clock - self.began))
         if seen != self.seen:
             self.seen = seen
             self.queue_draw()
         return True
+
+    def gone(self, clock, _gap):
+        return clock - self.leaving > CLOSE
 
     def spot(self):
         at = self.bar.skin and self.bar.skin.pointer.at
         if not at:
             return -500., -500.
         x, y = self.bar.corner()
-        return at[0] - x - (self.bar.win.get_width() - self.get_width()) / 2, at[1] - y
+        left, top = self.place()
+        return at[0] - x - left, at[1] - y - top
+
+    def place(self):
+        """Where this starts, seen from the corner of the bar."""
+        return (self.bar.win.get_width() - self.get_width()) / 2, 0
 
     def draw(self, _a, cr, w, h):
         now = self.now
         if not now:
             return
         clock, colors = time.monotonic(), self.bar.colors
-        gone = ease((clock - self.leaving) / CLOSE) if self.leaving else 0.
+        gone = ease((clock - self.leaving) / CLOSE) if self.leaving and not self.slides else 0.
         age, wide = clock - self.began, self.width * (1 - gone) + 30 * gone
         fade = 1 - gone
+        wide = min(wide, w)
         x0, x1 = (w - wide) / 2, (w + wide) / 2
-        ink = skin.WARN if now['warn'] else self.bar.accent
+        ink = self.bar.accent
         meter = now['kind'] == 'meter'
         if self.paint and self.bar.ascii:
             k = max(1, min(4, self.get_scale_factor()))
@@ -191,10 +226,14 @@ class Island(Gtk.DrawingArea):
         cr.save()
         cr.translate(x0 + 18, h/2 - 9)
         cr.set_source_rgba(*cairo_rgba(ink, fade))
-        skin.draw_symbol(cr, now['glyph'], 18, 18)
+        if now['glyph'] == 'gamma':
+            self.words(cr, 'γ', 20, 3, 8, 18, ink, fade)
+        else:
+            skin.draw_symbol(cr, now['glyph'], 18, 18)
         cr.restore()
         if not meter:
-            left, room = x0 + 46, max(1, wide - 62)
+            left = x0 + 46
+            room = max(1, wide - (92 if now['kind'] == 'song' else 62))
             title, detail = (scramble(now[key], age, n) if self.bar.ascii else now[key] for n, key in enumerate(('title', 'detail')))
             self.words(cr, title, 13, left, h/2 - (7 if detail else 0), room, colors['text'], fade)
             if detail:
@@ -203,9 +242,92 @@ class Island(Gtk.DrawingArea):
 
     def words(self, cr, text, size, x, y, room, colour, alpha):
         layout = self.layout(text, size, room)
+        if self.now['kind'] == 'song':
+            layout.set_alignment(Pango.Alignment.CENTER)
         cr.set_source_rgba(*cairo_rgba(colour, alpha))
         cr.move_to(round(x), round(y - layout.get_pixel_size()[1] / 2))
         PangoCairo.show_layout(cr, layout)
+
+
+class Drop(Island):
+    """The same, below the part of the bar it is about. It slides out of the bar and back into it."""
+    slides = True
+
+    def __init__(self, bar, part, above=False):
+        super().__init__(bar)
+        self.part, self.above, self.out = part, above, 0.
+        self.set_content_height(HIGH + GAP)
+        self.bubble = Gtk.Popover(child=self, autohide=False, has_arrow=False, can_focus=False, css_classes=['drop'],
+                                  position=Gtk.PositionType.TOP if above else Gtk.PositionType.BOTTOM)
+
+        self.bubble.set_offset(0, -GAP if above else GAP)
+        self.host = part.get_ancestor(Gtk.Button) or part if isinstance(part, Gtk.DrawingArea) else part
+        self.bubble.set_parent(self.host)
+        self.target = None
+
+    def follow(self):
+        """GTK places a popover only on a widget with a layout, so one about a drawing area hangs from its button."""
+        ok, at = self.part.compute_bounds(self.host)
+        spot = tuple(round(v) for v in (at.get_x(), at.get_y(), at.get_width(), at.get_height())) if ok else None
+        if self.host is not self.part and spot and spot != self.target:
+            self.target = spot
+            box = Gdk.Rectangle()
+            box.x, box.y, box.width, box.height = spot
+            self.bubble.set_pointing_to(box)
+
+    def appear(self):
+        self.follow()
+        self.set_content_width(round(self.goal))
+        super().appear()
+        if not self.bubble.get_mapped():
+            self.bubble.popup()
+
+    def tick(self, w, clock):
+        before, last = self.out, self.last
+        gap = min(.05, time.monotonic() - last) if last else .016
+        if not self.leaving:
+            self.out = min(1., self.out + gap / SLIDE)
+        going = super().tick(w, clock)
+        if self.out != before:
+            self.queue_draw()
+        return going
+
+    def gone(self, _clock, gap):
+        self.out = max(0., self.out - gap / SLIDE)
+        self.queue_draw()
+        return not self.out
+
+    def draw(self, area, cr, w, _h):
+        away = (1 - ease(self.out)) * (HIGH + GAP)
+        cr.translate(0, round(away if self.above else GAP - away))
+        wide = min(w, self.width)
+        rounded_rect(cr, (w - wide) / 2, 0, wide, HIGH, 16)
+        cr.clip()
+        super().draw(area, cr, w, HIGH)
+
+    def vanish(self):
+        self.out = 0.
+        self.bubble.popdown()
+        super().vanish()
+        GLib.idle_add(self.bar.dropped)
+
+    def span(self):
+        """From where to where it reaches on the screen."""
+        wide, middle = self.bar.screen()[0], self.bar.spot_of(self.part) or 0
+        left = max(0, min(wide - self.goal, middle - self.goal / 2))
+        return left, left + self.goal
+
+    def meets(self, other):
+        (a, b), (c, d) = self.span(), other.span()
+        return a < d + 8 and c < b + 8
+
+    def place(self):
+        surface = self.bubble.get_surface()
+        ok, at = self.compute_bounds(self.bubble)
+        if not surface or not ok:
+            return 9000, 9000
+        x, y = self.bubble.get_surface_transform()
+        return surface.get_position_x() + x + at.get_x(), surface.get_position_y() + y + at.get_y() + (0 if self.above else GAP)
 
 
 class Ears:
@@ -219,14 +341,16 @@ class Ears:
         for folder in sorted(self.screens.glob('*'))[:1]:
             self.folder = folder
             self.known['light'] = self.light()
-            watch = Gio.File.new_for_path(str(folder / 'brightness')).monitor_file(Gio.FileMonitorFlags.NONE, None)
-            watch.connect('changed', lambda *_: self.compare('light', self.light()))
-            self.files.append(watch)
+            for path in (folder / 'brightness', dl.runtime() / 'awm/night.lock'):
+                watch = Gio.File.new_for_path(str(path)).monitor_file(Gio.FileMonitorFlags.NONE, None)
+                watch.set_rate_limit(25)
+                watch.connect('changed', lambda *_: self.compare('light', self.light()))
+                self.files.append(watch)
         threading.Thread(target=self.listen, daemon=True).start()
 
     def light(self):
         now, most = dd.number(self.folder / 'brightness'), dd.number(self.folder / 'max_brightness')
-        return (round(100 * now / most), False) if most and now is not None else None
+        return (dd.screen_level(round(100 * now / most) if now > 1 else 0), False) if most and now is not None else None
 
     def compare(self, name, now):
         old, self.known[name] = self.known.get(name), now

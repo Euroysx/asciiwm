@@ -1,4 +1,5 @@
 """Short-lived stereo output samples for the ASCII lyric spectrum."""
+from collections import deque
 import ctypes as ct
 import os
 import time
@@ -33,9 +34,13 @@ class Analysis:
 
 
 class PCM(Levels):
+    """late: how long the sound takes to the speaker (ms). What is seen waits for what is heard."""
+    OWN = 45
+
     def __init__(self, callback, spectrum):
         super().__init__(callback)
         self.spectrum = spectrum
+        self.late = 0
 
     def _ready(self):
         return self.spectrum is not None and ('AWM_PULSE_FIFO' in os.environ or
@@ -63,15 +68,17 @@ class PCM(Levels):
                     proc.kill()
 
     def _consume(self, fd, cancel, monitor, env):
-        analysis = Analysis(self.spectrum)
+        analysis, held = Analysis(self.spectrum), deque()
         received = check = last = time.monotonic()
         while not cancel.is_set():
             now = time.monotonic()
+            while held and held[0][0] <= now:
+                self._offer(cancel, *held.popleft()[1])
             if monitor and now - check >= 4:
                 if _output(env) != monitor:
                     return
                 check = now
-            if not select.select([fd], [], [], .06)[0]:
+            if not select.select([fd], [], [], max(0., min(.06, held[0][0] - now)) if held else .06)[0]:
                 if now - received > 2:
                     return
                 continue
@@ -81,5 +88,5 @@ class PCM(Levels):
             received = time.monotonic()
             analysis.feed(raw)
             if received - last >= .021:
-                self._offer(cancel, *analysis.read(received))
+                held.append((received + max(0, self.late - self.OWN) / 1000, analysis.read(received)))
                 last = received

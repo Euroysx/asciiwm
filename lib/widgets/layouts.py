@@ -48,8 +48,8 @@ def save_windows():
 
 def go(place):
     x, y = place['camera']
-    dl.canvas_msg('camera', str(x), str(y))
     dl.canvas_msg('zoom', str(place['zoom']))
+    dl.canvas_msg('camera', str(x), str(y))
 
 
 def load(path):

@@ -34,13 +34,13 @@ class LightAppsTest(unittest.TestCase):
         self.on = True
         for patch in (mock.patch.dict(os.environ, XDG_CONFIG_HOME=str(self.config), XDG_DATA_HOME=str(self.root / 'data')),
                       mock.patch.object(dl, 'awm_state', lambda: self.root / 'state'), mock.patch.object(dl, 'light', lambda *_: self.on),
-                      mock.patch.object(apps, 'desktop', lambda: None), mock.patch.object(apps, 'tell', lambda: None)):
+                      mock.patch.object(apps, 'desktop', lambda: None), mock.patch.object(apps.shutil, 'which', lambda _: None), mock.patch.object(apps, 'tell', lambda: None)):
             patch.start()
             self.addCleanup(patch.stop)
 
     def turn(self, on):
         self.on = on
-        apps.switch(lambda: on)
+        apps.switch(lambda: {True: 'light', False: None}.get(on, on))
 
     def text(self, name):
         return (self.config / name).read_bytes().decode()
@@ -90,6 +90,34 @@ class LightAppsTest(unittest.TestCase):
     def test_nothing_happens_without_light_mode(self):
         self.turn(False)
         self.assertEqual({name: self.text(name) for name in FILES}, FILES)
+
+    def test_open_gtk4_apps_find_both_looks_in_dark_mode(self):
+        name, dark = 'gtk-4.0/gtk.css', '@media (prefers-color-scheme: dark) {\n    @define-color window_bg_color #000000;\n}\n'
+        (self.config / name).write_text(FILES[name] + dark)
+        for mode in ('dark', 'dark', True, 'dark'):
+            self.turn(mode)
+            light = self.text(name).removesuffix(dark)
+            self.assertNotEqual(light, self.text(name), mode)
+            self.assertFalse(apps.is_dark(light))
+        self.assertEqual(self.text('kdeglobals'), FILES['kdeglobals'])
+        self.turn(False)
+        self.assertEqual(self.text(name), FILES[name] + dark)
+        self.assertFalse(apps.notes().exists())
+
+    def test_cosmic_files_is_told_and_gets_its_choice_back(self):
+        path = self.config / apps.COSMIC
+        for before in (None, 'Dark'):
+            if before:
+                path.write_text(before)
+            with mock.patch.object(apps.shutil, 'which', lambda _: '/usr/bin/cosmic-files'):
+                self.turn(True)
+                self.turn(True)
+                self.assertEqual(path.read_text(), 'Light')
+                self.turn('dark')
+                self.assertEqual(path.read_text(), before or 'System')
+                self.turn(True)
+            self.turn(False)
+            self.assertEqual(path.read_text(), before or 'System')
 
     def test_names_of_themes(self):
         for name in ('adw-gtk3', 'Materia-light-compact'):

@@ -37,10 +37,45 @@ def _tell(s):
         flag.unlink()
         s.plugged(names, [object()])
     out, i = os.environ['SPOTS'], s.island
+    song = Path(os.environ['SPY'], 'song')
+    if song.exists():
+        song.unlink()
+        s.want(media=True)
+        s.fit()
+        s.sung(dict(status='Playing', title='First'))
+        s.sung(dict(status='Playing', title='Second', artist='A player'))
+    limit = Path(os.environ['SPY'], 'limit')
+    if limit.exists():
+        limit.unlink()
+        rows = dict(limits=[['Session', 92, time.time() + 9000]])
+        if hasattr(s, 'plan_show'):
+            s.plan_steps['Claude'] = 0
+            s.plan_show('Claude', rows)
+        else:
+            s.claude_step = 0
+            s.claude_show(rows)
+    press = Path(os.environ['SPY'], 'press')
+    if press.exists():
+        press.unlink()
+        s.claude.emit('clicked')
+
+    def middle(w):
+        b = w.compute_bounds(s.win)[1]
+        return b.get_x() + b.get_width() / 2
+    drops = {}
+    for part, d in s.drops.items():
+        if d.bubble.get_mapped() and d.now:
+            (x, y), w = d.place(), d.get_width()
+            anchor = s.pulse if d.now['kind'] == 'song' and s.pulse.get_mapped() else part
+            drops[d.now['kind']] = [x + w / 2 - middle(anchor), y, w, d.now['title']]
+    told = next((p for p in (*s.drops.values(), i) if p and p.now and p.now['kind'] == 'meter'), None) or \
+        next((p for p in (*s.drops.values(), i) if p and p.now), None)
     Path(out + '.new').write_text(json.dumps(dict(
-        open=bool(i and i.get_visible()), what=i and i.now and {k: v for k, v in i.now.items() if k != 'action'}, unread=s.bell_ring.text.get_text() if s.bell_ring.text.get_visible() else '',
-        ringing=bool(i and i.ticking), quiet=s.hush, bell=s.bell.get_mapped(), timer=s.timer_text.get_text() if s.timer.get_mapped() else '', size=[s.win.get_width(), s.win.get_height()],
-        level=i and i.level, shown=sorted(n for n, w in s.parts.items() if w.get_mapped()))))
+        drops=drops, meter=(s.screen()[0] - s.win.get_width()) / 2 + middle(s.claude) if s.claude.get_mapped() else 0,
+        lit=s.claude.has_css_class('lit'),
+        open=told is not None, middle=bool(i and i.get_visible()), what=told and {k: v for k, v in told.now.items() if k != 'action'}, unread=s.bell_ring.text.get_text() if s.bell_ring.text.get_visible() else '',
+        ringing=any(p.ticking for p in (*s.drops.values(), i) if p), quiet=s.hush, bell=s.bell.get_mapped(), timer=s.timer_text.get_text() if s.timer.get_mapped() else '', size=[s.win.get_width(), s.win.get_height()],
+        level=told and told.level, shown=sorted(n for n, w in s.parts.items() if w.get_mapped()))))
     os.replace(out + '.new', out)
     return True
 
@@ -99,9 +134,18 @@ def main():
                         with (spy/'events').open('a') as f:
                             f.write('x\n')
 
+                    (spy/'song').touch()
+                    until(lambda: 'song' in shown()['drops'], 'the song opens below the music')
+                    time.sleep(.65)
+                    shot('song', 140)
+                    off, top, *_ = shown()['drops']['song']
+                    assert abs(off) < 3 and top >= size[1], ('not below the music', shown()['drops'], size)
+                    assert not shown()['middle'], 'the middle of the bar stays free'
+                    until(lambda: 'song' not in shown()['drops'], 'the song closes', 6)
+                    size = shown()['size']
                     begun = time.monotonic()
                     volume(.65)
-                    until(lambda: shown()['open'], 'the island opens', 3)
+                    until(lambda: (shown()['what'] or {}).get('kind') == 'meter', 'the island opens', 3)
                     print(f'island after {(time.monotonic() - begun)*1000:.0f} ms')
                     for n in range(8):
                         shot(f'volume-{n}')
@@ -112,7 +156,7 @@ def main():
                     until(lambda: abs(shown()['level'] - .70) < .01, 'the needle moves', 3)
                     assert shown()['size'] == size, ('the bar moved', size, shown()['size'])
                     volume(.70, ' [MUTED]')
-                    until(lambda: shown()['what']['warn'], 'muted', 3)
+                    until(lambda: (shown()['what'] or {}).get('glyph') == 'volume_off', 'muted', 3)
                     time.sleep(.5)
                     shot('muted')
                     until(lambda: not shown()['open'], 'the island closes', 4)
@@ -195,11 +239,32 @@ def main():
                     until(lambda: 'usb' in shown()['shown'], 'a stick', 4)
                     time.sleep(.8)
                     shot('usb')
-                    s.msg('action', 'exec', f'env AWM_ROOT={s.root} {s.root}/awmw open claude')
-                    until(lambda: any(w['app_id'] == 'awm-claude' for w in s.state()['windows']), 'the Claude card', 12)
                     until(lambda: not shown()['open'], 'closed again', 9)
-                    time.sleep(1)
-                    shot('claude', 1080)
+                    (spy/'limit').touch()
+                    until(lambda: 'timer' in shown()['drops'], 'the limit is told below its meter', 4)
+                    time.sleep(.65)
+                    shot('limit', 140)
+                    off, top, *_ = shown()['drops']['timer']
+                    assert top >= size[1] and abs(off) < 260, shown()['drops']
+                    until(lambda: not shown()['drops'], 'and closes', 7)
+                    card = lambda: next((w for w in s.state()['pinned'] if w['app_id'] == 'awm-claude'), None)
+                    for zoom in ('1', '0.5'):
+                        s.msg('zoom', zoom)
+                        s.settle()
+                        (spy/'press').touch()
+                        until(card, 'the card, pinned', 12)
+                        time.sleep(1.2)
+                        shot('claude-' + zoom, 1080)
+                        (x, y), (w, h) = card()['position'], card()['size']
+                        want = min(shown()['meter'], 1920 - w/2 - 8) - 960
+                        assert abs(x - want) < 4 and 50 < 540 - y - h/2 < 72, (zoom, card(), shown()['meter'])
+                        until(lambda: shown()['lit'], 'the meter shows its card is open', 3)
+                        s.msg('camera', '4000', '900')
+                        s.settle()
+                        assert card()['position'] == [x, y], 'it moved with the view'
+                        (spy/'press').touch()
+                        until(lambda: not card(), 'a second click closes it', 8)
+                    s.msg('zoom', '1')
 
                     now = time.clock_gettime(time.CLOCK_BOOTTIME)
                     (s.rt/'awm').mkdir(exist_ok=True)

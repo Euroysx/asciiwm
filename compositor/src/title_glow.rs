@@ -97,6 +97,13 @@ impl TitleGlow {
                     swells: matches!(rest, '=' | '-'),
                     color: part.color,
                 }));
+            } else if let Some(letters) = &part.letters {
+                patches.push(Patch {
+                    x: part.x,
+                    w: letters.w,
+                    mask: letters.ink.clone(),
+                    color: part.color,
+                });
             } else {
                 let w = measure(&part.text) + 4;
                 patches.push(Patch {
@@ -309,6 +316,7 @@ mod tests {
             x,
             color: config.fg_color,
             rule,
+            letters: None,
         };
         let parts = [
             part("=".repeat(24), 16, true),

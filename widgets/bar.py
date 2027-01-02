@@ -81,8 +81,12 @@ import tray  # noqa: E402
 import bar_skin as skin  # noqa: E402
 from bar_skin import WARN, ascii_css, css  # noqa: E402
 import lang  # noqa: E402
+import way_back  # noqa: E402
+import codex_usage
+import guard_meter
+import bt_charge
 import tint  # noqa: E402
-from kit import cairo_rgba, rounded_rect  # noqa: E402
+from kit import cairo_rgba, rounded_rect
 
 NAME = 'asciiwm.bar'
 SOCK = str(RUNTIME / 'asciiwm' / f'ipc-{WL}.sock')
@@ -112,7 +116,7 @@ ZEN_MARK = 'awm-zen.json'
 CAN_UPDATE = bool(shutil.which('checkupdates'))
 # On a narrow screen the first of these go first. 'wide date' is the date in characters: after it comes the plain one.
 DROP_ORDER = ('title', 'speed', 'cat', 'ocr', 'colors', 'calc', 'theme', 'brightness', 'compact media', 'notes', 'zen', 'weather', 'stats',
-              'claude', 'gpu', 'mic', 'background', 'updates', 'mini media', 'clipboard', 'wide date', 'media', 'date', 'radar', 'record', 'awake', 'bluetooth',
+              'claude', 'gpu', 'guard', 'mic', 'background', 'updates', 'mini media', 'clipboard', 'wide date', 'media', 'date', 'radar', 'record', 'awake', 'bluetooth',
               'picker', 'bell')
 WIDE_PARTS = {'zoom', 'radar', 'title', 'apps'}
 LAST_RESORT = ('battery', 'volume', 'wifi', 'snip')
@@ -134,9 +138,20 @@ def tall_css():
 """
 
 
-def run(*cmd):
+WAY = way_back.Way()
+
+
+def fly():
+    """For what opens a window: the view goes to it at 100%, and back when it closes. Off with `awm center --bar off`."""
+    if dl.prefs().get('bar_fly', True) is False:
+        return {}
+    WAY.leave()
+    return {'AWM_FLY': '1', 'AWM_NO_CASCADE': ''}
+
+
+def run(*cmd, **more):
     """Fire and forget, off the main loop; waits so no zombies are left."""
-    env = dict(CHILD_ENV, ASCIIWM_SOCKET=SOCK)
+    env = dict(CHILD_ENV, ASCIIWM_SOCKET=SOCK, **more)
 
     def work():
         try:
@@ -147,10 +162,10 @@ def run(*cmd):
     threading.Thread(target=work, daemon=True).start()
 
 
-def start(*cmd):
+def start(*cmd, **more):
     """Like run(), for things that stay open. Returns the process, in a group of its own."""
     try:
-        proc = subprocess.Popen([str(c) for c in cmd], env=dict(CHILD_ENV, ASCIIWM_SOCKET=SOCK), start_new_session=True,
+        proc = subprocess.Popen([str(c) for c in cmd], env=dict(CHILD_ENV, ASCIIWM_SOCKET=SOCK, **more), start_new_session=True,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         return None
@@ -180,8 +195,8 @@ def label(cls, text='', chars=0):
 
 def button(child, tip, action, cls=''):
     b = Gtk.Button(child=child, css_classes=cls.split(), valign=Gtk.Align.CENTER, tooltip_text=tip)
-    b.connect('query-tooltip', hushed)
     b.connect('clicked', lambda *_: action())
+    b.connect('query-tooltip', hushed)
     return b
 
 
@@ -242,6 +257,14 @@ class Ring(Gtk.Overlay):
         self.text.set_valign(Gtk.Align.CENTER)
         self.add_overlay(self.text)
         self.symbol(glyph, word)
+        self.shape()
+
+    def shape(self):
+        """A flower is wider than its circle and needs more room beside it."""
+        room = 4 if TALL and self.bar.flowers else 0
+        self.set_margin_top(room)
+        self.set_margin_bottom(room)
+        self.area.queue_draw()
 
     def symbol(self, glyph, word):
         self.text.set_visible(False)
@@ -264,16 +287,37 @@ class Ring(Gtk.Overlay):
     def draw(self, _a, cr, w, h):
         if self.bar.ascii:
             return
-        r = min(w, h) / 2 - 2
-        cr.set_line_width(2.6)
+        around = self.petals if self.bar.flowers else self.circle
+        cr.set_line_width(1.8 if self.bar.flowers else 2.6)
         cr.set_line_cap(1)
+        cr.set_line_join(1)
         cr.set_source_rgba(*cairo_rgba(self.bar.colors['line'], .7))
-        cr.arc(w/2, h/2, r, 0, 2*math.pi)
-        cr.stroke()
+        around(cr, w, h, 1)
         if self.value > 0:
             cr.set_source_rgba(*cairo_rgba(WARN if self.warn else self.bar.accent))
-            cr.arc(w/2, h/2, r, -math.pi/2, -math.pi/2 + 2*math.pi*self.value)
-            cr.stroke()
+            around(cr, w, h, self.value)
+
+    @staticmethod
+    def circle(cr, w, h, share):
+        cr.arc(w/2, h/2, (min(w, h)/2 - 2) * .9, -math.pi/2, -math.pi/2 + 2*math.pi*share)
+        cr.stroke()
+
+    @staticmethod
+    def petals(cr, w, h, share):
+        """A flower of eight petals, drawn clockwise from the top as far as the share goes."""
+        size = (min(w, h) / 2 - 1) * .9
+        lobe, half = size * .31, math.pi / 8
+        away = size - lobe
+        notch = away * math.cos(half) + math.sqrt(lobe**2 - (away * math.sin(half))**2)
+        reach = math.atan2(notch * math.sin(half), notch * math.cos(half) - away)
+        cr.new_path()
+        for n in range(math.ceil(share * 8)):
+            at = -math.pi/2 + (2*n + 1) * half
+            part = min(1, share * 8 - n)
+            cr.arc(w/2 + math.cos(at) * away, h/2 + math.sin(at) * away, lobe, at - reach, at - reach + 2 * reach * part)
+        if share >= 1:
+            cr.close_path()
+        cr.stroke()
 
 
 class Radar(Gtk.DrawingArea):
@@ -382,10 +426,12 @@ class Bar:
         self.wake, self.link_wake = threading.Event(), threading.Event()
         self.stream = None
         self.stopping = False
-        self.hidden, self.half_days = dl.bar_hidden(), dl.clock_12()
+        self.hidden, self.half_days, self.clock_size = dl.bar_hidden(), dl.clock_12(), dl.clock_size()
         self.rings, self.cards, self.menus = [], {}, {}
+        self.flowers = dl.bar_rings() == 'flower'
 
         win = self.win = Gtk.Window(title='AsciiWm Bar', decorated=False, resizable=False)
+        win.talking = self.talking
         families = {f.get_name() for f in win.get_pango_context().list_families()}
         self.symbols = 'Material Symbols Rounded' in families
         self.theme = Gtk.IconTheme.get_for_display(win.get_display())
@@ -394,7 +440,7 @@ class Bar:
             LS.set_monitor(win, DISPLAYS[OUTPUT])
         LS.set_namespace(win, NAME.replace('.', '-'))
         LS.set_layer(win, LS.Layer.TOP)
-        LS.set_exclusive_zone(win, -1)
+        LS.set_exclusive_zone(win, (dl.BAR_SIDE_ROOM if TALL else dl.BAR_ROOM) - MARGIN)
         edge = getattr(LS.Edge, SIDE.upper())
         LS.set_anchor(win, edge, True)
         LS.set_margin(win, edge, MARGIN)
@@ -404,6 +450,7 @@ class Bar:
         Gtk.StyleContext.add_provider_for_display(win.get_display(), self.style,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.wanted, self.fitted, self.drawn_date = {}, None, ()
+        self.date_rows, self.date_size = dl.date_rows(), 1
         self.icons_shown, self.wide_date = ICONS, True
         self.monitor = self.monitor_watch = None
         win.connect('realize', self.shown_on)
@@ -424,7 +471,7 @@ class Bar:
         else:
             stack = Gtk.Overlay(child=row)
         win.set_child(stack)
-        self.island = None if TALL else live.Island(self)
+        self.island, self.drops, self.parked, self.marked = None if TALL else live.Island(self), {}, [], None
         if self.island:
             stack.add_overlay(self.island)
         self.running, self.beat, self.song = None, 0, None
@@ -443,7 +490,7 @@ class Bar:
                       'weather': self.weather, 'wifi': self.wifi, 'bluetooth': self.bluetooth, 'awake': self.awake,
                       'updates': self.updates, 'background': self.swatch, 'date': self.date, 'mic': self.mic,
                       'brightness': self.light, 'power': self.power, 'bell': self.bell, 'timer': self.timer, 'privacy': self.privacy, 'usb': self.usb,
-                      'claude': self.claude, 'cat': self.cat, **self.kit}
+                      'claude': self.claude, 'cat': self.cat, 'guard': self.guard, **self.kit}
         self.parts['tray'] = self.tray.box
         self.want(power=True, cat=True, **dict.fromkeys(self.kit, True))
         self.dress()
@@ -472,25 +519,6 @@ class Bar:
                     widgets = self.pairs[-1:]
                 for w in widgets:
                     island.append(w)
-
-    def card_under(self, name, part):
-        """Open or close a card right below its button."""
-        ok, at = part.compute_bounds(self.win)
-        if TALL or not ok or not part.get_mapped():
-            return self.card(name)()
-        x = (self.screen()[0] - self.win.get_width()) / 2 + at.get_x() + at.get_width() / 2
-        self.hush_hint(part)
-        run(AWMW, 'toggle', name, '--under', round(x))
-
-    @staticmethod
-    def hush_hint(part):
-        """The card now hangs where the hint would be. The hint is back once the mouse has left the button."""
-        if not hasattr(part, 'opened'):
-            away = Gtk.EventControllerMotion()
-            away.connect('leave', lambda *_: setattr(part, 'opened', False))
-            part.add_controller(away)
-        part.opened = True
-        part.trigger_tooltip_query()
 
     def left(self):
         self.zoom_ring = Ring(self, size=30)
@@ -541,14 +569,14 @@ class Bar:
     def theme_hint(self):
         tip = 'Dark mode' if dl.light() else 'Light mode'
         if self.backlight is not None:
-            tip += f' · Scroll for brightness ({self.backlight}%)'
+            tip += f' · Scroll for brightness ({dd.screen_text(self.backlight)})'
         if dl.is_session():
             tip += ' · right-click for the night light'
         self.kit['theme'].set_tooltip_text(tip)
 
     @staticmethod
     def card(name):
-        return lambda: run(AWMW, 'toggle', name)
+        return lambda: run(AWMW, 'toggle', name, **fly())
 
     def menu(self, name, *cmd):
         """A list that closes when its button is clicked again."""
@@ -559,7 +587,7 @@ class Bar:
             except OSError:
                 pass
             return
-        self.menus[name] = start(*cmd)
+        self.menus[name] = start(*cmd, **fly())
 
     def film(self):
         start(AWM, 'record')
@@ -584,7 +612,7 @@ class Bar:
         self.timer = button(timer, '', self.timer_click)
         self.timer.set_visible(False)
         self.privacy_glyph = skin.symbol(self.symbols, 'mic')
-        self.privacy = button(self.privacy_glyph, '', self.card('mixer'), 'hot')
+        self.privacy = button(self.privacy_glyph, '', self.card('mixer'), 'lit')
         self.privacy.set_visible(False)
         self.spies = {'mic': [], 'camera': []}
         return {'privacy': self.privacy, 'timer': self.timer, 'title': self.focus_button, 'apps': self.icon_row}
@@ -626,7 +654,7 @@ class Bar:
             self.fit()
         if old and old[2] and old[1] < 2 and (not now or now[0] != old[0]):
             self.tell('timer', 'local_cafe' if old[0] == 'focus' else 'timer',
-                      lang.t('Time for a break') if old[0] == 'focus' else lang.t('Break is over'),
+                      lang.t('Time for a break') if old[0] == 'focus' else lang.t('Break is over'), under=self.timer,
                       action=lambda _left: self.card('focus')())
         if now and not self.beat:
             self.beat = GLib.timeout_add(250, self.count)
@@ -634,12 +662,80 @@ class Bar:
             self.beat = 0
         return bool(now)
 
-    def tell(self, kind, *what, **more):
-        """True when the island could show it."""
+    def tell(self, kind, *what, under=None, late=False, **more):
+        """True when the bar could show it. It hangs below `under`, the part it is about, or else below the bell."""
         shown = bool(self.island and dl.island() and self.in_use() and self.eyes_on is not None)
         if shown:
-            self.island.say(kind, *what, **more)
+            part = next((p for p in (under, self.bell, self.cards.get('calendar')) if p is not None and p.get_mapped()), None)
+            if part is not None and part.get_width() < 2 and not late:
+
+                GLib.timeout_add(90, lambda: self.tell(kind, *what, under=under, late=True, **more) and False)
+                return True
+            place = self.drop(part) or self.island
+            place.say(kind, *what, **more)
+            for other in self.drops.values():
+                if other is not place and other.busy() and other.meets(place):
+                    other.step_aside()
+            self.mark()
         return shown
+
+    def drop(self, part):
+        if part is None:
+            return None
+        if part not in self.drops:
+            self.drops[part] = live.Drop(self, part, SIDE == 'bottom')
+        return self.drops[part]
+
+    def dropped(self):
+        """A message closed: bring back what had to make room for it."""
+        for entry in list(self.parked):
+            place, now, left = entry
+            if place.busy() or any(o.busy() and o.meets(place) for o in self.drops.values() if o is not place):
+                continue
+            self.parked.remove(entry)
+            if place.part.get_mapped():
+                place.say(now['kind'], now['glyph'], now['title'], now['detail'], action=now['action'], stay=left)
+        self.mark()
+        return False
+
+    def spot_of(self, part):
+        """Where the middle of a part is on the screen, or None."""
+        ok, at = part.compute_bounds(self.win)
+        if TALL or not ok or not part.get_mapped():
+            return None
+        return (self.screen()[0] - self.win.get_width()) / 2 + at.get_x() + at.get_width() / 2
+
+    def mark(self):
+        """Tell the notification cards where the bell is, and which messages already hang below the bar."""
+        part = next((p for p in (self.bell, self.cards.get('calendar')) if p is not None and p.get_mapped()), None)
+        x = part and self.spot_of(part)
+        now = dict(pid=os.getpid(), side=SIDE, wide=self.screen()[0], x=None if x is None else round(x),
+                   drops=[[round(v) for v in o.span()] for o in self.drops.values() if o.busy()])
+        if now != self.marked:
+            self.marked = now
+            try:
+                dl.write_json(RUNTIME / 'awm' / f"bell-{OUTPUT or 'screen'}.json", now)
+            except OSError:
+                pass
+        return False
+
+    def card_under(self, name, part):
+        """Open or close a card right below its button."""
+        x = self.spot_of(part)
+        if x is None:
+            return self.card(name)()
+        self.hush_hint(part)
+        run(AWMW, 'toggle', name, '--under', round(x))
+
+    @staticmethod
+    def hush_hint(part):
+        """The card now hangs where the hint would be. The hint is back once the mouse has left the button."""
+        if not hasattr(part, 'opened'):
+            away = Gtk.EventControllerMotion()
+            away.connect('leave', lambda *_: setattr(part, 'opened', False))
+            part.add_controller(away)
+        part.opened = True
+        part.trigger_tooltip_query()
 
     def in_use(self):
         """Is this the bar of the screen in use? With one screen it always is."""
@@ -653,14 +749,18 @@ class Bar:
     def heard(self, name, level, muted):
         glyph = {'speaker': 'volume_off' if muted else 'volume_down' if level < 40 else 'volume_up',
                  'mic': 'mic_off' if muted else 'mic', 'light': 'brightness_6'}[name]
-        self.tell('meter', glyph, level=0 if muted else level/100, warn=muted)
+        if name == 'light' and level < 0:
+            glyph, level = 'gamma', dd.screen_percent(level)
+        self.tell('meter', glyph, level=0 if muted else level/100,
+                  under={'speaker': self.volume, 'mic': self.mic, 'light': self.light}[name])
         self.wake.set()
 
     def sung(self, state):
         song = (state.get('title'), state.get('artist')) if state.get('status') == 'Playing' and state.get('title') else None
         if song and song != self.song:
             if self.song:
-                self.tell('song', 'music_note', song[0], song[1] or '',
+                caption = self.pulse if self.pulse.get_mapped() else self.media
+                self.tell('song', 'music_note', song[0], song[1] or '', under=caption,
                           action=lambda left: self.card('media')() if left else self.play('next'))
             self.song = song
 
@@ -669,68 +769,102 @@ class Bar:
         old, self.spies = self.spies, {**self.spies, **now}
         if old == self.spies:
             return False
-        lines = []
+        lines, fresh = [], []
         for kind, words in (('camera', 'Camera in use'), ('mic', 'Microphone in use')):
             names = ', '.join(filter(None, self.spies[kind]))
             if self.spies[kind]:
                 lines.append(lang.t(words) + (f' · {names}' if names else ''))
             if set(self.spies[kind]) - set(old[kind]):
-                self.tell('timer', 'videocam' if kind == 'camera' else 'mic', lang.t(words), names, warn=True)
+                fresh.append(('videocam' if kind == 'camera' else 'mic', lang.t(words), names))
         if lines:
             self.privacy_glyph.set_text('videocam' if self.spies['camera'] else 'mic')
             self.privacy.set_tooltip_text(lang.own('\n'.join(lines)))
         self.want(privacy=lines)
         self.fit()
+        for what in fresh:
+            self.tell('timer', *what, under=self.privacy)
         return False
 
     def plugged(self, names, fresh):
         self.want(usb=names)
         if names:
             self.usb.set_tooltip_text(lang.own(', '.join(names) + '\n' + lang.t('Click to open · right-click to eject')))
-        for volume in fresh[:1]:
-            self.tell('timer', 'usb', names[0], lang.t('Click to open'),
-                      action=lambda left: self.drives.open(volume) if left else self.drives.eject(volume))
         self.fit()
+        for volume in fresh[:1]:
+            self.tell('timer', 'usb', names[0], lang.t('Click to open'), under=self.usb,
+                      action=lambda left: self.drives.open(volume) if left else self.drives.eject(volume))
 
     def unplugged(self, name, done):
         self.insist('timer', 'check_circle' if done else 'usb', name,
-                    lang.t('Safe to unplug' if done else 'Still in use, try again'), warn=not done)
+                    lang.t('Safe to unplug' if done else 'Still in use, try again'), under=None if done else self.usb)
 
     def rest_eyes(self):
         GLib.idle_add(lambda: self.insist('eyes', 'visibility', lang.t('Rest your eyes'), lang.t('Look far away for 20 seconds'),
                                           action=lambda _left: None) and False)
 
-    def claude_poll(self):
+    def guard_poll(self):
         while True:
-            on = dl.claude_meter() and 'claude' not in self.hidden
-            try:
-                if on and not SECONDARY:
-                    senses.claude_ask()
-                GLib.idle_add(self.claude_show, senses.claude_known() if on else {})
-            except Exception as exc:
-                print('Claude limits:', type(exc).__name__, file=sys.stderr)
-            self.claude_wake.wait(60)
-            self.claude_wake.clear()
+            GLib.idle_add(self.guard_show, guard_meter.sample())
+            time.sleep(5)
 
-    def claude_show(self, known):
-        limits = known.get('limits') or []
-        self.want(claude=limits)
-        if limits:
-            most = max(used for _, used, _ in limits)
-            self.claude_ring.number(str(min(99, round(limits[0][1]))))
-            self.claude_ring.update(limits[0][1] / 100, most >= 90)
-            now, lines = time.time(), []
-            for name, used, again in limits:
-                when = time.localtime(again)
-                at = dl.clock_text(when) if again - now < 86400 else f'{when.tm_mday}/{when.tm_mon} {dl.clock_text(when)}'
-                lines.append(f'{lang.t(name)} {used:.0f}%' + (f' · {lang.t("starts over")} {at}' if again > now else ''))
-            self.claude.set_tooltip_text(lang.own('Claude\n' + '\n'.join(lines)))
+    def guard_show(self, data):
+        self.want(guard=data is not None)
+        if data is not None:
+            glyph, live, warn, tip = guard_meter.describe(data, lang.t)
+            self.guard_ring.symbol(glyph, 'OFF' if not live else 'AG!' if warn else 'AG')
+            self.guard_ring.update(1 if live else .35, not live)
+            if self.guard.get_tooltip_text() != tip:
+                self.guard.set_tooltip_text(lang.own(tip))
+        self.fit()
+        return False
+
+    def claude_poll(self):
+        self.plan_poll('Claude', dl.claude_meter, senses.claude_ask, senses.claude_known, self.claude_wake)
+
+    def codex_poll(self):
+        self.plan_poll('OpenAI · Codex', dl.codex_meter, codex_usage.ask, codex_usage.known, self.codex_wake)
+
+    def plan_poll(self, name, enabled, ask, known, wake):
+        while True:
+            wake.clear()
+            try:
+                on = enabled() and 'claude' not in self.hidden
+                if on and not SECONDARY:
+                    ask()
+                GLib.idle_add(self.plan_show, name, known() if on else None)
+            except Exception as exc:
+                print(name, 'limits:', type(exc).__name__, file=sys.stderr)
+            wake.wait(60)
+
+    def plan_show(self, name, data):
+        self.plans[name] = data
+        sections, plans = [], {}
+        for title, enabled in (('Claude', dl.claude_meter), ('OpenAI · Codex', dl.codex_meter)):
+            if not enabled():
+                continue
+            current = self.plans.get(title) or {}
+            rows = current.get('limits') or []
+            lines = list(codex_usage.describe(rows, lang.t))
+            if current.get('problem') or not rows:
+                lines.append(lang.t(codex_usage.message(title, current)))
+            sections.append((title, lines))
+            plans[title] = rows
+        self.want(claude=bool(sections))
+        if sections:
+            on_bar, used, _ = codex_usage.on_ring(plans, dl.ai_ring())
+            self.claude_ring.number('?' if used is None else str(round(used)))
+            self.claude_ring.update((used or 0) / 100)
+            self.claude.set_tooltip_text(lang.own('\n\n'.join(
+                '\n'.join([title + (' · ' + lang.t('on the bar') if title == on_bar and len(sections) > 1 else ''), *lines])
+                for title, lines in sections)))
+        limits = (data or {}).get('limits') or []
+        if limits and sections:
+            window, most, _ = max(limits, key=lambda row: row[1])
             step = next((s for s in (100, 90, 75) if most >= s), 0)
-            if self.claude_step is not None and step > self.claude_step and self.in_use():
-                name = max(limits, key=lambda row: row[1])[0]
-                self.insist('timer', 'spark', f'Claude · {most:.0f}%', lang.t(name), warn=step >= 90,
-                            action=lambda _left: self.card('claude')())
-            self.claude_step = step
+            if step > self.plan_steps.get(name, step) and self.in_use():
+                self.insist('timer', 'spark', f'{name} · {most:.0f}%', lang.t(window),
+                            under=self.claude, action=lambda _left: self.card_under('claude', self.claude))
+            self.plan_steps[name] = step
         self.fit()
         return False
 
@@ -757,8 +891,10 @@ class Bar:
     def connections(self):
         toggle = self.card
         self.sky_glyph = skin.symbol(self.symbols, 'partly_cloudy_day')
-        self.sky_text = label('main')
-        sky = line(0 if TALL else 4)
+
+        self.sky_text = label('main below')
+        self.sky_text.set_halign(Gtk.Align.CENTER)
+        sky = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
         sky.append(self.sky_glyph)
         sky.append(self.sky_text)
         self.weather = button(sky, '', toggle('weather'))
@@ -771,7 +907,13 @@ class Bar:
         self.wifi_ring = Ring(self, 'wifi', 'WIFI')
         self.wifi = button(self.wifi_ring, '', toggle('wifi'))
         self.bt_ring = Ring(self, 'bluetooth', 'BT')
-        self.bluetooth = button(self.bt_ring, '', toggle('bluetooth'))
+        self.bt_chosen, self.bt_stale = bt_charge.chosen(), False
+        bluetooth = line(2)
+        self.bt_percent = label('main')
+        self.bt_percent.set_visible(False)
+        bluetooth.append(self.bt_ring)
+        bluetooth.append(self.bt_percent)
+        self.bluetooth = button(bluetooth, '', toggle('bluetooth'))
         self.awake_ring = Ring(self, 'coffee', 'WAKE')
         self.awake = button(self.awake_ring, '', lambda: self.act(self.flip_awake))
         self.up_ring = Ring(self)
@@ -805,6 +947,9 @@ class Bar:
         dd.keep_awake(not dd.awake_pid(), self.canvas_pid())
 
     def right(self):
+        self.guard_ring = Ring(self, 'gpp_maybe', 'AG')
+        self.guard = button(self.guard_ring, 'AsciiGuard', lambda: guard_meter.launch(lambda *cmd: start(ROOT / 'launch', *cmd, **fly())))
+        self.guard.set_visible(False)
         self.media_ring = Ring(self, 'music_note', 'PLAY')
         self.pulse = Pulse(self, TALL, SOCK)
         media = line(6)
@@ -817,6 +962,7 @@ class Bar:
         self.media.add_controller(touch)
         on_press(self.media, 3, lambda *_: self.play('next'))
         on_press(self.media, 2, lambda *_: self.card('media')())
+        on_scroll(self.media, lambda up: self.act(lambda: dd.change('louder' if up else 'quieter')))
         motion = Gtk.EventControllerMotion()
         motion.connect('enter', lambda *_: self.pulse.hover(True))
         motion.connect('leave', lambda *_: self.pulse.hover(False))
@@ -825,34 +971,36 @@ class Bar:
 
         self.cpu_ring = Ring(self, 'memory', 'CPU')
         self.ram_ring = Ring(self, 'memory_alt', 'RAM')
-        stats = line(2 if TALL else 5)
+        stats = self.pair = line(self.pair_gap())
         stats.append(self.cpu_ring)
         stats.append(self.ram_ring)
-        self.stats = button(stats, '', lambda: run(AWMW, 'toggle', 'sysmon'))
-        self.claude_ring, self.claude_step, self.claude_wake = Ring(self, 'spark', 'CLAUDE'), None, threading.Event()
-        self.claude = button(self.claude_ring, '', self.card('claude'))
+        self.stats = button(stats, '', lambda: run(AWMW, 'toggle', 'sysmon', **fly()))
+        self.plans, self.plan_steps = {}, {}
+        self.claude_wake, self.codex_wake = threading.Event(), threading.Event()
+        self.claude_ring = Ring(self, 'spark', 'AI')
+        self.claude = button(self.claude_ring, '', lambda: self.card_under('claude', self.claude))
         self.claude.set_visible(False)
         self.running_cat = Cat(self, 1.3 if TALL else 1.55)
-        self.cat = button(self.running_cat, '', lambda: run(AWMW, 'toggle', 'sysmon'))
+        self.cat = button(self.running_cat, '', lambda: run(AWMW, 'toggle', 'sysmon', **fly()))
         self.gpu_ring = Ring(self, 'developer_board', 'GPU')
         self.gpu = button(self.gpu_ring, '', self.card('thermal'))
         self.gpu.set_visible(False)
         self.vol_ring = Ring(self, 'volume_up', 'VOL')
         self.volume = button(self.vol_ring, '', self.mute)
-        on_press(self.volume, 3, lambda *_: self.card_under('volume', self.volume))
         on_scroll(self.volume, lambda up: self.act(lambda: dd.change('louder' if up else 'quieter')))
+        on_press(self.volume, 3, lambda *_: self.card_under('volume', self.volume))
         self.volume.set_visible(False)
         self.mic_ring = Ring(self, 'mic', 'MIC')
         self.mic = button(self.mic_ring, '', self.mute_mic)
-        on_press(self.mic, 3, lambda *_: self.card_under('mic', self.mic))
         on_scroll(self.mic, lambda up: self.act(lambda: dd.change('mic-louder' if up else 'mic-quieter')))
+        on_press(self.mic, 3, lambda *_: self.card_under('mic', self.mic))
         self.light_ring = Ring(self, 'brightness_6', 'LUX')
         self.light = button(self.light_ring, '', self.card('quick'))
         self.brightness_lock = threading.Lock()
         for control in (self.light, self.kit['theme']):
             on_scroll(control, self.brightness_step)
         self.bat_ring = Ring(self, 'battery_full', 'BAT')
-        self.battery = button(self.bat_ring, '', lambda: run(AWMW, 'toggle', 'thermal'))
+        self.battery = button(self.bat_ring, '', lambda: run(AWMW, 'toggle', 'thermal', **fly()))
         self.battery.set_visible(False)
         self.swatch = button(skin.symbol(self.symbols, 'wallpaper'),
                              '', self.cycle_scene)
@@ -861,6 +1009,7 @@ class Bar:
         self.power = button(skin.symbol(self.symbols, 'power_settings_new'),
                             'Lock, log out, sleep, restart, shut down', self.card('power'))
         self.time, self.date = label('clock'), label('sub')
+        self.date.set_justify(Gtk.Justification.CENTER)
         clock = line(2 if TALL else 7)
         clock.append(self.time)
         clock.append(self.date)
@@ -869,16 +1018,16 @@ class Bar:
         gear = button(gear, 'Settings', self.card('settings'))
         self.cards.update(sysmon=self.stats, quick=self.light, thermal=self.battery, power=self.power,
                           claude=self.claude, calendar=day, settings=gear)
-        return {'media': self.media, 'claude': self.claude, 'cat': self.cat, 'stats': self.stats, 'gpu': self.gpu, 'volume': self.volume, 'mic': self.mic,
+        return {'media': self.media, 'claude': self.claude, 'guard': self.guard, 'cat': self.cat, 'stats': self.stats, 'gpu': self.gpu, 'volume': self.volume, 'mic': self.mic,
                 'brightness': self.light, 'battery': self.battery, 'background': self.swatch, 'clock': day,
                 'settings': gear, 'power': self.power}
 
     def go(self, wid):
         win = next((w for w in self.windows if w['id'] == wid), None)
         if win and win.get('suspended'):
-            run(ASCIIWM, 'msg', 'relaunch', '--id', wid)
+            run(*((AWM, 'center') if fly() else (ASCIIWM, 'msg', 'relaunch')), '--id', wid)
         elif win:
-            run(AWM, 'fit', '--id', wid)
+            run(AWM, 'center' if fly() else 'fit', '--id', wid)
 
     def zoom_step(self, closer):
         run(ASCIIWM, 'msg', 'action', 'zoom-in' if closer else 'zoom-out')
@@ -892,6 +1041,9 @@ class Bar:
 
     def play(self, action):
         self.act(lambda: dd.playback(self.player, action))
+
+    def talking(self):
+        return any(p and p.now for p in (self.island, *self.drops.values()))
 
     def brightness_step(self, up):
         def step():
@@ -921,7 +1073,7 @@ class Bar:
             return 0
 
     def restyle(self):
-        tint.css(self.style, css(self.colors, self.accent) +
+        tint.css(self.style, lambda: css(self.colors, self.accent) +
                  (ascii_css(self.colors, self.accent) if self.ascii else '') +
                  (tall_css() if TALL else ''))
         if self.skin:
@@ -944,6 +1096,9 @@ class Bar:
         if self.ascii:
             self.skin.touch()
 
+    def pair_gap(self):
+        return 2 if TALL else 10 if self.flowers else 5
+
     def layout_items(self, area):
         """Everything the character painter has to know, in its own coordinates."""
         Item, c = skin.Item, self.colors
@@ -956,8 +1111,9 @@ class Bar:
         for ring in self.rings:
             b = bounds(ring.area)
             if b:
-                found.append(Item(skin.QUIET, 0, *b, .16))
-                found.append(Item(skin.GAUGE, 0, *b, ring.value, skin.rgb(WARN if ring.warn else self.accent)))
+                wide = 4 if self.flowers else 0
+                found.append(Item(skin.QUIET, 0, b[0]-wide, b[1]-wide, b[2]+2*wide, b[3]+2*wide, .16))
+                found.append(Item(skin.GAUGE, int(self.flowers), *b, ring.value, skin.rgb(WARN if ring.warn else self.accent)))
         b = bounds(self.pulse)
         if b:
             if not TALL:
@@ -981,14 +1137,14 @@ class Bar:
             lines = self.time.get_text().split('\n')
             for n, text in enumerate(lines):
                 high = b[3] / len(lines)
-                left = b[0] + (max(0, (b[2] - self.skin.lib.strip_clock_width(text.encode())) / 2 - 1) if TALL else 0)
-                found.append(Item(skin.CLOCK, 0, left, b[1] + n*high, b[2], high, 0, skin.rgb(c['text']), text.encode()))
+                left = b[0] + (max(0, (b[2] - self.skin.lib.strip_clock_width(text.encode()) * self.clock_size) / 2 - 1) if TALL else 0)
+                found.append(Item(skin.CLOCK, 0, left, b[1] + n*high, b[2], high, self.clock_size, skin.rgb(c['text']), text.encode()))
         b = self.ascii and not TALL and self.running and bounds(self.timer_text)
         if b:
             found.append(Item(skin.CLOCK, 0, *b, 0, skin.rgb(WARN if self.running[0] == 'record' else self.accent),
                               self.timer_text.get_text().encode()[:8]))
         b = self.drawn_date and bounds(self.date)
-        found.extend(area.date_items(self.drawn_date, b, c['text'], self.accent))
+        found.extend(area.date_items(self.drawn_date, b, c['text'], self.accent, self.date_size))
         return found
 
     def icon(self, app_id):
@@ -1052,6 +1208,9 @@ class Bar:
             self.active = next((o['name'] for o in outputs if o.get('active')), OUTPUT)
         st = dl.monitor_view(st, OUTPUT)
         self.st = st
+        back = WAY.look(st)
+        if back and self.in_use():
+            self.act(lambda: way_back.go(back, st))
         self.windows = sorted((w for w in st.get('windows', []) if not w.get('is_widget') and w.get('size')
                                and not (w.get('app_id') or '').startswith('awm-')), key=lambda w: w['id'])
         zoom = dl.zoom(st)
@@ -1065,7 +1224,7 @@ class Bar:
             self.restyle()
         self.swatch.set_tooltip_text(f'Background · {self.scene} · click for the next one')
 
-        open_now = {w.get('app_id') for w in st.get('windows', [])} | set(st.get('layers', []))
+        open_now = {w.get('app_id') for w in st.get('windows', []) + st.get('pinned', [])} | set(st.get('layers', []))
         for card, b in self.cards.items():
             lit(b, 'awm-' + card in open_now)
         lit(self.gpu, 'awm-thermal' in open_now)
@@ -1203,7 +1362,8 @@ class Bar:
         updates = PackageNotice(ROOT)
         turn, last, wifi, bt, cable = 0, None, None, None, False
         while True:
-            if turn % 4 == 0:
+            if turn % 4 == 0 or self.bt_stale:
+                self.bt_stale = False
                 if not SECONDARY:
                     updates.poll()
                 wifi, bt, cable = dd.wifi(), dd.bluetooth(), dd.wired()
@@ -1227,6 +1387,7 @@ class Bar:
         active = next((n for n in (wifi or {}).get('networks', []) if n['active']), None)
         self.want(wifi=wifi is not None or cable, bluetooth=bt is not None, speed=speed, weather=True,
                   awake=True, updates=CAN_UPDATE)
+        self.mark()
         if active and not cable:
             self.wifi_ring.symbol('wifi', 'WIFI')
             self.wifi_ring.update(active['signal']/100, active['signal'] < 25)
@@ -1237,14 +1398,16 @@ class Bar:
             self.wifi_ring.update(1 if cable else 0)
             self.wifi.set_tooltip_text('Wired network' if cable else 'Wi-Fi · not connected' if on else 'Wi-Fi is off')
         if bt is not None:
-            live = [d for d in bt['devices'] if d['connected']]
-            level = next((d['battery'] for d in live if d['battery'] is not None), None)
+            live, charge, _, text, tip = bt_charge.display(bt, lang.t)
             self.bt_ring.symbol('bluetooth_connected' if live else 'bluetooth' if bt['on'] else 'bluetooth_disabled',
                                 'BT' if bt['on'] else 'OFF')
-            self.bt_ring.update(0 if not live else 1 if level is None else level/100, level is not None and level <= 20)
-            self.bluetooth.set_tooltip_text(lang.own(' · '.join(
-                d['name'] + (f' {d["battery"]}%' if d['battery'] is not None else '') for d in live)) or
-                ('Bluetooth · nothing connected' if bt['on'] else 'Bluetooth is off'))
+            self.bt_ring.update(charge)
+            if self.bt_percent.get_text() != text:
+                self.bt_percent.set_text(text)
+                self.bt_percent.set_visible(bool(text))
+                self.fitted = None
+            self.bluetooth.set_tooltip_text(lang.own(tip) if tip else
+                                            ('Bluetooth · nothing connected' if bt['on'] else 'Bluetooth is off'))
         if speed:
             self.down.set_text('v ' + dd.rate(speed[0]))
             self.up.set_text('^ ' + dd.rate(speed[1]))
@@ -1279,7 +1442,7 @@ class Bar:
         light, turn, card = None, 0, dd.Graphics()
         while True:
             if turn % 2 == 0 or self.wake.is_set():
-                light = dd.backlight()
+                light = dd.screen_level()
             self.wake.clear()
             GLib.idle_add(lambda seen: self.spied(camera=seen), senses.watchers())
             if self.eyes:
@@ -1297,12 +1460,17 @@ class Bar:
             self.theme_hint()
         if mic:
             self.mic_ring.symbol('mic_off' if mic[1] else 'mic', 'OFF' if mic[1] else 'MIC')
-            self.mic_ring.update(1 if mic[1] else mic[0]/100, mic[1])
+            self.mic_ring.update(1 if mic[1] else mic[0]/100)
             self.mic.set_tooltip_text(f'Microphone {mic[0]}% · muted · scroll, click to unmute, right-click for settings' if mic[1] else
                                       f'Microphone {mic[0]}% · scroll, click to mute, right-click for settings')
         if light is not None:
-            self.light_ring.update(light/100)
-            self.light.set_tooltip_text(f'Brightness {light}% · scroll to change, click for more')
+            if light < 0:
+                self.light_ring.number('γ')
+            else:
+                self.light_ring.symbol('brightness_6', 'LUX')
+            self.light_ring.update(dd.screen_percent(light)/100)
+            self.light.set_tooltip_text(f'Gamma {light + 100}% · scroll to change, click for more' if light < 0 else
+                                        f'Brightness {light}% · scroll to change, click for more')
         lit(self.kit['record'], filming, 'hot')
         if not self.beat:
             self.count()
@@ -1408,15 +1576,27 @@ class Bar:
         if chosen != self.ascii or icons != self.ascii_icons:
             # The plain and ASCII controls are built with different labels.
             self.move()
-        if dl.clock_12() != self.half_days:
-            self.half_days = dl.clock_12()
+        if (dl.clock_12(), dl.clock_size(), dl.date_rows()) != (self.half_days, self.clock_size, self.date_rows):
+            self.half_days, self.clock_size, self.date_rows = dl.clock_12(), dl.clock_size(), dl.date_rows()
             self.tell_time()
             self.fit()
+        flowers = dl.bar_rings() == 'flower'
+        if flowers != self.flowers:
+            self.flowers = flowers
+            self.pair.set_spacing(self.pair_gap())
+            for ring in self.rings:
+                ring.shape()
+            self.fitted = None
+            self.fit()
+            self.touch()
         places = dl.bar_layout()
         if places != self.places:
             self.places, self.fitted = places, None
             self.settle()
             self.show(self.st)
+        if bt_charge.chosen() != self.bt_chosen:
+            self.bt_chosen, self.bt_stale = bt_charge.chosen(), True
+            self.link_wake.set()
         if hidden != self.hidden:
             self.hidden = hidden
             self.show(self.st)
@@ -1427,6 +1607,7 @@ class Bar:
         if self.eyes:
             self.eyes.follow(0 if SECONDARY else dl.eye_breaks())
         self.claude_wake.set()
+        self.codex_wake.set()
 
     @staticmethod
     def news():
@@ -1475,7 +1656,7 @@ class Bar:
             if isinstance(at, list) and len(at) == 2:
                 dl.canvas_msg('bookmark', str(name), str(at[0]), str(at[1]))
         for name, at in (saved.get('widgets') or {}).items():
-            if name != 'hud' and name not in dl.WIDGET_NAMES:
+            if name not in dl.WIDGET_NAMES and (name != 'hud' or 'hud' in (dl.prefs().get('shell') or {})):
                 continue
             try:
                 subprocess.run([AWMW, 'open', name], env=env, timeout=15, stdin=subprocess.DEVNULL,
@@ -1492,20 +1673,26 @@ class Bar:
             now = now.replace(':', '\n').replace(' ', '\n')
         self.time.set_text(now)
         lines = now.split('\n')
-        wide = max(self.skin.lib.strip_clock_width(part.encode()) for part in lines) if self.ascii else 0
-        self.time.set_size_request(round(wide) + 3 if wide else -1, 29*len(lines) if self.ascii and TALL else -1)
-        self.date.set_text(lang.strftime('%a\n%d\n%b' if TALL else '%a %d %b'))
+        wide = max(self.skin.lib.strip_clock_width(part.encode()) for part in lines) * self.clock_size if self.ascii else 0
+        self.shrink(self.time, wide)
+        self.time.set_size_request(round(wide) + 3 if wide else -1, round(29*self.clock_size)*len(lines) if self.ascii and TALL else -1)
+        self.date.set_text(lang.strftime('%a\n%d\n%b' if TALL else '%a %d\n%b %Y' if self.date_rows == 2 else '%a %d %b'))
         self.draw_date()
         self.touch()
+
+    def shrink(self, lab, drawn):
+        """The text behind drawn characters must not ask for more room than they do."""
+        lab.set_attributes(Pango.AttrList.from_string(f'0 -1 scale {self.clock_size}') if drawn and self.clock_size < 1 else None)
 
     def draw_date(self, room=None):
         """Characters for the date too, unless the bar is short of room or its letters are not among them."""
         room = self.wide_date = self.wide_date if room is None else room
         wide, self.drawn_date = 0, ()
         if self.ascii and room and not TALL:
-            wide, self.drawn_date = bar_date.layout(self.skin.lib, self.date.get_text(), lang.now,
-                                                    self.date.get_scale_factor())
+            wide, self.drawn_date, self.date_size = bar_date.rows(self.skin.lib, self.date.get_text(), lang.now,
+                                                                  self.date.get_scale_factor(), self.clock_size)
         self.date.set_opacity(0 if wide else 1)
+        self.shrink(self.date, wide)
         self.date.set_size_request(round(wide) + 3 if wide else -1, -1)
 
     def tick(self):
@@ -1555,7 +1742,7 @@ class Bar:
             start('/usr/bin/python3', ROOT / 'widgets/apps.py')
         self.prefs_file = Gio.File.new_for_path(str(dl.prefs_path())).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.prefs_file.connect('changed', self.prefs_changed)
-        tasks = (self.follow, self.poll, self.link_poll, self.claude_poll)
+        tasks = (self.follow, self.poll, self.link_poll, self.claude_poll, self.codex_poll, self.guard_poll)
         for work in tasks if SECONDARY else tasks + (self.remember, self.outside):
             threading.Thread(target=work, daemon=True).start()
         self.loop.run()

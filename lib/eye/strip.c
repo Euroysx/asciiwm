@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #define EXPORT __attribute__((visibility("default")))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -40,7 +41,8 @@ static bool panel;
 static bool tall;
 static bool pale;
 static struct { float x, y, age; } ping[4];
-static bool seen;
+static bool seen, absent;
+static float here = 1, flowx, flowy;
 
 static float sat(float v) { return fminf(fmaxf(v, 0), 1); }
 static float sq(float v) { return v * v; }
@@ -233,26 +235,44 @@ static bool spring(float *at, float *v, float to, float dt) {
     return fabsf(*at - to) > .2f || fabsf(*v) > 4;
 }
 
+EXPORT void strip_attend(bool on) { absent = !on; }
+
 EXPORT bool strip_step(float x, float y, float dt) {
     if (!heat)
         return false;
     dt = fminf(fmaxf(dt, 1e-3f), .05f);
     if (!seen) {
         seen = true;
+        sx = px = flowx = x;
+        sy = py = flowy = y;
+        here = absent ? 0 : 1;
+    }
+    if (absent) {
+        x = px;
+        y = py;
+    } else if (here < .3f) {
         sx = px = x;
         sy = py = y;
+        speed = 0;
     }
+    here += ((absent ? 0 : 1) - here) * (1 - expf(-dt * 12));
+    bool turning = fabsf(here - (absent ? 0 : 1)) > .01f;
+    if (!turning)
+        here = absent ? 0 : 1;
     speed += (hypotf(x - px, y - py) / dt - speed) * (1 - expf(-dt * 14));
     px = x;
     py = y;
     float ox = sx, oy = sy, follow = 1 - expf(-dt * 21);
     sx += (px - sx) * follow;
     sy += (py - sy) * follow;
-    bool alive = hypotf(px - sx, py - sy) > .3f || speed > 6;
+    flowx += (px - flowx) * follow;
+    flowy += (py - flowy) * follow;
+    bool alive = hypotf(px - sx, py - sy) > .3f || hypotf(px - flowx, py - flowy) > .3f || speed > 6;
     if (!alive) {
-        sx = px;
-        sy = py;
+        sx = flowx = px;
+        sy = flowy = py;
     }
+    alive |= turning;
     float h = (float)height / scale, away = fmaxf(0, fmaxf(sy - h, -sy));
     float w = (float)width / scale, ax = ox, ay = 0, bx = sx, by = 0;
     if (tall) {
@@ -260,7 +280,7 @@ EXPORT bool strip_step(float x, float y, float dt) {
         ax = fminf(fmaxf(ox, 0), w), bx = fminf(fmaxf(sx, 0), w);
         ay = fminf(fmaxf(oy, 0), h), by = fminf(fmaxf(sy, 0), h);
     }
-    float near = .34f + .66f / (1 + sq(away / 130)), rx = 44 + fminf(away * .42f, 210), ry = tall ? rx : 26 + away;
+    float near = here * (.34f + .66f / (1 + sq(away / 130))), rx = 44 + fminf(away * .42f, 210), ry = tall ? rx : 26 + away;
     float cy = fminf(fmaxf(sy, 0), h), way = sq(bx - ax) + sq(by - ay), stir = sat(speed / 700), fade = expf(-dt / .26f);
     for (int n = 0; n < 4; n++)
         if (ping[n].age > 0) {
@@ -294,7 +314,7 @@ EXPORT bool strip_step(float x, float y, float dt) {
                 alive = true;
         }
     const struct item *over = NULL;
-    for (int n = 0; n < count; n++)
+    for (int n = 0; n < count && !absent; n++)
         if (items[n].kind == BUTTON && !(items[n].flags & 4) && px >= items[n].x && px < items[n].x + items[n].w &&
             py >= fmaxf(0, tall ? items[n].y : 0) && py < fminf(h, tall ? items[n].y + items[n].h : h))
             over = items + n;
@@ -323,13 +343,29 @@ EXPORT bool strip_step(float x, float y, float dt) {
     return alive;
 }
 
+static void flower(uint32_t *out, const struct item *q) {
+    enum { N = 32 };
+    float cx = q->x + q->w / 2, cy = q->y + q->h / 2, size = q->w / 28, look = atan2f(sy - cy, sx - cx);
+    float glow = warm(cx, cy), full = q->value * N;
+    for (int i = 0; i < N; i++) {
+        float a = i * 2 * (float)M_PI / N - (float)M_PI / 2, part = sat(full - i);
+        float face = here * powf(.5f + .5f * cosf(a - look), 5), petal = powf(fabsf(sinf(4 * a)), .7f);
+        float r = (10.55f + 3.6f * petal) * size + 1.2f * glow * face, x = cx + cosf(a) * r, y = cy + sinf(a) * r;
+        if (part > 0) {
+            int k = 9 + 3 * part + 3 * face * (.4f + glow);
+            put(out, 1, MIN(k, GL - 1), x, y, bright(q->colour, .55f * face), .62f + .2f * part + .38f * face);
+        } else
+            put(out, 1, 5 + 2 * face, x, y, mix(colour[DIM], q->colour, face), .42f + .58f * face);
+    }
+}
+
 static void gauge(uint32_t *out, const struct item *q) {
     enum { N = 16 };
-    float cx = q->x + q->w / 2, cy = q->y + q->h / 2, r = q->w / 2 - 2.2f, look = atan2f(sy - cy, sx - cx);
+    float cx = q->x + q->w / 2, cy = q->y + q->h / 2, r = (q->w / 2 - 2.2f) * .88f, look = atan2f(sy - cy, sx - cx);
     float glow = warm(cx, cy), full = q->value * N;
     for (int i = 0; i < N; i++) {
         float a = (i + .5f) * 2 * (float)M_PI / N - (float)M_PI / 2, part = sat(full - i);
-        float face = powf(.5f + .5f * cosf(a - look), 5), push = 1.6f * glow * face;
+        float face = here * powf(.5f + .5f * cosf(a - look), 5), push = 1.6f * glow * face;
         float x = cx + cosf(a) * (r + push), y = cy + sinf(a) * (r + push);
         if (part > 0) {
             int k = 9 + 3 * part + 3 * face * (.4f + glow);
@@ -383,6 +419,18 @@ static void dot(uint32_t *out, const struct item *q, float x, float y, uint32_t 
     put(out, 1, MIN(k, GL - 1), x + dx / len * shove, y + dy / len * shove,
         mix(q->colour, bright(colour[ACCENT], .5f), lit), 1);
 }
+static void speck(uint32_t *out, const struct item *q, float x, float y, float w, float h, uint32_t seed) {
+    float lit = warm(x, y), dx = x - sx, dy = y - sy, len = hypotf(dx, dy) + 1;
+    float shove = 2.2f * sat(speed / 500) * expf(-sq(len / 24)), part = .84f + .16f * sat(lit + noise(seed));
+    uint32_t c = mix(q->colour, bright(colour[ACCENT], .5f), lit);
+    float x0 = (x + dx / len * shove - w / 2) * scale, y0 = (y + dy / len * shove - h / 2) * scale;
+    float x1 = x0 + w * scale, y1 = y0 + h * scale;
+    for (int j = MAX(0, (int)floorf(y0)); j < MIN(height, (int)ceilf(y1)); j++)
+        for (int i = MAX(0, (int)floorf(x0)); i < MIN(width, (int)ceilf(x1)); i++) {
+            float over = (fminf(x1, i + 1) - fmaxf(x0, i)) * (fminf(y1, j + 1) - fmaxf(y0, j));
+            blend(out + j * width + i, c, MIN(255, (int)(255 * part * over)));
+        }
+}
 static const char letters[] = "SETINGAPCRDWOVMKYJUHFBL";
 static const unsigned char shapes[][7] = {{15, 16, 16, 14, 1, 1, 30}, {31, 16, 16, 30, 16, 16, 31},
                                           {31, 4, 4, 4, 4, 4, 4},     {14, 4, 4, 4, 4, 4, 14},
@@ -412,12 +460,18 @@ static void word(uint32_t *out, const struct item *q) {
 static float date_step(char c) {
     return c >= '0' && c <= '9' ? 4 * SX + 2.6f : c == ' ' ? 9 : c == ':' ? SX + 2.6f : 5 * SX + 2.6f;
 }
+static void date_dot(uint32_t *out, const struct item *q, float x, float y, float z, uint32_t seed) {
+    if (z < .8f)
+        speck(out, q, x, y, SX * z, SY * z, seed);
+    else
+        dot(out, q, x, y, seed);
+}
 static void date(uint32_t *out, const struct item *q) {
-    float x = q->x + 2, top = q->y + q->h / 2 - 3 * SY;
-    for (const char *s = q->text; s < q->text + sizeof q->text && *s; x += date_step(*s++)) {
+    float z = q->value > 0 ? q->value : 1, x = q->x + 2, top = q->y + q->h / 2 - 3 * SY * z;
+    for (const char *s = q->text; s < q->text + sizeof q->text && *s; x += date_step(*s++) * z) {
         if (*s == ':')
             for (int r = 2; r < 6; r += 3)
-                dot(out, q, x, top + r * SY, r * 31 + *s);
+                date_dot(out, q, x, top + r * SY * z, z, r * 31 + *s);
         bool digit = *s >= '0' && *s <= '9';
         const char *at = digit ? NULL : strchr(letters, *s);
         if (!digit && !at)
@@ -426,7 +480,7 @@ static void date(uint32_t *out, const struct item *q) {
         for (int r = 0, wide = digit ? 4 : 5; r < 7; r++)
             for (int c = 0; c < wide; c++)
                 if (shape[r] >> (wide - 1 - c) & 1)
-                    dot(out, q, x + c * SX, top + r * SY, r * 31 + c * 7 + *s);
+                    date_dot(out, q, x + c * SX * z, top + r * SY * z, z, r * 31 + c * 7 + *s);
     }
 }
 EXPORT float strip_date_width(const char *s) {
@@ -652,10 +706,32 @@ EXPORT void strip_spectrum(const unsigned char *pcm, float *out) {
     }
 }
 
-static float sound[64], sound_gain;
+enum { BARS, MIRROR, WAVE, RIPPLE, SPARKS, SHAPES };
+static float sound[64], sound_gain, rings[48], held;
+static int shape;
+static uint32_t turn;
+EXPORT void strip_shape(int n) {
+    shape = n >= 0 && n < SHAPES ? n : BARS;
+}
+
 EXPORT void strip_audio(const float *data, float amount) {
     memcpy(sound, data, sizeof sound);
     sound_gain = sat(amount);
+    static int64_t last;
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    int64_t now = t.tv_sec * 1000ll + t.tv_nsec / 1000000;
+    if (now - last > 1000)
+        last = now - 12, held = 0, memset(rings, 0, sizeof rings);
+    float bass = 0;
+    for (int i = 0; i < 10; i++)
+        bass = MAX(bass, sound[i]);
+    for (; now - last >= 12; last += 12) {
+        memmove(rings + 1, rings, sizeof rings - sizeof *rings);
+        rings[0] = sound_gain ? sat((bass - held) * 3.2f) : 0;
+        held += (bass - held) * .07f;
+    }
+    turn = now / 70;
 }
 
 // Audio only modulates the bar's existing glyph cells. No extra drawing
@@ -673,8 +749,21 @@ static float density(float x, float y) {
     float dist = MIN(x, lyrics.w - x);
     float p = sat(1.f - (dist - .5f*CW) / margin)*63;
     int j = MIN(62,(int)p);
-    float band = sound[j] + (sound[j+1]-sound[j])*(p-j);
-    return sound_gain * sat((band+v-1)*6+.45f) * (.42f+.58f*band);
+    float band = sound[j] + (sound[j+1]-sound[j])*(p-j), loud = .42f + .58f*band;
+    if (shape == MIRROR)
+        return sound_gain * sat((band - fabsf(2*v - 1))*5 + .45f) * loud;
+    if (shape == WAVE)
+        return band < .04f ? 0 : sound_gain * sat(1.45f - fabsf(v - .93f + .86f*band) * lyrics.h / CH) * (.6f + .4f*band);
+    if (shape == RIPPLE) {
+        float away = p / 63 * 38 + 5 * sq(2*v - 1);
+        int i = MIN(46, (int)away);
+        return sound_gain * (rings[i] + (rings[i+1] - rings[i]) * (away - i)) * (1 - .35f * p / 63);
+    }
+    if (shape == SPARKS) {
+        float luck = noise((uint32_t)(y / CH) * 7919u + (uint32_t)(x / CW) * 31u + turn * 104729u);
+        return luck < band * .62f ? sound_gain * (.55f + .45f*band) : 0;
+    }
+    return sound_gain * sat((band+v-1)*6+.45f) * loud;
 }
 
 // Around an island, lying or standing: two straight sides, joined by round corners.
@@ -703,7 +792,7 @@ EXPORT void strip_paint(uint32_t *out) {
     if (!base)
         return;
     memcpy(out, base, (size_t)width * height * 4);
-    float drift = sx * .055f, lean = sy * .02f;
+    float drift = flowx * .055f, lean = flowy * .02f;
     for (int r = 0; r < rows; r++)
         for (int c = 0; c < cols; c++) {
             float x = (c + .5f) * CW, y = (r + .5f) * CH, lit = heat[r * cols + c], hush = quiet[r * cols + c];
@@ -727,7 +816,7 @@ EXPORT void strip_paint(uint32_t *out) {
         if (q->kind == ISLAND)
             rim(out, q);
         else if (q->kind == GAUGE)
-            gauge(out, q);
+            (q->flags & 1 ? flower : gauge)(out, q);
         else if (q->kind == BOX)
             radar_box(out, q);
         else if (q->kind == FRAME)

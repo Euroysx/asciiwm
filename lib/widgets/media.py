@@ -118,10 +118,10 @@ class NowPlaying:
         self.plus.set_sensitive(offset < dl.PULSE_LIMIT)
         self.timing.set_sensitive(source != 'off')
         self.fade = not p['pulse_reduce']
-        if not old or source != old['pulse_lyrics'] or offset != old['pulse_offset']:
+        if not old or source != old['pulse_lyrics'] or p['pulse_timing'] != old['pulse_timing']:
             if source == 'off':
                 self.show_words({}, False)
-            self.tracker.configure(lyrics=source, offset=offset)
+            self.tracker.configure(lyrics=source, offset=p['pulse_timing'])
 
     def adjust(self, step):
         value = self.prefs['pulse_offset'] + step if step else 0

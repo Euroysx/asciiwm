@@ -123,6 +123,7 @@ class Spies(unittest.TestCase):
         streams = [dict(source=1, properties={'application.name': 'Discord'}), dict(source=2, properties={'application.name': 'parec'}),
                    dict(source=1, corked=True, properties={'application.name': 'Paused'}),
                    dict(source=1, properties={'application.name': 'Mixer', 'application.id': 'org.PulseAudio.pavucontrol'}), dict(source=1)]
+        streams.append(dict(source=4294967295, properties={'application.name': 'parec', 'stream.capture.sink': 'true'}))
         told = {'source-outputs': streams, 'sources': [dict(index=1, name='mic'), dict(index=2, name='speaker.monitor')]}
         self.assertEqual(senses.listeners(told.get), ['', 'Discord'])
         self.assertEqual(senses.listeners({'source-outputs': []}.get), [])

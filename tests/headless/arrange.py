@@ -25,6 +25,7 @@ def _spots(s):
     b = s.board
     found = {**{n: at(c) for n, c in b.chips.items()}, **{f'place-{n}': at(c.get_parent()) for n, c in enumerate(b.columns)},
              **{n: at(getattr(b, n)) for n in ('off', 'back', 'on', 'switch', 'reset')}, 'tab': at(s.controls['bar-arrange']),
+             'all': at(s.controls['bar-all']), 'few': at(s.controls['bar-few']),
              'chosen': b.chosen if b.on.get_sensitive() else None,
              'high': [s.outer.measure(Gtk.Orientation.VERTICAL, s.scroll.get_width())[0], s.scroll.get_height()]}
     out = os.environ['SPOTS']
@@ -117,8 +118,22 @@ def exercise(s, side, pictures):
         time.sleep(1.5)
         click('tab')
         until(lambda: at('notes'), 'the arrange page')
-        need, have = at('high')
-        assert need <= have, ('the page does not fit', need, have)
+
+        def fits(what):
+            time.sleep(.6)
+            need, have = at('high')
+            assert need <= have, (what + ' does not fit', need, have)
+            if pictures:
+                s.run('grim', pictures/f'{what}-{side}.png')
+        fits('all')
+        click('few')
+        until(lambda: set(kept().get('bar_hide', [])) == set(dl.BAR_PARTS) - dl.BAR_FEW, 'only the essentials')
+        until(lambda: 'notes' not in shown()['units'], 'notes leaves the bar')
+        fits('few')
+        click('all')
+        until(lambda: not kept()['bar_hide'], 'everything is back')
+        until(lambda: 'notes' in shown()['units'], 'notes is back')
+        assert layout() == [list(names) for names in dl.BAR_HOMES], 'the places changed'
 
         drop('notes', 0, True)
         until(lambda: layout()[0][0] == 'notes', 'notes in front of everything')

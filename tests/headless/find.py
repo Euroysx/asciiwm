@@ -61,7 +61,7 @@ def main():
                 assert shown()['wide'] <= shown()['room'], ('too wide', shown())
                 shot('settings')
                 for query, want in (('blur', 'Blur background'), ('dnd', 'Do not disturb'), ('blue light', 'Night light'), ('volum', 'Volume'),
-                                    ('dragon', 'Dragon'), ('brigthness', 'Brightness'), ('lyrics', 'Lyrics'), ('zzzz', None)):
+                                    ('dragon', 'Dragon'), ('usb', 'USB drives'), ('azerty', 'Keyboard'), ('brigthness', 'Brightness'), ('lyrics', 'Lyrics'), ('zzzz', None)):
                     type_in(query)
                     until(lambda: shown()['query'] == query and shown()['page'] == 'found', 'typed ' + query, 6)
                     hits = [h[0] for h in shown()['hits']]

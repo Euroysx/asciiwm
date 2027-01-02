@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'lib/widgets'))
 spec = importlib.util.spec_from_file_location('file_icons', Path(__file__).resolve().parents[1]/'lib/widgets/file_icons.py')
 icons = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(icons)
@@ -65,6 +66,7 @@ class FileIcons(unittest.TestCase):
         self.assertEqual(names['inode-directory'], 'folder')
         self.assertEqual(names['application-example'], 'application-pdf')
         self.assertEqual(names['application-test'], 'unknown')
+        self.assertEqual(names['text-x-mql5'], 'text-x-mql5')
         self.assertEqual(names['image-test'], 'image-x-generic')
         self.assertTrue(all('/' not in k for k in names))
 
@@ -83,3 +85,49 @@ class FileIcons(unittest.TestCase):
             self.assertFalse(icons.switch('off'))
             self.assertFalse((self.config/'gtk-3.0/settings.ini').exists())
             self.assertEqual(self.kde.read_text(), '[Icons]\nTheme=Old\n')
+
+    @unittest.skipUnless(importlib.util.find_spec('cairo') and importlib.util.find_spec('gi'), 'needs Cairo and Gio')
+    def test_light_and_dark_and_an_older_set(self):
+        self.kde.write_text('[Colors:Window]\nBackgroundNormal=#f5f7fa\n\n[Icons]\nTheme=Old\n')
+        with patch.object(icons, 'SIZES', (16, 64)), patch.object(icons, 'bright', icons.paper):
+            icons.follow(True)
+            self.assertFalse(icons.THEME.exists())
+            icons.switch('on')
+            self.assertIn('Theme='+icons.LIGHT, self.kde.read_text())
+            (icons.THEME/'.awm-generated').write_text('')
+            icons.follow(False)
+            self.assertIn('Theme='+icons.NAME+'\n', self.kde.read_text())
+            self.assertTrue(icons.current())
+            icons.follow(True)
+            icons.switch('off')
+            self.assertIn('Theme=Old\n', self.kde.read_text())
+
+    def test_the_ground_decides(self):
+        for value, light in (('#000000', False), ('245,247,250', True), ('12,13,16', False), ('broken', False)):
+            self.kde.write_text(f'[Colors:View]\nBackgroundNormal=#ffffff\n\n[Colors:Window]\nA=1\nBackgroundNormal={value}\n')
+            self.assertEqual(icons.paper(), light, value)
+
+    def test_types_of_others_are_kept(self):
+        (self.root/'mime').mkdir()
+        (self.root/'mime/globs2').write_text('50:text/x-other:*.mq5\n50:text/plain:*.ini\n')
+        with patch.object(icons.sp, 'run'), patch.object(icons.shutil, 'which', return_value='/bin/true'):
+            icons.teach(True)
+            text = (self.root/'mime/packages/awm-files.xml').read_text()
+            self.assertNotIn('"*.mq5"', text)
+            self.assertIn('"*.ini"', text)
+            self.assertIn('"*.ex5"', text)
+            icons.teach(False)
+        self.assertFalse((self.root/'mime/packages/awm-files.xml').exists())
+
+    def test_every_picture_is_readable(self):
+        import file_art
+        seen = {}
+        for name, (colour, word, rows, aliases) in file_art.ART.items():
+            self.assertTrue(rows and all(32 <= ord(c) < 127 for c in word+''.join(rows)), name)
+            for alias in aliases.split():
+                self.assertNotIn(alias, file_art.ART, name)
+                self.assertNotIn(alias, seen, (name, seen.get(alias)))
+                seen[alias] = name
+            for light in (False, True):
+                ground, line, ink, words = file_art.inks(colour, light)
+                self.assertGreater(min(file_art.contrast(line, ground), file_art.contrast(ink, ground), file_art.contrast(words, line)), 4.5, name)

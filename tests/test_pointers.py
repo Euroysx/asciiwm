@@ -68,15 +68,33 @@ class Themes(unittest.TestCase):
     def test_every_style_is_described_and_looks_different(self):
         self.assertEqual(set(pointers.ARROWS), set(pointers.STYLES))
         for style, tints in pointers.TINTS.items():
-            self.assertLessEqual(set(tints), set(''.join(pointers.ARROWS[style][0])), style)
+            ink = {ch for rows, _, _ in pointers.frames(style, 'default') for row in rows for ch in row}
+            self.assertLessEqual(set(tints), ink, style)
         looks = {pointers.read(self.root / 'icons' / (pointers.PREFIX + s) / 'cursors/default', 32)[0][5]
                  for s in pointers.STYLES}
         self.assertEqual(len(looks), len(pointers.STYLES))
 
-    def test_only_busy_shapes_move(self):
+    def test_only_busy_and_live_defaults_move(self):
         for path in (self.root / 'icons').glob('*/cursors/*'):
+            shape = path.resolve().name
+            style = path.parents[1].name.removeprefix(pointers.PREFIX)
             moving = len(pointers.read(path, 32)) > 1
-            self.assertEqual(moving, path.resolve().name in ('wait', 'progress'), path)
+            expected = shape in ('wait', 'progress') or (shape == 'default' and style in pointers.LIVE)
+            self.assertEqual(moving, expected, path)
+
+    def test_live_loops_hold_the_click_point(self):
+        self.assertLessEqual(set(pointers.LIVE), set(pointers.STYLES))
+        for style, (delay, pictures) in pointers.LIVE.items():
+            path = self.root / 'icons' / (pointers.PREFIX + style) / 'cursors/default'
+            self.assertGreater(delay, 0)
+            for size in pointers.SIZES:
+                frames = pointers.read(path, size)
+                self.assertEqual(len(frames), len(pictures), (style, size))
+                self.assertEqual(len({f[:4] for f in frames}), 1, (style, size))
+                self.assertGreater(len({f[-1] for f in frames}), 1, (style, size))
+                for w, h, x, y, ms, pixels in frames:
+                    self.assertEqual(ms, delay)
+                    self.assertGreater(pixels[(y*w+x)*4+3], 0, (style, size))
 
     def test_writing_again_replaces_ours_and_nothing_else(self):
         with tempfile.TemporaryDirectory() as tmp:

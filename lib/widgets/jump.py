@@ -116,6 +116,7 @@ class Jump:
         css = Gtk.CssProvider()
         import chars
         import tint
+        tint.wear()
         fancy = dl.cards_ascii()
         self.lib = lib = chars.painter() if fancy else None
         tint.css(css, CSS + (chars.PANEL if fancy else ''))

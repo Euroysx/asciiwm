@@ -793,7 +793,7 @@ impl AsciiWm {
             return false;
         };
         self.cycle_navigating = true;
-        self.reveal_element(&StageWindow::Client(window), RevealPan::Park(NavZoom::Keep));
+        self.navigate_to_element(&StageWindow::Client(window), NavZoom::Keep);
         self.cycle_navigating = false;
         true
     }

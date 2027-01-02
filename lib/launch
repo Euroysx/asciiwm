@@ -4,6 +4,7 @@ from pathlib import Path
 import os,sys,socket,subprocess as sp,fcntl,json,time,struct
 root=Path(__file__).resolve().parent
 runtime=Path(os.environ['XDG_RUNTIME_DIR']); argv=sys.argv[1:]
+fly=os.environ.pop('AWM_FLY','')=='1'
 def peer(path):
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
         s.settimeout(.3); s.connect(str(path)); return struct.unpack('3i',s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[:2]
@@ -53,23 +54,38 @@ def private_bus():
     os.environ.pop('DBUS_STARTER_ADDRESS',None);os.environ.pop('DBUS_STARTER_BUS_TYPE',None)
 if not session:private_bus()
 os.environ.pop('ASCIIWM_SOCKET',None)
+if not os.environ.get('QT_QPA_PLATFORMTHEME') and any(next(Path('/usr').glob(d+'/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so'),None) for d in ('lib','lib64','lib/*')):
+    os.environ['QT_QPA_PLATFORMTHEME']='kde'
 if not argv:sys.exit('Empty application request')
 places=':'.join(['/usr/bin','/bin']+[p for p in os.environ.get('PATH','').split(':') if p and not Path(p).is_relative_to(root)])
 def profile(name):
     p=root/'profiles'/name; p.mkdir(mode=0o700,parents=True,exist_ok=True); return str(p)
+def center(wid):
+    sp.run([str(root/'awm'),'center','--id',str(wid)],env=dict(os.environ,AWM_ROOT=str(root)),timeout=12)
 def focus(names):
     windows=json.loads(msg(ipc,'--json','state'))['Ok']['State']['windows']
     for w in windows:
         if (w.get('app_id') or '').lower() in names:
-            msg(ipc,'focus','--id',str(w['id'])); sys.exit(0)
+            center(w['id']) if fly else msg(ipc,'focus','--id',str(w['id']))
+            sys.exit(0)
 sheet=False
 if argv[0] in ('--hud','--dock','--bar'):
+    if argv[0]=='--bar' and (root/'pointer-rotation').is_file():
+        sp.Popen([sys.executable,root/'widgets/pointer_cycle.py'],start_new_session=True)
+    if argv[0]=='--bar' and (root/'gpu-awake').is_file():
+        sp.Popen([sys.executable,root/'widgets/gpu_wake.py'],start_new_session=True)
+    if argv[0]=='--bar' and (runtime/'awm/fans/held').is_file():
+        sp.Popen([sys.executable,root/'widgets/fan_control.py'],start_new_session=True)
+    if argv[1:]!=['now']:
+        import awmlib
+        if not awmlib.shell_part(argv[0][2:]):sys.exit(0)
     os.environ['AWM_NO_CASCADE']='1'
     argv=['/usr/bin/python3',str(root/'widgets'/('hud.py' if argv[0]=='--hud' else 'dock.py' if argv[0]=='--dock' else 'bar.py'))]
 elif argv[0]=='--welcome':
     os.environ['AWM_NO_CASCADE']='1'; sheet=True
     argv=['/usr/bin/python3',str(root/'panel.py')]
 elif argv[0]=='alt+d':
+    if fly: os.environ['AWM_FLY']='1'
     os.environ['AWM_NO_CASCADE']='1'
     os.environ['LD_PRELOAD']=':'.join(filter(None,['libgtk4-layer-shell.so.0',os.getenv('LD_PRELOAD')]))
     argv=['/usr/bin/python3',str(root/'widgets/menu.py')]
@@ -212,6 +228,28 @@ def _at_pointer(sock,before,sheet=False):
         return
     x,y=_spot((at['x'],at['y']),(ww,wh),view,[o['position'] for o in st['windows'] if o['id']!=wid])
     msg(sock,'move','--id',str(wid),str(round(x)),str(round(y)))
+def _started_by(pid,app):
+    """Whether a window's program comes from the app that was launched. X11 windows all belong to the bridge."""
+    for _ in range(25):
+        if pid==app: return True
+        try: name,_,rest=Path(f'/proc/{pid}/stat').read_text().partition('(')[2].rpartition(')')
+        except OSError: return False
+        if name.startswith('xwayland-satel'): return True
+        pid=int(rest.split()[1])
+        if pid<2: return False
+    return False
+def _zoom_on(sock,before,app,view,since):
+    """Go to the new window at 100%. A slow app gets half a minute, unless the view was moved meanwhile."""
+    first=True
+    while time.monotonic()-since<30:
+        st=json.loads(msg(sock,'--json','state'))['Ok']['State']
+        new=[w for w in st['windows'] if w['id'] not in before and not w.get('is_widget')]
+        if not first and time.monotonic()-since>6:
+            if [st['camera'],st['zoom']]!=view: return
+            new=[w for w in new if _started_by(w.get('pid') or 0,app)]
+        if new: return center(new[-1]['id'])
+        first=False
+        time.sleep(.1)
 def _placement():
     import tomllib
     try: return tomllib.loads((root/'config.toml').read_text()).get('window_placement')
@@ -219,14 +257,22 @@ def _placement():
 if (os.getenv('XDG_CURRENT_DESKTOP')=='asciiwm' and not (runtime/'awm-no-cascade').exists()
         and (os.getenv('AWM_NO_CASCADE')!='1' or sheet)):
     place=(lambda *a:_at_pointer(*a,sheet)) if _placement()=='cursor' else None if sheet else _cascade
-    try: before={w['id'] for w in json.loads(msg(ipc,'--json','state'))['Ok']['State']['windows']}
-    except Exception: before=set()
+    view,since,app=None,time.monotonic(),os.getpid()
     try:
-        if place and os.fork()==0:
+        st=json.loads(msg(ipc,'--json','state'))['Ok']['State']
+        before,view={w['id'] for w in st['windows']},[st['camera'],st['zoom']]
+    except Exception: before=set()
+    fly=fly and view and not sheet
+    try:
+        if (place or fly) and os.fork()==0:
             os.setsid()
             devnull=os.open(os.devnull,os.O_RDWR)
             for fd in (1,2): os.dup2(devnull,fd)
-            try: place(ipc,before)
+            try:
+                try:
+                    if place: place(ipc,before)
+                finally:
+                    if fly: _zoom_on(ipc,before,app,view,since)
             finally: os._exit(0)
     except OSError: pass
 os.execvp(argv[0],argv)

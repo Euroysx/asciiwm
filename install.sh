@@ -53,7 +53,7 @@ for f in "$here"/config/backgrounds/*.{glsl,jpg}; do
 done
 if [[ -f $here/env.sh ]]; then put "$here/env.sh" "$root/env.sh" 644; else rm -f "$root/env.sh"; fi
 for f in launch toggle rollback; do put "$here/lib/$f" "$root/$f" 700; done
-for f in upgrade.py session_bus.py snip.py keysheet.py panel.py awmlib.py widget_tools.py picker.py tour.py record.py pointers.py; do
+for f in upgrade.py session_bus.py snip.py keysheet.py panel.py awmlib.py widget_tools.py picker.py tour.py record.py pointers.py render_config.py; do
   put "$here/lib/$f" "$root/$f" 755
 done
 mkdir -p "$root/widgets"

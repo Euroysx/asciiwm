@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'lib'), str(ROOT / 'lib/widgets')]
@@ -47,7 +48,7 @@ class Painter(unittest.TestCase):
     def test_controls_without_icon_fonts(self):
         from widgets import desktop_data
         names = set(skin.STROKES)
-        for path in ('widgets/bar.py', 'widgets/dock.py', 'lib/widgets/pulse_view.py'):
+        for path in ('widgets/bar.py', 'widgets/dock.py', 'lib/widgets/pulse_view.py', 'lib/widgets/guard_meter.py'):
             source = (ROOT / path).read_text()
             for name in tuple(names):
                 if repr(name) in source:
@@ -74,6 +75,31 @@ class Painter(unittest.TestCase):
             rgba = self.paint()
             self.assertEqual(rgba[1::4], rgba[2-channel::4])
             self.assertGreater(max(rgba[channel::4]), 190)
+
+    def test_every_spectrum_shape_stays_in_the_caption(self):
+        import time
+        import awmlib as dl
+        audio = self.lib.strip_audio
+        audio.argtypes, audio.restype = [ct.POINTER(ct.c_float), ct.c_float], None
+        x, wide = 21, 354
+        self.items(skin.Item(skin.ISLAND, 0, 0, 0, W, H, 20), skin.Item(skin.LYRICS, 0, x, 6, wide, 30, 70))
+        seen = set()
+        self.addCleanup(self.lib.strip_shape, 0)
+        for n, name in enumerate(dl.SPECTRUM_STYLES):
+            self.lib.strip_shape(n)
+            audio((ct.c_float * 64)(), 0.)
+            quiet = self.paint()
+            for level in (0., .7, .7, .7):
+                audio((ct.c_float * 64)(*([level] * 64)), 1.)
+                time.sleep(.03)
+            loud = self.paint()
+            self.assertNotEqual(loud, quiet, name)
+            seen.add(loud)
+            for y in range(H):
+                row = y * W * 4
+                self.assertEqual(loud[row:row + x*4], quiet[row:row + x*4], name)
+                self.assertEqual(loud[row + (x + wide)*4:row + W*4], quiet[row + (x + wide)*4:row + W*4], name)
+        self.assertEqual(len(seen), len(dl.SPECTRUM_STYLES))
 
     def test_audio_never_changes_pixels_outside_the_caption(self):
         audio = self.lib.strip_audio
@@ -143,6 +169,46 @@ class Painter(unittest.TestCase):
         self.settle(380, 700)
         self.assertNotEqual(before, self.paint())
 
+    def test_goes_dark_when_the_pointer_leaves(self):
+        self.items(skin.Item(skin.ISLAND, 0, 10, 0, 380, 42, 21), skin.Item(skin.BUTTON, 0, 100, 4, 40, 34),
+                   skin.Item(skin.GAUGE, 1, 300, 7, 28, 28, .5, 0xffffff))
+        attend = self.lib.strip_attend
+        attend.argtypes, attend.restype = [ct.c_bool], None
+        self.settle(110, 20)
+        lit = self.paint()
+        attend(False)
+        self.assertLess(self.settle(110, 60), 180)
+        dark = self.paint()
+        self.assertGreater(self.light(lit, 95, 125), 1.5 * self.light(dark, 95, 125))
+        for x, y in ((20, 60), (380, 700), (200, -3)):
+            self.assertFalse(self.lib.strip_step(x, y, 1/60))
+            self.assertEqual(dark, self.paint())
+        attend(True)
+        self.lib.strip_step(260, 20, 1/60)
+        self.assertLess(self.light(self.paint(), 95, 125), 1.1 * self.light(dark, 95, 125))
+        self.settle(260, 20)
+        self.assertGreater(self.light(self.paint(), 245, 275), 1.5 * self.light(dark, 245, 275))
+
+    def test_the_bar_minds_the_mouse_only_on_itself(self):
+        import bar_date
+        bar = unittest.mock.Mock(origin=lambda: (10, 6), get_width=lambda: 400, get_height=lambda: 42)
+        for at, on in (((10, 6), True), ((409, 47), True), ((409, 48), False), ((9, 20), False), ((200, 5), False),
+                       ((200, 700), False), (None, False)):
+            bar.pointer.at = at
+            self.assertIs(bar_date.Skin.touched(bar), on, at)
+
+    def test_a_resting_bar_draws_nothing_for_a_mouse_elsewhere(self):
+        import bar_date
+        bar = bar_date.Skin.__new__(bar_date.Skin)
+        bar.asleep, bar.moving, bar.pointer = True, 0, unittest.mock.Mock(busy=True)
+        for on, woken in ((False, 0), (True, 1)):
+            with unittest.mock.patch.object(bar_date.Skin, 'touched', return_value=on), \
+                    unittest.mock.patch.object(skin.Skin, 'wake', return_value=False) as wake:
+                bar_date.Skin.wake(bar)
+                self.assertEqual(wake.call_count, woken)
+            self.assertEqual(bar.pointer.busy, on)
+            bar.pointer.busy = True
+
     def test_draws_only_on_islands(self):
         self.settle(5, 20)
         picture = self.paint()
@@ -197,7 +263,7 @@ class Painter(unittest.TestCase):
                 if code in ('zh', 'ja'):
                     self.assertEqual(runs[0], (0, b'12', False))
                 if code == 'ar':
-                    self.assertIs(runs[0][1], bar_date.ink('ar', 'ديسمبر', 1))
+                    self.assertIs(runs[0][1], bar_date.ink('ar', 'ديسمبر', 1, 1))
                 if code in ('en', 'fr'):
                     self.assertEqual([part for _, part, _ in runs], [b'SAT' if code == 'en' else b'SAM', b'26', b'DEC'])
                 for _, part, _ in runs:
@@ -205,6 +271,69 @@ class Painter(unittest.TestCase):
                         self.assertTrue(any(part.get_data()))
                         self.assertLessEqual(part.get_height(), H)
                 self.assertAlmostEqual(bar_date.layout(self.lib, text, code, 2)[0], width)
+
+    def test_a_smaller_clock_keeps_its_shape(self):
+        import bar_date
+        full, runs = bar_date.layout(self.lib, 'Thu 31 Dec', 'en', 1)
+        half, small = bar_date.layout(self.lib, 'Thu 31 Dec', 'en', 1, .5)
+        self.assertAlmostEqual(half - 1, (full - 1) / 2, 3)
+        self.assertEqual([part for _, part, _ in runs], [part for _, part, _ in small])
+
+        def picture(size, *item):
+            self.items(skin.Item(skin.ISLAND, 0, 10, 0, 380, 42, 21), skin.Item(skin.QUIET, 0, 10, 0, 380, 42, 0),
+                       *([skin.Item(skin.CLOCK, 0, 200, 3, 120, 36, size, 0xffffff, b'5:09 PM')] if size is not None else []))
+            return self.paint()
+        blank = picture(None)
+        self.assertEqual(picture(0), picture(1))
+        rows = {}
+        for size in (1, .5):
+            now = picture(size)
+            rows[size] = [y for y in range(H) if now[y*W*4:(y + 1)*W*4] != blank[y*W*4:(y + 1)*W*4]]
+        self.assertGreater(len(rows[.5]), 9)
+        self.assertLess(len(rows[.5]), .65 * len(rows[1]))
+
+    def test_a_date_in_two_rows(self):
+        import datetime
+        import bar_date
+        import lang
+        self.addCleanup(lang.load, lang.now)
+        when = datetime.date(2026, 12, 26)
+        for code in lang.LANGUAGES:
+            lang.load(code)
+            width, lines, size = bar_date.rows(self.lib, lang.strftime('%a\n%d %b', when), code, 1, .75)
+            with self.subTest(language=code):
+                if not width and code in ('zh', 'ja', 'ar'):
+                    self.skipTest(f'no font for {code}')
+                self.assertEqual(len(lines), 2)
+                self.assertEqual([part for runs in lines for _, part, day in runs if day], [b'26'])
+                self.assertLess(width, .7 * bar_date.rows(self.lib, lang.strftime('%a %d %b', when), code, 1, .75)[0])
+        made = bar_date.Skin.date_items(unittest.mock.Mock(), bar_date.rows(self.lib, 'Sat\n26 Dec', 'en', 1)[1],
+                                        (0, 6, 50, 29), '#ffffff', '#ffaa00', .55)
+        tops = sorted({item.y + item.h/2 for item in made})
+        self.assertEqual(len(tops), 2)
+        self.assertGreater(tops[1] - tops[0], 7 * 3.5 * .55)
+        self.assertLess(tops[1] - tops[0] + 7 * 3.5 * .55, 33)
+
+    def test_centered_date_with_year(self):
+        import datetime
+        import bar_date
+        import lang
+        self.addCleanup(lang.load, lang.now)
+        for code in lang.LANGUAGES:
+            lang.load(code)
+            with self.subTest(language=code):
+                text = lang.strftime('%a %d\n%b %Y', datetime.date(2027, 1, 1))
+                width, lines, size = bar_date.rows(self.lib, text, code, 1, .75)
+                if not width and code in ('zh', 'ja', 'ar'):
+                    self.skipTest(f'no font for {code}')
+                self.assertEqual(len(lines), 2)
+                self.assertIn(b'01', [part for _, part, _ in lines[0]])
+                self.assertIn(b'2027', [part for _, part, _ in lines[1]])
+                self.assertEqual([part for line in lines for _, part, day in line if day], [b'01'])
+                for row, runs in zip(text.splitlines(), lines):
+                    wide, raw = bar_date.layout(self.lib, row, code, 1, size, plain=True)
+                    for (x, _, _), (dx, _, _) in zip(runs, raw):
+                        self.assertAlmostEqual(x - dx + wide / 2, width / 2)
 
     def test_every_english_date_can_be_drawn(self):
         for text in ('MON TUE WED THU FRI SAT SUN 0123456789 JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC').split():

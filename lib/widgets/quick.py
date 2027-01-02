@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 from kit import Card, GLib, Gtk, Poll, buttons, dl, label, row
-from desktop_data import change, controls
+from desktop_data import change, controls, screen_text, screen_percent
 
 card = Card('quick', 'AWM   /   DEVICE', 'Quick controls', dl.WIDGET_SIZES['quick'], close_escape=True)
 
@@ -51,8 +51,8 @@ def draw(data, ok):
         button.set_sensitive(out is not None)
     mic.set_label(('Mic muted  ·  Unmute' if source[1] else 'Mic on  ·  Mute') if source else 'Mic unavailable')
     mic.set_sensitive(source is not None)
-    screen.set_text(f'{level}%' if level is not None else 'Unavailable')
-    brightness.set_fraction(min(1, level/100) if level is not None else 0)
+    screen.set_text(screen_text(level) if level is not None else 'Unavailable')
+    brightness.set_fraction(min(1, screen_percent(level)/100) if level is not None else 0)
     for button in light:
         button.set_sensitive(level is not None)
     if ok is False:

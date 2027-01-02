@@ -12,6 +12,7 @@ mod signals;
 mod state;
 mod surface_tree;
 mod title_glow;
+mod title_letters;
 #[cfg(test)]
 mod tests;
 mod xwayland;

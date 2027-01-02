@@ -29,6 +29,7 @@ if __name__ == '__main__' and '--window' in sys.argv and 'libgtk4-layer-shell' n
     os.execve(sys.executable, [sys.executable] + sys.argv, env)
 
 WIDE, SHOWN = 380, 4
+REACH, SLIDE = 18, .28
 STAY = {0: 4.0, 1: 7.0, 2: 0.0}
 EXPIRED, DISMISSED, CLOSED = 1, 2, 3
 NAME, PATH = 'org.freedesktop.Notifications', '/org/freedesktop/Notifications'
@@ -181,6 +182,18 @@ def brief(notice):
             len(notice.title) <= 48 and len(notice.body) <= 60 and all(k == 'default' or not v for k, v in notice.actions))
 
 
+def below_bell(spot, wide, gap=12, row=52):
+    """(distance from the right edge, extra distance from the bar) for a card of this width below the bell, or None.
+    spot is what the bar wrote down; messages that hang there already stay readable."""
+    try:
+        os.kill(spot['pid'], 0)
+        left = max(gap, min(spot['wide'] - wide - gap, spot['x'] - wide / 2))
+        taken = any(a < left + wide and b > left for a, b in spot['drops'])
+        return round(spot['wide'] - wide - left), row if taken else 0
+    except (OSError, TypeError, KeyError, ValueError, OverflowError):
+        return None
+
+
 def owner(windows, notice, pid):
     """The window of the app that sent it, to fly there."""
     entry = str(notice.hints.get('desktop-entry') or '').lower().removesuffix('.desktop')
@@ -197,7 +210,7 @@ def window():
     gi.require_version('Gtk', '4.0')
     gi.require_version('Gtk4LayerShell', '1.0')
     gi.require_version('GdkPixbuf', '2.0')
-    from gi.repository import GdkPixbuf, Gio, GLib, Gtk, Gtk4LayerShell as LS, Pango
+    from gi.repository import GdkPixbuf, Gio, GLib, Graphene, Gtk, Gtk4LayerShell as LS, Pango
     import awmlib as dl
     import kit
     import chars
@@ -216,6 +229,36 @@ def window():
     orders, answers = os.fdopen(os.dup(0), 'rb'), os.fdopen(os.dup(1), 'wb')
     os.dup2(2, 1)
 
+    class Slide(Gtk.Box):
+        """The card comes out of the bar and goes back into it. The window ends at the bar, which cuts it off there."""
+        out, goal, last, ticking, up = 0., 0, 0., 0, True
+
+        def go(self, goal):
+            self.goal = goal
+            if not self.ticking:
+                self.last, self.ticking = 0., self.add_tick_callback(self.tick)
+
+        def tick(self, _w, _clock):
+            now = time.monotonic()
+            gap, self.last = min(.05, now - self.last) if self.last else .016, now
+            self.out = min(1., self.out + gap/SLIDE) if self.goal else max(0., self.out - gap/SLIDE)
+            self.queue_draw()
+            if self.out != self.goal:
+                return True
+            self.ticking = 0
+            if not self.goal:
+                kit.empty(body)
+                win.set_visible(False)
+            return False
+
+        def do_snapshot(self, snap):
+            w, h = self.get_width(), self.get_height()
+            away = round((1 - self.out)**3 * h)
+            snap.push_clip(Graphene.Rect().init(0, 0, w, h))
+            snap.translate(Graphene.Point().init(0, -away if self.up else away))
+            Gtk.Box.do_snapshot(self, snap)
+            snap.pop()
+
     win = Gtk.Window(title='AsciiWm · Notices', decorated=False, resizable=False)
     LS.init_for_window(win)
     LS.set_namespace(win, 'awm-notices')
@@ -226,7 +269,9 @@ def window():
     LS.set_keyboard_mode(win, LS.KeyboardMode.NONE)
     card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=['card'])
     card.set_size_request(WIDE, -1)
-    win.set_child(chars.dressed(card, lib=lib) if kit.ASCII else card)
+    slide, dress = Slide(), chars.dressed(card, lib=lib) if kit.ASCII else card
+    slide.append(dress)
+    win.set_child(slide)
     body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=17, margin_bottom=15,
                    margin_start=17, margin_end=17)
     card.append(body)
@@ -324,9 +369,36 @@ def window():
             (row if number == 1 else box).add_controller(click)
         return box
 
+    def place():
+        """Below the bell; in the corner when there is none."""
+        st = clock['state']
+        room = dl.bar_room(st)
+        output = next((o.get('name') for o in st.get('outputs') or [] if o.get('active')), None)
+        folder = dl.runtime() / 'awm'
+        spot = dl.read_json(folder / f'bell-{output}.json', None) or dl.read_json(folder / 'bell-screen.json', None)
+        found = below_bell(spot, win.measure(Gtk.Orientation.HORIZONTAL, -1)[1]) if room[1] or room[3] else None
+        right, more = found or (room[2] + 12, 0)
+        near, far = (LS.Edge.BOTTOM, LS.Edge.TOP) if found and room[3] else (LS.Edge.TOP, LS.Edge.BOTTOM)
+        at = near, max(room[1], room[3] if found else 0) + 10 + more, right
+        reach = min(REACH, at[1])
+        if at != clock.get('at'):
+            clock['at'] = at
+            LS.set_anchor(win, far, False)
+            LS.set_anchor(win, near, True)
+            LS.set_margin(win, near, at[1] - reach)
+            slide.up = near == LS.Edge.TOP
+            dress.set_margin_top(reach if slide.up else 0)
+            dress.set_margin_bottom(0 if slide.up else reach)
+            LS.set_margin(win, LS.Edge.RIGHT, right)
+
     def show():
-        kit.empty(body)
         notices = stack.shown()
+        if not notices:
+
+            win.set_can_target(False)
+            slide.go(0)
+            return
+        kit.empty(body)
         for i, notice in enumerate(notices):
             if i:
                 body.append(Gtk.Separator())
@@ -338,16 +410,14 @@ def window():
             foot.append(words(f'+{waiting} more', 'small'))
             foot.append(button('Clear all', 'ghost', clear))
             body.append(foot)
-        if notices:
-            room = dl.bar_room(dl.state() or {'layers': []})
-            LS.set_margin(win, LS.Edge.TOP, room[1] + 10)
-            LS.set_margin(win, LS.Edge.RIGHT, room[2] + 12)
-            win.present()
-            if not clock['timer']:
-                clock['last'] = time.monotonic()
-                clock['timer'] = GLib.timeout_add(250, tick)
-        else:
-            win.set_visible(False)
+        clock['state'] = dl.state() or {'layers': []}
+        place()
+        win.set_can_target(True)
+        win.present()
+        slide.go(1)
+        if not clock['timer']:
+            clock['last'] = time.monotonic()
+            clock['timer'] = GLib.timeout_add(250, tick)
         win.queue_resize()
 
     def tick():
@@ -360,6 +430,7 @@ def window():
             if done:
                 show()
         if stack.items:
+            place()
             return True
         clock['timer'] = 0
         return False

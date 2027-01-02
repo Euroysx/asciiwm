@@ -24,13 +24,12 @@ from pathlib import Path
 HOME = Path.home()
 UNIT = 'asciiwm.service'
 SCENE_VERSION = 1
-WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power', 'inbox', 'claude', 'arrange', 'volume', 'mic')
+WIDGET_NAMES = ('clock', 'sessions', 'sysmon', 'focus', 'notes', 'todo', 'map', 'jump', 'mission', 'settings', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power', 'inbox', 'claude', 'codex', 'arrange', 'volume', 'mic')
 WIDGET_SCRIPTS = {n: ('month.py' if n == 'calendar' else 'jump.py' if n == 'mission' else 'sound.py' if n in ('volume', 'mic') else f'{n}.py') for n in WIDGET_NAMES}
-INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power', 'inbox', 'claude', 'volume', 'mic')
+INTERACTIVE = ('focus', 'notes', 'todo', 'clipboard', 'ocr', 'pin', 'shelf', 'network', 'mixer', 'services', 'quick', 'media', 'lyrics', 'radar', 'thermal', 'calendar', 'calc', 'stopwatch', 'world', 'procs', 'layouts', 'watch', 'colors', 'updates', 'wifi', 'bluetooth', 'weather', 'risk', 'power', 'inbox', 'claude', 'codex', 'volume', 'mic')
 CARDS = tuple(n for n in INTERACTIVE if n not in ('focus', 'notes', 'todo'))
 
 WIDGET_SIZES = {
-    'arrange': (1180, 860), 'volume': (404, 470), 'mic': (404, 430),
     'clock': (286, 214),
     'sessions': (330, 300),
     'sysmon': (320, 312),
@@ -40,6 +39,7 @@ WIDGET_SIZES = {
     'map': (340, 236),
     'jump': (880, 580),
     'mission': (1200, 700),
+    'arrange': (1180, 860), 'volume': (404, 470), 'mic': (404, 430),
     'settings': (300, 420),
     'calendar': (374, 388),
     'calc': (314, 400),
@@ -52,8 +52,9 @@ WIDGET_SIZES = {
     'radar': (370, 392), 'thermal': (358, 374),
     'procs': (392, 440), 'layouts': (360, 420), 'watch': (600, 400),
     'colors': (340, 372), 'updates': (408, 440),
-    'wifi': (372, 440), 'bluetooth': (352, 372), 'weather': (352, 356), 'risk': (352, 440),
-    'power': (300, 292), 'inbox': (384, 480), 'claude': (340, 300),
+    'wifi': (404, 560), 'bluetooth': (404, 480), 'weather': (352, 356), 'risk': (352, 440),
+    'codex': (340, 300),
+    'power': (300, 292), 'inbox': (384, 480), 'claude': (372, 334),
 }
 
 
@@ -590,6 +591,43 @@ SCENE_GROUPS = {
 STILL_ACCENT = '#86e0d1'
 
 
+CARD_COLOURS = {
+    'bg': ('#141b2a', '#0d131d', '#101624', '#0f1624', '#121b29', '#0a101a', '#111c2c', '#0c3136', '#0c1926'),
+    'raised': ('#1f2c3e', '#263449', '#22314a', '#2e405b', '#1b2a40', '#213f49'),
+    'line': ('#35435a', '#33415a', '#2c384d', '#2f3d55', '#2f4058', '#374961', '#3b4d68', '#4a5f80', '#40516a', '#2a3c56',
+             '#435167', '#33445d', '#5f8296'),
+    'dim': ('#93a2bd', '#8fa0bb', '#8b9ab5', '#7f8ea8', '#9fb0ca', '#b6c3db', '#adbad3', '#adbed5', '#aec1dc', '#4d6d92', '#6cb9ad'),
+    'text': ('#edf2ff', '#eef3ff', '#e9eeff', '#e8eeff', '#e8edff', '#e0e6ff', '#dbe5ff', '#cfe4ff', '#e1ebf9', '#edf4ff', '#ecf3ff'),
+    'accent': ('#86e0d1', '#95e5d7', '#9ff0e2', '#b4f4e8', '#8fe3d4', '#87e0d1', '#91ebd6', '#76dfd0', '#5fb7aa', '#3f6f68',
+               '#7fe6cc', '#91f3d9'),
+}
+_worn = {}
+
+
+def card_accent() -> str:
+    """The colour of the scene on the screen in use."""
+    scenes = {name: values['scene'] for name, values in monitor_profiles().items() if 'scene' in values}
+    if scenes:
+        name = next((o.get('name') for o in (state() or {}).get('outputs', []) if o.get('active')), None)
+        if scenes.get(name) in BACKDROPS:
+            return BACKDROPS[scenes[name]][1]
+    try:
+        return scene_accent((root() / 'config.toml').read_text())
+    except OSError:
+        return STILL_ACCENT
+
+
+def wear() -> bool:
+    """From here on this program's cards have the colours of Settings: the shell's own and the scene's. True when they changed."""
+    colours = dict(shell_palette(), accent=card_accent())
+    now = {written: colours[part] for part, all_written in CARD_COLOURS.items() for written in all_written}
+    if now == _worn:
+        return False
+    _worn.clear()
+    _worn.update(now)
+    return True
+
+
 _light = [0.0, False]
 
 
@@ -621,9 +659,17 @@ def paler(colour: str) -> str:
         level -= .01
 
 
-def shade(text: str) -> str:
-    """A colour, or every colour in a style sheet, as it looks in the chosen mode."""
-    if not light():
+def dressed_rgba(found) -> str:
+    colour = _worn.get('#%02x%02x%02x' % tuple(map(int, found.groups())))
+    return 'rgba(%d,%d,%d,' % tuple(bytes.fromhex(colour[1:])) if colour else found[0]
+
+
+def shade(text: str, always: bool = False) -> str:
+    """A colour, or every colour in a style sheet, as it looks in the chosen mode, or `always` in light mode."""
+    if _worn:
+        text = _worn.get(text.lower()) or re.sub(r'#[0-9a-fA-F]{6}(?![0-9a-fA-F])', lambda m: _worn.get(m[0].lower(), m[0]), text)
+        text = re.sub(r'rgba\((\d+), ?(\d+), ?(\d+),', dressed_rgba, text) if 'rgba' in text else text
+    if not (always or light()):
         return text
     text = re.sub(r'#[0-9a-fA-F]{6}(?![0-9a-fA-F])', lambda m: paler(m[0].lower()), text)
     text = re.sub(r'rgba\((\d+), ?(\d+), ?(\d+),',
@@ -825,7 +871,7 @@ def solid() -> float:
 def see_through(percent: float) -> bool:
     """Let the background show through every window; 0 makes them solid again.
 
-    The first time it also blurs what is behind them, so text stays readable."""
+    AsciiWm's own cards stay as solid as Settings. The first time it also blurs what is behind them, so text stays readable."""
     old, new = solid(), round(1 - min(90, max(0, percent)) / 100, 2)
     changes = {('decorations', 'opacity'): new, ('decorations', 'opacity_focused'): new}
     try:
@@ -838,6 +884,8 @@ def see_through(percent: float) -> bool:
     if new < 1:
         set_pref('see_through', round(percent))
     for w in (state() or {}).get('windows', []) if new != old else []:
+        if str(w.get('app_id', '')).startswith('awm-'):
+            continue
         got = canvas_json('opacity', '--id', str(w['id'])) or {}
         if abs(((got.get('Ok') or {}).get('Opacity') or 0) - old) < .005:
             canvas_msg('opacity', '--id', str(w['id']), str(new))
@@ -976,28 +1024,55 @@ PULSE_LIMIT = 5000  # lyric timing correction, in either direction (ms)
 
 
 LYRIC_STYLES = {'blocks': 'Blocks', 'clean': 'Clean', 'word': 'One word', 'type': 'Terminal', 'wave': 'Wave', 'neon': 'Neon',
-                'rain': 'Rain', 'crawl': 'Space crawl', 'flap': 'Flip board'}
+                'rain': 'Rain', 'crawl': 'Space crawl', 'flap': 'Flip board', 'ball': 'Bouncing ball', 'beat': 'Beat',
+                'glitch': 'Glitch', 'fire': 'Fire', 'warp': 'Hyperspace', 'spot': 'Spotlight'}
+
+
+BAR_LYRIC_STYLES = {'sweep': 'Karaoke', 'word': 'One word', 'type': 'Terminal', 'wave': 'Wave', 'neon': 'Neon',
+                    'rain': 'Rain', 'flap': 'Flip board', 'ball': 'Bouncing ball', 'beat': 'Beat', 'glitch': 'Glitch',
+                    'decode': 'Decode', 'fire': 'Fire', 'spot': 'Spotlight', 'rainbow': 'Rainbow', 'munch': 'Muncher'}
+
+
+SPECTRUM_STYLES = {'bars': 'Bars', 'mirror': 'Mirror', 'wave': 'Wave', 'ripple': 'Ripples', 'sparks': 'Sparks'}
 
 
 def pulse_prefs() -> dict:
     """One snapshot for the bar and card. Online lookup always needs an explicit opt-in."""
     p = prefs()
-    mode, lyrics, offset, style = (p.get('pulse_' + key) for key in ('mode', 'lyrics', 'offset', 'style'))
+    mode, lyrics, offset, style, worn = (p.get('pulse_' + key) for key in ('mode', 'lyrics', 'offset', 'style', 'bar_style'))
+    shape = p.get('pulse_shape')
+    zero = p.get('pulse_zero')
+    zero = zero if type(zero) is int and abs(zero) <= PULSE_LIMIT else 0
+    offset = offset if type(offset) is int and abs(offset) <= PULSE_LIMIT else 0
     return {
         # Older previews used an Off intensity instead of a separate switch.
         'pulse_spectrum': p.get('pulse_spectrum', mode != 'off') is True,
         'pulse_mode': mode if mode in ('subtle', 'full') else 'full',
         'pulse_lyrics': lyrics if lyrics in ('off', 'local', 'online') else 'local',
-        'pulse_offset': offset if type(offset) is int and abs(offset) <= PULSE_LIMIT else 0,
+        'pulse_offset': offset,
+        'pulse_timing': zero + offset,
         'pulse_reduce': p.get('pulse_reduce') is True,
         'pulse_frames': p.get('pulse_frames') is not False,
         'pulse_style': style if isinstance(style, str) and style in LYRIC_STYLES else 'blocks',
+        'pulse_bar_style': worn if isinstance(worn, str) and worn in BAR_LYRIC_STYLES else 'sweep',
+        'pulse_shape': shape if isinstance(shape, str) and shape in SPECTRUM_STYLES else 'bars',
     }
 
 
 def clock_12() -> bool:
     """Hours from 1 to 12 with AM and PM, instead of 0 to 23."""
     return prefs().get('clock_12') is True
+
+
+def clock_size() -> float:
+    """How big the time and date on the bar are, from .5 to 1. Kept in percent."""
+    got = prefs().get('clock_size', 100)
+    return min(100, max(50, got)) / 100 if type(got) in (int, float) else 1
+
+
+def date_rows() -> int:
+    """2 puts the weekday above the day and month on a horizontal bar."""
+    return 2 if prefs().get('date_rows') == 2 else 1
 
 
 def clock_half(t=None) -> str:
@@ -1042,7 +1117,7 @@ BAR_GROUPS = {
                'weather': 'Weather', 'updates': 'Updates', 'awake': 'Keep awake', 'volume': 'Volume', 'mic': 'Mic',
                'brightness': 'Brightness', 'battery': 'Battery', 'date': 'Date', 'power': 'Power', 'tray': 'System tray',
                'bell': 'Notifications', 'timer': 'Running timer', 'privacy': 'Mic, camera use', 'usb': 'USB drives',
-               'claude': 'Claude limits', 'cat': 'Cat'},
+               'claude': 'AI limits', 'guard': 'AsciiGuard', 'cat': 'Cat'},
 }
 BAR_PARTS = {name: text for group in BAR_GROUPS.values() for name, text in group.items()}
 
@@ -1054,7 +1129,7 @@ BAR_HOMES = (
     ('launcher', 'picker', 'snip', 'record', 'clipboard', 'ocr', 'colors', 'notes', 'calc', 'theme', 'zen', 'fullscreen'),
     ('privacy', 'timer', 'title', 'apps'),
     ('tray', 'weather', 'speed', 'wifi', 'bluetooth', 'awake', 'updates', 'usb', 'bell'),
-    ('media', 'claude', 'cat', 'stats', 'gpu', 'volume', 'mic', 'brightness', 'battery', 'background', 'clock', 'settings', 'power'),
+    ('media', 'claude', 'guard', 'cat', 'stats', 'gpu', 'volume', 'mic', 'brightness', 'battery', 'background', 'clock', 'settings', 'power'),
 )
 
 
@@ -1129,20 +1204,63 @@ def set_night(**change) -> bool:
     return start_night()
 
 
-def start_night() -> bool:
-    now, wish = night(), awm_state() / 'night-light'
+def night_gain():
+    try:
+        pid, value = (runtime() / 'awm/night.lock').read_text().split()
+        if pid.isdecimal() and Path(f'/proc/{pid}/comm').read_text().strip() == 'awm-night':
+            return max(25, min(100, int(value)))
+    except (OSError, ValueError):
+        pass
+    return 100
+
+
+def start_night(gain=None) -> bool:
+    import fcntl
+    wish = awm_state() / 'night-light'
     wish.parent.mkdir(parents=True, exist_ok=True)
-    fresh = wish.with_name('night-light.new')
-    fresh.write_text('%d %d %d %d\n' % (now['on'], now['kelvin'], *((0, 0) if now['always'] else (now['from'], now['until']))))
-    os.replace(fresh, wish)
-    if not now['on']:
-        return True
+    with (wish.parent / 'night-write.lock').open('a') as writer:
+        fcntl.flock(writer, fcntl.LOCK_EX)
+        return _apply_night(wish, gain)
+
+
+def _apply_night(wish, gain):
+    now = night()
+    previous = night_gain()
+    gain = previous if gain is None else max(25, min(100, int(gain)))
     program, lock = root() / 'awm-night', runtime() / 'awm/night.lock'
+    base = '%d %d %d %d' % (now['on'], now['kelvin'], *((0, 0) if now['always'] else (now['from'], now['until'])))
+
+    def send(value):
+        fresh = wish.with_name('night-light.new')
+        fresh.write_text(base + (f' {value}' if value < 100 else '') + '\n')
+        os.replace(fresh, wish)
+
+    send(gain)
+    if not now['on'] and gain == previous == 100:
+        return True
     if not is_session() or not os.access(program, os.X_OK):
+        send(previous)
         return False
     lock.parent.mkdir(parents=True, exist_ok=True)
-    started = sp.Popen([str(program), str(wish), str(lock)], start_new_session=True, stdin=sp.DEVNULL,
-                               stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+
+    def launch():
+        return sp.Popen([str(program), str(wish), str(lock)], start_new_session=True, stdin=sp.DEVNULL,
+                        stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    started = launch() if previous == 100 else None
+    if previous != gain:
+        end = time.monotonic() + .45
+        while time.monotonic() < end:
+            if night_gain() == gain:
+                return True
+            if started and started.poll() not in (None, 0):
+                break
+            time.sleep(.01)
+            if started and started.poll() == 0 and night_gain() != gain:
+                started = launch()
+        send(previous)
+        return False
+    if not started:
+        return True
     try:
         return started.wait(timeout=.4) == 0
     except sp.TimeoutExpired:
@@ -1172,9 +1290,46 @@ def eye_breaks() -> int:
     return got if type(got) is int and 0 <= got <= 240 else 0
 
 
+SHELL_PARTS = {'bar': True, 'dock': True, 'hud': False}
+
+
+def shell_part(name: str) -> bool:
+    """Should the bar, dock or small clock be there after a login? As it was last switched."""
+    got = prefs().get('shell')
+    got = got.get(name) if isinstance(got, dict) else None
+    return got if isinstance(got, bool) else SHELL_PARTS[name]
+
+
+def set_shell_part(name: str, on: bool) -> None:
+    got = prefs().get('shell')
+    set_pref('shell', {**{n: shell_part(n) for n in SHELL_PARTS if isinstance(got, dict) and n in got}, name: on})
+
+
+def codex_meter() -> bool:
+    return prefs().get('codex_meter') is True
+
+
+AI_RINGS = {'auto': 'Automatic', 'claude': 'Claude', 'openai': 'OpenAI'}
+
+
+def ai_ring() -> str:
+    """Whose number the AI ring on the bar shows."""
+    got = prefs().get('ai_ring')
+    return got if isinstance(got, str) and got in AI_RINGS else 'auto'
+
+
 def bar_hidden() -> set:
     got = prefs().get('bar_hide', [])
     return {n for n in got if n in BAR_PARTS} if isinstance(got, list) else set()
+
+
+BAR_RINGS = {'flower': 'Flowers', 'circle': 'Circles'}
+
+
+def bar_rings() -> str:
+    """The shape around the tools on the bar: a flower unless the circle was chosen."""
+    got = prefs().get('bar_rings')
+    return got if isinstance(got, str) and got in BAR_RINGS else 'flower'
 
 
 def bar_ascii() -> bool:

@@ -41,6 +41,7 @@ session=False
 try:
     import awmlib, chars, lang, tint
     lang.follow()
+    tint.wear()
     shortcut=awmlib.canvas_fullscreen_key()
     keys=awmlib.keys; session=awmlib.is_session()
     lib=chars.painter() if awmlib.cards_ascii() else None

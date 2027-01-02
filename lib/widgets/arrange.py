@@ -339,6 +339,7 @@ def build(Gtk, Gdk, GLib, Pango, cairo, LS):
             self.at, self.mouse, self.tiles = 0, None, []
             self.undo = bool(kept_windows(st)[1])
             lang.follow()
+            tint.wear()
             fancy = dl.cards_ascii()
             self.lib = lib = chars.painter() if fancy else None
             win = self.win = Gtk.Window(title='Arrange windows', decorated=False, resizable=False)

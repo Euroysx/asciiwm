@@ -1,8 +1,10 @@
+import io
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import Mock, patch
 
@@ -52,7 +54,7 @@ class ConfigOffer(unittest.TestCase):
         with patch.object(offer, 'dialog', return_value=True), patch.object(subprocess, 'run') as check:
             self.assertTrue(offer.run('gui'))
             self.assertIn('--check-config', check.call_args.args[0])
-        self.assertEqual(self.path.read_bytes(), self.fresh.read_bytes())
+        self.assertEqual(self.path.read_bytes(), b'focus_follows_mouse = false\n')
         self.assertEqual(self.backup.read_bytes(), self.personal)
         self.assertFalse(self.pending.exists())
 
@@ -92,6 +94,41 @@ class ConfigOffer(unittest.TestCase):
                 offer.run('gui')
         self.assertEqual(self.path.read_bytes(), b'changed')
         self.assertTrue(self.pending.exists())
+
+    def test_new_defaults_keep_what_was_chosen_in_settings(self):
+        picture = self.root/'whale.jpg'
+        picture.touch()
+        base = '[navigation]\ncamera_speed = 0.42\n\n[zoom]\nstep = 1.3\n\n[cursor]\ntheme = "arrow"\n\n[background]\npath = "torii.jpg"\n\n' \
+               '[keybindings]\n"mod+q" = "close-window"\n'
+        mine = base.replace('0.42', '0.35').replace('torii.jpg', str(picture)).replace('"arrow"', '"key"').replace('mod+q', 'mod+k') + \
+            '"alt+shift" = "switch-layout next"\n\n[input.keyboard]\nlayout = "us,fr"\n\n[session]\nrestore_windows = false\n'
+        new = base.replace('1.3', '1.5').replace('"arrow"', '"cross"')
+        for how in ('asked before', 'asked after', 'no picture'):
+            (self.root/'.package-defaults').write_text(base)
+            self.path.write_text(mine)
+            self.fresh.write_text(new)
+            if how == 'no picture':
+                picture.unlink()
+            with patch.object(subprocess, 'run'):
+                if how == 'asked after':
+                    self.deploy()
+                    self.assertEqual((self.root/'.config-base').read_text(), base)
+                    with patch.object(offer, 'choose', return_value=True):
+                        self.assertTrue(offer.run('gui'))
+                else:
+                    (self.root/'.config-decision').write_text('release ' + offer.digest(mine.encode()) + ' reset')
+                    self.deploy()
+            got = tomllib.loads(self.path.read_text())
+            self.assertEqual(got['background']['path'], 'torii.jpg' if how == 'no picture' else str(picture), how)
+            self.assertEqual((got['navigation']['camera_speed'], got['zoom']['step'], got['cursor']['theme']), (.35, 1.5, 'key'), how)
+            self.assertEqual(got['keybindings'], {'mod+q': 'close-window', 'alt+shift': 'switch-layout next'}, how)
+            self.assertEqual((got['input']['keyboard']['layout'], got['session']['restore_windows']), ('us,fr', False), how)
+            self.assertEqual(self.backup.read_text(), mine)
+            self.assertFalse((self.root/'.config-base').exists() or self.pending.exists(), how)
+
+    def test_choices_asciiwm_refuses_leave_the_new_defaults(self):
+        with patch.object(subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'check')), patch.object(sys, 'stderr', io.StringIO()):
+            self.assertEqual(offer.carried(self.root, self.personal, self.fresh.read_bytes()), self.fresh.read_bytes())
 
     def test_only_explicit_confirmation_quits_the_canvas(self):
         for session in (True, False):

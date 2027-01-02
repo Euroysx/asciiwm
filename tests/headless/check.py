@@ -146,7 +146,7 @@ esac""",
             'yay': "echo stub",
             'brightnessctl': """case "$*" in
 *' set '*) echo "light $*" >>%LOG%; echo "$4" | tr -d % >%LIGHT%;;
-*) echo "fake,backlight,1,$(cat %LIGHT%)%,100";;
+*) echo "fake,backlight,50,$(cat %LIGHT%)%,100";;
 esac""",
             'playerctl': """case "$*" in
 -l) echo demo;;
@@ -300,6 +300,7 @@ esac"""}.items():
                 toggle_pad()
                 until(lambda: pad_is(True) and foot_win()['is_focused'], 'scratchpad summon')
                 assert foot_win()['pid'] == pad['pid'] and not foot_win().get('suspended')
+                time.sleep(.8)
                 print('Scratchpad: launch, hide, summon, same process OK')
 
                 def grab():
@@ -455,7 +456,7 @@ m = SourceFileLoader('panel', {str(root/'widgets/settings.py')!r}).load_module()
 s = m.Settings()
 def dump():
     out = {{}}
-    for name, w in s.controls.items():
+    for name, w in (*s.controls.items(), *(('chip-' + n, c) for n, c in s.board.chips.items())):
         ok, r = w.compute_bounds(s.win)
         out[name] = [r.get_x(), r.get_y(), r.get_width(), r.get_height(), w.get_mapped()]
     out['size'] = [s.win.get_width(), s.win.get_height()]
@@ -469,6 +470,7 @@ s.run()
 """)
                 lib = '/usr/lib/libgtk4-layer-shell.so'
                 panel_env = dict(env, WAYLAND_DISPLAY='wayland-2', XDG_CURRENT_DESKTOP='asciiwm',
+                                 DBUS_SYSTEM_BUS_ADDRESS=f'unix:path={tmp}/no-system-bus',
                                  LD_PRELOAD=lib if Path(lib).is_file() else 'libgtk4-layer-shell.so.0')
                 store = home/'.local/state/awm'
 
@@ -608,7 +610,7 @@ s.run()
                     press('pad-terminal')
                     until(lambda: pad_is(True) is not shown, 'scratchpad button')
 
-                    page('bar', 'part-date')
+                    page('bar', 'bar-date')
                     flipped('bar')
                     clear_view()
 
@@ -618,16 +620,27 @@ s.run()
                     def width():
                         a, z = islands()[-1]
                         return z-a
+                    press('bar-arrange')
+                    until(lambda: where()['bar-few'][4], 'the arrange page')
                     press('bar-few')
                     until(lambda: {'radar', 'weather', 'stats'} <= hidden() and 'wifi' not in hidden(), 'essentials')
                     time.sleep(1)
                     before = width()
-                    press('part-date')
+                    press('bar-parts')
+                    until(lambda: where()['bar-date'][4], 'the status bar page')
+                    press('bar-date')
                     until(lambda: width() < before-30, 'date leaves the bar')
-                    press('part-date')
+                    press('bar-date')
                     until(lambda: abs(width()-before) < 4, 'date returns')
+                    press('bar-arrange')
+                    until(lambda: where()['chip-weather'][4], 'the arrange page again')
+                    press('chip-weather')
+                    press('board-switch')
+                    until(lambda: 'weather' not in hidden() and 'radar' in hidden(), 'one more tool')
                     press('bar-all')
                     until(lambda: not hidden(), 'everything')
+                    press('bar-parts')
+                    until(lambda: where()['bar-date'][4], 'back on the status bar page')
 
                     def edges():
                         found = {}
@@ -659,7 +672,8 @@ s.run()
                         return tools()
                     far = look(300, 700)
                     assert far == tools(), 'the bar moves while the mouse is still'
-                    assert far != look(1200, 700), 'the bar ignores the mouse'
+                    assert far == look(1200, 700), 'the bar follows a mouse that is elsewhere'
+                    assert far != look((a+z)//2, top+29), 'the bar ignores the mouse'
                     press('bar-ascii')
                     until(lambda: kept('panel').get('bar_ascii') is False, 'plain bar')
                     time.sleep(1)

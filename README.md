@@ -280,13 +280,13 @@ The [guide](docs/GUIDE.md) covers every tool, what each one reads, and what it n
 
 ### Music and lyrics
 
-In **Settings → Bar → Music**, switch **ASCII spectrum** on or off, adjust its intensity, or reduce motion. The characters beside the lyric line on a horizontal ASCII bar react to the beat, and so do the title bars of your windows. **Window titles follow the beat**, under Lyrics, turns that off. Hover to see the title, click to play or pause, right-click to skip, or middle-click for Now Playing and player selection.
+In **Settings → Bar → Music**, switch **ASCII spectrum** on or off, adjust its intensity, or reduce motion. The characters beside the lyric line on a horizontal ASCII bar react to the beat, and so do the title bars of your windows. **Window titles follow the beat**, under Lyrics, turns that off. Hover to see the title, click to play or pause, right-click to skip, or middle-click for Now Playing and player selection. Scroll to change the volume.
 
-Use an MPRIS player and install `playerctl` for the transport buttons. By default lyrics come from a matching `.lrc` file beside the track. **Local + online** optionally sends the title, artist, album and duration to LRCLIB, and also finds songs whose title says *feat.* or *Remastered*. In a browser it asks only for music that names an album, never for videos or pages.
+Use an MPRIS player and install `playerctl` for the transport buttons. By default lyrics come from a matching `.lrc` file beside the track. **Local + online** optionally sends the title, artist, album and duration to LRCLIB, and also finds songs whose title says *feat.* or *Remastered*. The title and artist also go to Deezer, whose word times follow the voice most closely. If neither has timed lyrics or both take long, they also go to NetEase, QQ Music and, for words without timing, lyrics.ovh. The words and the spectrum wait for the delay your speaker reports, which matters most over Bluetooth; *Lyric timing* adjusts the rest. In a browser it asks only for music that names an album, never for videos or pages.
 
-The bar sings along: the current line with the next one under it. Songs with word timing fill in word by word, long lines glide, and ♪ marks a break. Hover to see the title. Click the lyrics to open the lyrics window, and the button beside them to play or pause.
+The bar sings along: the current line with the next one under it. It has fifteen styles of its own, under *Bar lyrics style* in Settings → Bar → Music. Songs with word timing fill in word by word, long lines glide, and ♪ marks a break. Hover to see the title. Click the lyrics to open the lyrics window, and the button beside them to play or pause.
 
-The lyrics window shows the current line in big letters made of characters, filled in as it is sung, with the cover as characters beside it. Click a line to jump there, scroll to read ahead, and move the mouse over the cover to see the real picture. Choose one of nine styles with `<` and `>` at the top, with S, or in Settings → Bar → Music:
+The lyrics window shows the current line in big letters made of characters, filled in as it is sung, with the cover as characters beside it. Click a line to jump there, scroll to read ahead, and move the mouse over the cover to see the real picture. Choose one of fifteen styles with `<` and `>` at the top, with S, or in Settings → Bar → Music:
 
 - **Blocks**: big letters of characters that fall apart after each line.
 - **Clean**: smooth letters.
@@ -297,6 +297,12 @@ The lyrics window shows the current line in big letters made of characters, fill
 - **Rain**: falling characters behind and inside the letters.
 - **Space crawl**: lines that fly off into space.
 - **Flip board**: a departure board. Songs with letters it does not have, such as Arabic or Japanese, show Blocks instead.
+- **Bouncing ball**: a ball hops from word to word.
+- **Beat**: every letter jumps to its own part of the music.
+- **Glitch**: lines tear apart in red and blue on the beat.
+- **Fire**: flames follow the music and the voice.
+- **Hyperspace**: stars rush past, lines fly in from far away.
+- **Spotlight**: a beam follows the voice.
 
 Space plays and pauses, Left and Right skip five seconds, Up and Down jump a line, and Esc closes. With **Local + online** it loads the cover from the address your player gives.
 

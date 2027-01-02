@@ -79,6 +79,8 @@ button.swatch:hover { background: #ffffff; }
 entry { background: #0f1624; color: #e9eeff; border: 1px solid #2c384d;
         border-radius: 10px; padding: 5px 9px; }
 entry:focus { border-color: #3f6f68; }
+entry.field, passwordentry.field { font-size: 13px; min-height: 22px; }
+label.option { font-size: 13px; }
 textview { background: #0f1624; color: #e9eeff; }
 textview text { background: #0f1624; color: #e9eeff; }
 separator { background: #2c384d; }
@@ -97,6 +99,7 @@ _provider = None
 def _init_css():
     global _provider
     if _provider is None:
+        tint.wear()
         _provider = Gtk.CssProvider()
         tint.css(_provider, CSS + (chars.CARD if ASCII else ''))
         Gtk.StyleContext.add_provider_for_display(

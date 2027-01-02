@@ -9,84 +9,98 @@ import subprocess as sp
 import sys
 import tempfile
 
+from file_art import ART, PLACES, draw, luminance
+
 NAME = 'AsciiWm-Files'
+LIGHT = NAME+'-Light'
+EDITION = '2'
 DATA = Path(os.environ.get('XDG_DATA_HOME') or Path.home()/'.local/share')
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')
 STATE = Path(os.environ.get('XDG_STATE_HOME') or Path.home()/'.local/state')/'awm'
 SAVE = STATE/'file-icons.json'
 THEME = DATA/'icons'/NAME
 SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 256, 512)
-CYAN, SKY, MINT, GOLD, RED, LILAC, PINK = '4ce2f5', '72afff', '54ebb0', 'ffca60', 'ff7365', 'b598ff', 'ff89c5'
-PLACES = {
-    'folder': (CYAN, '>_', 'inode-directory directory folder-new folder-closed system-file-manager'),
-    'folder-open': (CYAN, '../', 'folder-visiting folder-drag-accept folder-open-recent'),
-    'user-home': (GOLD, '~/', 'folder-home home start-here'),
-    'folder-download': (MINT, 'v_', 'folder-downloads user-download'),
-    'folder-documents': (SKY, '==', 'folder-document user-documents'),
-    'folder-pictures': (PINK, '/^', 'folder-images folder-photos user-pictures'),
-    'folder-videos': (LILAC, '|>', 'folder-video folder-movies user-videos'),
-    'folder-music': (MINT, '()~', 'folder-sound user-music'),
-    'folder-publicshare': (SKY, '@', 'folder-public folder-shared folder-share folder-remote folder-network'),
-    'folder-templates': (GOLD, '{}', 'folder-development folder-code'),
-    'user-desktop': (CYAN, '[]', 'folder-desktop desktop'),
-    'user-trash': (RED, 'XX', 'user-trash-full trash-empty trash-full'),
-    'folder-locked': (RED, '##', 'folder-encrypted folder-private folder-locked-open'),
-    'folder-favorites': (GOLD, '**', 'user-bookmarks starred favorites'),
-    'folder-recent': (LILAC, '..', 'document-open-recent user-recent'),
-    'drive-harddisk': (SKY, 'HD', 'drive-harddisk-solidstate drive-removable-media media-removable computer system-filemanager drive-harddisk-root drive-harddisk-usb'),
-    'media-flash': (MINT, 'USB', 'drive-removable-media-usb media-flash-sd-mmc media-flash-usb'),
-    'network-workgroup': (CYAN, '://', 'network-server network-wired folder-cloud network'),
+TYPES = {
+    'text/x-mql5': ('MQL5 source code', '*.mq5'),
+    'text/x-mql4': ('MQL4 source code', '*.mq4'),
+    'text/x-mql-header': ('MQL header', '*.mqh'),
+    'application/x-mt5-program': ('MetaTrader program', '*.ex5 *.ex4'),
+    'application/x-mt5-chart': ('MetaTrader chart', '*.chr'),
+    'application/x-mt5-settings': ('MetaTrader settings', '*.set'),
+    'application/x-mt5-template': ('Chart template', '*.tpl'),
+    'text/x-typescript': ('TypeScript module', '*.mts *.cts'),
+    'text/x-jsx': ('JavaScript with markup', '*.jsx'),
+    'text/x-vue': ('Web component', '*.vue *.svelte'),
+    'text/x-swift': ('Swift source code', '*.swift'),
+    'text/x-zig': ('Zig source code', '*.zig'),
+    'text/x-glsl': ('Shader', '*.glsl *.vert *.frag *.wgsl *.hlsl'),
+    'text/x-ini': ('Settings', '*.ini *.cfg *.conf'),
+    'text/x-env': ('Environment settings', '*.env .env.*'),
+    'text/x-lock': ('Lock file', '*.lock'),
+    'text/x-gitignore': ('Git settings', '.gitignore .gitattributes .gitmodules .gitkeep'),
+    'text/x-license': ('Licence', 'LICENSE LICENSE.* LICENCE LICENCE.*'),
+    'text/x-jsonl': ('JSON lines', '*.jsonl *.ndjson'),
+    'application/x-sourcemap': ('Source map', '*.js.map *.css.map *.ts.map *.mjs.map'),
+    'application/x-safetensors': ('Model weights', '*.safetensors'),
+    'application/x-gguf': ('Language model', '*.gguf *.ggml'),
+    'application/x-onnx': ('Neural network', '*.onnx'),
+    'application/x-numpy': ('NumPy data', '*.npy *.npz'),
+    'application/x-pickle': ('Python data', '*.pkl *.pickle'),
+    'application/x-ms-evtx': ('Windows event log', '*.evtx'),
+    'application/x-registry-hive': ('Windows registry hive', '*.hive *.hve'),
+    'application/x-drawio': ('Diagram', '*.drawio'),
 }
-FILES = {
-    'unknown': (SKY, '...', 'application-octet-stream application-x-generic application-unknown gnome-fs-regular text-x-generic-template empty application-x-zerosize inode-x-empty'),
-    'text-x-generic': (CYAN, 'TXT', 'text-plain text-x-log text-directory'),
-    'text-x-script': (MINT, '>_', 'application-x-shellscript text-x-shellscript text-x-command'),
-    'text-x-source': (MINT, '</>', 'text-x-csrc text-x-c++src text-x-java text-x-rust text-x-go'),
-    'text-x-python': (GOLD, 'PY', 'text-x-python3 application-x-python-code'),
-    'text-html': (RED, '<>', 'application-xhtml+xml'),
-    'text-css': (SKY, 'CSS', ''), 'text-markdown': (SKY, 'MD', 'text-x-markdown'),
-    'application-json': (GOLD, '{:}', 'application-ld+json'), 'application-xml': (MINT, 'XML', 'text-xml'),
-    'application-javascript': (GOLD, 'JS', 'text-javascript application-x-javascript'),
-    'application-pdf': (RED, 'PDF', 'application-postscript'),
-    'application-x-executable': (MINT, './', 'application-x-sharedlib application-x-ms-dos-executable application-x-msdownload application-x-desktop application-vnd.microsoft.portable-executable'),
-    'application-x-compressed-tar': (GOLD, 'ZIP', 'package-x-generic application-zip application-x-zip application-x-tar application-x-7z-compressed application-vnd.rar application-x-rar application-gzip'),
-    'application-x-package': (RED, 'PKG', 'application-x-rpm application-vnd.debian.binary-package application-vnd.android.package-archive'),
-    'application-x-cd-image': (LILAC, 'ISO', 'media-optical application-x-iso9660-image'),
-    'application-epub+zip': (GOLD, 'BK', 'application-x-mobipocket-ebook'),
-    'audio-x-generic': (MINT, '()~', ''), 'audio-x-wav': (MINT, 'WAV', 'audio-wav'),
-    'audio-mpeg': (MINT, 'MP3', 'audio-mp3'),
-    'audio-flac': (MINT, 'FLAC', 'audio-x-flac'), 'audio-ogg': (MINT, 'OGG', 'application-ogg'),
-    'video-x-generic': (LILAC, '|>', 'video-mpeg video-x-msvideo'), 'video-mp4': (LILAC, 'MP4', ''),
-    'video-x-matroska': (LILAC, 'MKV', ''), 'image-x-generic': (PINK, 'IMG', ''),
-    'image-jpeg': (PINK, 'JPG', 'image-jpg'), 'image-png': (PINK, 'PNG', ''), 'image-gif': (PINK, 'GIF', ''),
-    'image-svg+xml': (PINK, 'SVG', 'image-svg+xml-compressed'), 'image-webp': (PINK, 'WEB', ''),
-    'font-x-generic': (GOLD, 'Aa', 'application-x-font-ttf application-x-font-otf'),
-    'x-office-document': (SKY, 'DOC', 'application-msword application-rtf'),
-    'x-office-spreadsheet': (MINT, 'XLS', 'application-vnd.ms-excel'), 'text-csv': (MINT, 'CSV', ''),
-    'x-office-presentation': (RED, 'PPT', 'application-vnd.ms-powerpoint'),
-    'x-office-calendar': (GOLD, 'DAY', 'text-calendar'), 'x-office-address-book': (CYAN, '@', 'text-vcard message-rfc822'),
-    'application-x-sqlite3': (LILAC, 'DB', 'application-sql application-vnd.sqlite3'),
-    'application-pgp-encrypted': (GOLD, 'KEY', 'application-pgp-keys application-pkix-cert'),
-    'text-x-config': (CYAN, 'CFG', 'application-toml application-yaml text-yaml application-x-yaml text-x-ini'),
-    'inode-symlink': (CYAN, '->', 'emblem-symbolic-link'),
-}
+BINARY = {'application/x-mt5-program', 'application/x-safetensors', 'application/x-gguf', 'application/x-onnx',
+          'application/x-numpy', 'application/x-pickle', 'application/x-ms-evtx', 'application/x-registry-hive'}
 
 
-def art(path, name, size):
-    from glyphs import file_grid
-    colour, word, _ = (PLACES if name in PLACES else FILES)[name]
-    file_grid(name, colour, word, name in PLACES, size).render(size).write_to_png(str(path))
+def roots():
+    return [DATA] + [Path(p) for p in os.getenv('XDG_DATA_DIRS', '/usr/local/share:/usr/share').split(':') if p]
+
+
+def teach(on):
+    """File types the system has no name for. A pattern that somebody else already uses stays theirs."""
+    mime = DATA/'mime'
+    path = mime/'packages/awm-files.xml'
+    if not on and not path.exists():
+        return
+    path.unlink(missing_ok=True)
+    update = shutil.which('update-mime-database')
+    if not update:
+        return
+    if mime.is_dir():
+        sp.run([update, str(mime)], capture_output=True, timeout=60)
+    if not on:
+        return
+    taken = set()
+    for root in roots():
+        try:
+            taken |= {line.split(':')[2]
+                      for line in (root/'mime/globs2').read_text().splitlines()
+                      if line.count(':') >= 2 and line.split(':')[1] != 'text/plain'}
+        except (OSError, UnicodeError):
+            continue
+    rows = []
+    for name, (comment, globs) in TYPES.items():
+        free = [g for g in globs.split() if g not in taken]
+        if free:
+            kind = 'application/octet-stream' if name in BINARY else 'text/plain'
+            rows.append(f'<mime-type type="{name}"><comment>{comment}</comment><sub-class-of type="{kind}"/>'
+                        + ''.join(f'<glob weight="60" pattern="{g}"/>' for g in free) + '</mime-type>')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write(path, '<?xml version="1.0" encoding="UTF-8"?>\n<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">\n'
+          + '\n'.join(rows) + '\n</mime-info>\n')
+    sp.run([update, str(mime)], capture_output=True, timeout=60)
 
 
 def names():
     """Cover local shared-mime-info types and aliases, without using them as paths unchecked."""
     mapping = {}
-    for key, (_, _, aliases) in {**PLACES, **FILES}.items():
+    for key, (*_, aliases) in ART.items():
         for alias in [key, *aliases.split()]:
             mapping[alias] = key
-    roots = [DATA] + [Path(p) for p in os.getenv('XDG_DATA_DIRS', '/usr/local/share:/usr/share').split(':') if p]
     generic, types, aliases = {}, set(), {}
-    for root in reversed(roots):
+    for root in reversed(roots()):
         for name in ('types', 'aliases', 'generic-icons'):
             try:
                 lines = (root/'mime'/name).read_text().splitlines()
@@ -117,16 +131,30 @@ def names():
     return mapping
 
 
+def pale(theme):
+    """The light sister of a dark icon theme, or the theme itself when it has none."""
+    name = re.sub('[-_ ][Dd]ark(?=$|[-_ ])', '', theme)
+    return name if any((root/'icons'/name/'index.theme').is_file() for root in roots()) else theme
+
+
 def install(inherits):
     folder = THEME.parent
     folder.mkdir(parents=True, exist_ok=True)
-    if THEME.is_symlink() or (THEME.exists() and not (THEME/'.awm-generated').is_file()):
-        raise ValueError(f'Not an AsciiWm theme: {THEME}')
-    parents = [n for n in dict.fromkeys([*inherits, 'Adwaita', 'breeze', 'hicolor'])
-               if n and n != NAME and re.fullmatch(r'[\w .+-]+', n) and n not in ('.', '..')]
+    themes = (THEME, False), (THEME.with_name(LIGHT), True)
+    for theme, _ in themes:
+        if theme.is_symlink() or (theme.exists() and not (theme/'.awm-generated').is_file()):
+            raise ValueError(f'Not an AsciiWm theme: {theme}')
     mapping = names()
-    with tempfile.TemporaryDirectory(dir=folder, prefix='.awm-files-') as tmp:
-        new = Path(tmp)/NAME
+    for theme, light in themes:
+        build(theme, light, [pale(n) for n in inherits if n] if light else inherits, mapping)
+    return len(mapping)
+
+
+def build(theme, light, inherits, mapping):
+    parents = [n for n in dict.fromkeys([*inherits, 'Adwaita', 'breeze' if light else 'breeze-dark', 'breeze', 'hicolor'])
+               if n and n not in (NAME, LIGHT) and re.fullmatch(r'[\w .+-]+', n) and n not in ('.', '..')]
+    with tempfile.TemporaryDirectory(dir=theme.parent, prefix='.awm-files-') as tmp:
+        new = Path(tmp)/theme.name
         new.mkdir()
         sections = {}
         for size in SIZES:
@@ -135,26 +163,26 @@ def install(inherits):
             dest.mkdir()
             sections[sub] = f'[{sub}]\nSize={size}\nType=Fixed\n'
             for key in set(mapping.values()):
-                art(dest/(key+'.png'), key, size)
+                draw(key, size, light).write_to_png(str(dest/(key+'.png')))
             for alias, key in mapping.items():
                 if alias != key:
                     try:
                         (dest/(alias+'.png')).hardlink_to(dest/(key+'.png'))
                     except OSError:
                         (dest/(alias+'.png')).symlink_to(key+'.png')
-        (new/'.awm-generated').touch()
-        (new/'index.theme').write_text('[Icon Theme]\nName=AsciiWm Files\nComment=Terminal folders and file types\n'
+        (new/'.awm-generated').write_text(EDITION)
+        (new/'index.theme').write_text(f'[Icon Theme]\nName=AsciiWm Files{" Light" if light else ""}\n'
+            + 'Comment=Terminal folders and file types\nFollowsColorScheme=true\n'
             + 'Inherits='+','.join(parents)+'\nDirectories='+','.join(sections)+'\n\n'+'\n'.join(sections.values()))
         old = Path(tmp)/'old'
-        if THEME.exists():
-            THEME.rename(old)
+        if theme.exists():
+            theme.rename(old)
         try:
-            new.rename(THEME)
+            new.rename(theme)
         except OSError:
             if old.exists():
-                old.rename(THEME)
+                old.rename(theme)
             raise
-    return len(mapping)
 
 
 KEYS = {
@@ -183,7 +211,7 @@ def write(path, content):
             tmp.unlink(missing_ok=True)
 
 
-def setting(file, value=...):
+def setting(file, value=..., name=NAME):
     """Edit one key without rewriting comments, other groups or desktop preferences."""
     path = CONFIG/file
     section, key = KEYS[file]
@@ -209,13 +237,13 @@ def setting(file, value=...):
             lines.append(('' if not old or old.endswith('\n') else '\n')+'['+section+']\n')
         elif at is None and not stop and not old.endswith('\n'):
             lines[-1] += '\n'
-        row = key+'='+NAME+'\n'
+        row = key+'='+name+'\n'
         if at is None:
             lines.insert(stop or len(lines), row)
         else:
             lines[at] = row
     else:
-        if at is None or lines[at].partition('=')[2].strip() != NAME:
+        if at is None or lines[at].partition('=')[2].strip() not in (NAME, LIGHT):
             return
         if value['line'] is not None:
             lines[at] = value['line']
@@ -267,27 +295,92 @@ def snapshot():
     return saved
 
 
-def apply(saved, on):
+def apply(saved, on, name=NAME):
     from gi.repository import Gio
     for file, original in saved['files'].items():
-        setting(file, None if on else original)
+        setting(file, None if on else original, name)
     schemas = dict(desktops())
     for schema, original in saved['desktop'].items():
         if schema not in schemas:
             raise RuntimeError('Cannot restore '+schema)
         s = schemas[schema]
-        if not on and s.get_string('icon-theme') != NAME:
+        if not on and s.get_string('icon-theme') not in (NAME, LIGHT):
             continue
         if not on and original is None:
             s.reset('icon-theme')
-        elif not s.set_string('icon-theme', NAME if on else original):
+        elif not s.set_string('icon-theme', name if on else original):
             raise RuntimeError('Cannot update '+schema)
     Gio.Settings.sync()
-    if 'xfce' in saved and (on or xfce().stdout.strip() == NAME):
-        xfce('-s', NAME if on else saved['xfce']).check_returncode()
-    if shutil.which('gdbus') and os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
-        sp.run(['gdbus', 'emit', '--session', '--object-path', '/KGlobalSettings', '--signal',
-                'org.kde.KGlobalSettings.notifyChange', '4', '0'], capture_output=True, timeout=5)
+    if 'xfce' in saved and (on or xfce().stdout.strip() in (NAME, LIGHT)):
+        xfce('-s', name if on else saved['xfce']).check_returncode()
+    tell()
+
+
+def tell():
+    """Open Qt and KDE apps load their icons again."""
+    if not os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
+        return
+    from gi.repository import Gio, GLib
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus.emit_signal(None, '/KGlobalSettings', 'org.kde.KGlobalSettings', 'notifyChange', GLib.Variant('(ii)', (4, 0)))
+        for group in range(6):
+            bus.emit_signal(None, '/KIconLoader', 'org.kde.KIconLoader', 'iconChanged', GLib.Variant('(i)', (group,)))
+        bus.flush_sync(None)
+    except GLib.Error:
+        pass
+
+
+def bright():
+    """Do the apps of this desktop have a light ground now?"""
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
+    try:
+        import awmlib as dl
+        if dl.is_session():
+            return dl.light(True) or paper()
+    except (ImportError, AttributeError, OSError):
+        pass
+    finally:
+        sys.path.pop()
+    return paper()
+
+
+def paper():
+    try:
+        text = (CONFIG/'kdeglobals').read_text()
+    except (OSError, UnicodeError):
+        return False
+    found = re.search(r'(?m)^\[Colors:Window\]\n(?:(?!\[).*\n)*?BackgroundNormal=(.+)$', text)
+    value = found[1].strip() if found else ''
+    if re.fullmatch('#[0-9a-fA-F]{6}', value):
+        return luminance(bytes.fromhex(value[1:])) > .4
+    parts = value.split(',')
+    return len(parts) == 3 and all(p.isdecimal() and int(p) < 256 for p in parts) and luminance(tuple(map(int, parts))) > .4
+
+
+def parents(saved):
+    return [*saved['desktop'].values(), *((v['line'] or '').partition('=')[2].strip() for v in saved['files'].values())]
+
+
+def current():
+    try:
+        return all((THEME.with_name(name)/'.awm-generated').read_text() == EDITION for name in (NAME, LIGHT))
+    except OSError:
+        return False
+
+
+def follow(light):
+    """The icons for a light or a dark ground, when ours are in use."""
+    if not enabled():
+        return
+    with (STATE/'file-icons.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if enabled():
+            saved = json.loads(SAVE.read_text())
+            if not current():
+                teach(True)
+                install(parents(saved))
+            apply(saved, True, LIGHT if light else NAME)
 
 
 def enabled():
@@ -303,20 +396,21 @@ def switch(action):
         if action == 'off' and enabled():
             apply(json.loads(SAVE.read_text()), False)
             SAVE.unlink()
+            teach(False)
         if action == 'on':
             existing = enabled()
             saved = json.loads(SAVE.read_text()) if existing else snapshot()
-            parents = [*saved['desktop'].values(), *((v['line'] or '').partition('=')[2].strip()
-                                                     for v in saved['files'].values())]
-            install(parents)
+            teach(True)
+            install(parents(saved))
             if not existing:
                 write(SAVE, json.dumps(saved))
             try:
-                apply(saved, True)
+                apply(saved, True, LIGHT if bright() else NAME)
             except Exception:
                 if not existing:
                     apply(saved, False)
                     SAVE.unlink()
+                    teach(False)
                 raise
         return enabled()
 

@@ -179,7 +179,8 @@ def wait_layer(name):
     return 1
 
 
-def open_widget(name: str, under=None) -> int:
+def open_widget(name: str, under: float | None = None) -> int:
+    fly = os.environ.pop('AWM_FLY', '') == '1'
     if name in OVERLAYS:
         return _overlay(name, 'on')
     if name not in dl.WIDGET_NAMES:
@@ -216,6 +217,8 @@ def open_widget(name: str, under=None) -> int:
             return 1
         if under is None:
             _place(name, w['id'], dl.state() or st)
+            if fly:
+                sp.run([str(ROOT / 'awm'), 'center', '--id', str(w['id'])], timeout=12)
         else:
             _place_under(w['id'], under)
         print(f'{name} open #{w["id"]}')
@@ -250,20 +253,18 @@ def close_widget(name: str) -> int:
 
 
 WIDGET_TITLES = {
-    'arrange': 'Arrange windows · see each layout before it happens',
-    'volume': 'Sound · output, balance and apps',
-    'mic': 'Microphone · input, level and who listens',
     'procs': 'Processes · what is using CPU and memory',
     'layouts': 'Places and layouts · save a view or your windows',
     'watch': 'Watch · your own status commands',
     'colors': 'Colours · pick from the screen',
     'updates': 'Updates · pending packages',
-    'wifi': 'Wi-Fi · networks nearby',
-    'bluetooth': 'Bluetooth · headphones and other devices',
+    'wifi': 'Network · Wi-Fi, VPN, DNS and hotspot',
+    'bluetooth': 'Bluetooth · headphones, phones and files',
     'weather': 'Weather · now and the next five days',
     'risk': 'Risk calculator · lot size from your stop',
     'inbox': 'Notifications · what you missed, do not disturb',
-    'claude': 'Claude · how much of your plan is used',
+    'claude': 'Claude + OpenAI · Codex',
+    'codex': 'OpenAI · Codex',
     'power': 'Power · lock, log out, sleep, restart, shut down',
     'clipboard': 'Clipboard · history and favorites',
     'ocr': 'OCR · copy text from screen',
@@ -277,6 +278,9 @@ WIDGET_TITLES = {
     'lyrics': 'Lyrics · sing along in a big window',
     'jump': 'Window Jump · overview and previews',
     'mission': 'Mission Control · all windows with previews',
+    'arrange': 'Arrange windows · see each layout before it happens',
+    'volume': 'Sound · output, balance and apps',
+    'mic': 'Microphone · input, level and who listens',
     'settings': 'Settings · canvas, widgets and scratchpads',
     'radar': 'Window radar · search and jump',
     'thermal': 'Thermals · GPU, VRAM, CPU, battery',
@@ -442,8 +446,8 @@ def zoom(argv) -> int:
     if a == 'fit':
         ws = [w for w in st.get('windows', []) if not w.get('is_widget')]
         cam, z = dl.fit_view(ws or st.get('windows', []), dl.viewport(st), padding=60)
-        dl.canvas_msg('camera', str(int(cam[0])), str(int(cam[1])))
         dl.canvas_msg('zoom', f'{z:.4f}')
+        dl.canvas_msg('camera', str(int(cam[0])), str(int(cam[1])))
         print(f'fit {z * 100:.0f}% at {int(cam[0])},{int(cam[1])}')
         return 0
     presets = {'overview': 0.25, 'map': 0.10, 'reset': 1.0}

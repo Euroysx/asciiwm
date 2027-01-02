@@ -7,6 +7,7 @@ use asciiwm::config::{DecorationConfig, TitleAlign, TitleBarStyle};
 
 use crate::beat::TitleBeat;
 use crate::title_glow::TitleGlow;
+use crate::title_letters::{self, Letters};
 
 pub struct WindowDecoration {
     pub title_bar: MemoryRenderBuffer,
@@ -357,6 +358,10 @@ fn draw_title_bar(
             glow.paint_all(&mut pixels);
         } else {
             for part in &parts {
+                if let Some(letters) = &part.letters {
+                    letters.paint(&mut pixels, w, part.x, part.color);
+                    continue;
+                }
                 asciiwm::text::rasterize_into(
                     &mut pixels,
                     w,
@@ -462,6 +467,7 @@ pub(crate) struct TitlePart {
     pub x: i32,
     pub color: [u8; 4],
     pub rule: bool,
+    pub letters: Option<Letters>,
 }
 
 fn ascii_line(
@@ -483,6 +489,7 @@ fn ascii_line(
             x,
             color,
             rule,
+            letters: None,
         });
     };
     let fg = config.fg_color;
@@ -502,12 +509,33 @@ fn ascii_line(
     }
     let lead = format!("+{}{}", dash.repeat(2), if pinned { "[*]" } else { "" });
     let start = left + measure(&lead);
+    let room = right - start - measure("[  ]") - measure(dash);
+    if let Some(letters) = title_letters::write(title, room, h, s, config) {
+        let side = measure("[") + measure("[  ]") / 4;
+        let label_w = letters.w + 2 * side;
+        let at = match config.title_align {
+            TitleAlign::Left => start,
+            TitleAlign::Center => ((w - label_w) / 2).min(right - label_w).max(start),
+        };
+        put(&(lead + &rule(start, at)), left, faint, true);
+        put("[", at, fg, false);
+        put("]", at + label_w - measure("]"), fg, false);
+        put(&rule(at + label_w, right), at + label_w, faint, true);
+        parts.push(TitlePart {
+            text: String::new(),
+            x: at + side,
+            color: fg,
+            rule: false,
+            letters: Some(letters),
+        });
+        return parts;
+    }
     let (text, text_w) = asciiwm::text::fit_text(
         title,
         &config.font,
         font_px,
         config.font_weight,
-        right - start - measure("[  ]") - measure(dash),
+        room,
     );
     if text.is_empty() {
         put(&(lead + &rule(start, right)), left, faint, true);

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess as sp
 
 if __package__:
@@ -12,7 +13,57 @@ else:
     from desktop_data import cmd
 
 
+def history_file():
+    """Where cliphist keeps what was copied."""
+    path = os.environ.get('CLIPHIST_DB_PATH')
+    if not path:
+        try:
+            text = (Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'cliphist/config').read_text()
+        except OSError:
+            text = ''
+        found = re.search(r'(?m)^\s*db-path\s+(\S.*?)\s*$', text)
+        path = found[1] if found else Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'cliphist/db'
+    return Path(path)
+
+
+def recorders():
+    """The kinds of copies somebody already saves on this screen: 'text', 'image' or all of them."""
+    here, found = os.environ.get('WAYLAND_DISPLAY', '').encode(), set()
+    for p in Path('/proc').glob('[0-9]*'):
+        try:
+            words = (p / 'cmdline').read_bytes().split(b'\0')
+            if os.path.basename(words[0]) != b'wl-paste' or not {b'--watch', b'-w'} & set(words) or b'cliphist' not in b' '.join(words):
+                continue
+            if b'WAYLAND_DISPLAY=' + here not in (p / 'environ').read_bytes().split(b'\0'):
+                continue
+        except OSError:
+            continue
+        kind = next((words[n + 1] for n, w in enumerate(words[:-1]) if w in (b'--type', b'-t')), b'')
+        found |= {k for k in ('text', 'image') if not kind or kind.startswith(k.encode())}
+    return found
+
+
+def record_copies():
+    """Save what is copied in cliphist, unless something does already."""
+    if not os.environ.get('WAYLAND_DISPLAY') or not shutil.which('cliphist') or not shutil.which('wl-paste'):
+        return False
+    for kind in sorted({'text', 'image'} - recorders()):
+        sp.Popen(['wl-paste', '--type', kind, '--watch', 'cliphist', 'store'], start_new_session=True,
+                 stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    return True
+
+
+def clear_history():
+    """Forget every copy. The file goes too, since a wiped one keeps the old bytes."""
+    if sp.run(['cliphist', 'wipe'], stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=10).returncode:
+        return False
+    history_file().unlink(missing_ok=True)
+    return True
+
+
 def clipboard_entries():
+    if shutil.which('cliphist') and not history_file().exists():
+        return {}
     listing = cmd('cliphist', 'list')
     if listing is None:
         return None

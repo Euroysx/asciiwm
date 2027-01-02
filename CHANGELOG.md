@@ -1,5 +1,18 @@
 # Changelog
 
+1.12.1
+------
+
+Choose from 15 styles for the lyrics on the bar, 15 in the lyrics window and five spectrum shapes in Settings → Bar → Music. The beat, spectrum and lyrics account for speaker latency. Scroll over music to change the volume.
+
+Online lyrics remain optional. Local + online sends song details to LRCLIB and Deezer, and can try NetEase, QQ Music and lyrics.ovh. For Spotify, the player can check the public track page for the original duration. Choose Local to keep lookups offline.
+
+Choose flower or circle meters, change the clock size and use a two-line date. Messages open beneath their controls and follow the scene colour. The privacy indicator no longer treats the spectrum as a microphone. AsciiGuard status is available when installed. Claude and OpenAI usage checks are off by default. Enable them separately in Settings → Bar to check your own account with Claude Code or Hermes credentials. Choose which plan appears on the shared ring.
+
+Tools opened from the bar return to the previous view when closed. Focus mode follows the active window. Edge panning and bar, dock and clock preferences survive login. Drag Settings with the window modifier and either mouse button. File manager colours and ASCII icons, the clipboard card and pointer previews have been updated. You can cycle pointers automatically.
+
+Go below minimum backlight brightness with gamma dimming. On compatible systems Settings can control the keyboard light, CPU power, GPU sleep and fans. Hardware changes require suitable permissions; automatic fan control remains the default. Keyboard layouts, VPN, DNS, hotspot, Bluetooth pairing and supported speaker battery readings are available from the desktop.
+
 1.12.0
 ------
 

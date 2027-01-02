@@ -1,10 +1,12 @@
 use asciiwm::config::Action;
 use smithay::desktop::Window;
-use smithay::utils::{Point, SERIAL_COUNTER};
+use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 
 use crate::state::StageWindow;
 
-use super::{Fixture, TICK, client::ClientId, config, map_window, settle, window_by_app_id};
+use super::{
+    Fixture, TICK, client::ClientId, config, map_top_panel, map_window, settle, window_by_app_id,
+};
 
 fn three_windows(f: &mut Fixture) -> ClientId {
     let id = f.add_client();
@@ -162,8 +164,20 @@ fn mapping_a_window_during_cycle_commits_the_selection() {
     );
 }
 
+fn assert_centered(f: &mut Fixture, window: &Window, middle: Point<f64, Logical>) {
+    let element = StageWindow::Client(window.clone());
+    let frame = f.state().visual_frame_rect(&element).unwrap();
+    let (camera, zoom) = (f.state().camera(), f.state().zoom());
+    let x = ((frame.x_low + frame.x_high) / 2.0 - camera.x) * zoom;
+    let y = ((frame.y_low + frame.y_high) / 2.0 - camera.y) * zoom;
+    assert!(
+        (x - middle.x).abs() <= 1.0 && (y - middle.y).abs() <= 1.0,
+        "the window is at {x}, {y} instead of {middle:?}"
+    );
+}
+
 #[test]
-fn a_fully_visible_step_holds_the_camera_and_the_session() {
+fn a_fully_visible_step_centers_and_keeps_the_session() {
     let mut f = Fixture::new();
     f.add_output(1, (1920, 1080));
     f.skip_baseline_check();
@@ -174,17 +188,16 @@ fn a_fully_visible_step_holds_the_camera_and_the_session() {
         f.state().window_fully_in_viewport(&win_b),
         "precondition: b is fully on screen"
     );
-    let camera = f.state().camera();
 
     held_cycle_step(&mut f);
 
     assert_eq!(f.state().focused_window(), Some(win_b.clone()));
-    assert_eq!(f.state().camera_target(), None, "no pan was armed");
-    assert_eq!(f.state().camera(), camera, "and the camera stayed put");
     assert!(
         f.state().stage.cycle_state().is_some(),
-        "the focus-only step kept the held session open"
+        "the step kept the held session open"
     );
+    settle(&mut f);
+    assert_centered(&mut f, &win_b, Point::from((960.0, 540.0)));
 
     f.state().end_cycle();
     assert_eq!(
@@ -330,4 +343,20 @@ fn a_clipped_step_parks_on_the_placement_point() {
         (left - 20.0).abs() < 1e-6,
         "b parks on the left placement point: {left}"
     );
+}
+
+#[test]
+fn a_step_centers_beside_a_bar() {
+    let mut f = Fixture::new();
+    f.add_output(1, (1920, 1080));
+    f.skip_baseline_check();
+    let id = three_windows(&mut f);
+    map_top_panel(&mut f, id, 58);
+    settle(&mut f);
+    let win_b = window_by_app_id(&mut f, "b").unwrap();
+
+    held_cycle_step(&mut f);
+    settle(&mut f);
+
+    assert_centered(&mut f, &win_b, Point::from((960.0, 569.0)));
 }

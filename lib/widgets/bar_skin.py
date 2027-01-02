@@ -117,6 +117,9 @@ STROKES = {
     'usb': '5,1 12,1 12,6 5,6 5,1;3,6 14,6 14,16 3,16 3,6;7,3.5 7.5,3.5;9.5,3.5 10,3.5',
     'check_circle': '@8.5,8.5,6.5;5,8.5 7.5,11 12,6',
     'visibility': '1,8.5 4,5 8.5,3.5 13,5 16,8.5 13,12 8.5,13.5 4,12 1,8.5;@8.5,8.5,2.3',
+    'gpp_good': '8.5,1 15,3.5 15,8 13,12 8.5,16 4,12 2,8 2,3.5 8.5,1;5.5,8 7.5,10 11.5,6',
+    'gpp_maybe': '8.5,1 15,3.5 15,8 13,12 8.5,16 4,12 2,8 2,3.5 8.5,1;8.5,5 8.5,8;8.5,11 8.5,11.2',
+    'gpp_bad': '8.5,1 15,3.5 15,8 13,12 8.5,16 4,12 2,8 2,3.5 8.5,1;6.5,6 10.5,10;10.5,6 6.5,10',
     'spark': '8.5,1 8.5,16;1,8.5 16,8.5;3,3 14,14;14,3 3,14',
     'timer': '@8.5,9.5,6;6.5,1 10.5,1;8.5,6 8.5,9.5 11,11',
     'local_cafe': '2,5 12,5 12,10 10,13 4,13 2,10 2,5;12,6 15,6 15,9 12,10;2,15.5 13,15.5',
@@ -173,11 +176,13 @@ def css(p, accent):
     return f"""
 window {{ background: transparent; }}
 popover contents {{ background: {p['bg']}; color: {p['text']}; border: 1px solid {p['line']}; }}
+popover.drop, popover.drop > contents {{ background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0; }}
 .island {{ background: alpha({p['bg']}, .90); border: 1px solid alpha({p['line']}, .75);
           border-radius: 21px; padding: 3px 6px; min-height: 34px; }}
 .island label {{ color: {p['text']}; font-family: 'Google Sans Flex','Inter','Noto Sans',sans-serif; }}
 .island .sub {{ color: {p['dim']}; font-size: 10px; }}
 .island .main {{ font-size: 12px; font-weight: 600; }}
+.island .main.below {{ font-size: 10px; font-weight: 700; margin-top: -2px; }}
 .island .clock {{ font-size: 15px; font-weight: 700; font-feature-settings: 'tnum'; }}
 .island .glyph {{ font-family: 'Material Symbols Rounded'; font-size: 14px; }}
 .island .word {{ font-size: 7px; font-weight: 800; }}
@@ -206,7 +211,7 @@ popover contents {{ background: {p['bg']}; color: {p['text']}; border: 1px solid
 
 
 @lru_cache(maxsize=16)
-def tooltip_frame(accent):
+def tooltip_frame(accent, shown):
     import chars
     w, h = chars.CW * 3, chars.CH * 3
     frame = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
@@ -216,13 +221,18 @@ def tooltip_frame(accent):
     return base64.b64encode(data.getvalue()).decode('ascii')
 
 
+def tooltip_css(accent, text, ground):
+    return f"""
+tooltip.background {{ background: {ground}; border-radius: 0; box-shadow: none; padding: 0 4px;
+                      border: solid transparent; border-width: 12px 7px;
+                      border-image: url("data:image/png;base64,{tooltip_frame(accent, dl.shade(accent))}") 12 7 repeat; }}
+tooltip.background label {{ color: {text}; font: bold 11px 'DejaVu Sans Mono', monospace; text-shadow: none; }}
+"""
+
+
 def ascii_css(p, accent):
     """On top of css(): the characters behind the words replace every surface."""
-    return f"""
-tooltip.background {{ background: {p['bg']}; border-radius: 0; box-shadow: none; padding: 0 4px;
-                      border: solid transparent; border-width: 12px 7px;
-                      border-image: url("data:image/png;base64,{tooltip_frame(accent)}") 12 7 repeat; }}
-tooltip.background label {{ color: {p['text']}; font: bold 11px 'DejaVu Sans Mono', monospace; text-shadow: none; }}
+    return tooltip_css(accent, p['text'], p['bg']) + f"""
 .island {{ background: transparent; border-color: transparent; }}
 .island label {{ font-family: 'JetBrains Mono','DejaVu Sans Mono',monospace; }}
 .island .main {{ font-size: 11px; font-weight: 700; }}

@@ -100,7 +100,10 @@ def claude_fetch(token, url=USAGE):
 
 
 def listeners(run=None):
-    """The names of the programs that record from a real microphone."""
+    """The names of the programs that record from a real microphone.
+
+    A stream that has just started may not have a source yet, so what it says about itself counts too.
+    """
     def ask(what):
         got = subprocess.run(['pactl', '-f', 'json', 'list', what], env=dict(os.environ, LC_ALL='C'), capture_output=True, text=True, timeout=4)
         return json.loads(got.stdout or '[]')
@@ -113,7 +116,7 @@ def listeners(run=None):
         names = []
         for s in streams:
             about = s.get('properties') or {}
-            if s.get('corked') or s.get('source') in inner or about.get('stream.monitor') == 'true' or \
+            if s.get('corked') or s.get('source') in inner or 'true' in (about.get('stream.monitor'), about.get('stream.capture.sink')) or \
                     'pavucontrol' in str(about.get('application.id', '')).lower() or about.get('media.name') == 'Peak detect':
                 continue
             names.append(about.get('application.name') or about.get('application.process.binary') or about.get('node.name') or '')

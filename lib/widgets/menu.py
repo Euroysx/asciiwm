@@ -187,11 +187,17 @@ def open_app(app, env):
         sp.run(['wl-copy', '--', app['copy']], env=env, stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=4)
         return
     if 'window' in app:
-        dl.focus_window(app['window'])
+        if env.get('AWM_FLY') == '1':
+            sp.run([str(dl.root()/'awm'), 'center', '--id', str(app['window'])], env=env, timeout=12)
+        else:
+            dl.focus_window(app['window'])
         return
     if 'action' in app:
         time.sleep(.12)
-        dl.canvas_msg('action', *app['action'].split(' '))
+        words = app['action'].split(' ')
+        if env.get('AWM_FLY') == '1' and words[0] == 'exec' and words[1:] and Path(words[1]).name in ('awmw', 'launch'):
+            words[1:1] = ['/usr/bin/env', 'AWM_FLY=1']
+        dl.canvas_msg('action', *words)
         return
     info = app['info']
     icon = info.get_string('Icon') or ''

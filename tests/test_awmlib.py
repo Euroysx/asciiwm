@@ -21,6 +21,20 @@ import awmlib as dl  # noqa: E402
 
 
 class SpectrumPrefs(unittest.TestCase):
+    def test_lyric_zero(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp, patch.object(dl, 'prefs_path', return_value=pathlib.Path(tmp) / 'panel.json'):
+            dl.set_pref('pulse_offset', -300)
+            self.assertEqual(dl.pulse_prefs()['pulse_timing'], -300)
+            dl.set_pref('pulse_zero', -300)
+            for value, timing in ((0, -300), (100, -200), (-100, -400), (300, 0), (0, -300)):
+                dl.set_pref('pulse_offset', value)
+                p = dl.pulse_prefs()
+                self.assertEqual((p['pulse_offset'], p['pulse_timing']), (value, timing))
+            for bad in (True, '300', dl.PULSE_LIMIT + 1):
+                dl.set_pref('pulse_zero', bad)
+                self.assertEqual(dl.pulse_prefs()['pulse_timing'], 0)
+
     def test_independent_spectrum_toggle(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp, patch.object(dl, 'prefs_path', return_value=pathlib.Path(tmp) / 'panel.json'):

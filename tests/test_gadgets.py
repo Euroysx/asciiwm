@@ -10,7 +10,7 @@ import awmlib as dl
 
 class Gadgets(unittest.TestCase):
     def test_clipboard(self):
-        with patch.object(g, 'cmd', return_value='5\tSome text\n7\t[[ binary data 112 B png 60x60 ]]\nnoise'):
+        with patch.object(g, 'history_file', return_value=Path(__file__)), patch.object(g, 'cmd', return_value='5\tSome text\n7\t[[ binary data 112 B png 60x60 ]]\nnoise'):
             self.assertEqual(list(g.clipboard_entries()), ['5', '7'])
         with patch.object(g.sp, 'check_output', return_value=b'Hello\n') as decode:
             self.assertIsNone(g.decode('-1'))
@@ -18,6 +18,29 @@ class Gadgets(unittest.TestCase):
             self.assertEqual(g.decode('5'), ('text/plain;charset=utf-8', b'Hello\n'))
             decode.return_value = b'\x89PNG\r\n\x1a\n'
             self.assertEqual(g.decode('7')[0], 'image/png')
+
+    def test_clipboard_history_file(self):
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, XDG_CONFIG_HOME=tmp, XDG_CACHE_HOME=tmp + '/cache'):
+                os.environ.pop('CLIPHIST_DB_PATH', None)
+                self.assertEqual(g.history_file(), Path(tmp, 'cache/cliphist/db'))
+                with patch.object(g.shutil, 'which', return_value='/usr/bin/cliphist'):
+                    self.assertEqual(g.clipboard_entries(), {})
+                Path(tmp, 'cliphist').mkdir()
+                Path(tmp, 'cliphist/config').write_text('max-items 5\ndb-path /somewhere/my db\n')
+                self.assertEqual(g.history_file(), Path('/somewhere/my db'))
+                os.environ['CLIPHIST_DB_PATH'] = '/else'
+                self.assertEqual(g.history_file(), Path('/else'))
+
+    def test_copies_are_recorded_once(self):
+        import os
+        for running, wanted in ((set(), ['image', 'text']), ({'text'}, ['image']), ({'text', 'image'}, [])):
+            with patch.dict(os.environ, WAYLAND_DISPLAY='wayland-9'), patch.object(g.shutil, 'which', return_value='/x'), \
+                    patch.object(g, 'recorders', return_value=running), patch.object(g.sp, 'Popen') as start:
+                self.assertTrue(g.record_copies())
+                self.assertEqual([c.args[0][2] for c in start.call_args_list], wanted)
 
     def test_clipboard_pictures(self):
         self.assertEqual(g.picture_info('[[ binary data 14 KiB png 1799x36 ]]'), ('14 KiB', 'png', 1799, 36))

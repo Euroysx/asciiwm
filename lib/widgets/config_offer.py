@@ -8,7 +8,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 QUESTION = 'Keep your custom AsciiWm configuration?'
-DETAIL = 'Both choices update AsciiWm. Using the new defaults saves your current config as config.toml.previous.'
+DETAIL = ('Both choices update AsciiWm and keep what you chose in Settings. '
+          'The new defaults reset shortcuts and your own edits, and save your current config as config.toml.previous.')
 
 
 def digest(data):
@@ -34,11 +35,31 @@ def replace_config(root, old, fresh):
     write(path, fresh)
 
 
+def carried(root, old, fresh, base=None):
+    """The new defaults with the choices from Settings, or as they are if AsciiWm refuses the mix."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    try:
+        import render_config
+        new = render_config.carry(fresh.decode(), old.decode(), None if base is None else base.decode()).encode()
+        if new != fresh:
+            with tempfile.TemporaryDirectory(dir=root) as tmp:
+                candidate = Path(tmp) / 'config.toml'
+                candidate.write_bytes(new)
+                subprocess.run([root / 'asciiwm', '--config', candidate, '--check-config'], check=True, timeout=10,
+                               stdout=subprocess.DEVNULL)
+        return new
+    except (ImportError, OSError, ValueError, subprocess.SubprocessError) as error:
+        print('The choices from Settings could not be kept:', error, file=sys.stderr)
+        return fresh
+
+
 def deploy(root, template, build, force):
     path = root / 'config.toml'
     defaults = root / '.package-defaults'
     pending = root / '.config-pending'
     decision = root / '.config-decision'
+    before = root / '.config-base'
+    base = before.read_bytes() if before.exists() else defaults.read_bytes() if defaults.exists() else None
     old = path.read_bytes() if path.exists() else None
     fresh = template.read_bytes()
     custom = old is not None and old != fresh and (not defaults.exists() or old != defaults.read_bytes())
@@ -49,12 +70,16 @@ def deploy(root, template, build, force):
         if answer.startswith(token):
             action = answer[len(token):]
     if force or not custom or action == 'reset':
-        replace_config(root, old, fresh)
+        replace_config(root, old, carried(root, old, fresh, base) if action == 'reset' and not force else fresh)
         pending.unlink(missing_ok=True)
     elif action == 'keep':
         pending.unlink(missing_ok=True)
     else:
         write(pending, (digest(fresh) + ' ' + os.urandom(8).hex()).encode())
+        if base is not None:
+            write(before, base)
+    if not pending.exists():
+        before.unlink(missing_ok=True)
     write(defaults, fresh)
     decision.unlink(missing_ok=True)
 
@@ -118,10 +143,12 @@ def finish(mode):
     answer = choose(mode)
     if answer is None or not pending.exists() or pending.read_text() != generation or path.read_bytes() != old:
         return False
+    before = ROOT / '.config-base'
     if answer:
         subprocess.run([ROOT / 'asciiwm', '--config', ROOT / '.package-defaults', '--check-config'],
                        check=True, timeout=10)
-        replace_config(ROOT, old, fresh)
+        replace_config(ROOT, old, carried(ROOT, old, fresh, before.read_bytes() if before.exists() else None))
+    before.unlink(missing_ok=True)
     pending.unlink()
     return answer
 

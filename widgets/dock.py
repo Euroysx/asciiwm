@@ -129,6 +129,7 @@ class Dock:
 
     def press(self, token):
         if token == 'close':
+            dl.set_shell_part('dock', False)
             sys.exit(0)
         elif token == 'snip':
             self.start(str(ROOT / 'asciiwm'), 'msg', 'action', 'exec', AWM, 'snip')

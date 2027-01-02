@@ -128,6 +128,30 @@ class Worker(unittest.TestCase):
         self.assertEqual(len(children), 1)
         self.assertFalse(self.frames)
 
+    def test_effects_wait_for_the_speaker(self):
+        for late, least in (0, 0.), (30, 0.), (245, .2):
+            offered, cancel = [], threading.Event()
+            levels = PCM(None, None)
+            levels.late = late
+            read, write = os.pipe()
+            with mock.patch.object(levels, '_offer', lambda _c, *what: offered.append((time.monotonic(), what))), \
+                    mock.patch('pulse_pcm.Analysis') as analysis:
+                analysis.return_value.read.side_effect = lambda now: ((now,), 0.)
+                worker = threading.Thread(target=levels._consume, args=(read, cancel, None, {}))
+                worker.start()
+                end = time.monotonic() + .5
+                while time.monotonic() < end:
+                    os.write(write, bytes(1764))
+                    time.sleep(.01)
+                cancel.set()
+                worker.join(2)
+            for fd in read, write:
+                os.close(fd)
+            waits = [at - what[0][0] for at, what in offered]
+            self.assertGreater(len(waits), 8)
+            self.assertGreaterEqual(min(waits), least)
+            self.assertLess(sorted(waits)[len(waits) // 2], least + .03)
+
     def test_missing_helper_pause_and_coalescing(self):
         with mock.patch.object(shutil, 'which', return_value=None), mock.patch.object(sp, 'Popen') as spawn:
             self.levels.set_listening(True)

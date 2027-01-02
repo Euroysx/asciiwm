@@ -54,18 +54,21 @@ from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Graphene, Pango  # noqa: E4
 
 import awmlib as dl  # noqa: E402
 import bar_board  # noqa: E402
+import keyboard_list  # noqa: E402
+import keyboards  # noqa: E402
 import bar_skin as skin  # noqa: E402
 import chars  # noqa: E402
 import desktop_data as dd  # noqa: E402
 import lang  # noqa: E402
 import tint  # noqa: E402
-import pointers  # noqa: E402
-import file_icons  # noqa: E402
-import widget_tools as wt  # noqa: E402
+import pointers, pointer_cycle, gpu_wake, fan_control  # noqa: E402
+import file_icons
+import widget_tools as wt
 
 SLEEPS = (0, 2, 5, 10, 30)
 PC_SLEEPS = (0, 5, 10, 15, 30, 60)
 BATTERY_WARNS = (0, 5, 8, 10, 15, 20)
+NO_KEYS_LIGHT = 'No light control found here. Try the light key on your keyboard (Fn).'
 AWM, AWMW, ASCIIWM = (str(ROOT / n) for n in ('awm', 'awmw', 'asciiwm'))
 CONFIG = ROOT / 'config.toml'
 REPOSITORY = 'https://github.com/Euroysx/asciiwm'
@@ -90,11 +93,14 @@ MEANS = {'dark': 'light mode', 'theme': 'light mode', 'wallpaper': 'background',
          'opacity': 'see-through', 'cursor': 'pointer', 'sound': 'volume', 'audio': 'volume', 'blue light': 'night light', 'warm': 'night light',
          'osd': 'island', 'popup': 'island', 'dnd': 'do not disturb', 'notification': 'do not disturb', 'silent': 'do not disturb', 'mute': 'volume',
          'suspend': 'sleep', 'charger': 'battery', 'wifi': 'wi-fi', 'time': 'clock', 'animation': 'motion', 'speed': 'flight', 'round': 'corners',
-         'song': 'music', 'screen lock': 'sleep screen', 'password': 'ask for password', 'glass': 'see-through', 'monitor': 'brightness'}
+         'song': 'music', 'screen lock': 'sleep screen', 'password': 'ask for password', 'glass': 'see-through', 'monitor': 'brightness',
+         'layout': 'keyboard', 'azerty': 'keyboard', 'qwerty': 'keyboard', 'qwertz': 'keyboard', 'typing': 'keyboard',
+         'vpn': 'wi-fi', 'dns': 'wi-fi', 'tailscale': 'wi-fi', 'hotspot': 'wi-fi', 'proxy': 'wi-fi', 'airplane': 'wi-fi', 'network': 'wi-fi',
+         'internet': 'wi-fi', 'pair': 'bluetooth', 'headphones': 'bluetooth'}
 EYE_BREAKS = (0, 20, 30, 45, 60)
 PULSE = {'pulse_mode': {'subtle': 'Subtle', 'full': 'Full motion'},
          'pulse_lyrics': {'off': 'Off', 'local': 'Local', 'online': 'Local + online'},
-         'pulse_style': dl.LYRIC_STYLES}
+         'pulse_shape': dl.SPECTRUM_STYLES, 'pulse_bar_style': dl.BAR_LYRIC_STYLES, 'pulse_style': dl.LYRIC_STYLES}
 
 
 def css(p, accent):
@@ -190,7 +196,11 @@ def picture(path, size):
     got = pointers.read(path, size) if path else []
     if not got:
         return None
-    w, h, _x, _y, _delay, pixels = got[0]
+    return pointer_texture(got[0])
+
+
+def pointer_texture(frame):
+    w, h, _x, _y, _delay, pixels = frame
     return Gdk.MemoryTexture.new(w, h, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, GLib.Bytes.new(pixels), w * 4)
 
 
@@ -247,11 +257,17 @@ class Settings:
         keys = Gtk.EventControllerKey()
         keys.connect('key-pressed', self.key)
         win.add_controller(keys)
+        for button in (1, 3):
+            carry = Gtk.GestureDrag(button=button, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+            carry.connect('drag-begin', self.carry)
+            carry.connect('drag-update', self.drag_title)
+            carry.connect('end', lambda *_: win.set_cursor(None))
+            win.add_controller(carry)
 
         self.body = self.outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, css_classes=['body'])
         self.polls = 0
         self.index, self.building, self.heading, self.spot = [], None, '', None
-        self.power = None
+        self.power = self.keyboard = None
         scroll = Gtk.ScrolledWindow(child=self.body, hscrollbar_policy=Gtk.PolicyType.NEVER,
                                     css_classes=['panel'])
         scroll.set_overflow(Gtk.Overflow.HIDDEN)
@@ -314,6 +330,16 @@ class Settings:
     def grab_title(self, gesture, x, y):
         self.drag_start = self.corner()
         gesture.get_widget().set_cursor_from_name('grabbing')
+
+    def carry(self, gesture, x, y):
+        """The key that moves windows moves the panel too, wherever it is held."""
+        held = {'Super': Gdk.ModifierType.SUPER_MASK, 'Ctrl': Gdk.ModifierType.CONTROL_MASK}.get(dl.mod_name(), Gdk.ModifierType.ALT_MASK)
+        if not gesture.get_current_event_state() & held:
+            gesture.set_state(Gtk.EventSequenceState.DENIED)
+            return
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        self.drag_start = self.corner()
+        self.win.set_cursor_from_name('grabbing')
 
     def drag_title(self, gesture, dx, dy):
         x, y = self.drag_start
@@ -430,6 +456,8 @@ class Settings:
         GLib.timeout_add(60, self.point_at, entry['at'])
 
     def point_at(self, widget):
+        if isinstance(widget, str):
+            widget = self.board.chips.get(widget, self.board)
         ok, b = widget.compute_bounds(self.outer)
         if ok:
             slide = self.scroll.get_vadjustment()
@@ -502,7 +530,7 @@ class Settings:
         def moved(_):
             self.caption(name)
             self.touch()
-            if self.syncing:
+            if self.syncing or change is None:
                 return
             if name in self.waiting:
                 GLib.source_remove(self.waiting[name][0])
@@ -629,6 +657,14 @@ class Settings:
             self.check()
 
     def show_rotation(self):
+        on, seconds, pool = pointer_cycle.settings()
+        dl.show_switch(self.controls['auto-pointer'], on)
+        self.pointer_interval.set_text(f'{seconds} s' if seconds < 60 else f'{seconds // 60} min')
+        self.controls['pointer-less'].set_sensitive(seconds > pointer_cycle.INTERVALS[0])
+        self.controls['pointer-more'].set_sensitive(seconds < pointer_cycle.INTERVALS[-1])
+        for key in pointer_cycle.POOLS:
+            b = self.controls['pool-' + key]
+            (b.add_css_class if key == pool else b.remove_css_class)('lit')
         enabled, minutes = dl.rotation_settings()
         dl.show_switch(self.controls['auto-background'], enabled)
         self.rotation_label.set_text(f'{minutes} min')
@@ -723,6 +759,30 @@ class Settings:
     def page_mouse(self):
         self.pointer = None
         self.arrows = {}
+        row = Gtk.Box(spacing=6)
+        toggle = self.switch('auto-pointer', 'Auto-change', pointer_cycle.configure,
+                             'Shuffle built-in mouse pointers at the chosen interval')
+        toggle.set_hexpand(False)
+        row.append(toggle)
+        row.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+        row.append(label('Every', 'dim'))
+        row.append(self.button('pointer-less', '−', lambda: self.do(lambda: pointer_cycle.configure(step=-1)),
+                               cls='quiet', tip='Shorter interval'))
+        self.pointer_interval = label('', 'value', xalign=.5, width_chars=6)
+        row.append(self.pointer_interval)
+        row.append(self.button('pointer-more', '+', lambda: self.do(lambda: pointer_cycle.configure(step=1)),
+                               cls='quiet', tip='Longer interval'))
+        row.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+        for key, caption in pointer_cycle.POOLS.items():
+            choose = self.button('pool-' + key, caption,
+                                 lambda k=key: self.do(lambda: pointer_cycle.configure(pool=k)), cls='tab')
+            choose.set_size_request(62, -1)
+            row.append(choose)
+        self.pointer_name = label('', 'dim', xalign=1, hexpand=True, ellipsize=Pango.EllipsizeMode.END, max_width_chars=12)
+        row.append(self.pointer_name)
+        row.append(self.button('pointer-next', 'Next', lambda: self.do(pointer_cycle.next_pointer),
+                               tip='Next random pointer'))
+        self.body.append(row)
         found = pointers.themes(ROOT)
         mine = [n for n in found if n.startswith(pointers.PREFIX)]
 
@@ -741,12 +801,48 @@ class Settings:
                 self.controls['ptr-' + name] = b
                 self.arrows[name] = pic, high
                 buttons.append(b)
-            self.even(buttons, columns, 2, row_gap=3)
-        self.section('Drawn with characters', label('open apps change when reopened', 'dim'))
-        choices(mine, 7, 34)
-        self.section('Size')
+            self.even(buttons, columns, 2, row_gap=1)
+            return self.body.get_last_child()
+
+        self.live_names = {pointers.PREFIX + key for key in pointers.LIVE}
+        self.reels = {}
+        self.reel_timer = None
+        self.new_names = {pointers.PREFIX + key for key in pointers.NEW_STYLES}
+        self.pointer_grids = {}
+        self.gallery = False, False
+        collections = Gtk.Box(spacing=5, homogeneous=True)
+        modes = Gtk.Box(spacing=5, homogeneous=True)
+        for key, caption, group, action in (
+                ('mouse-classic', 'Classic', collections, lambda: self.pointer_group(new=False)),
+                ('mouse-new', 'New', collections, lambda: self.pointer_group(new=True)),
+                ('mouse-still', 'Still', modes, lambda: self.pointer_group(live=False)),
+                ('mouse-live', 'Live', modes, lambda: self.pointer_group(live=True))):
+            tab = self.button(key, caption, action, cls='tab')
+            tab.set_size_request(78, -1)
+            group.append(tab)
+        self.section('Drawn with characters', Gtk.Box(hexpand=True), collections,
+                     Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), modes)
+        for new, live, columns, height in ((False, False, 8, 23), (False, True, 7, 42),
+                                           (True, False, 8, 66), (True, True, 7, 64)):
+            names = [n for n in mine if (n in self.live_names) == live and (n in self.new_names) == new]
+            if not names:
+                continue
+            grid = choices(names, columns, height)
+            self.pointer_grids[new, live] = grid
+            grid.set_visible(False)
+            if live:
+                grid.connect('map', self.play_pointers)
+                grid.connect('unmap', self.stop_pointers)
+        self.pointer_group()
+        self.section('Size', label('open apps change when reopened', 'dim'))
         self.even([self.button(f'ptr-size-{n}', text, lambda n=n: self.set_pointer(size=n), tip=f'{n} pixels')
                    for n, text in SIZES.items()], 4)
+        self.section('Behaviour')
+        self.switches([
+            self.switch('hover', 'Hover focus', lambda on: dl.tune({('', 'focus_follows_mouse'): on}),
+                        'Focus the window under the pointer without clicking'),
+            self.switch('edge', 'Edge pan', lambda on: run(AWM, 'pan', 'on' if on else 'off'),
+                        'Move the view when the pointer reaches a screen edge')])
         named = label('move over these', 'dim')
         self.section('Try it', named)
         self.trial = {}
@@ -761,12 +857,6 @@ class Settings:
             self.trial[shape] = pic
             cells.append(pic)
         self.even(cells, len(cells))
-        self.section('Behaviour')
-        self.switches([
-            self.switch('hover', 'Hover focus', lambda on: dl.tune({('', 'focus_follows_mouse'): on}),
-                        'Focus the window under the pointer without clicking'),
-            self.switch('edge', 'Edge pan', lambda on: run(AWM, 'pan', 'on' if on else 'off'),
-                        'Move the view when the pointer reaches a screen edge')])
         self.section('Installed on this computer')
         choices(['none', *(n for n in found if n not in mine)], 4, 28)
 
@@ -779,8 +869,16 @@ class Settings:
         self.sound_head = self.body.get_last_child()
         self.volume_row = self.slider('volume', 'Volume', 0, 100, 1, lambda v: dd.level('volume', v),
                                       'Speaker volume', side=mute)
-        self.light_row = self.slider('brightness', 'Brightness', 5, 100, 1, lambda v: dd.level('brightness', v),
+        self.light_row = self.slider('brightness', 'Brightness', -75 if dl.is_session() else 0, 100, 1, lambda v: dd.level('brightness', v),
                                      'Screen brightness')
+        self.keys_row = self.slider('keyboard-light', 'Keyboard', 0, 100, 1, dd.set_keyboard_light,
+                                    'How bright the keyboard light is')
+        self.keys_note = Gtk.Box(spacing=6)
+        self.keys_note.append(label('Keyboard', width_chars=10))
+        self.keys_note.append(label(NO_KEYS_LIGHT, 'dim', hexpand=True, wrap=True))
+        self.body.append(self.keys_note)
+        self.keys_row.set_visible(False)
+        self.keys_note.set_visible(False)
         self.section('Night light',
                      self.switch('night', 'Warmer colours', lambda on: dl.set_night(on=on), 'Less blue light in the evening, easier on the eyes'))
         self.night_head = self.body.get_last_child()
@@ -807,12 +905,21 @@ class Settings:
         self.even([self.button('power-' + key, text, lambda k=key: self.set_power(k), tip=tips[key])
                    for key, text in POWER.items()], 3)
         self.power_row = self.body.get_last_child()
+        self.cpu_power_row()
+        self.gpu_row = Gtk.Box(spacing=14)
+        self.gpu_row.append(self.switch('gpu-awake', gpu_wake.TITLE, gpu_wake.toggle, gpu_wake.TIP))
+        self.gpu_note = label(gpu_wake.TIP, 'dim', hexpand=True, xalign=1, wrap=True)
+        self.gpu_row.append(self.gpu_note)
+        self.gpu_row.set_visible(bool(gpu_wake.devices()) or gpu_wake.enabled())
+        self.body.append(self.gpu_row)
+        self.fan_rows()
         for row in (self.sound_head, self.volume_row, self.light_row, self.power_head, self.power_row):
             row.set_visible(False)
         self.section('Connections')
-        self.even([self.button('net-wifi', 'Wi-Fi', lambda: self.start(AWMW, 'toggle', 'wifi'), 'wifi', tip='Networks nearby'),
+        self.even([self.button('net-wifi', 'Wi-Fi', lambda: self.start(AWMW, 'toggle', 'wifi'), 'wifi',
+                               tip='Wi-Fi, VPN, DNS and hotspot'),
                    self.button('net-bluetooth', 'Bluetooth', lambda: self.start(AWMW, 'toggle', 'bluetooth'), 'bluetooth',
-                               tip='Headphones and other devices'),
+                               tip='Headphones, phones and files'),
                    self.button('awake', 'Keep awake', self.awake, 'coffee',
                                tip='Hold off lock, screen-off and sleep until you switch it off')], 3)
         self.switches([self.switch('awake-lid', 'Awake with lid closed', self.awake_lid,
@@ -868,7 +975,6 @@ class Settings:
                                icons.get(n, '')) for n in dl.SCRATCHPADS], 4)
 
     def page_bar(self):
-        # Two views in the same footprint: the parts alone fill a 900px screen.
         outer = self.body
         views = Gtk.Stack(vhomogeneous=False)
 
@@ -901,12 +1007,23 @@ class Settings:
                 if set(hidden) != dl.bar_hidden():
                     dl.set_pref('bar_hide', hidden)
             self.do(change)
-        self.board = bar_board.Board(store, lambda: self.touch(.2))
+        self.fullscreen = bool(dl.canvas_fullscreen_key())
+        self.heading = 'Arrange'
+        self.board = bar_board.Board(store, lambda: self.touch(.2), (
+            self.button('bar-all', 'Everything', lambda: self.board.only(()), tip='Show every part'),
+            self.button('bar-few', 'Essentials', lambda: self.board.only(set(dl.BAR_PARTS) - dl.BAR_FEW),
+                        tip='Only the parts you need every day')))
+        for name in (name for names in dl.BAR_HOMES for name in names):
+            if name in dl.BAR_PARTS and (name != 'fullscreen' or self.fullscreen):
+                self.note(dl.BAR_PARTS[name], '', name)
         for name in ('back', 'on', 'switch', 'reset', 'off_head'):
             self.controls['board-' + name.replace('_', '-')] = getattr(self.board, name)
         for n, head in enumerate(self.board.heads):
             self.controls[f'board-place-{n}'] = head
         self.body.append(self.board)
+        self.body.append(label('Parts with nothing to show hide themselves. '
+                               'If the bar gets too long, the least important go first.', 'dim',
+                               wrap=True, max_width_chars=48))
 
     def bar_parts(self):
         self.switches([
@@ -920,9 +1037,21 @@ class Settings:
             self.switch('quiet', 'Do not disturb', lambda on: run(AWM, 'quiet', 'on' if on else 'off'),
                         'Only urgent notifications show. The others wait behind the bell')])
         self.controls['quiet'].get_parent().set_visible(dl.is_session())
-        self.section('Eye breaks', Gtk.Box(hexpand=True),
-                     self.switch('claude-meter', 'Claude limits', lambda on: dl.set_pref('claude_meter', on),
-                                 'How much of your Claude plan is used. Asks Anthropic every 5 minutes with the login of Claude Code'))
+        self.section('Rings')
+        tips = {'flower': 'Eight petals around each tool on the bar', 'circle': 'A circle around each tool on the bar'}
+        self.even([self.button('rings-' + key, text, lambda k=key: self.do(lambda: dl.set_pref('bar_rings', k)), tip=tips[key])
+                   for key, text in dl.BAR_RINGS.items()], 2)
+        self.switches([
+            self.switch('claude-meter', 'Claude limits', lambda on: dl.set_pref('claude_meter', on),
+                                 'How much of your Claude plan is used. Asks Anthropic every 5 minutes with the login of Claude Code'),
+            self.switch('codex-meter', 'OpenAI limits', lambda on: dl.set_pref('codex_meter', on),
+                        'Checks Codex usage every 5 minutes with your Hermes login')])
+        self.section('AI number on the bar')
+        tips = {'auto': 'The fuller one. When its limit is reached, the other one', 'claude': 'Always Claude',
+                'openai': 'Always OpenAI'}
+        self.even([self.button('ai-ring-' + key, text, lambda k=key: self.do(lambda: dl.set_pref('ai_ring', k)), tip=tips[key])
+                   for key, text in dl.AI_RINGS.items()], 3)
+        self.section('Eye breaks')
         self.even([self.button(f'eyes-{n}', f'{n} min' if n else 'Off', lambda n=n: self.do(lambda: dl.set_pref('eye_breaks', n)),
                                tip=f'After {n} minutes at the PC, a word to look far away for 20 seconds' if n else 'No eye breaks')
                    for n in EYE_BREAKS], len(EYE_BREAKS))
@@ -932,26 +1061,19 @@ class Settings:
                                  'Bar, tray and launcher. Hover to see the original icon.'))
         self.even([self.button('side-' + key, text, lambda k=key: self.set_side(k),
                                tip=f'Put the bar at the {key} of the screen') for key, text in dl.BAR_SIDES.items()], 4)
-        self.section('Clock')
+        self.section('Clock', Gtk.Box(hexpand=True),
+                     self.switch('bar-date', 'Date', lambda on: dl.set_pref(
+                         'bar_hide', sorted(dl.bar_hidden() - {'date'} if on else dl.bar_hidden() | {'date'})),
+                         'Show the date with the clock'))
         self.even([self.button('clock-24', '24 hours · 13:07', lambda: self.clock(False),
                                tip='On the bar, the clock cards, the lock and the sleep screen'),
                    self.button('clock-12', 'AM/PM · 1:07 PM', lambda: self.clock(True),
                                tip='On the bar, the clock cards, the lock and the sleep screen')], 2)
-        for n, (group, parts) in enumerate(dl.BAR_GROUPS.items()):
-            extra = [label('lit = shown', 'dim')] if group == 'Tools' else []
-            if n == 0:
-                extra += [Gtk.Box(hexpand=True),
-                          self.button('bar-all', 'Everything', lambda: self.do(lambda: dl.set_pref('bar_hide', [])),
-                                      tip='Show every part'),
-                          self.button('bar-few', 'Essentials', lambda: self.do(lambda: dl.set_pref(
-                              'bar_hide', sorted(set(dl.BAR_PARTS) - dl.BAR_FEW))),
-                              tip='Only the parts you need every day')]
-            self.section(group, *extra)
-            self.even([self.button('part-' + key, text, lambda k=key: self.part(k)) for key, text in parts.items()], 6)
-        self.controls['part-fullscreen'].set_visible(bool(dl.canvas_fullscreen_key()))
-        self.body.append(label('Parts with nothing to show hide themselves. '
-                               'If the bar gets too long, the least important go first.', 'dim',
-                               wrap=True, max_width_chars=48))
+
+        self.even([self.button(f'clock-size-{n}', text, lambda n=n: self.do(lambda: dl.set_pref('clock_size', n)), tip='Size')
+                   for n, text in ((50, 'Small'), (75, 'Medium'), (100, 'Large'))], 3)
+        self.even([self.button(f'date-rows-{n}', text, lambda n=n: self.do(lambda: dl.set_pref('date_rows', n)), tip='Date')
+                   for n, text in ((1, 'One line'), (2, 'Two lines'))], 2)
 
     def music(self):
         def choices(name):
@@ -966,16 +1088,20 @@ class Settings:
         self.body.append(self.switch('pulse_spectrum', 'ASCII spectrum',
                                      lambda on: dl.set_pref('pulse_spectrum', on),
                                      'Use the bar accent for the spectrum. Lyrics and playback stay on when disabled.'))
+        choices('pulse_shape')
         choices('pulse_mode')
         self.body.append(self.switch('pulse_reduce', 'Reduce motion', lambda on: dl.set_pref('pulse_reduce', on),
                                      'Skip ripples and lyric fades'))
         self.section('Lyrics')
         choices('pulse_lyrics')
         self.body.append(label('Local uses a matching .lrc file next to the song. '
-                               'Online sends artist, title, album and duration to LRCLIB.',
+                               'Online sends artist, title, album and duration to LRCLIB, and artist and title to Deezer. '
+                               'If neither has timed lyrics or both are slow, artist and title also go to NetEase, QQ Music and lyrics.ovh.',
                                'dim', wrap=True, max_width_chars=48))
         self.body.append(self.switch('pulse_frames', 'Window titles follow the beat', lambda on: dl.set_pref('pulse_frames', on),
                                      'Title bars of your windows light up with the music'))
+        self.section('Bar lyrics style')
+        choices('pulse_bar_style')
         self.section('Lyrics window style')
         choices('pulse_style')
         self.section('Lyric timing', Gtk.Box(hexpand=True),
@@ -996,6 +1122,8 @@ class Settings:
             dl.show_switch(self.controls[name], prefs[name])
         for key in PULSE['pulse_mode']:
             self.controls['pulse_mode-' + key].set_sensitive((prefs['pulse_spectrum'] or prefs['pulse_frames']) and not prefs['pulse_reduce'])
+        for key in PULSE['pulse_shape']:
+            self.controls['pulse_shape-' + key].set_sensitive(prefs['pulse_spectrum'] and not prefs['pulse_reduce'])
         if 'pulse_offset' not in self.waiting:
             self.controls['pulse_offset'].set_value(prefs['pulse_offset'])
             self.caption('pulse_offset')
@@ -1022,6 +1150,9 @@ class Settings:
         self.mark_language()
         self.body.append(label('Everything AsciiWm says, here and on every card. Your apps keep their own', 'dim', wrap=True,
                                max_width_chars=48))
+        self.section('Keyboard', label('lit = in use', 'dim'))
+        self.typing = keyboard_list.List(self.do, lambda: self.touch(.2), dl.is_session())
+        self.body.append(self.typing)
         self.section('Health', Gtk.Box(hexpand=True),
                      self.button('check', 'Check now', self.check, cls='quiet', tip='Run every check again'))
         self.health = label('', wrap=True, max_width_chars=48)
@@ -1166,11 +1297,51 @@ class Settings:
         kept = dl.prefs().get('see_through')
         dl.see_through(0 if not on else kept if isinstance(kept, int) and 0 < kept <= 70 else dl.SEE_THROUGH)
 
+    def pointer_group(self, live=None, new=None):
+        new = self.gallery[0] if new is None else new
+        live = self.gallery[1] if live is None else live
+        if (new, live) not in self.pointer_grids:
+            new, live = next((pair for pair in self.pointer_grids if pair[0] == new),
+                             next(iter(self.pointer_grids), (False, False)))
+        self.gallery = new, live
+        for grid in self.pointer_grids.values():
+            if grid is not self.pointer_grids.get(self.gallery):
+                grid.set_visible(False)
+        if self.gallery in self.pointer_grids:
+            self.pointer_grids[self.gallery].set_visible(True)
+        for key, on, enabled in (('mouse-classic', not new, any(not g[0] for g in self.pointer_grids)),
+                                 ('mouse-new', new, any(g[0] for g in self.pointer_grids)),
+                                 ('mouse-still', not live, (new, False) in self.pointer_grids),
+                                 ('mouse-live', live, (new, True) in self.pointer_grids)):
+            b = self.controls[key]
+            b.set_sensitive(enabled)
+            (b.add_css_class if on else b.remove_css_class)('lit')
+        self.touch(.2)
+
+    def play_pointers(self, *_):
+        if self.reel_timer is None:
+            self.reel_timer = GLib.timeout_add(60, self.advance_pointers)
+
+    def stop_pointers(self, *_):
+        if self.reel_timer is not None:
+            GLib.source_remove(self.reel_timer)
+            self.reel_timer = None
+
+    def advance_pointers(self):
+        now = GLib.get_monotonic_time() // 1000
+        for pic, (delay, images) in self.reels.items():
+            if not pic.get_mapped():
+                continue
+            image = images[(now // delay) % len(images)]
+            if pic.shown is not image:
+                pic.show_picture(image)
+        return True
+
     def set_pointer(self, theme=None, size=None):
         """The compositor swaps the pointer as soon as the change is written."""
         change = {('cursor', 'theme'): theme} if theme else {('cursor', 'size'): size}
         self.mark_pointer(theme or self.pointer[0], size or self.pointer[1])
-        self.do(lambda: dl.tune(change))
+        self.do(lambda: pointer_cycle.set_pointer(change))
 
     def reset(self, group):
         mine = {name: spec for name, spec in TUNES.items() if spec[0] == group}
@@ -1211,16 +1382,127 @@ class Settings:
             for name in ('less', 'more'):
                 self.controls[f'night-{key}-{name}'].set_sensitive(not now['always'])
 
+    def fan_rows(self):
+        self.fans = fan_control.fans(fan_control.load('held'))
+        self.section('Fans')
+        head = self.body.get_last_child()
+        self.fan_note = label(fan_control.note(), 'dim', hexpand=True, xalign=1, wrap=True)
+        head.append(self.fan_note)
+        head.set_visible(bool(self.fans))
+        for fan in self.fans:
+            name = 'fan-' + fan.key
+            row = self.slider(name, fan.name, fan.floor, 100, 1,
+                              lambda v, key=fan.key: fan_control.choose(key, v), fan_control.TIP)
+            scale = self.controls[name]
+            scale.set_round_digits(0)
+            before, self.syncing = self.syncing, True
+            scale.set_value(50)
+            self.syncing = before
+            scale.value_label.set_width_chars(16)
+            row.append(self.button('auto-' + fan.key, 'Auto', lambda f=fan: self.fan_auto(f), cls='quiet',
+                                   tip='The computer sets this fan'))
+        if self.fans:
+            fan_control.recover()
+
+    def fan_auto(self, fan):
+        waiting = self.waiting.pop('fan-' + fan.key, None)
+        if waiting:
+            GLib.source_remove(waiting[0])
+        self.do(lambda: fan_control.choose(fan.key))
+
+    def show_fans(self):
+        if not self.fans:
+            return
+        want = fan_control.wanted()
+        for fan in self.fans:
+            name = 'fan-' + fan.key
+            if fan.key in want and name not in self.waiting:
+                self.controls[name].set_value(want[fan.key])
+            b = self.controls['auto-' + fan.key]
+            manual = fan.key in want or name in self.waiting
+            (b.remove_css_class if manual else b.add_css_class)('lit')
+            self.caption(name)
+        self.fan_note.set_text(fan_control.note())
+
+    def caption_fan(self, name):
+        fan = next(f for f in self.fans if name == 'fan-' + f.key)
+        rpm = fan.rpm()
+        manual = not self.syncing or name in self.waiting or fan.key in fan_control.wanted()
+        speed = f'{self.controls[name].get_value():.0f}%' if manual else lang.t('Auto')
+        self.controls[name].value_label.set_text(lang.own(speed if rpm is None else f'{speed}  ·  {rpm} rpm'))
+
+    def show_keyboard_light(self):
+        light = dd.keyboard_light()
+        self.keys_row.set_visible(light is not None)
+        self.keys_note.set_visible(light is None and dd.has_lid())
+        if light and 'keyboard-light' not in self.waiting:
+            self.controls['keyboard-light'].set_value(light[0])
+            self.caption('keyboard-light')
+        return light is not None or dd.has_lid()
+
+    def cpu_power_row(self):
+        self.cpu_limit = None
+        self.cap_row = self.slider('cpu-limit', 'CPU power', 20, 100, 1, None,
+                                   'Sustained CPU power limit. Reset restores the original wattage.')
+        scale = self.controls['cpu-limit']
+        scale.set_round_digits(0)
+        scale.value_label.set_width_chars(16)
+        self.cap_row.append(self.button('cpu-apply', 'Apply', self.apply_cpu_power))
+        self.cap_row.append(self.button('cpu-reset', 'Reset', lambda: self.apply_cpu_power(True), cls='quiet'))
+        self.cap_row.set_visible(False)
+        self.cap_error = label('CPU limit not applied. Check permissions or try again.', 'dim')
+        self.cap_error.set_visible(False)
+        self.body.append(self.cap_error)
+
+    def show_cpu_power(self, force=False):
+        limit = dd.cpu_power()
+        self.cap_row.set_visible(limit is not None)
+        self.power_head.set_visible(bool(self.power) or limit is not None or self.gpu_row.get_visible())
+        if limit == self.cpu_limit and not force:
+            return
+        self.cpu_limit = limit
+        self.cap_error.set_visible(False)
+        if limit:
+            actual, ceiling, _ = limit
+            scale = self.controls['cpu-limit']
+            scale.set_range(dd.cpu_floor(ceiling), 100)
+            scale.set_value(round(100 * actual / ceiling))
+            self.caption('cpu-limit')
+
+    def preview_cpu_power(self, percent):
+        if not self.cpu_limit:
+            return
+        actual, ceiling, _ = self.cpu_limit
+        target = dd.cpu_target(ceiling, percent)
+        if percent == round(100 * actual / ceiling):
+            target = actual
+        scale = self.controls['cpu-limit']
+        watts = f'{target / 1_000_000:.2f}'.rstrip('0').rstrip('.')
+        scale.value_label.set_text(f'{percent}%  ·  {watts} W')
+        self.controls['cpu-apply'].set_sensitive(target != actual)
+        self.controls['cpu-reset'].set_sensitive(actual != ceiling or target != actual)
+        self.cap_error.set_visible(False)
+        self.touch(.2)
+
+    def apply_cpu_power(self, reset=False):
+        expected = self.cpu_limit
+        percent = 100 if reset else round(self.controls['cpu-limit'].get_value())
+        self.cap_row.set_sensitive(False)
+
+        def done(ok):
+            self.cap_row.set_sensitive(True)
+            self.show_cpu_power(force=True)
+            self.cap_error.set_visible(not ok)
+            self.touch(.3)
+
+        def change():
+            GLib.idle_add(done, dd.set_cpu_power(percent, expected))
+        self.do(change)
+
     def set_power(self, name):
         def change():
             dd.set_power(name)
             self.power = dd.power_profiles()
-        self.do(change)
-
-    def part(self, key):
-        def change():
-            hidden = dl.bar_hidden() ^ {key}
-            dl.set_pref('bar_hide', sorted(hidden))
         self.do(change)
 
     def check(self):
@@ -1280,15 +1562,30 @@ class Settings:
 
     def caption(self, name):
         value = self.controls[name].get_value()
+        if name.startswith('fan-'):
+            self.caption_fan(name)
+            return
+        if name == 'cpu-limit':
+            self.preview_cpu_power(round(value))
+            return
         if name == 'pulse_offset':
             offset = int(value) if self.syncing else round(value / 100) * 100
             self.controls[name].value_label.set_text(f'{offset:+d} ms' if offset else '0 ms')
             return
+        if name == 'brightness':
+            self.controls[name].value_label.set_text(dd.screen_text(round(value)))
+            return
         self.controls[name].value_label.set_text(f'{value:.0f}%' if name not in TUNES else f'{value:.0f} px' if isinstance(TUNES[name][3], int) else f'{value:.2f}')
 
+    def sheet(self):
+        plain = css(self.colors, self.accent)
+        if not self.fancy:
+            return plain
+        return (plain + (ascii_css(self.accent) if self.skin else chars.PANEL) +
+                skin.tooltip_css(self.accent, self.colors['text'], self.colors['bg']))
+
     def restyle(self):
-        look = '' if not self.fancy else ascii_css(self.accent) if self.skin else chars.PANEL
-        tint.css(self.style, css(self.colors, self.accent) + look)
+        tint.css(self.style, self.sheet)
         if self.skin:
             c = self.colors
             self.skin.colours(self.accent, c['text'], c['dim'], c['line'], c['bg'], c['raised'])
@@ -1308,6 +1605,10 @@ class Settings:
     def mark_pointer(self, theme, size):
         if (theme, size) == self.pointer:
             return
+        style = pointers.STYLES.get(theme.removeprefix(pointers.PREFIX)) if theme.startswith(pointers.PREFIX) else None
+        self.pointer_name.set_text(style[0] if style else '')
+        if self.pointer is None or (theme != self.pointer[0] and not self.controls['auto-pointer'].get_active()):
+            self.pointer_group(live=theme in self.live_names, new=theme in self.new_names)
         self.pointer = theme, size
         nearest = min(SIZES, key=lambda n: abs(n - size))
         for key, b in self.controls.items():
@@ -1405,16 +1706,25 @@ class Settings:
             dl.show_switch(self.controls['sleep-lock'], dl.prefs().get('sleep_lock') is True)
             self.place(st)
             self.show_output(st)
+            self.typing.show(self.keyboard, st)
             for key, on in (('clock-12', dl.clock_12()), ('clock-24', not dl.clock_12())):
+                (self.controls[key].add_css_class if on else self.controls[key].remove_css_class)('lit')
+            for key, on in (*((f'clock-size-{n}', n == round(dl.clock_size() * 100)) for n in (50, 75, 100)),
+                            *((f'date-rows-{n}', n == dl.date_rows()) for n in (1, 2))):
                 (self.controls[key].add_css_class if on else self.controls[key].remove_css_class)('lit')
             hidden = dl.bar_hidden()
             self.board.show(dl.bar_layout(), hidden, dl.bar_side(self.output) in ('left', 'right'),
-                            () if self.controls['part-fullscreen'].get_visible() else ('fullscreen',))
-            for key in dl.BAR_PARTS:
-                b = self.controls['part-' + key]
-                (b.remove_css_class if key in hidden else b.add_css_class)('lit')
+                            () if self.fullscreen else ('fullscreen',))
+            dl.show_switch(self.controls['bar-date'], 'date' not in hidden)
             dl.show_switch(self.controls['bar-ascii'], dl.bar_ascii())
+            dl.show_switch(self.controls['codex-meter'], dl.codex_meter())
             dl.show_switch(self.controls['island'], dl.island())
+            for key in dl.BAR_RINGS:
+                b = self.controls['rings-' + key]
+                (b.add_css_class if key == dl.bar_rings() else b.remove_css_class)('lit')
+            for key in dl.AI_RINGS:
+                b = self.controls['ai-ring-' + key]
+                (b.add_css_class if key == dl.ai_ring() else b.remove_css_class)('lit')
             dl.show_switch(self.controls['quiet'], dl.quiet())
             dl.show_switch(self.controls['claude-meter'], dl.claude_meter())
             for n in EYE_BREAKS:
@@ -1433,7 +1743,10 @@ class Settings:
                                 if last else 'No backup yet')
             apps = [w for w in st.get('windows', []) if dl.is_app(w)]
             self.about.set_text(f'{len(apps)} app windows · zoom {dl.zoom(st)*100:.0f}% · running {self.uptime()}')
-            self.power_head.set_visible(bool(self.power))
+            self.show_cpu_power()
+            self.show_fans()
+            dl.show_switch(self.controls['gpu-awake'], gpu_wake.enabled())
+            self.gpu_note.set_text(gpu_wake.message())
             self.power_row.set_visible(bool(self.power))
             for key in POWER:
                 b = self.controls['power-' + key]
@@ -1441,7 +1754,7 @@ class Settings:
                 (b.add_css_class if self.power and self.power[0] == key else b.remove_css_class)('lit')
             self.volume_row.set_visible(bool(audio))
             self.light_row.set_visible(light is not None)
-            self.sound_head.set_visible(bool(audio) or light is not None)
+            self.sound_head.set_visible(any((audio, light is not None, self.show_keyboard_light())))
             if audio and 'volume' not in self.waiting:
                 self.controls['volume'].set_value(min(100, audio[0]))
                 self.caption('volume')
@@ -1470,13 +1783,20 @@ class Settings:
             if self.polls % 6 == 0:
                 self.power = dd.power_profiles()
             self.polls += 1
-            GLib.idle_add(self.show, dl.state() or {}, dd.audio(dd.SINK), dd.backlight())
+            self.keyboard = keyboards.read()
+            GLib.idle_add(self.show, dl.state() or {}, dd.audio(dd.SINK), dd.screen_level())
             self.wake.wait(1.5)
 
     def thumbnails(self):
         for name, (pic, high) in self.arrows.items():
-            texture = picture(pointers.find('default' if name == 'none' else name, 'default', ROOT), high * self.pixels)
-            GLib.idle_add(pic.show_picture, texture)
+            path = pointers.find('default' if name == 'none' else name, 'default', ROOT)
+            if name in self.live_names and path:
+                frames = pointers.read(path, high * self.pixels)
+                if len(frames) > 1 and frames[0][4] > 0:
+                    images = [pointer_texture(frame) for frame in frames]
+                    GLib.idle_add(self.reels.__setitem__, pic, (frames[0][4], images))
+                    continue
+            GLib.idle_add(pic.show_picture, picture(path, high * self.pixels))
         for path, pic in self.pictures.items():
             w, h = (n * self.pixels for n in THUMB)
             try:

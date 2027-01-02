@@ -27,6 +27,7 @@ import tint  # noqa: E402
 ASCII = awmlib.cards_ascii()
 
 css = Gtk.CssProvider()
+tint.wear()
 tint.css(css, """
 window { background: transparent; }
 .card { background: rgba(16,22,36,0.86); border:1px solid #2f3d55; border-radius:14px;
